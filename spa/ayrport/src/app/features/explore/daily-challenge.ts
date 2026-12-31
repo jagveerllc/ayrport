@@ -6,7 +6,7 @@ import { finalize } from 'rxjs';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { Instance } from '@/core/instance';
 import { Icon } from '@/shared/components/icon';
-import { thumbnail } from '../games/game-media';
+import { thumbnail } from '../works/work-media';
 import { DailyStreak, type DailyChallenge } from './daily-streak';
 import type { ExploreCard } from './explore-card';
 import { formatDuration } from '@/shared/utils/duration';
@@ -25,7 +25,7 @@ import { formatDuration } from '@/shared/utils/duration';
         <span class="words">
           <span class="when">{{ label() }}</span>
           <span class="name">{{ card.title }}</span>
-          <span class="text">{{ card.gameTitle }}. {{ card.objective }}</span>
+          <span class="text">{{ card.workTitle }}. {{ card.objective }}</span>
         </span>
         <span class="play"
           ><app-icon name="play" [size]="14" /><ng-container i18n>Play</ng-container></span

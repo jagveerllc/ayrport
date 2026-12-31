@@ -279,7 +279,7 @@ MCP accepts [API keys](agents.md#api-keys) and [connections](connect.md) that Ac
 - a body limit of at least 257 MiB for uploads
   (`nginx.ingress.kubernetes.io/proxy-body-size: 257m` with ingress-nginx),
 - WebSocket support and long timeouts for
-  `/api/games/{id}/rooms/{room}/socket` (game services' live events),
+  `/api/works/{id}/rooms/{room}/socket` (game services' live events),
 - `config.forwardedHeaders.knownNetworks` and `forwardLimit` for the proxies
   in front, so rate limits see client addresses. Signed-in people are counted
   by subject, but anonymous callers, every launch's ticket redemption and every
@@ -373,7 +373,7 @@ API call for it over `postMessage` and checks each one.
 3. Turn it on:
 
    ```yaml
-   gameContent:
+   workContent:
      enabled: true
      rootDomain: games.example.com
    ingress:
@@ -383,7 +383,7 @@ API call for it over `postMessage` and checks each one.
    ```
 
    With Gateway API the chart renders a second HTTPRoute for
-   `*.games.example.com`; set `gameContent.parentRefs` if the wildcard listener
+   `*.games.example.com`; set `workContent.parentRefs` if the wildcard listener
    is a different `sectionName`.
 
 The web app's `frame-src` follows. Check it with a launch: the game's frame
@@ -483,8 +483,8 @@ Keep analytics out of game packages and game origins. The app reports the action
 
 | Event | When Ayrport counts it |
 | --- | --- |
-| `game_started` | A full artifact becomes ready outside preview mode |
-| `gamelet_completed` | A gamelet finishes on its own or inside a game |
+| `work_started` | A full artifact becomes ready outside preview mode |
+| `preview_completed` | A gamelet finishes on its own or inside a game |
 | `title_shared` | The app confirms that it copied a share link |
 | `publication_completed` | A publication request returns a published title |
 
@@ -566,10 +566,13 @@ Titles from before 0.60.0 can't be opened or converted, and 0.60.0 needs a datab
    | `config.stories` | Nothing: stories are titles like the others. For `disableWarmup`, set [`Explore:DisableWarmup`](configuration.md#game-delivery) |
    | `config.catalog.enabledKinds` | Nothing: there is one catalog |
    | The kinds in `config.catalog.labels` | One list of [labels](labels.md) for all titles |
+   | `gameContent` | `workContent`, with the same settings |
+   | `config.retention.hiddenGamesDays` | `config.retention.hiddenWorksDays` |
    | `config.suggestions` | `config.ai`, for the [assistant](configuration.md#the-assistant-in-studio). Move the model from `config.suggestions.ai` there, and `ai-api-key` into the chart's own Secret. Workspaces pay for it from their usage, so Accounts' catalog needs `ai` and `ayrport.ai_tokens` first |
 
-   With Docker Compose, remove `STORIES_*` from `.env`. Studio's projects are on there now: `STUDIO_PROJECTS_ENABLED=false`
-   turns them off.
+   Settings given as environment variables change in the same way: `GameDelivery__*` is `WorkDelivery__*` now. With Docker Compose, remove
+   `STORIES_*` from `.env` and write `WORK_ROOT_DOMAIN` for `GAME_ROOT_DOMAIN`. Studio's projects are on there now:
+   `STUDIO_PROJECTS_ENABLED=false` turns them off.
 3. Stop the API and the workers, and keep a matched backup of the database and the files. When titles are for sale, end the
    listings and settle the purchases in Accounts first.
 4. Create an empty database, and empty the storage: both buckets, or `Storage:Root`. Only the

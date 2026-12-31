@@ -7,7 +7,7 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace Ayrport.Infrastructure.Database;
 
-public sealed class TitleBindings(AyrportDbContext db, IGameDeliveryConfig delivery, IMemoryCache cache) : ITitleBindings
+public sealed class TitleBindings(AyrportDbContext db, IWorkDeliveryConfig delivery, IMemoryCache cache) : ITitleBindings
 {
     public async Task<IReadOnlyList<ListingWithdrawal>> ClaimAsync(string product, Guid? id, CancellationToken ct) =>
         await db.Database.SqlQuery<ListingWithdrawal>($"""
@@ -28,7 +28,7 @@ public sealed class TitleBindings(AyrportDbContext db, IGameDeliveryConfig deliv
         return db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "CreatorWithdrawals" ("Product", "Title", "Release")
             SELECT g."CreatorProduct",g."Id",g."ActiveReleaseId"
-            FROM "Games" g WHERE g."CreatorProduct"={product} AND g."ActiveReleaseId" IS NOT NULL
+            FROM "Works" g WHERE g."CreatorProduct"={product} AND g."ActiveReleaseId" IS NOT NULL
               AND g."IsPublished" AND g."RetiredAt" IS NULL AND g."HiddenAt" IS NULL
               AND NOT EXISTS (SELECT FROM "CreatorWithdrawals" w WHERE w."Title"=g."Id"
                 AND w."Product"=g."CreatorProduct" AND w."Release"=g."ActiveReleaseId")
@@ -49,13 +49,13 @@ public sealed class TitleBindings(AyrportDbContext db, IGameDeliveryConfig deliv
             SELECT g."Id",g."ActiveReleaseId" AS "Version",g."CreatorProduct" AS "Product",
                 g."CreatorSale" AS "Sale",g."CreatorTips" AS "Tips",g."WorkspaceId",
                 EXISTS (SELECT FROM "CreatorWithdrawals" WHERE "Title"=g."Id") AS "Pending"
-            FROM "Games" g WHERE g."Id"=ANY({ids}) AND (g."CreatorSale" OR g."CreatorTips")
+            FROM "Works" g WHERE g."Id"=ANY({ids}) AND (g."CreatorSale" OR g."CreatorTips")
             """).ToDictionaryAsync(g => g.Id, ct);
 
     private async Task<ArtifactProfile?> ProfileAsync(Guid id, Guid release, CancellationToken ct)
     {
-        var json = await db.GameReleases.AsNoTracking()
-            .Where(r => r.Id == release && r.GameId == id && r.IsValidated)
+        var json = await db.WorkReleases.AsNoTracking()
+            .Where(r => r.Id == release && r.WorkId == id && r.IsValidated)
             .Select(r => r.ArtifactJson).SingleOrDefaultAsync(ct);
         try { return ArtifactProfile.Read(json); }
         catch (PackageRejectedException) { return null; }

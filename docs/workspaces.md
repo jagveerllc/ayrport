@@ -113,17 +113,17 @@ fetch or save again. The games also go offline through the
 [serving-loss feed](#accounts), so restoring the right never brings them back by
 itself. Studio then lists the titles that went offline with the plan, and an
 editor puts them back in one step, as far as the plan's limit on published games
-allows (`POST /api/workspaces/{id}/games/return`).
+allows (`POST /api/workspaces/{id}/works/return`).
 
 ### Deleting a game
 
 An Owner or Admin deletes a game from the studio (`POST
-/api/workspaces/{id}/games/{gameId}/delete` with the game's slug as `confirm`;
+/api/workspaces/{id}/works/{workId}/delete` with the game's slug as `confirm`;
 anything else is 400 `confirmation-mismatch`). It needs no publishing right, so
 a workspace whose plan ended can still take its games down, but a title that a
 moderator has hidden stays until they show it again (409 `title-hidden`). Members get 403 `role-not-allowed`; Viewers and anyone else,
 404. Deletion is at once and for good. The game goes offline, uploads in flight fail
-with `game-retired`, and its shares, invitations, comments, launches and rooms end.
+with `work-retired`, and its shares, invitations, comments, launches and rooms end.
 What its publisher wrote and its statistics are deleted with it. The cleanup workers
 remove its release and listing files, which frees the retained
 bytes. Players keep their saves, preferences, scores, achievements and likes, and the game's
@@ -140,10 +140,10 @@ A release can carry a version label (one line, at most 40 characters) and
 notes (plain text, at most 2000 characters, line breaks kept). The label can
 come with the upload (`POST .../uploads?version=1.2.0`); either can be set
 later by an editor who may publish (`PATCH
-/api/workspaces/{id}/games/{gameId}/releases/{releaseId}` with `version`
+/api/workspaces/{id}/works/{workId}/releases/{releaseId}` with `version`
 and `notes`; a field left out or null stays as it is, an empty one is
 removed). Edits to the active release's version or notes are visible to players
-immediately. Reload the game before retrying a conflicting edit (409 `game-conflict`).
+immediately. Reload the game before retrying a conflicting edit (409 `work-conflict`).
 A hidden title's releases don't change (409 `title-hidden`).
 
 ## Workspaces and members
@@ -471,7 +471,7 @@ The ones about access and publishing:
 | 409 | `board-limit` | A 33rd board, made in the studio or by the first score on it in a preview |
 | 402 | `publishing-plan-required` | The workspace may not publish now |
 | 402 | `purchase-required` | The title needs a [purchase](#paid-titles) before it starts. Sign in, or follow `links.upgrade` when it is there, and try again after the purchase |
-| 402 | `quota-exceeded`, `published-game-limit` | A limit is reached |
+| 402 | `quota-exceeded`, `published-work-limit` | A limit is reached |
 | 402 | `feature-not-included` | The workspace's plan has no [AI](#ai-usage). `links.upgrade` leads to the plans |
 | 402 | `usage-limit` | The workspace has no usage left for [AI](#ai-usage). `links.upgrade` leads to where it gets more |
 | 403 | `publisher-role-required` | A Viewer tried to edit or publish |
@@ -491,8 +491,8 @@ The ones about access and publishing:
 | 503 | `uploads-busy` | Too many ZIPs are being joined from parts at once. Repeat the identical completion request after `Retry-After` seconds |
 | 503 | `uploads-unavailable`, `delivery-unavailable` | Storage, processing or game delivery is off |
 | 503 | `catalog-unavailable` | The catalog, search or similar games didn't answer within their time budget |
-| 409 | `game-slug-conflict` | Creating a game with a slug the workspace already uses |
-| 409 | `game-create-conflict` | Another game was created at the same time; retry |
+| 409 | `work-slug-conflict` | Creating a game with a slug the workspace already uses |
+| 409 | `work-create-conflict` | Another game was created at the same time; retry |
 | 404 | `release-not-found` | A release that isn't the game's, or isn't validated |
 | 409 | `active-release` | Deleting the game's active release |
 | 409 | `draft-needs-version` | Deleting the base version referenced by the current Studio [draft](contracts.md#drafts) |
@@ -554,14 +554,14 @@ Game media has its own codes (`image-too-large`, `unsupported-image`, `invalid-i
 |---|---|
 | `GET /api/workspaces` | The caller's workspaces: `id`, `slug`, `name`, `kind`, `role`, `canPublish`, `paidThrough`, and `externalId` and `entitlements` for the pages every app shares |
 | `GET /api/workspaces/{id}/usage` | Counts and limits, for editors |
-| `GET /api/workspaces/{id}/games/{gameId}/stats` | The game's daily plays and players over the last 30 days (`?days=` 1 to 30), for editors ([contracts](contracts.md#plays)) |
-| `GET /api/workspaces/{id}/games/{gameId}/retention` | When the retention policy will remove the game's builds or inactive releases, for editors ([contracts](contracts.md#retention)) |
-| `GET /api/workspaces/{id}/games/{gameId}/releases/{releaseId}/package` | A release's files as a ZIP, for editors, with or without a publishing right |
-| `PATCH /api/workspaces/{id}/games/{gameId}/releases/{releaseId}` | `{version, notes}`: a release's version label and notes ([above](#release-versions-and-notes)); answers the release as the studio lists it |
-| `GET /api/workspaces/{id}/games/{gameId}/people`, `DELETE …/people/{shareId}` | The people the game is shared with; revoke one by id |
+| `GET /api/workspaces/{id}/works/{workId}/stats` | The game's daily plays and players over the last 30 days (`?days=` 1 to 30), for editors ([contracts](contracts.md#plays)) |
+| `GET /api/workspaces/{id}/works/{workId}/retention` | When the retention policy will remove the game's builds or inactive releases, for editors ([contracts](contracts.md#retention)) |
+| `GET /api/workspaces/{id}/works/{workId}/releases/{releaseId}/package` | A release's files as a ZIP, for editors, with or without a publishing right |
+| `PATCH /api/workspaces/{id}/works/{workId}/releases/{releaseId}` | `{version, notes}`: a release's version label and notes ([above](#release-versions-and-notes)); answers the release as the studio lists it |
+| `GET /api/workspaces/{id}/works/{workId}/people`, `DELETE …/people/{shareId}` | The people the game is shared with; revoke one by id |
 | `GET\|POST …/people/invitations`, `DELETE …/people/invitations/{invitationId}`, `POST …/{invitationId}/renew` | Share invitations: list the pending ones and those somebody asks to renew, create (`201` with `token` and `link`, shown once, and `emailed`), withdraw, renew |
-| `GET /api/share-invitations`, `POST /api/share-invitations/{id}/accept`, `…/decline`, `…/ask` | The caller's share invitations; accept with `{token}` (answers `{gameId, expiresAt}`), decline, ask for a new one |
-| `GET /api/me/shares` | The titles shared with the caller that are online: `{gameId, gameTitle, kind, sharedBy, expiresAt}` each |
+| `GET /api/share-invitations`, `POST /api/share-invitations/{id}/accept`, `…/decline`, `…/ask` | The caller's share invitations; accept with `{token}` (answers `{workId, expiresAt}`), decline, ask for a new one |
+| `GET /api/me/shares` | The titles shared with the caller that are online: `{workId, workTitle, sharedBy, expiresAt}` each |
 | `GET /api/settings`, `PUT /api/settings/{key}` `{value}` | What the caller decided in their [settings](#settings), and what is the same in every app. Accounts keeps it. A `null` goes back to the default. Not for API keys |
 | `POST /api/me/data/delete` | `{confirm}`: deletes the caller's Ayrport data ([contracts](contracts.md#player-data)) |
 | `POST /api/reports` | `{kind, id, category, reason}`: reports a `title`, `comment` or `collection` ([moderation](#moderation)) |
@@ -571,7 +571,7 @@ The full API is in [contracts.md](contracts.md).
 ### Game discussion
 
 Each public title and all its previews share one discussion and one
-heart. Use the parent ID for `/api/games/{gameId}/comments`, including reading and listening titles.
+heart. Use the parent ID for `/api/works/{workId}/comments`, including reading and listening titles.
 A reader needs access to the current publication and must have acknowledged any
 required content notice. Guests can read public comments. An interactive sign-in
 is required to write. Scripts, API keys and game frames cannot post on a player's behalf.

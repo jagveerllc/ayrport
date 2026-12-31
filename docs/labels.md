@@ -80,7 +80,7 @@ A change to a published title's labels is live at once.
 In the API, `labels` is an object with one value for each type, and `true` or `false` for a yes or no. `GET /api/config` lists
 the types and values an instance has, without signing in, as `settings.catalog.labels`.
 
-`PUT /api/workspaces/{id}/games/{gameId}` takes `labels` for every title, beside its other
+`PUT /api/workspaces/{id}/works/{workId}` takes `labels` for every title, beside its other
 [details](contracts.md#game-page-details), and so does the request that creates a title:
 
 ```json
@@ -96,6 +96,6 @@ order.
 
 ## Filter by labels
 
-Send one or more `label=type:value` parameters to `GET /api/games`. Use the exact keys
+Send one or more `label=type:value` parameters to `GET /api/works`. Use the exact keys
 configured on this host. A release category such as `category=story` is independent.
 Start a new catalog query when changing either filter.

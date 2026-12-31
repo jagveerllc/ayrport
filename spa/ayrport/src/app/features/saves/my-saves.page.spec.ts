@@ -8,16 +8,16 @@ import { ToastService } from '@jagveerllc/platform/ui';
 import { MySavesPage } from './my-saves.page';
 
 const save = {
-  gameId: 'g-1',
-  gameTitle: 'Space Rocks',
+  workId: 'g-1',
+  workTitle: 'Space Rocks',
   slot: 'main',
   revision: '"r1"',
   updatedAt: '2026-11-01T12:00:00Z',
 };
 const extra = { ...save, slot: 'extra', revision: '"r2"', updatedAt: '2026-11-01T11:00:00Z' };
 const other = {
-  gameId: 'g-2',
-  gameTitle: 'Moon Lander',
+  workId: 'g-2',
+  workTitle: 'Moon Lander',
   slot: 'main',
   revision: '"r3"',
   updatedAt: '2026-11-03T09:00:00Z',
@@ -65,19 +65,19 @@ describe('MySavesPage', () => {
     http.expectOne('/api/me/saves').flush([save, extra, other]);
     await settle();
 
-    const games = Array.from(element.querySelectorAll('article'));
-    expect(games.map((g) => g.querySelector('h3')?.textContent?.trim())).toEqual([
+    const works = Array.from(element.querySelectorAll('article'));
+    expect(works.map((g) => g.querySelector('h3')?.textContent?.trim())).toEqual([
       'Moon Lander',
       'Space Rocks',
     ]);
     expect(
-      Array.from(games[1].querySelectorAll('li')).map(
+      Array.from(works[1].querySelectorAll('li')).map(
         (li) => li.querySelector('.font-mono')?.textContent
       )
     ).toEqual(['extra', 'main']);
-    expect(button(games[1], 'Delete slot main of Space Rocks')).toBeTruthy();
-    expect(button(games[1], 'Delete all saves for Space Rocks')).toBeTruthy();
-    expect(button(games[1], 'Download saves for Space Rocks')).toBeTruthy();
+    expect(button(works[1], 'Delete slot main of Space Rocks')).toBeTruthy();
+    expect(button(works[1], 'Delete all saves for Space Rocks')).toBeTruthy();
+    expect(button(works[1], 'Download saves for Space Rocks')).toBeTruthy();
     expect(element.querySelector('a[href="/me/data"]')).not.toBeNull();
     expect(element.querySelector('[data-testid="saves-cut"]')).toBeNull();
   });
@@ -247,13 +247,13 @@ describe('MySavesPage', () => {
     ) {
       expect(this.download).toBe('ayrport-saves-g1.json');
     });
-    http.expectOne('/api/me/saves').flush([{ ...save, gameId: 'g-1' }]);
+    http.expectOne('/api/me/saves').flush([{ ...save, workId: 'g-1' }]);
     await settle();
 
     button(element, 'Download saves for Space Rocks').click();
     await settle();
     const request = http.expectOne((r) => r.url === '/api/me/saves/export');
-    expect(request.request.params.get('gameId')).toBe('g-1');
+    expect(request.request.params.get('workId')).toBe('g-1');
     request.flush(new Blob(['{"saves":[]}']));
     await settle();
 
@@ -292,8 +292,8 @@ describe('MySavesPage', () => {
       reader.readAsText(blob!);
     });
     expect(JSON.parse(text)).toEqual({
-      gameId: 'g-1',
-      gameTitle: 'Space Rocks',
+      workId: 'g-1',
+      workTitle: 'Space Rocks',
       slot: 'main',
       revision: '"r1"',
       updatedAt: save.updatedAt,

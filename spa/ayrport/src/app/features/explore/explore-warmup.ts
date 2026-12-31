@@ -3,21 +3,21 @@ import { DOCUMENT, DestroyRef, Injectable, effect, inject, untracked } from '@an
 import { Observable, Subscription, shareReplay, timeout } from 'rxjs';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { AuthService } from '@jagveerllc/platform/auth';
-import { thumbnail } from '../games/game-media';
+import { thumbnail } from '../works/work-media';
 import { type ExplorePageResult, isChallenge } from './explore-card';
 import { FeedChoice } from './feed-choice';
 import { Instance } from '@/core/instance';
 import {
   canMoveFrame,
   type Device,
-  GameletLaunchService,
+  PreviewLaunchService,
   MAX_AGE,
   warmCount,
-} from './gamelet-launch';
+} from './preview-launch';
 
 export const FIRST_PAGE = '/api/explore?limit=8';
 
-/** How many games the feed gets ready ahead of time: only the next one where data is likely to cost. */
+/** How many works the feed gets ready ahead of time: only the next one where data is likely to cost. */
 export function feedWarmCount(device: Device): number {
   const net = device.connection;
   if (net?.metered) return 0;
@@ -34,13 +34,13 @@ interface WarmPage {
   artwork?: HTMLImageElement;
 }
 
-/** Keep one shuffle from Home or Games to Explore, never across viewers or unrelated pages. */
+/** Keep one shuffle from Home or Works to Explore, never across viewers or unrelated pages. */
 @Injectable()
 export class ExploreWarmup {
   private readonly document = inject(DOCUMENT);
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
-  private readonly pool = inject(GameletLaunchService);
+  private readonly pool = inject(PreviewLaunchService);
   private readonly device: Device = this.document.defaultView?.navigator ?? {};
   private readonly instance = inject(Instance);
   private readonly choice = inject(FeedChoice);

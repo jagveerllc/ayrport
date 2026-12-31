@@ -19,12 +19,12 @@ public sealed class PublicPeople(AyrportDbContext db, FoundingCatalogOptions? fo
                 db.Set<ExhibitionRecord>().Any(c => c.Owner == p.Sub && c.Visibility == CollectionVisibility.Public && c.HiddenAt == null))
                 .Select(p => p.Id))
         : Titles.Select(g => g.WorkspaceId).Concat(db.Set<Profile>().Where(p => p.Sub != null && (
-            db.Set<GameComment>().Any(c => c.AuthorSubject == p.Sub && c.State == "visible" && c.HiddenAt == null &&
-                Titles.Any(g => g.Id == c.GameId)) ||
+            db.Set<WorkComment>().Any(c => c.AuthorSubject == p.Sub && c.State == "visible" && c.HiddenAt == null &&
+                Titles.Any(g => g.Id == c.WorkId)) ||
             db.Set<ExhibitionRecord>().Any(c => c.Owner == p.Sub && c.Visibility == CollectionVisibility.Public &&
                 c.HiddenAt == null) ||
             db.NamedPlayers.Any(n => n.Subject == p.Sub) &&
-                db.GameScores.Any(s => s.Subject == p.Sub && !s.Preview && Titles.Any(g => g.Id == s.GameId))))
+                db.WorkScores.Any(s => s.Subject == p.Sub && !s.Preview && Titles.Any(g => g.Id == s.WorkId))))
         .Select(p => p.Id));
 
     /// <summary>
@@ -33,6 +33,6 @@ public sealed class PublicPeople(AyrportDbContext db, FoundingCatalogOptions? fo
     public IQueryable<TeamMember> Members => db.Set<Profile>().Where(p => false)
         .Select(p => new TeamMember { ProfileId = p.Id, TeamId = p.Id });
 
-    private IQueryable<GameRecord> Titles => db.Games.Where(g => g.IsPublished && g.Audience == GameAudience.Public &&
+    private IQueryable<WorkRecord> Titles => db.Works.Where(g => g.IsPublished && g.Audience == WorkAudience.Public &&
         g.HiddenAt == null && g.RetiredAt == null);
 }

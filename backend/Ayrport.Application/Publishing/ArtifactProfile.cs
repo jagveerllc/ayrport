@@ -110,7 +110,7 @@ public sealed partial record ArtifactProfile(string Action, IReadOnlyList<string
             throw Invalid($"shared must list 1 to {ArtifactPreview.MaxShared} files of the release.");
         var paths = values.EnumerateArray().Select(v => v.GetString()!).ToArray();
         if (paths.Distinct(StringComparer.Ordinal).Count() != paths.Length || paths.Any(path =>
-                path is "" or GamePackageManifest.EntryPoint or GamePackageManifest.FileName ||
+                path is "" or WorkPackageManifest.EntryPoint or WorkPackageManifest.FileName ||
                 path.StartsWith("previews/", StringComparison.Ordinal)))
             throw Invalid("shared must name each file once, and neither a page of a preview nor the manifest.");
         return paths.AsReadOnly();

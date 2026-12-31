@@ -19,7 +19,7 @@ const TOOLS = [
     use: 'Unzip into a Godot 4 project to use the SDK and package Web exports.',
   },
   {
-    file: 'sdk/ayrport-sample-game.zip',
+    file: 'sdk/ayrport-sample-work.zip',
     name: 'Sample game',
     use: 'A small game that uses every service. Read it, or upload it as it is.',
   },

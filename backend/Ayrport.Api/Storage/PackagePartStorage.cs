@@ -13,7 +13,7 @@ public sealed partial class PackageUploadStorage
         CancellationToken ct)
     {
         var paths = Local ? services.GetRequiredService<StoragePaths>() : null;
-        var bucket = Local ? null : services.GetRequiredService<GcsGameStorage>();
+        var bucket = Local ? null : services.GetRequiredService<GcsWorkStorage>();
         using var turn = await scratchRoom.EnterAsync(AssemblyScratch.Wait, ct);
         if (turn is null)
             return new(PackageStoreOutcome.Busy);
@@ -32,7 +32,7 @@ public sealed partial class PackageUploadStorage
                     try
                     {
                         if (bucket != null)
-                            await bucket.DownloadAsync(bucket.UploadBucket, GcsGameStorage.PartKey(key), destination, ct);
+                            await bucket.DownloadAsync(bucket.UploadBucket, GcsWorkStorage.PartKey(key), destination, ct);
                         else
                         {
                             await using var part = File.OpenRead(paths!.Part(key));
@@ -58,7 +58,7 @@ public sealed partial class PackageUploadStorage
                     file.Position = 0;
                     if (!await bucket.TryCreateSourceAsync(uploadId, file, ct))
                         return new(PackageStoreOutcome.Conflict);
-                    return new(PackageStoreOutcome.Stored, bytes, sha256, GcsGameStorage.SourceKey(uploadId));
+                    return new(PackageStoreOutcome.Stored, bytes, sha256, GcsWorkStorage.SourceKey(uploadId));
                 }
             }
             var upload = paths!.Upload(uploadId);
@@ -99,7 +99,7 @@ public sealed partial class PackageUploadStorage
                     // LocalUploadCleanupWorker retries abandoned part cleanup.
                 }
             }
-            else await DeleteSourceAsync(GcsGameStorage.PartKey(key), timeout.Token);
+            else await DeleteSourceAsync(GcsWorkStorage.PartKey(key), timeout.Token);
         }
     }
 }

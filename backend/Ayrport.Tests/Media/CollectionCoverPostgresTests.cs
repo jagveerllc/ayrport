@@ -13,7 +13,7 @@ using MediatR;
 using Jagveer.Platform.Runtime.Profiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using static Ayrport.Tests.Media.GameMediaApi;
+using static Ayrport.Tests.Media.WorkMediaApi;
 
 namespace Ayrport.Tests.Media;
 
@@ -21,7 +21,7 @@ namespace Ayrport.Tests.Media;
 public sealed class CollectionCoverPostgresTests
 {
     /// <summary>The API with people who have a handle: only they share something.</summary>
-    private static async Task<GameMediaApi> OpenAsync()
+    private static async Task<WorkMediaApi> OpenAsync()
     {
         var api = await StartAsync();
         foreach (var person in new[] { Owner, Stranger })
@@ -29,32 +29,32 @@ public sealed class CollectionCoverPostgresTests
         return api;
     }
 
-    private static async Task<Guid> SaveAsync(GameMediaApi api, string visibility = "public", string subject = Owner)
+    private static async Task<Guid> SaveAsync(WorkMediaApi api, string visibility = "public", string subject = Owner)
     {
         var id = Guid.NewGuid();
         await ChangeAsync(api, id, visibility, 0, subject);
         return id;
     }
 
-    private static async Task ChangeAsync(GameMediaApi api, Guid id, string visibility, int revision, string subject = Owner)
+    private static async Task ChangeAsync(WorkMediaApi api, Guid id, string visibility, int revision, string subject = Owner)
     {
         using var saved = await api.SendAsync(HttpMethod.Put, $"/api/collections/{id}", subject,
             JsonContent.Create(new { title = "Coast", visibility, revision, items = Array.Empty<object>() }));
         Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
     }
 
-    private static Task<HttpResponseMessage> UploadAsync(GameMediaApi api, Guid id, byte[] file, string? altText = "A lighthouse",
+    private static Task<HttpResponseMessage> UploadAsync(WorkMediaApi api, Guid id, byte[] file, string? altText = "A lighthouse",
         string subject = Owner) =>
         api.SendAsync(HttpMethod.Put, $"/api/collections/{id}/cover", subject, Form(file, "", altText));
 
-    private static async Task<JsonElement> ReadAsync(GameMediaApi api, Guid id, string? subject = Owner)
+    private static async Task<JsonElement> ReadAsync(WorkMediaApi api, Guid id, string? subject = Owner)
     {
         using var response = await api.GetAsync($"/api/collections/{id}", subject);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    private static async Task<string> ReadyAsync(GameMediaApi api, Guid id, byte[]? file = null)
+    private static async Task<string> ReadyAsync(WorkMediaApi api, Guid id, byte[]? file = null)
     {
         using (var upload = await UploadAsync(api, id, file ?? TestImages.Png(1280, 720)))
             Assert.Equal(HttpStatusCode.Accepted, upload.StatusCode);
@@ -84,7 +84,7 @@ public sealed class CollectionCoverPostgresTests
         Assert.Equal(1, cover.GetProperty("revision").GetInt64());
         await api.DbAsync(async db =>
         {
-            var work = await PlayableGames.SeedAsync(db, api.Accounts.Personal(Owner), GameAudience.Public);
+            var work = await PlayableWorks.SeedAsync(db, api.Accounts.Personal(Owner), WorkAudience.Public);
             await db.Set<ExhibitionRecord>().Where(c => c.Id == id).ExecuteUpdateAsync(set => set.SetProperty(c => c.WorkIds, new[] { work }));
         });
         using (var list = await api.GetAsync("/api/collections", null))
@@ -177,7 +177,7 @@ public sealed class CollectionCoverPostgresTests
             Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
         Assert.Equal(0, await api.ProcessAllAsync());
         Assert.Equal(2, await api.SweepAsync());
-        Assert.Equal(0, await api.DbAsync(db => db.GameMedia.CountAsync()));
+        Assert.Equal(0, await api.DbAsync(db => db.WorkMedia.CountAsync()));
         Assert.Empty(Directory.EnumerateFiles(api.Root, "*", SearchOption.AllDirectories));
     }
 
@@ -212,11 +212,11 @@ public sealed class CollectionCoverPostgresTests
     public async Task The_owner_of_covers_takes_turns_with_the_workspaces()
     {
         await using var api = await OpenAsync();
-        var game = await api.CreateGameAsync(Domain.Access.GameAudience.Private, published: false);
-        foreach (var _ in new int[3]) using (await api.UploadAsync(game, TestImages.Png(640, 360))) { }
+        var work = await api.CreateWorkAsync(Domain.Access.WorkAudience.Private, published: false);
+        foreach (var _ in new int[3]) using (await api.UploadAsync(work, TestImages.Png(640, 360))) { }
         foreach (var _ in new int[2]) using (await UploadAsync(api, await SaveAsync(api, "private"), TestImages.Png(640, 360))) { }
         var turns = await api.DbAsync(db => ProcessingTurns.NextAsync(db, 4, CancellationToken.None));
-        var covers = await api.DbAsync(db => db.GameMedia.Where(m => m.Kind == GameMediaKind.Cover).Select(m => m.Id).ToListAsync());
+        var covers = await api.DbAsync(db => db.WorkMedia.Where(m => m.Kind == WorkMediaKind.Cover).Select(m => m.Id).ToListAsync());
         Assert.Equal([false, true, false, true], turns.Select(turn => covers.Contains(turn.Id)));
     }
 }

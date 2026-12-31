@@ -25,7 +25,7 @@ public sealed class ConnectorSalesTests : ConnectorWorkshop
     {
         var titleId = (await Call("ayrport_save_artifact", new { title = "Tide", files = new[] { new { path = "index.html", content = "<p>The sea turns.</p>" } } })).GetProperty("titleId").GetGuid();
         Task<JsonElement> Read() => Call("ayrport_title", new { titleId });
-        Task Costs(bool paid, long cents) => DbAsync(db => db.Games.Where(g => g.Id == titleId).ExecuteUpdateAsync(set => set
+        Task Costs(bool paid, long cents) => DbAsync(db => db.Works.Where(g => g.Id == titleId).ExecuteUpdateAsync(set => set
             .SetProperty(g => g.CreatorSale, paid).SetProperty(g => g.CreatorPrice, cents).SetProperty(g => g.CreatorProduct, "ayrport")));
         static string? Price(JsonElement title) => title.GetProperty("price").GetString();
 
@@ -72,13 +72,13 @@ public sealed class ConnectorSalesTests : ConnectorWorkshop
         // It stays a private draft at its last price, and publishing it is the owner's.
         await DbAsync(async db =>
         {
-            var draft = await db.Games.AsNoTracking().SingleAsync(g => g.Id == titleId);
-            Assert.Equal((true, 300L, false, GameAudience.Private), (draft.CreatorSale, draft.CreatorPrice, draft.IsPublished, draft.Audience));
+            var draft = await db.Works.AsNoTracking().SingleAsync(g => g.Id == titleId);
+            Assert.Equal((true, 300L, false, WorkAudience.Private), (draft.CreatorSale, draft.CreatorPrice, draft.IsPublished, draft.Audience));
         });
         Assert.Contains("has a price", await ConnectorApi.RefusalAsync(mcp, "ayrport_publish", new { titleId, stateToken = await Token(), audience = "Public" }));
 
         // Whoever got it for free before finds no price on it all of a sudden.
-        await DbAsync(db => db.Games.Where(g => g.Id == titleId).ExecuteUpdateAsync(set => set
+        await DbAsync(db => db.Works.Where(g => g.Id == titleId).ExecuteUpdateAsync(set => set
             .SetProperty(g => g.CreatorSale, false).SetProperty(g => g.CreatorPrice, 0).SetProperty(g => g.FirstPublishedAt, DateTimeOffset.UtcNow)));
         await Refused("never public", 3);
     }

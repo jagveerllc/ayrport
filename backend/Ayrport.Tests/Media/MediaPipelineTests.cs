@@ -66,7 +66,7 @@ public sealed class MediaPipelineTests : IDisposable
                      [("../full.webp", 10)],
                      [("nested/full.webp", 10)],
                      [("full.webp", 10), ("full.webp", 10)],
-                     [("full.webp", (int)GameMediaLimits.MaxRenditionBytes + 1)]
+                     [("full.webp", (int)WorkMediaLimits.MaxRenditionBytes + 1)]
                  })
         {
             var tar = await TarAsync(entries);

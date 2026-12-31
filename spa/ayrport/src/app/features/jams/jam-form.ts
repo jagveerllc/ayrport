@@ -11,7 +11,7 @@ function localTime(value: string | undefined): string {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
-/** An operator's form for a new game jam, or for the one it gets. */
+/** An operator's form for a new work jam, or for the one it gets. */
 @Component({
   selector: 'app-jam-form',
   imports: [FormsModule],

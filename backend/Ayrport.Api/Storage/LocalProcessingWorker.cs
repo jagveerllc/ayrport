@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 namespace Ayrport.Api.Storage;
 
 /// <summary>
-/// Development-only processor runner, for game packages and game media in turn. The child receives no
+/// Development-only processor runner, for work packages and work media in turn. The child receives no
 /// application environment. Hosted processing uses a separate restricted Job with one-upload object capabilities.
 /// Every status change is conditional on the status read (<see cref="UploadTransitions"/>), as hosted processing's.
 /// </summary>
@@ -40,9 +40,9 @@ public sealed class LocalProcessingWorker(
         var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
         var committer = ReleaseCommitter.For(scope.ServiceProvider, clock, logger);
         var stale = clock.GetUtcNow().AddMinutes(-10);
-        var upload = await db.GameUploads.AsNoTracking()
-            .Where(u => u.Status == GameUploadStatus.Pending ||
-                u.Status == GameUploadStatus.Processing && u.StartedAt < stale)
+        var upload = await db.WorkUploads.AsNoTracking()
+            .Where(u => u.Status == WorkUploadStatus.Pending ||
+                u.Status == WorkUploadStatus.Processing && u.StartedAt < stale)
             .OrderBy(u => u.CreatedAt).FirstOrDefaultAsync(ct);
         if (upload is null) return false;
         // Taken as found, or not at all: it may have expired or been taken since.
@@ -67,14 +67,14 @@ public sealed class LocalProcessingWorker(
             }
             var package = await ProcessedOutputVerifier.VerifyAsync(releaseDirectory, upload.ArchiveSha256, ct);
             package.Declarations.RequireArtifact();
-            // Compressed copies of the verified files, before the quota lock: it takes seconds for a large game.
+            // Compressed copies of the verified files, before the quota lock: it takes seconds for a large work.
             var brotli = await EncodeAsync(releaseId, releaseDirectory, package, ct);
             var rights = await committer.RightsAsync(upload, ct);
             await using var commit = await db.Database.BeginTransactionAsync(ct);
             await committer.CommitAsync(upload, package, brotli, Path.GetRelativePath(paths.Root, releaseDirectory),
                 rights, ct);
             await commit.CommitAsync(ct);
-            logger.LogInformation("Validated upload {UploadId} for game {GameId}", upload.Id, upload.GameId);
+            logger.LogInformation("Validated upload {UploadId} for work {WorkId}", upload.Id, upload.WorkId);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (AccountsUnavailableException error)
@@ -94,7 +94,7 @@ public sealed class LocalProcessingWorker(
             }
             // Its files belong to no release, unless only the answer to the commit got lost. A shutdown right after
             // the failure was recorded doesn't leave them for the cleanup worker.
-            if (!await db.GameReleases.AnyAsync(r => r.Id == upload.Id, CancellationToken.None)) DeleteFiles(upload.Id);
+            if (!await db.WorkReleases.AnyAsync(r => r.Id == upload.Id, CancellationToken.None)) DeleteFiles(upload.Id);
         }
         return true;
     }

@@ -42,7 +42,7 @@ async function open(address = '/', config: TestInstance = {}) {
     providers: [
       provideRouter([
         { path: '', component: Host },
-        { path: 'w/:slug/games/:id', component: Title },
+        { path: 'w/:slug/works/:id', component: Title },
       ]),
       provideHttpClient(),
       provideHttpClientTesting(),
@@ -109,9 +109,9 @@ describe('StudioTitles', () => {
       customization: on ? {} : withoutAuthoring,
     });
     await answer([title('a'), title('b', { isHidden: true })]);
-    expect(element.querySelector('a[href="/w/arcade/games/a"]')?.textContent).toContain('Manage');
-    expect(!!element.querySelector('a[href="/w/arcade/games/a/edit"]')).toBe(on);
-    expect(element.querySelector('a[href="/w/arcade/games/b/edit"]')).toBeNull();
+    expect(element.querySelector('a[href="/w/arcade/works/a"]')?.textContent).toContain('Manage');
+    expect(!!element.querySelector('a[href="/w/arcade/works/a/edit"]')).toBe(on);
+    expect(element.querySelector('a[href="/w/arcade/works/b/edit"]')).toBeNull();
   });
 
   it('shows a page of the titles, how many there are, and links to the other pages', async () => {
@@ -122,7 +122,7 @@ describe('StudioTitles', () => {
     });
     expect(shown()).toEqual(['Title a', 'Title b']);
     expect(count(element)).toBe('1–2 of 912 titles');
-    expect(element.querySelector('a[href="/w/arcade/games/b"]')!.textContent).toContain('Manage');
+    expect(element.querySelector('a[href="/w/arcade/works/b"]')!.textContent).toContain('Manage');
     const pagers = [...element.querySelectorAll('nav')];
     expect(pagers.map((nav) => nav.getAttribute('aria-label'))).toEqual([
       'Pages, above the titles',
@@ -291,7 +291,7 @@ describe('StudioTitles', () => {
     await answer([title('b'), title('c')], 60);
     element.querySelector<HTMLElement>('[data-title="c"]')!.click();
     await settle();
-    expect(address()).toBe('/w/arcade/games/c');
+    expect(address()).toBe('/w/arcade/works/c');
 
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;

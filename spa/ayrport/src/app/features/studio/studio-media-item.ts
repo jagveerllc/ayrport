@@ -10,7 +10,7 @@ import {
   MediaSrcDirective,
   kindLabel,
   thumbnail,
-} from '@/features/games/game-media';
+} from '@/features/works/work-media';
 import { type MediaLimits, type StudioMedia, processingErrorMessage } from './studio-media';
 
 /** One image in the studio's list: how its check went, its text, its place in the gallery and its removal. */
@@ -146,7 +146,7 @@ export class StudioMediaItemComponent {
   private readonly http = inject(HttpClient);
   private readonly toast = inject(ToastService);
   readonly item = input.required<StudioMedia>({ alias: 'appStudioMediaItem' });
-  /** `/api/workspaces/{workspaceId}/games/{gameId}/media`. */
+  /** `/api/workspaces/{workspaceId}/works/{workId}/media`. */
   readonly base = input.required<string>();
   readonly limits = input.required<MediaLimits>();
   readonly canEdit = input(false);

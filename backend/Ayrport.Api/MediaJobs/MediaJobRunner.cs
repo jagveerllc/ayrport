@@ -166,7 +166,7 @@ internal sealed class MediaJobRunner(AyrportDbContext db, MediaJobAccess access,
         await CommitAsync(ct);
     }
 
-    private static JobOwner Owner(MediaJob job) => new(job.WorkspaceId, job.GameId, job.Subject);
+    private static JobOwner Owner(MediaJob job) => new(job.WorkspaceId, job.WorkId, job.Subject);
 
     private Task<DateTimeOffset> NowAsync(CancellationToken ct) =>
         db.Database.SqlQuery<DateTimeOffset>($"SELECT clock_timestamp() AS \"Value\"").SingleAsync(ct);

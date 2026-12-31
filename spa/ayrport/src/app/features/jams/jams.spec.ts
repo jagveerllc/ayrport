@@ -26,7 +26,7 @@ const JAM: Jam = {
 };
 
 const entry = (id: string, more: Partial<JamEntry> = {}): JamEntry => ({
-  game: { id, slug: id, title: `Game ${id}`, description: '' },
+  work: { id, slug: id, title: `Game ${id}`, description: '' },
   mine: false,
   voted: false,
   votes: null,
@@ -120,7 +120,7 @@ describe('Game jams', () => {
     TestBed.resetTestingModule();
     expect(banner(JamBanner, [{ phase: 'over' }])).toBeNull();
     TestBed.resetTestingModule();
-    // The Games page still leads to the results.
+    // The Works page still leads to the results.
     expect(banner(JamBanner, [{ phase: 'over' }], true)!.getAttribute('href')).toBe('/jams');
   });
 
@@ -141,7 +141,7 @@ describe('Game jams', () => {
     ]);
     button('Take out')!.click();
     await change('DELETE', '/entries/g2', details({ enterable }));
-    expect(page.querySelector('app-game-tile')).toBeNull();
+    expect(page.querySelector('app-catalog-tile')).toBeNull();
   });
 
   it('votes, takes a vote back, and stops at the last one', async () => {
@@ -153,7 +153,7 @@ describe('Game jams', () => {
       )
     );
     const votes = () => [...page.querySelectorAll<HTMLButtonElement>('[aria-pressed]')];
-    // Their own game has no button.
+    // Their own work has no button.
     expect(votes()).toHaveLength(2);
     votes()[0].click();
     await change(

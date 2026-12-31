@@ -3,7 +3,7 @@ import { formatDate } from '@jagveerllc/platform/i18n';
 import {
   formatCount,
   formatDuration,
-  type GamePlayStats,
+  type WorkPlayStats,
   PLAY_WORDS,
   type PlayShare,
 } from './play-stats';
@@ -29,7 +29,7 @@ interface Share {
   percent: number;
 }
 
-/** What stands behind a title's plays: how people came, their devices, how each version did, and where a game's scripts failed. */
+/** What stands behind a title's plays: how people came, their devices, how each version did, and where a work's scripts failed. */
 @Component({
   selector: 'app-studio-play-details',
   template: `
@@ -127,7 +127,7 @@ interface Share {
   `,
 })
 export class StudioPlayDetails {
-  readonly stats = input.required<GamePlayStats>();
+  readonly stats = input.required<WorkPlayStats>();
 
   protected readonly count = formatCount;
   protected readonly words = PLAY_WORDS;

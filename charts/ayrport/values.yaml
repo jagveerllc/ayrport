@@ -145,7 +145,7 @@ config:
     # Builds of games whose workspace's publishing right ended.
     lapsedPublishingDays: null
     # Builds of titles a moderator has hidden.
-    hiddenGamesDays: null
+    hiddenWorksDays: null
     # Releases that are no longer active.
     inactiveReleasesDays: null
     # Package and image uploads that never finished processing.
@@ -411,7 +411,7 @@ frontend:
   apiUpstream: ""
   # Extra Content-Security-Policy sources, added to those the chart derives:
   # connect-src gets the origin of who signs people in,
-  # and it and frame-src get the game origins (gameContent).
+  # and it and frame-src get the game origins (workContent).
   csp:
     connectSrc: []
     frameSrc: []
@@ -539,11 +539,11 @@ processor:
     requestsMemory: 8Gi
     limitsMemory: 8Gi
 
-# Game delivery (GameDelivery:*). Each launch gets its own browser origin,
+# Game delivery (WorkDelivery:*). Each launch gets its own browser origin,
 # <scheme>://g-l<launch id>.<rootDomain>, served by the backend and framed only
 # by the app. Needs wildcard DNS and a wildcard TLS certificate for
 # *.<rootDomain>; the chart adds the wildcard host to its Ingress or HTTPRoute.
-gameContent:
+workContent:
   enabled: false
   # A domain of its own, e.g. games.example.com: never the app's host or a
   # parent of it.
@@ -576,7 +576,7 @@ gameContent:
 
 # Routes /api, /mcp and /.well-known/oauth-protected-resource to the
 # backend, other app paths to the frontend, and the
-# wildcard game host (gameContent) to the backend. Health endpoints aren't
+# wildcard game host (workContent) to the backend. Health endpoints aren't
 # exposed: probes reach the pods directly.
 ingress:
   enabled: false
@@ -593,7 +593,7 @@ ingress:
   tls: []
 
 # Gateway API HTTPRoute with the same routing as the Ingress. The game
-# content route is a second HTTPRoute for *.<gameContent.rootDomain>.
+# content route is a second HTTPRoute for *.<workContent.rootDomain>.
 httpRoute:
   enabled: false
   annotations: {}

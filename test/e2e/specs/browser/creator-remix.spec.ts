@@ -3,7 +3,7 @@ import { expectAccessible } from '../../lib/axe.ts';
 import { config, signedIn } from '../../lib/browser-app.ts';
 
 const source = {
-  grantId: 'invite', sourceGameId: 'origin', releaseId: 'release-2',
+  grantId: 'invite', sourceWorkId: 'origin', releaseId: 'release-2',
   title: 'Evening Rain', slug: 'evening-rain', credit: 'Harbor Press',
   termsVersion: 'pilot-1', terms: 'Publish for free with the required credit on this installation only.',
   components: ['Editable web project', 'Source files'], digest: 'b'.repeat(64),
@@ -13,7 +13,7 @@ const project = {
   files: [{ path: 'index.html', text: '<p>Rain on the jetty.</p>' }],
 };
 const team = { id: 'team', name: 'Arcade', slug: 'arcade', role: 'Owner', kind: 'Team', canPublish: true };
-const base = '/api/workspaces/team/games/';
+const base = '/api/workspaces/team/works/';
 const item = {
   workspaceId: 'team', description: '', isHidden: false, suitability: 'general',
   stateToken: 'first', metadataRevision: 1, liveMetadataRevision: 1, contentNotes: '', tags: [],
@@ -101,7 +101,7 @@ test('a phone editor reviews the release, consents per workspace and retries the
   await create.click();
   await expect(review.getByRole('alert').filter({ hasText: /unavailable/ })).toBeVisible();
   await create.click();
-  await expect(page).toHaveURL('/w/arcade/games/copy/edit');
+  await expect(page).toHaveURL('/w/arcade/works/copy/edit');
   await page.getByRole('button', { name: 'Files & code' }).click();
   const text = page.getByRole('textbox', { name: 'Edit index.html' });
   await expect(text).toHaveValue('<p>Rain on the jetty.</p>');
@@ -128,25 +128,25 @@ test('a phone editor reviews the release, consents per workspace and retries the
 
 test('an owner reviews a web artifact and can still withdraw while new remixes are paused', async ({ page, context }) => {
   await signedIn(context);
-  const game = base + 'origin';
+  const work = base + 'origin';
   const responses: Record<string, unknown> = {
     '/api/config': settings(true),
     '/api/workspaces': [team],
-    [game]: {
+    [work]: {
       ...item, id: 'origin', title: source.title, slug: source.slug,
       audience: 'Public', isPublished: true, hasValidatedRelease: true, activeReleaseId: 'release-2',
     },
-    [game + '/releases']: [{ id: 'release-2', createdAt: '2026-09-02T12:00:00Z', version: '2' }],
-    [game + '/retention']: { releases: [] },
-    [game + '/media']: { items: [] },
-    [game + '/achievements']: { achievements: [] },
+    [work + '/releases']: [{ id: 'release-2', createdAt: '2026-09-02T12:00:00Z', version: '2' }],
+    [work + '/retention']: { releases: [] },
+    [work + '/media']: { items: [] },
+    [work + '/achievements']: { achievements: [] },
   };
   let grant: string | null = null;
   let paused = false;
   await context.route('**/api/**', route => {
     const request = route.request();
     const { pathname, searchParams } = new URL(request.url());
-    if (pathname === game + '/remix') {
+    if (pathname === work + '/remix') {
       if (request.method() === 'POST') {
         expect(request.postDataJSON()).toEqual({
           releaseId: 'release-2', digest: source.digest, termsVersion: source.termsVersion, terms: source.terms,
@@ -167,7 +167,7 @@ test('an owner reviews a web artifact and can still withdraw while new remixes a
     expect(request.method()).toBe('GET');
     return route.fulfill({ json: responses[pathname] ?? [] });
   });
-  await page.goto('/w/arcade/games/origin#remix');
+  await page.goto('/w/arcade/works/origin#remix');
   await page.getByRole('button', { name: 'Review remix offer' }).click();
   await page.getByText('Review editable source').click();
   await expect(page.getByText(/artifact-v1/)).toBeVisible();
@@ -183,7 +183,7 @@ test('an owner reviews a web artifact and can still withdraw while new remixes a
   await expect(page.getByText(/Permanent credit/)).toContainText('Skyline');
   expect(grant).toBe('grant-1');
   responses['/api/config'] = settings(false);
-  responses[game] = { ...(responses[game] as object), hasRemixGrant: true };
+  responses[work] = { ...(responses[work] as object), hasRemixGrant: true };
   paused = true;
   await page.reload();
   await page.getByRole('button', { name: 'Manage offer' }).click();

@@ -69,7 +69,7 @@ public sealed class PrivateTestPostgresTests
         Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
     }
 
-    private sealed class Running(GameMediaApi api, WebApplicationFactory<Program> server, HttpClient client) : IAsyncDisposable
+    private sealed class Running(WorkMediaApi api, WebApplicationFactory<Program> server, HttpClient client) : IAsyncDisposable
     {
         public string Cookie { get; private set; } = "";
         public string SetCookie { get; private set; } = "";
@@ -77,18 +77,18 @@ public sealed class PrivateTestPostgresTests
 
         public static async Task<Running> StartAsync(int files = 1000)
         {
-            var api = await GameMediaApi.StartAsync(projects: true);
-            var game = await api.CreateGameAsync(GameAudience.Team, published: false);
+            var api = await WorkMediaApi.StartAsync(projects: true);
+            var work = await api.CreateWorkAsync(WorkAudience.Team, published: false);
             var server = api.KeyServer(new()
             {
-                ["Projects:Enabled"] = "true", ["GameDelivery:Enabled"] = "true", ["GameDelivery:Scheme"] = "https",
-                ["GameDelivery:RootDomain"] = "games.example.test", ["GameDelivery:AppOrigin"] = "https://app.example.test"
-            }).WithWebHostBuilder(builder => builder.UseTestSubject(GameMediaApi.Owner).ConfigureTestServices(services =>
+                ["Projects:Enabled"] = "true", ["WorkDelivery:Enabled"] = "true", ["WorkDelivery:Scheme"] = "https",
+                ["WorkDelivery:RootDomain"] = "games.example.test", ["WorkDelivery:AppOrigin"] = "https://app.example.test"
+            }).WithWebHostBuilder(builder => builder.UseTestSubject(WorkMediaApi.Owner).ConfigureTestServices(services =>
                 services.AddSingleton(new SubjectRateLimits(files, 1, TimeSpan.FromHours(1)))));
             var client = server.CreateClient(new() { AllowAutoRedirect = false, HandleCookies = false });
             var running = new Running(api, server, client);
 
-            var draft = $"/api/workspaces/{api.WorkspaceId}/games/{game}/draft";
+            var draft = $"/api/workspaces/{api.WorkspaceId}/works/{work}/draft";
             var sha = Convert.ToHexStringLower(SHA256.HashData(Sound));
             using (var stored = await client.PutAsync($"{draft}/files/{sha}", new ByteArrayContent(Sound)))
                 Assert.Equal(HttpStatusCode.NoContent, stored.StatusCode);
@@ -108,7 +108,7 @@ public sealed class PrivateTestPostgresTests
             using var saved = await client.SendAsync(save);
             Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
             var revision = (await saved.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("revision").GetGuid();
-            using var begun = await client.PostAsJsonAsync($"/api/workspaces/{api.WorkspaceId}/games/{game}/builds",
+            using var begun = await client.PostAsJsonAsync($"/api/workspaces/{api.WorkspaceId}/works/{work}/builds",
                 new { revision, releaseRevision = "1" });
             Assert.True(begun.IsSuccessStatusCode, await begun.Content.ReadAsStringAsync());
             var embed = new Uri((await begun.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("embedUrl").GetString()!);

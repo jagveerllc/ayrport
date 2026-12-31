@@ -55,7 +55,7 @@ specs can run again on it.
 | `GODOT_BIN` | `godot` or `godot4` on `PATH` | Godot 4 with its Web export templates; when found, `run.sh` exports the cloud save demo (below) |
 | `E2E_GODOT` | `auto` | `auto`: the Godot scenarios run when Godot is installed and skip otherwise; `require`: a missing or failed export fails the run; `skip`: no export, the scenarios skip |
 | `E2E_GODOT_ZIP` | `test/e2e/.build/cloud-save-demo.zip` | the demo's export, as `godot-export.sh` writes it |
-| `E2E_GAME_ZIPS` | none | other Godot games' ZIPs, separated by `:`, each run through the publish-to-play scenario |
+| `E2E_WORK_ZIPS` | none | other Godot games' ZIPs, separated by `:`, each run through the publish-to-play scenario |
 | `BROWSER_EXECUTABLE` | Playwright's Chromium | another Chromium to run the specs in |
 | `E2E_BROWSERS` | none | `firefox` runs every spec in Firefox too |
 
@@ -115,7 +115,7 @@ a run's time.
 | `player-data` | Your data: deleting with the email typed again; saves, open sessions and shares gone at once, others' data kept, a repeat finding nothing |
 | `profiles` | someone without a handle is refused publishing for everyone, chooses one at Accounts and comes back; a maker's page, a Team's too once it has something public; following, comments under a handle, a name on a scoreboard; a block hides what both made from each other |
 | `publish` | create, upload, preview, publish to Public, play signed in and out, then activate a replacement while existing sessions keep their release; addresses from before redirected to the catalog |
-| `publish-godot` | a real Godot Web export uploaded, previewed, saved and loaded across launches; then each ZIP in `E2E_GAME_ZIPS` |
+| `publish-godot` | a real Godot Web export uploaded, previewed, saved and loaded across launches; then each ZIP in `E2E_WORK_ZIPS` |
 | `retention` | package downloads for editors only; the dates an inactive release and a lapsed workspace's builds go |
 | `saves` | save and load through the bridge, a stale write's conflict and recovery; My saves: export and delete, also after a game goes offline |
 | `services` | two players in one room: durable turns, live events both ways, scores; one loses access mid-session |

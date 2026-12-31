@@ -158,18 +158,18 @@ public sealed partial class AdministrationEndpointsTests
         await using var db = people.Db();
         var workspace = people.Accounts.Team("works", "editor");
         people.Accounts.Publish(workspace);
-        var title = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Snow day");
+        var title = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Snow day");
         var (release, _, digest) = await ApprovedPreview.SeedAsync(db, title);
-        var story = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Spring",
+        var story = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Spring",
             profile: new("read", ["story"], [], [], []));
-        await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "No picture");
-        var mature = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public,
+        await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "No picture");
+        var mature = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public,
             rating: new(ContentRating.Mature, "Injury"));
-        var team = await PlayableGames.SeedAsync(db, workspace, GameAudience.Team);
-        foreach (var id in new[] { title, story, mature, team }) await PlayableGames.PictureAsync(db, id);
+        var team = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Team);
+        foreach (var id in new[] { title, story, mature, team }) await PlayableWorks.PictureAsync(db, id);
 
-        var path = $"/api/games/{title}";
-        Assert.Null((await legacy.GetFromJsonAsync<GameCardView>(path))!.Featured);
+        var path = $"/api/works/{title}";
+        Assert.Null((await legacy.GetFromJsonAsync<WorkView>(path))!.Featured);
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await legacy.PutAsync(path + "/featured", null)).StatusCode);
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await legacy.DeleteAsync(path + "/featured")).StatusCode);
         Assert.Equal(new[] { title, story }.Order(), (await ListAsync(client)).Items.Select(row => row.Id).Order());
@@ -189,7 +189,7 @@ public sealed partial class AdministrationEndpointsTests
         })
             Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(bad)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(Select(row, requestId, reason: new string('a', 501)))).StatusCode);
-        Assert.False(await db.Games.AnyAsync(g => g.IsFeatured));
+        Assert.False(await db.Works.AnyAsync(g => g.IsFeatured));
         Assert.Equal(HttpStatusCode.NotFound,
             (await client.SendAsync(Select(row with { Id = team }, Guid.NewGuid()))).StatusCode);
         people.Accounts.Publish(workspace, DateTimeOffset.UtcNow.AddDays(-1));
@@ -210,11 +210,11 @@ public sealed partial class AdministrationEndpointsTests
         Assert.NotEqual(row.Revision, chosen.Revision);
         Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(Select(row, Guid.NewGuid()))).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(Select(row, requestId, reason: "Changed"))).StatusCode);
-        Assert.True(await db.Games.AnyAsync(g => g.Id == title && g.IsFeatured));
+        Assert.True(await db.Works.AnyAsync(g => g.Id == title && g.IsFeatured));
         Assert.Equal(title, Assert.Single((await ListAsync(client, "?view=featured")).Items).Id);
         Assert.Equal(story, Assert.Single((await ListAsync(client, "?view=available")).Items).Id);
 
-        await db.Games.Where(g => g.Id == title).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
+        await db.Works.Where(g => g.Id == title).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
         Assert.Empty((await ListAsync(client, "?q=Snow")).Items);
         var hidden = (await ListAsync(client)).Items.Single(x => x.Id == title);
         Assert.Equal("Unavailable title", hidden.Values["title"]);
@@ -225,7 +225,7 @@ public sealed partial class AdministrationEndpointsTests
         Assert.Equal(HttpStatusCode.Conflict, (await client.SendAsync(Select(chosen, Guid.NewGuid(), "unfeature"))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Select(hidden, Guid.NewGuid(), "unfeature"))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Select(row, requestId))).StatusCode);
-        Assert.False(await db.Games.AnyAsync(g => g.IsFeatured));
+        Assert.False(await db.Works.AnyAsync(g => g.IsFeatured));
         Assert.Equal(2, await db.FeatureReceipts.CountAsync());
 
         var now = DateTimeOffset.UtcNow;
@@ -242,12 +242,12 @@ public sealed partial class AdministrationEndpointsTests
         await using var db = people.Db();
         var workspace = people.Accounts.Team("works", "editor");
         people.Accounts.Publish(workspace);
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
-        await PlayableGames.PictureAsync(db, game);
+        var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
+        await PlayableWorks.PictureAsync(db, work);
         var row = Assert.Single((await ListAsync(client)).Items);
         var requestId = Guid.NewGuid();
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Select(row, requestId))).StatusCode);
-        await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
+        await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
         var hidden = Assert.Single((await ListAsync(client)).Items);
         var personal = Assert.Single(await people.Accounts.ListAsync(Operator));
         people.Accounts.Delete(personal.Id);
@@ -261,11 +261,11 @@ public sealed partial class AdministrationEndpointsTests
             Select(hidden, Guid.NewGuid(), "unfeature"), Select(row, requestId)
         })
             Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(denied)).StatusCode);
-        Assert.True(await db.Games.AnyAsync(g => g.IsFeatured));
+        Assert.True(await db.Works.AnyAsync(g => g.IsFeatured));
 
         people.Accounts.Join(workspace, Operator, WorkspaceRole.Member);
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Select(hidden, Guid.NewGuid(), "unfeature"))).StatusCode);
-        Assert.False(await db.Games.AnyAsync(g => g.IsFeatured));
+        Assert.False(await db.Works.AnyAsync(g => g.IsFeatured));
     }
 
     [PostgresFact]
@@ -278,8 +278,8 @@ public sealed partial class AdministrationEndpointsTests
         people.Accounts.Publish(workspace);
         for (var i = 1; i <= 26; i++)
         {
-            var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: $"Game {i}");
-            await PlayableGames.PictureAsync(db, game);
+            var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: $"Game {i}");
+            await PlayableWorks.PictureAsync(db, work);
         }
         var first = await ListAsync(client);
         Assert.Equal(25, first.Items.Count);

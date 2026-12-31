@@ -41,7 +41,7 @@ public sealed class ArtifactCommercialTypeTests
     public void An_example_names_one_type(string example, string? expected)
     {
         using var manifest = JsonDocument.Parse(File.ReadAllText(
-            Path.Combine(Repository.Root, "examples", example, GamePackageManifest.FileName)));
+            Path.Combine(Repository.Root, "examples", example, WorkPackageManifest.FileName)));
         var profile = new ArtifactProfile(manifest.RootElement.GetProperty("action").GetString()!,
             [.. manifest.RootElement.GetProperty("categories").EnumerateArray().Select(category => category.GetString()!)], [], [], []);
         Assert.Equal(expected, profile.ProposedType());

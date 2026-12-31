@@ -60,7 +60,7 @@ public sealed class GetCollectionHeadQueryHandler(ISender sender, AppInstance ap
     }
 }
 
-/// <summary><c>GET /api/pages/jams/{id}</c>, for a game jam.</summary>
+/// <summary><c>GET /api/pages/jams/{id}</c>, for a work jam.</summary>
 public sealed record GetJamHeadQuery(Guid Id) : IRequest<PageHead?>;
 
 public sealed class GetJamHeadQueryHandler(IJamStore jams, AppInstance app, TimeProvider clock)

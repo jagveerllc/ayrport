@@ -11,13 +11,13 @@ public sealed class WorkspaceUsageStore(AyrportDbContext db, DownloadMeter downl
 {
     public async Task<WorkspaceUsageCounts> GetAsync(string workspaceId, CancellationToken ct = default)
     {
-        var games = await db.Games.CountAsync(g => g.WorkspaceId == workspaceId && g.RetiredAt == null, ct);
-        var published = await db.Games.CountAsync(g => g.WorkspaceId == workspaceId && g.IsPublished, ct);
+        var works = await db.Works.CountAsync(g => g.WorkspaceId == workspaceId && g.RetiredAt == null, ct);
+        var published = await db.Works.CountAsync(g => g.WorkspaceId == workspaceId && g.IsPublished, ct);
         var offline = await StudioTitle.In(db, workspaceId).CountAsync(StudioTitle.Is(TitleState.Offline), ct);
         // Release files and image renditions, exactly as the retained_bytes_mb checks count them.
         var files = await GetFilesAsync(workspaceId, ct);
         var hidden = await db.Set<Profile>().AnyAsync(p => p.Id == workspaceId && p.Hidden, ct);
-        return new WorkspaceUsageCounts(games, published, offline, files.StoredBytes, files.DownloadedBytes, hidden);
+        return new WorkspaceUsageCounts(works, published, offline, files.StoredBytes, files.DownloadedBytes, hidden);
     }
 
     public async Task<FilesUsage> GetFilesAsync(string workspaceId, CancellationToken ct = default) =>

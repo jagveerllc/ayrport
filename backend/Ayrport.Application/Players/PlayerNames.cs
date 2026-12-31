@@ -6,8 +6,8 @@ using MediatR;
 namespace Ayrport.Application.Players;
 
 /// <summary>
-/// Whether a player shows who they are next to their scores: off until they turn it on, and one choice for every game. Then
-/// games see their handle (<c>getPlayer</c>, <c>leaderboard</c>) and a game's page their profile. Otherwise they are
+/// Whether a player shows who they are next to their scores: off until they turn it on, and one choice for every work. Then
+/// works see their handle (<c>getPlayer</c>, <c>leaderboard</c>) and a work's page their profile. Otherwise they are
 /// anonymous there.
 /// </summary>
 /// <param name="Name">The handle that others see. Null when they see none.</param>

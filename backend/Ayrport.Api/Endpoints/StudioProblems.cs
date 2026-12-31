@@ -1,4 +1,4 @@
-using Ayrport.Application.GameServices;
+using Ayrport.Application.WorkServices;
 using Ayrport.Application.Publishing;
 using Jagveer.Platform.Contracts.Problems;
 
@@ -24,17 +24,17 @@ internal static class StudioProblems
         StudioOutcome.PublisherOffline =>
             ApiProblems.Problem(402, "publishing-plan-required", "This workspace needs a publishing plan to do this.",
                 links: AccountPages.Upgrade),
-        StudioOutcome.PublishedGameEditForbidden => ApiProblems.PublishedGameEditForbidden(),
+        StudioOutcome.PublishedWorkEditForbidden => ApiProblems.PublishedWorkEditForbidden(),
         StudioOutcome.Hidden => ApiProblems.Problem(409, "title-hidden",
             "A moderator has hidden this title, so it can't change.", links: AccountPages.Decisions),
-        StudioOutcome.Conflict => ApiProblems.Problem(409, "game-conflict",
+        StudioOutcome.Conflict => ApiProblems.Problem(409, "work-conflict",
             "This title changed in another session. Reload the page and try again."),
         StudioOutcome.TeamRequired =>
             ApiProblems.Problem(400, "team-required", "Only a Team's titles can be shared with a team."),
         StudioOutcome.AudienceRequired =>
             ApiProblems.Problem(400, "audience-required", "Choose who can play first: people, the team or everyone."),
-        StudioOutcome.PublishedGameLimit =>
-            ApiProblems.Problem(402, "published-game-limit",
+        StudioOutcome.PublishedWorkLimit =>
+            ApiProblems.Problem(402, "published-work-limit",
                 "This workspace has published as many titles as its plan allows.", links: AccountPages.Upgrade),
         StudioOutcome.PublicationConflict =>
             ApiProblems.Problem(409, "publication-conflict",
@@ -53,7 +53,7 @@ internal static class StudioProblems
         StudioOutcome.DraftNeedsRelease => ApiProblems.Problem(409, "draft-needs-version",
             "The Studio draft still references this version. Save the project without that reference or discard the draft first."),
         StudioOutcome.BoardLimit => ApiProblems.Problem(409, "board-limit",
-            $"This game has reached its {GameScores.MaxBoards}-board limit."),
+            $"This game has reached its {WorkScores.MaxBoards}-board limit."),
         StudioOutcome.UploadsUnavailable =>
             ApiProblems.Problem(503, "uploads-unavailable", "Builds can't be uploaded right now. Try again later."),
         StudioOutcome.UploadsBusy =>

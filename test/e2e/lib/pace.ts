@@ -9,7 +9,7 @@ import { STATE_DIR } from './env.ts';
 
 /** The backend's permits per minute, less a margin for calls the browser makes on its own (a reload, say). */
 const LIMITS = {
-  /** POST /api/games/{id}/launch and POST /__session share this pacing limit (30 each). */
+  /** POST /api/works/{id}/launch and POST /__session share this pacing limit (30 each). */
   launch: 26,
   /** POST .../uploads (5). */
   upload: 5,

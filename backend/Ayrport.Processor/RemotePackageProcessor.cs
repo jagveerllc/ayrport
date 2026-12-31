@@ -15,7 +15,7 @@ public static class RemotePackageProcessor
     public const long TarOverheadBytes = 16L * 1024 * 1024;
 
     /// <summary>The worker reads up to 600 MiB.</summary>
-    private const long MaxTarBytes = GamePackageInspector.MaxExpandedBytes + TarOverheadBytes;
+    private const long MaxTarBytes = WorkPackageInspector.MaxExpandedBytes + TarOverheadBytes;
 
     public static async Task ProcessAsync(string sourceUrl, string outputUrl, CancellationToken ct,
         HttpMessageHandler? transport = null)
@@ -41,7 +41,7 @@ public static class RemotePackageProcessor
             {
                 if (response.StatusCode != HttpStatusCode.OK)
                     throw new InvalidDataException("The source object is unavailable.");
-                tooLarge = response.Content.Headers.ContentLength > GamePackageInspector.MaxArchiveBytes;
+                tooLarge = response.Content.Headers.ContentLength > WorkPackageInspector.MaxArchiveBytes;
                 await using var stream = await response.Content.ReadAsStreamAsync(ct);
                 await using var target = new FileStream(archive, FileMode.CreateNew, FileAccess.Write,
                     FileShare.None, 64 * 1024, FileOptions.Asynchronous);
@@ -52,7 +52,7 @@ public static class RemotePackageProcessor
                     var read = await stream.ReadAsync(buffer, ct);
                     if (read == 0) break;
                     total += read;
-                    tooLarge = total > GamePackageInspector.MaxArchiveBytes;
+                    tooLarge = total > WorkPackageInspector.MaxArchiveBytes;
                     if (!tooLarge)
                         await target.WriteAsync(buffer.AsMemory(0, read), ct);
                 }
@@ -62,11 +62,11 @@ public static class RemotePackageProcessor
             PackageProcessingResult processing;
             if (tooLarge)
             {
-                await GamePackageProcessor.WriteRejectionAsync(release, new(PackageRejections.TooLarge), ct);
+                await WorkPackageProcessor.WriteRejectionAsync(release, new(PackageRejections.TooLarge), ct);
                 processing = new(null, PackageRejections.TooLarge);
             }
             else
-                processing = await GamePackageProcessor.ProcessOrRejectAsync(archive, release, ct);
+                processing = await WorkPackageProcessor.ProcessOrRejectAsync(archive, release, ct);
             await using (var file = new FileStream(tar, FileMode.CreateNew, FileAccess.Write,
                 FileShare.None, 64 * 1024, FileOptions.Asynchronous))
             {

@@ -38,7 +38,7 @@ processor's host) is very much in scope.
 
 Deployment choices that matter for security:
 
-- Serve games from a domain of their own (`GameDelivery:RootDomain`), never
+- Serve games from a domain of their own (`WorkDelivery:RootDomain`), never
   the app's host or a parent of it, and never set an authentication cookie for
   a domain shared with game origins.
 - Run processor Jobs in a namespace of their own with the chart's

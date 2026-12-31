@@ -3,7 +3,7 @@ import { testLabels } from './instance.testing';
 import { Labels, labelKeys, titleLabels, withLabel } from './labels';
 
 describe('labels', () => {
-  const games = new Labels(testLabels);
+  const works = new Labels(testLabels);
   const stories = new Labels([
     {
       key: 'style',
@@ -18,14 +18,14 @@ describe('labels', () => {
   ]);
 
   it('names a title’s labels in the operator’s order, a yes by its type and a no not at all', () => {
-    expect(games.named(['multiplayer:true', 'genre:word', 'pace:slow'])).toEqual([
+    expect(works.named(['multiplayer:true', 'genre:word', 'pace:slow'])).toEqual([
       { key: 'genre:word', name: 'Word' },
       { key: 'multiplayer:true', name: 'Multiplayer' },
     ]);
-    expect(games.named(['multiplayer:false'])).toEqual([]);
-    expect(games.brief({ multiplayer: true, genre: 'word' })).toBe('Word');
-    expect(games.brief({ genre: 'gone' })).toBe('');
-    expect(games.brief(undefined)).toBe('');
+    expect(works.named(['multiplayer:false'])).toEqual([]);
+    expect(works.brief({ multiplayer: true, genre: 'word' })).toBe('Word');
+    expect(works.brief({ genre: 'gone' })).toBe('');
+    expect(works.brief(undefined)).toBe('');
   });
 
   it('has a value of each type in the API, and an address’s words in between', () => {
@@ -39,7 +39,7 @@ describe('labels', () => {
     expect(
       stories.chosen(['participation:false', 'style:none', 'style:motion-comic', 'genre:word'])
     ).toEqual(['style:motion-comic', 'participation:false']);
-    expect(games.chosen(['genre:word', 'genre:action'])).toEqual(['genre:action']);
+    expect(works.chosen(['genre:word', 'genre:action'])).toEqual(['genre:action']);
     const [style] = stories.types;
     expect(withLabel(['participation:true', 'style:illustrated'], style, null)).toEqual([
       'participation:true',

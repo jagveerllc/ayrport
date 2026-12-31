@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing';
 import { provideTestInstance } from '@/core/instance.testing';
 import { ExploreWarmup, feedWarmCount, FIRST_PAGE } from './explore-warmup';
-import { GameletLaunchService, MAX_AGE } from './gamelet-launch';
+import { PreviewLaunchService, MAX_AGE } from './preview-launch';
 
 function setup() {
   const auth = new StubAuthProvider();
@@ -57,12 +57,12 @@ describe('Explore preparation on the list of titles', () => {
     const first = {
       mode: 'challenge',
       entry: 'project',
-      gameletId: 'direct',
+      previewId: 'direct',
       warmupAllowed: false,
       cover,
     };
-    const normal = { ...first, gameletId: 'other', warmupAllowed: true };
-    const prepare = vi.spyOn(TestBed.inject(GameletLaunchService), 'prepare');
+    const normal = { ...first, previewId: 'other', warmupAllowed: true };
+    const prepare = vi.spyOn(TestBed.inject(PreviewLaunchService), 'prepare');
     const page = { items: [first, normal], nextCursor: null };
     feed.flush(page);
     expect(prepare).not.toHaveBeenCalled();
@@ -76,11 +76,11 @@ describe('Explore preparation on the list of titles', () => {
     const { http, warmup, feed } = setup();
     Object.assign(document.body, { moveBefore: () => undefined });
     try {
-      const prepare = vi.spyOn(TestBed.inject(GameletLaunchService), 'prepare').mockReturnValue();
+      const prepare = vi.spyOn(TestBed.inject(PreviewLaunchService), 'prepare').mockReturnValue();
       const [moon, sun] = ['moon', 'sun'].map((id) => ({
-        gameId: 'tides',
+        workId: 'tides',
         mode: 'challenge',
-        gameletId: id,
+        previewId: id,
         cover: null,
       }));
       feed.flush({ items: [moon, sun], nextCursor: null });

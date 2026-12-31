@@ -41,7 +41,7 @@ public static class RemixEndpoints
             await sources.OfferAsync(grantId, ct) is { } offer
                 ? Results.Ok(offer) : ApiProblems.NotFound()).LimitCatalog();
 
-        var owner = routes.MapGroup("/workspaces/{workspaceId}/games/{gameId:guid}/remix").RequireAuthorization();
+        var owner = routes.MapGroup("/workspaces/{workspaceId}/works/{workId:guid}/remix").RequireAuthorization();
         owner.MapGet("", PreviewAsync).LimitEdits();
         owner.MapPost("", ApproveAsync).WithMetadata(new RequestSizeLimitAttribute(8192)).LimitTitleChanges();
         owner.MapDelete("", WithdrawAsync).LimitTitleChanges();
@@ -57,18 +57,18 @@ public static class RemixEndpoints
         return Results.Ok(new { activeGrantId, offer = selection?.Offer, sourcePreview });
     }
 
-    private static async Task<IResult> PreviewAsync(string workspaceId, Guid gameId, HttpContext http,
+    private static async Task<IResult> PreviewAsync(string workspaceId, Guid workId, HttpContext http,
         RemixSources sources, AyrportDbContext db, CancellationToken ct)
     {
         if (!await sources.OwnsAsync(workspaceId, http.User.Subject(), ct) ||
-            !await db.Games.AnyAsync(g => g.Id == gameId && g.WorkspaceId == workspaceId && g.RetiredAt == null, ct))
+            !await db.Works.AnyAsync(g => g.Id == workId && g.WorkspaceId == workspaceId && g.RetiredAt == null, ct))
             return ApiProblems.NotFound();
-        var active = await db.RemixGrants.Where(g => g.SourceGameId == gameId && g.WithdrawnAt == null)
+        var active = await db.RemixGrants.Where(g => g.SourceWorkId == workId && g.WithdrawnAt == null)
             .Select(g => (Guid?)g.Id).SingleOrDefaultAsync(ct);
-        return Status(active, await sources.PreviewAsync(workspaceId, gameId, ct));
+        return Status(active, await sources.PreviewAsync(workspaceId, workId, ct));
     }
 
-    private static async Task<IResult> ApproveAsync(string workspaceId, Guid gameId, Approval body, HttpContext http,
+    private static async Task<IResult> ApproveAsync(string workspaceId, Guid workId, Approval body, HttpContext http,
         RemixSources sources, AyrportDbContext db, TimeProvider clock, CancellationToken ct)
     {
         if (http.User.Subject() is not { } actor || !await sources.OwnsAsync(workspaceId, actor, ct))
@@ -81,8 +81,8 @@ public static class RemixEndpoints
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await RemixGrant.LockGrantorAsync(db, actor, ct);
         if (await db.DeletedAccounts.AnyAsync(a => a.Subject == actor, ct)) return ApiProblems.NotFound();
-        await LockAsync(db, workspaceId, gameId, ct);
-        if (await sources.PreviewAsync(workspaceId, gameId, ct) is not { } selection)
+        await LockAsync(db, workspaceId, workId, ct);
+        if (await sources.PreviewAsync(workspaceId, workId, ct) is not { } selection)
             return ApiProblems.NotFound();
         var offer = selection.Offer;
         if (body.ReleaseId != offer.ReleaseId || body.Digest != offer.Digest || body.TermsVersion != offer.TermsVersion ||
@@ -91,7 +91,7 @@ public static class RemixEndpoints
 
         var grant = new RemixGrant
         {
-            Id = Guid.NewGuid(), Grantor = actor, WorkspaceId = workspaceId, SourceGameId = gameId,
+            Id = Guid.NewGuid(), Grantor = actor, WorkspaceId = workspaceId, SourceWorkId = workId,
             ReleaseId = offer.ReleaseId, Credit = credit, TermsVersion = offer.TermsVersion,
             Terms = offer.Terms, Digest = offer.Digest, Components = offer.Components, CreatedAt = clock.GetUtcNow()
         };
@@ -102,14 +102,14 @@ public static class RemixEndpoints
     }
 
     // Withdrawal remains possible when publishing, remix or the original release has been disabled.
-    private static async Task<IResult> WithdrawAsync(string workspaceId, Guid gameId, Guid grantId, HttpContext http,
+    private static async Task<IResult> WithdrawAsync(string workspaceId, Guid workId, Guid grantId, HttpContext http,
         RemixSources sources, AyrportDbContext db, TimeProvider clock, CancellationToken ct)
     {
         var subject = http.User.Subject();
         if (!await sources.OwnsAsync(workspaceId, subject, ct)) return ApiProblems.NotFound();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await LockAsync(db, workspaceId, gameId, ct);
-        var grant = await db.RemixGrants.SingleOrDefaultAsync(g => g.Id == grantId && g.SourceGameId == gameId &&
+        await LockAsync(db, workspaceId, workId, ct);
+        var grant = await db.RemixGrants.SingleOrDefaultAsync(g => g.Id == grantId && g.SourceWorkId == workId &&
             g.WorkspaceId == workspaceId, ct);
         if (grant == null || !await sources.OwnsAsync(workspaceId, subject, ct)) return ApiProblems.NotFound();
         // Any authorized copy carries its own evidence. The withdrawal receipt no longer needs personal details.
@@ -120,8 +120,8 @@ public static class RemixEndpoints
         return Results.NoContent();
     }
 
-    private static Task LockAsync(AyrportDbContext db, string workspaceId, Guid gameId, CancellationToken ct) =>
+    private static Task LockAsync(AyrportDbContext db, string workspaceId, Guid workId, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync($"""
-            SELECT 1 FROM "Games" WHERE "Id" = {gameId} AND "WorkspaceId" = {workspaceId} FOR UPDATE
+            SELECT 1 FROM "Works" WHERE "Id" = {workId} AND "WorkspaceId" = {workspaceId} FOR UPDATE
             """, ct);
 }

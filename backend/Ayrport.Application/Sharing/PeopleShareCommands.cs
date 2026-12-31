@@ -15,24 +15,24 @@ using Microsoft.Extensions.Options;
 namespace Ayrport.Application.Sharing;
 
 /// <summary>
-/// <c>GET /api/workspaces/{workspaceId}/games/{gameId}/people</c>: the game's people shares, for its editors.
+/// <c>GET /api/workspaces/{workspaceId}/works/{workId}/people</c>: the work's people shares, for its editors.
 /// A share made by email shows its address and never the person's subject.
 /// </summary>
-public sealed record ListPeopleSharesQuery(string Subject, string WorkspaceId, Guid GameId)
+public sealed record ListPeopleSharesQuery(string Subject, string WorkspaceId, Guid WorkId)
     : IRequest<ShareResult<IReadOnlyList<PersonShareView>>>;
 
 public sealed class ListPeopleSharesQueryHandler(
-    IGameRepository games, IWorkspaceMemberships memberships, IGameShareRepository shares, TimeProvider clock)
+    IWorkRepository works, IWorkspaceMemberships memberships, IWorkShareRepository shares, TimeProvider clock)
     : IRequestHandler<ListPeopleSharesQuery, ShareResult<IReadOnlyList<PersonShareView>>>
 {
     public async Task<ShareResult<IReadOnlyList<PersonShareView>>> Handle(ListPeopleSharesQuery request,
         CancellationToken cancellationToken)
     {
-        var allowed = await ShareEditors.CheckAsync(games, memberships, null, clock, request.Subject,
-            request.WorkspaceId, request.GameId, cancellationToken);
+        var allowed = await ShareEditors.CheckAsync(works, memberships, null, clock, request.Subject,
+            request.WorkspaceId, request.WorkId, cancellationToken);
         if (allowed != ShareOutcome.Ok)
             return allowed;
-        var grants = await shares.ListGrantsAsync(request.GameId, cancellationToken);
+        var grants = await shares.ListGrantsAsync(request.WorkId, cancellationToken);
         return ShareResult<IReadOnlyList<PersonShareView>>.Ok(grants
             .OrderBy(g => g.Email, StringComparer.Ordinal)
             .Select(g => new PersonShareView(g.Id, g.Email, g.ExpiresAt))
@@ -41,58 +41,58 @@ public sealed class ListPeopleSharesQueryHandler(
 }
 
 /// <summary>
-/// <c>DELETE /api/workspaces/{workspaceId}/games/{gameId}/people/{shareId}</c>: ends a person's access at once.
+/// <c>DELETE /api/workspaces/{workspaceId}/works/{workId}/people/{shareId}</c>: ends a person's access at once.
 /// Taking access away needs an editing role but no publishing plan. An unknown share is already gone (204).
 /// </summary>
-public sealed record RevokePeopleShareCommand(string Caller, string WorkspaceId, Guid GameId, Guid ShareId)
+public sealed record RevokePeopleShareCommand(string Caller, string WorkspaceId, Guid WorkId, Guid ShareId)
     : IRequest<ShareResult<bool>>;
 
 public sealed class RevokePeopleShareCommandHandler(
-    IGameRepository games, IWorkspaceMemberships memberships, IGameShareRepository shares, TimeProvider clock)
+    IWorkRepository works, IWorkspaceMemberships memberships, IWorkShareRepository shares, TimeProvider clock)
     : IRequestHandler<RevokePeopleShareCommand, ShareResult<bool>>
 {
     public async Task<ShareResult<bool>> Handle(RevokePeopleShareCommand request, CancellationToken cancellationToken)
     {
-        var allowed = await ShareEditors.CheckAsync(games, memberships, null, clock, request.Caller,
-            request.WorkspaceId, request.GameId, cancellationToken);
+        var allowed = await ShareEditors.CheckAsync(works, memberships, null, clock, request.Caller,
+            request.WorkspaceId, request.WorkId, cancellationToken);
         if (allowed != ShareOutcome.Ok)
             return allowed;
-        await shares.DeleteGrantAsync(request.GameId, request.ShareId, cancellationToken);
+        await shares.DeleteGrantAsync(request.WorkId, request.ShareId, cancellationToken);
         return ShareResult<bool>.Ok(true);
     }
 }
 
 /// <summary>
-/// <c>GET /api/workspaces/{workspaceId}/games/{gameId}/people/invitations</c>: the game's pending share
+/// <c>GET /api/workspaces/{workspaceId}/works/{workId}/people/invitations</c>: the work's pending share
 /// invitations, for its editors, and the expired ones whose addressee asked for a new one. Tokens are never shown again.
 /// </summary>
-public sealed record ListShareInvitationsQuery(string Caller, string WorkspaceId, Guid GameId)
+public sealed record ListShareInvitationsQuery(string Caller, string WorkspaceId, Guid WorkId)
     : IRequest<ShareResult<IReadOnlyList<ShareInvitationView>>>;
 
 public sealed class ListShareInvitationsQueryHandler(
-    IGameRepository games, IWorkspaceMemberships memberships, IGameShareRepository shares, TimeProvider clock)
+    IWorkRepository works, IWorkspaceMemberships memberships, IWorkShareRepository shares, TimeProvider clock)
     : IRequestHandler<ListShareInvitationsQuery, ShareResult<IReadOnlyList<ShareInvitationView>>>
 {
     public async Task<ShareResult<IReadOnlyList<ShareInvitationView>>> Handle(ListShareInvitationsQuery request,
         CancellationToken cancellationToken)
     {
-        var allowed = await ShareEditors.CheckAsync(games, memberships, null, clock, request.Caller,
-            request.WorkspaceId, request.GameId, cancellationToken);
+        var allowed = await ShareEditors.CheckAsync(works, memberships, null, clock, request.Caller,
+            request.WorkspaceId, request.WorkId, cancellationToken);
         if (allowed != ShareOutcome.Ok)
             return allowed;
         var now = clock.GetUtcNow();
-        var open = await shares.ListOpenAsync(request.GameId, now, cancellationToken);
+        var open = await shares.ListOpenAsync(request.WorkId, now, cancellationToken);
         return ShareResult<IReadOnlyList<ShareInvitationView>>.Ok(open.Select(i => i.ToView(now)).ToList());
     }
 }
 
 /// <summary>
-/// <c>POST /api/workspaces/{workspaceId}/games/{gameId}/people/invitations</c>: shares the game with an email
+/// <c>POST /api/workspaces/{workspaceId}/works/{workId}/people/invitations</c>: shares the work with an email
 /// address, by a link that Accounts emails to it and the editor can pass on too. Whether or not the address has an account,
 /// the answer is the same (201 with the link, shown once), and no directory is asked: a person who signs in with that
-/// verified address and opens the link gets play access. One pending invitation per address and game; seven days, or until the access ends; single use.
+/// verified address and opens the link gets play access. One pending invitation per address and work; seven days, or until the access ends; single use.
 /// </summary>
-public sealed record CreateShareInvitationCommand(CallerIdentity Caller, string WorkspaceId, Guid GameId,
+public sealed record CreateShareInvitationCommand(CallerIdentity Caller, string WorkspaceId, Guid WorkId,
     string? Email, DateTimeOffset? AccessExpiresAt) : IRequest<ShareResult<CreatedShareInvitationView>>;
 
 public sealed class CreateShareInvitationCommandValidator : AbstractValidator<CreateShareInvitationCommand>
@@ -104,8 +104,8 @@ public sealed class CreateShareInvitationCommandValidator : AbstractValidator<Cr
 }
 
 public sealed class CreateShareInvitationCommandHandler(
-    IGameRepository games, IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements,
-    IGameShareRepository shares, EmailClient emails, AppInstance app, TimeProvider clock,
+    IWorkRepository works, IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements,
+    IWorkShareRepository shares, EmailClient emails, AppInstance app, TimeProvider clock,
     ILogger<CreateShareInvitationCommandHandler> logger)
     : IRequestHandler<CreateShareInvitationCommand, ShareResult<CreatedShareInvitationView>>
 {
@@ -113,8 +113,8 @@ public sealed class CreateShareInvitationCommandHandler(
         CancellationToken cancellationToken)
     {
         var caller = request.Caller;
-        var allowed = await ShareEditors.CheckAsync(games, memberships, entitlements, clock, caller.Subject,
-            request.WorkspaceId, request.GameId, cancellationToken);
+        var allowed = await ShareEditors.CheckAsync(works, memberships, entitlements, clock, caller.Subject,
+            request.WorkspaceId, request.WorkId, cancellationToken);
         if (allowed != ShareOutcome.Ok)
             return allowed;
         var now = clock.GetUtcNow();
@@ -123,13 +123,13 @@ public sealed class CreateShareInvitationCommandHandler(
                 "The share must end in the future.");
         var email = PersonText.NormalizeEmail(request.Email!);
 
-        await using var change = await shares.LockAsync(request.GameId, cancellationToken);
+        await using var change = await shares.LockAsync(request.WorkId, cancellationToken);
         if (change is null)
             return ShareOutcome.NotFound;
         var pending = await change.PendingForAsync(email, cancellationToken);
         if (pending.Any(i => i.IsLiveAt(now)))
             return ShareOutcome.InvitationPending;
-        // Retire an expired one first: one pending invitation per address and game is a unique index.
+        // Retire an expired one first: one pending invitation per address and work is a unique index.
         foreach (var expired in pending)
             change.SetInvitationStatus(expired.Id, InvitationStatus.Expired, now, null);
         if (pending.Count > 0)
@@ -138,13 +138,13 @@ public sealed class CreateShareInvitationCommandHandler(
             return ShareOutcome.ShareLimit;
 
         var token = SecretTokens.Create("");
-        var invitation = new ShareInvitation(Guid.NewGuid(), request.GameId, email, InvitationStatus.Pending,
+        var invitation = new ShareInvitation(Guid.NewGuid(), request.WorkId, email, InvitationStatus.Pending,
             SecretTokens.Hash(token), request.AccessExpiresAt, caller.Subject, caller.Name, now,
             ShareInvitationTokens.End(now, request.AccessExpiresAt), null);
         change.AddInvitation(invitation);
         await change.CommitAsync(cancellationToken);
-        logger.LogInformation("Share invitation {Invitation} to play game {GameId} created", invitation.Id,
-            request.GameId);
+        logger.LogInformation("Share invitation {Invitation} to play work {WorkId} created", invitation.Id,
+            request.WorkId);
         var link = ShareInvitationTokens.Link(app.PublicUrl, invitation.Id, token);
         return ShareResult<CreatedShareInvitationView>.Ok(new(invitation.Id, email, invitation.Status,
             invitation.InvitedByName, invitation.CreatedAt, invitation.ExpiresAt, invitation.AccessExpiresAt, token,
@@ -169,25 +169,25 @@ public sealed class CreateShareInvitationCommandHandler(
 }
 
 /// <summary>
-/// <c>POST /api/workspaces/{workspaceId}/games/{gameId}/people/invitations/{invitationId}/renew</c>: an expired
+/// <c>POST /api/workspaces/{workspaceId}/works/{workId}/people/invitations/{invitationId}/renew</c>: an expired
 /// invitation can be accepted for seven more days, with the link that was sent. It needs what creating one needs.
 /// </summary>
-public sealed record RenewShareInvitationCommand(string Caller, string WorkspaceId, Guid GameId, Guid InvitationId)
+public sealed record RenewShareInvitationCommand(string Caller, string WorkspaceId, Guid WorkId, Guid InvitationId)
     : IRequest<ShareResult<ShareInvitationView>>;
 
 public sealed class RenewShareInvitationCommandHandler(
-    IGameRepository games, IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements,
-    IGameShareRepository shares, TimeProvider clock)
+    IWorkRepository works, IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements,
+    IWorkShareRepository shares, TimeProvider clock)
     : IRequestHandler<RenewShareInvitationCommand, ShareResult<ShareInvitationView>>
 {
     public async Task<ShareResult<ShareInvitationView>> Handle(RenewShareInvitationCommand request,
         CancellationToken cancellationToken)
     {
-        var allowed = await ShareEditors.CheckAsync(games, memberships, entitlements, clock, request.Caller,
-            request.WorkspaceId, request.GameId, cancellationToken);
+        var allowed = await ShareEditors.CheckAsync(works, memberships, entitlements, clock, request.Caller,
+            request.WorkspaceId, request.WorkId, cancellationToken);
         if (allowed != ShareOutcome.Ok)
             return allowed;
-        await using var change = await shares.LockAsync(request.GameId, cancellationToken);
+        await using var change = await shares.LockAsync(request.WorkId, cancellationToken);
         if (change is null)
             return ShareOutcome.NotFound;
         var invitation = await change.InvitationAsync(request.InvitationId, cancellationToken);
@@ -207,24 +207,24 @@ public sealed class RenewShareInvitationCommandHandler(
 }
 
 /// <summary>
-/// <c>DELETE /api/workspaces/{workspaceId}/games/{gameId}/people/invitations/{invitationId}</c>: an editor
+/// <c>DELETE /api/workspaces/{workspaceId}/works/{workId}/people/invitations/{invitationId}</c>: an editor
 /// withdraws a pending invitation; its link stops working at once. No publishing plan is needed.
 /// </summary>
-public sealed record WithdrawShareInvitationCommand(string Caller, string WorkspaceId, Guid GameId, Guid InvitationId)
+public sealed record WithdrawShareInvitationCommand(string Caller, string WorkspaceId, Guid WorkId, Guid InvitationId)
     : IRequest<ShareResult<bool>>;
 
 public sealed class WithdrawShareInvitationCommandHandler(
-    IGameRepository games, IWorkspaceMemberships memberships, IGameShareRepository shares, TimeProvider clock)
+    IWorkRepository works, IWorkspaceMemberships memberships, IWorkShareRepository shares, TimeProvider clock)
     : IRequestHandler<WithdrawShareInvitationCommand, ShareResult<bool>>
 {
     public async Task<ShareResult<bool>> Handle(WithdrawShareInvitationCommand request,
         CancellationToken cancellationToken)
     {
-        var allowed = await ShareEditors.CheckAsync(games, memberships, null, clock, request.Caller,
-            request.WorkspaceId, request.GameId, cancellationToken);
+        var allowed = await ShareEditors.CheckAsync(works, memberships, null, clock, request.Caller,
+            request.WorkspaceId, request.WorkId, cancellationToken);
         if (allowed != ShareOutcome.Ok)
             return allowed;
-        await using var change = await shares.LockAsync(request.GameId, cancellationToken);
+        await using var change = await shares.LockAsync(request.WorkId, cancellationToken);
         if (change is null)
             return ShareOutcome.NotFound;
         var invitation = await change.InvitationAsync(request.InvitationId, cancellationToken);
@@ -243,7 +243,7 @@ public sealed class WithdrawShareInvitationCommandHandler(
 public sealed record ListMyShareInvitationsQuery(CallerIdentity Caller)
     : IRequest<IReadOnlyList<ReceivedShareInvitationView>>;
 
-public sealed class ListMyShareInvitationsQueryHandler(IGameShareRepository shares, TimeProvider clock)
+public sealed class ListMyShareInvitationsQueryHandler(IWorkShareRepository shares, TimeProvider clock)
     : IRequestHandler<ListMyShareInvitationsQuery, IReadOnlyList<ReceivedShareInvitationView>>
 {
     public async Task<IReadOnlyList<ReceivedShareInvitationView>> Handle(ListMyShareInvitationsQuery request,
@@ -254,7 +254,7 @@ public sealed class ListMyShareInvitationsQueryHandler(IGameShareRepository shar
         var now = clock.GetUtcNow();
         var items = await shares.ListAddressedToAsync(email, now - ShareInvitationTokens.KeptAfterEnd, cancellationToken);
         return items
-            .Select(a => new ReceivedShareInvitationView(a.Invitation.Id, a.Invitation.GameId, a.GameTitle,
+            .Select(a => new ReceivedShareInvitationView(a.Invitation.Id, a.Invitation.WorkId, a.WorkTitle,
             a.Invitation.Email, a.Invitation.StatusAt(now), a.Invitation.InvitedByName, a.Invitation.CreatedAt,
             a.Invitation.ExpiresAt, a.Invitation.AccessExpiresAt, a.Invitation.AskedAt)).ToList();
     }
@@ -263,7 +263,7 @@ public sealed class ListMyShareInvitationsQueryHandler(IGameShareRepository shar
 /// <summary><c>GET /api/me/shares</c>: the titles shared with the caller that they can open now.</summary>
 public sealed record ListMySharesQuery(CallerIdentity Caller) : IRequest<IReadOnlyList<SharedTitleView>>;
 
-public sealed class ListMySharesQueryHandler(IGameShareRepository shares, TimeProvider clock) : IRequestHandler<ListMySharesQuery, IReadOnlyList<SharedTitleView>>
+public sealed class ListMySharesQueryHandler(IWorkShareRepository shares, TimeProvider clock) : IRequestHandler<ListMySharesQuery, IReadOnlyList<SharedTitleView>>
 {
     public async Task<IReadOnlyList<SharedTitleView>> Handle(ListMySharesQuery request,
         CancellationToken cancellationToken) =>
@@ -272,7 +272,7 @@ public sealed class ListMySharesQueryHandler(IGameShareRepository shares, TimePr
 
 /// <summary>
 /// <c>POST /api/share-invitations/{invitationId}/accept</c>: with the link's token, signed in with the verified
-/// address it was sent to, the caller gets play access to the game, bound to their subject. Single use. An existing
+/// address it was sent to, the caller gets play access to the work, bound to their subject. Single use. An existing
 /// share of theirs keeps the later of the two ends.
 /// </summary>
 public sealed record AcceptShareInvitationCommand(CallerIdentity Caller, Guid InvitationId, string? Token)
@@ -287,7 +287,7 @@ public sealed class AcceptShareInvitationCommandValidator : AbstractValidator<Ac
 }
 
 public sealed class AcceptShareInvitationCommandHandler(
-    IGameShareRepository shares, TimeProvider clock, ILogger<AcceptShareInvitationCommandHandler> logger)
+    IWorkShareRepository shares, TimeProvider clock, ILogger<AcceptShareInvitationCommandHandler> logger)
     : IRequestHandler<AcceptShareInvitationCommand, ShareResult<AcceptedShareView>>
 {
     public async Task<ShareResult<AcceptedShareView>> Handle(AcceptShareInvitationCommand request,
@@ -298,7 +298,7 @@ public sealed class AcceptShareInvitationCommandHandler(
         if (ShareInvitation.RefusalFor(found, caller, request.Token, tokenRequired: true) is { } refusal)
             return refusal;
 
-        await using var change = await shares.LockAsync(found!.GameId, cancellationToken);
+        await using var change = await shares.LockAsync(found!.WorkId, cancellationToken);
         if (change is null)
             return ShareOutcome.InvitationRevoked;
         // Read again under the lock: a concurrent accept, decline or withdrawal decides first.
@@ -317,8 +317,8 @@ public sealed class AcceptShareInvitationCommandHandler(
         var grant = await change.UpsertGrantAsync(caller.Subject, invitation.Email, expiresAt, cancellationToken);
         change.SetInvitationStatus(invitation.Id, InvitationStatus.Accepted, now, caller.Subject);
         await change.CommitAsync(cancellationToken);
-        logger.LogInformation("Share invitation {Invitation} for game {GameId} accepted", invitation.Id, invitation.GameId);
-        return ShareResult<AcceptedShareView>.Ok(new AcceptedShareView(grant.GameId, grant.ExpiresAt));
+        logger.LogInformation("Share invitation {Invitation} for work {WorkId} accepted", invitation.Id, invitation.WorkId);
+        return ShareResult<AcceptedShareView>.Ok(new AcceptedShareView(grant.WorkId, grant.ExpiresAt));
     }
 }
 
@@ -337,7 +337,7 @@ public sealed class DeclineShareInvitationCommandValidator : AbstractValidator<D
     }
 }
 
-public sealed class DeclineShareInvitationCommandHandler(IGameShareRepository shares, TimeProvider clock)
+public sealed class DeclineShareInvitationCommandHandler(IWorkShareRepository shares, TimeProvider clock)
     : IRequestHandler<DeclineShareInvitationCommand, ShareResult<bool>>
 {
     public async Task<ShareResult<bool>> Handle(DeclineShareInvitationCommand request,
@@ -346,7 +346,7 @@ public sealed class DeclineShareInvitationCommandHandler(IGameShareRepository sh
         var found = await shares.FindInvitationAsync(request.InvitationId, cancellationToken);
         if (ShareInvitation.RefusalFor(found, request.Caller, request.Token, tokenRequired: false) is { } refusal)
             return refusal;
-        await using var change = await shares.LockAsync(found!.GameId, cancellationToken);
+        await using var change = await shares.LockAsync(found!.WorkId, cancellationToken);
         if (change is null)
             return ShareOutcome.InvitationRevoked;
         var invitation = await change.InvitationAsync(found.Id, cancellationToken);
@@ -367,7 +367,7 @@ public sealed class DeclineShareInvitationCommandHandler(IGameShareRepository sh
 /// </summary>
 public sealed record AskForInvitationCommand(CallerIdentity Caller, Guid InvitationId) : IRequest<ShareResult<bool>>;
 
-public sealed class AskForInvitationCommandHandler(IGameShareRepository shares, TimeProvider clock)
+public sealed class AskForInvitationCommandHandler(IWorkShareRepository shares, TimeProvider clock)
     : IRequestHandler<AskForInvitationCommand, ShareResult<bool>>
 {
     public async Task<ShareResult<bool>> Handle(AskForInvitationCommand request, CancellationToken cancellationToken)
@@ -375,7 +375,7 @@ public sealed class AskForInvitationCommandHandler(IGameShareRepository shares, 
         var found = await shares.FindInvitationAsync(request.InvitationId, cancellationToken);
         if (ShareInvitation.RefusalFor(found, request.Caller, null, tokenRequired: false) is { } refusal)
             return refusal;
-        await using var change = await shares.LockAsync(found!.GameId, cancellationToken);
+        await using var change = await shares.LockAsync(found!.WorkId, cancellationToken);
         if (change is null)
             return ShareOutcome.InvitationRevoked;
         var invitation = await change.InvitationAsync(found.Id, cancellationToken);

@@ -34,29 +34,29 @@ public sealed class ExpiredDataPostgresTests
     {
         await using var api = await RetentionApi.StartAsync();
         var now = api.Clock.GetUtcNow();
-        var (game, release) = await api.GameAsync();
-        GamePlayRecord Play(string source, DateTimeOffset at) => new()
+        var (work, release) = await api.WorkAsync();
+        WorkPlayRecord Play(string source, DateTimeOffset at) => new()
         {
-            LaunchId = Guid.NewGuid(), GameId = game, ReleaseId = release, Day = DateOnly.FromDateTime(at.UtcDateTime), Source = source
+            LaunchId = Guid.NewGuid(), WorkId = work, ReleaseId = release, Day = DateOnly.FromDateTime(at.UtcDateTime), Source = source
         };
         await api.DbAsync(async db =>
         {
-            db.GamePlays.AddRange(Play("old", now.AddYears(-1)), Play("current", now));
+            db.WorkPlays.AddRange(Play("old", now.AddYears(-1)), Play("current", now));
             foreach (var days in new[] { 179, 181 })
                 db.SeenCards.Add(new SeenCardRecord
                 {
-                    Subject = $"{days}", CardId = game, GameId = game, SeenAt = now.AddDays(-days)
+                    Subject = $"{days}", CardId = work, WorkId = work, SeenAt = now.AddDays(-days)
                 });
             foreach (var days in new[] { 0, 1, 2 })
                 db.AiCallDays.Add(new AiCallDay { WorkspaceId = $"{days}", Day = DateOnly.FromDateTime(now.UtcDateTime).AddDays(-days), Calls = 1 });
             await db.SaveChangesAsync();
             // An early step now fails on every pass.
-            await db.Database.ExecuteSqlRawAsync("""DROP TABLE "GameRooms" CASCADE""");
+            await db.Database.ExecuteSqlRawAsync("""DROP TABLE "WorkRooms" CASCADE""");
         });
 
         Assert.Equal(["rooms"], await SweepAsync(api));
 
-        Assert.Equal(["current"], await api.DbAsync(db => db.GamePlays.Select(p => p.Source).ToListAsync()));
+        Assert.Equal(["current"], await api.DbAsync(db => db.WorkPlays.Select(p => p.Source).ToListAsync()));
         Assert.Equal(["179"], await api.DbAsync(db => db.SeenCards.Select(c => c.Subject).ToListAsync()));
         Assert.Equal(["0", "1"], await api.DbAsync(db => db.AiCallDays.Select(d => d.WorkspaceId).Order().ToListAsync()));
     }
@@ -66,25 +66,25 @@ public sealed class ExpiredDataPostgresTests
     {
         await using var api = await RetentionApi.StartAsync();
         var now = api.Clock.GetUtcNow();
-        var (game, _) = await api.GameAsync();
+        var (work, _) = await api.WorkAsync();
         var (recent, old) = (now.AddDays(-29), now.AddDays(-31));
-        GameShareInvitationRecord Invitation(string name, InvitationStatus status, DateTimeOffset expiresAt,
+        WorkShareInvitationRecord Invitation(string name, InvitationStatus status, DateTimeOffset expiresAt,
             DateTimeOffset? respondedAt = null, DateTimeOffset? askedAt = null) => new()
         {
-            Id = Guid.NewGuid(), GameId = game, Email = name + "@example.com", Status = status, TokenHash = name,
+            Id = Guid.NewGuid(), WorkId = work, Email = name + "@example.com", Status = status, TokenHash = name,
             InvitedBySubject = RetentionApi.Owner, CreatedAt = expiresAt.AddDays(-7), ExpiresAt = expiresAt, AskedAt = askedAt,
             RespondedAt = respondedAt,
             RespondedBySubject = status is InvitationStatus.Accepted or InvitationStatus.Declined ? name : null
         };
-        GamePlayGrantRecord Share(string name, DateTimeOffset? expiresAt, string? email = null) => new()
+        WorkPlayGrantRecord Share(string name, DateTimeOffset? expiresAt, string? email = null) => new()
         {
-            Id = Guid.NewGuid(), GameId = game, Subject = name, Email = (email ?? name) + "@example.com", ExpiresAt = expiresAt
+            Id = Guid.NewGuid(), WorkId = work, Subject = name, Email = (email ?? name) + "@example.com", ExpiresAt = expiresAt
         };
         await api.DbAsync(async db =>
         {
-            db.GamePlayGrants.AddRange(Share("plays", null), Share("plays-a-while", now.AddDays(1)), Share("ended", recent),
+            db.WorkPlayGrants.AddRange(Share("plays", null), Share("plays-a-while", now.AddDays(1)), Share("ended", recent),
                 Share("ended-long-ago", old), Share("moved", null, "moved-to"));
-            db.GameShareInvitations.AddRange(
+            db.WorkShareInvitations.AddRange(
                 Invitation("open", InvitationStatus.Pending, now.AddDays(1)),
                 Invitation("expired", InvitationStatus.Pending, recent),
                 Invitation("expired-long-ago", InvitationStatus.Pending, old),
@@ -107,9 +107,9 @@ public sealed class ExpiredDataPostgresTests
         Assert.Empty(await SweepAsync(api));
 
         Assert.Equal(["ended", "moved-to", "plays", "plays-a-while"],
-            Names(await api.DbAsync(db => db.GamePlayGrants.Select(g => g.Email).ToListAsync())));
+            Names(await api.DbAsync(db => db.WorkPlayGrants.Select(g => g.Email).ToListAsync())));
         Assert.Equal(["asks", "declined", "expired", "open", "plays", "plays-a-while", "withdrawn"],
-            Names(await api.DbAsync(db => db.GameShareInvitations.Select(i => i.Email).ToListAsync())));
+            Names(await api.DbAsync(db => db.WorkShareInvitations.Select(i => i.Email).ToListAsync())));
 
         static string[] Names(List<string> addresses) =>
             addresses.Select(a => a[..a.IndexOf('@')]).Order(StringComparer.Ordinal).ToArray();
@@ -146,7 +146,7 @@ public sealed class ExpiredDataPostgresTests
     {
         public int Readable { get; set; }
 
-        public async IAsyncEnumerable<SaveExportItem> ExportAsync(string subject, Guid? gameId,
+        public async IAsyncEnumerable<SaveExportItem> ExportAsync(string subject, Guid? workId,
             [EnumeratorCancellation] CancellationToken ct = default)
         {
             for (var slot = 0; slot < Readable; slot++)
@@ -156,7 +156,7 @@ public sealed class ExpiredDataPostgresTests
             throw new InvalidOperationException("The database went away.");
         }
 
-        public Task<int> DeleteAsync(string subject, Guid? gameId, CancellationToken ct = default) =>
+        public Task<int> DeleteAsync(string subject, Guid? workId, CancellationToken ct = default) =>
             Task.FromResult(0);
     }
 }

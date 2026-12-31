@@ -110,7 +110,7 @@ public sealed class VectorGraphicTests
         Assert.Throws<MediaRejectedException>(() => VectorGraphic.Read(Drawing("<g>" + string.Concat(
             Enumerable.Repeat("<animate attributeName='cy' values='0;1' dur='1s'/>", 257)) + "</g>")));
         Assert.Equal(MediaRejectedException.TooLarge, Assert.Throws<MediaRejectedException>(
-            () => VectorGraphic.Read(new byte[GameMediaLimits.MaxSvgBytes + 1])).Code);
+            () => VectorGraphic.Read(new byte[WorkMediaLimits.MaxSvgBytes + 1])).Code);
         Assert.Equal(MediaRejectedException.Dimensions, Assert.Throws<MediaRejectedException>(
             () => VectorGraphic.Read(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(Mobile)
                 .Replace("0 0 200 100", "0 0 8000 8000")))).Code);

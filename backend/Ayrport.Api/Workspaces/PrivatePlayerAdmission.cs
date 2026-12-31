@@ -4,7 +4,7 @@ using Ayrport.Application.Workspaces;
 namespace Ayrport.Api.Workspaces;
 
 /// <summary>
-/// A private catalog admits people with a workspace for this instance in Accounts; the game's own permissions still
+/// A private catalog admits people with a workspace for this instance in Accounts; the work's own permissions still
 /// apply. A successful lookup is kept for this request only, never across session checks.
 /// </summary>
 internal sealed class PrivatePlayerAdmission(IWorkspaceDirectory workspaces) : IPlayerAdmission

@@ -10,7 +10,7 @@ public sealed record ShareInvitationBody(string? Email, DateTimeOffset? ExpiresA
 public sealed record ShareInvitationAnswerBody(string? Token);
 
 /// <summary>
-/// The People audience. Editors share a game with a person by email, as an invitation link;
+/// The People audience. Editors share a work with a person by email, as an invitation link;
 /// they list and revoke shares by an opaque id. An email is never looked up, so the answer doesn't depend on whether
 /// the address has an account, and a person's subject is never shown. Recipients list, accept and decline the invitations addressed to their verified email.
 /// </summary>
@@ -18,39 +18,39 @@ public static class PeopleSharingEndpoints
 {
     public static void MapPeopleSharingEndpoints(this WebApplication app)
     {
-        var group = app.MapGroup("/api/workspaces/{workspaceId}/games/{gameId:guid}/people")
+        var group = app.MapGroup("/api/workspaces/{workspaceId}/works/{workId:guid}/people")
             .RequireAuthorization();
 
-        group.MapGet("", async (string workspaceId, Guid gameId, HttpContext http, IMediator mediator,
+        group.MapGet("", async (string workspaceId, Guid workId, HttpContext http, IMediator mediator,
             CancellationToken ct) => Answer(http, await mediator.Send(
-                new ListPeopleSharesQuery(http.User.Caller().Subject, workspaceId, gameId), ct)));
+                new ListPeopleSharesQuery(http.User.Caller().Subject, workspaceId, workId), ct)));
 
-        group.MapDelete("/{shareId:guid}", async (string workspaceId, Guid gameId, Guid shareId, HttpContext http,
+        group.MapDelete("/{shareId:guid}", async (string workspaceId, Guid workId, Guid shareId, HttpContext http,
             IMediator mediator, CancellationToken ct) => Answer(http, await mediator.Send(
-                new RevokePeopleShareCommand(http.User.Caller().Subject, workspaceId, gameId, shareId), ct)));
+                new RevokePeopleShareCommand(http.User.Caller().Subject, workspaceId, workId, shareId), ct)));
 
-        group.MapGet("/invitations", async (string workspaceId, Guid gameId, HttpContext http, IMediator mediator,
+        group.MapGet("/invitations", async (string workspaceId, Guid workId, HttpContext http, IMediator mediator,
             CancellationToken ct) => Answer(http, await mediator.Send(
-                new ListShareInvitationsQuery(http.User.Caller().Subject, workspaceId, gameId), ct)));
+                new ListShareInvitationsQuery(http.User.Caller().Subject, workspaceId, workId), ct)));
 
-        group.MapPost("/invitations", async (string workspaceId, Guid gameId, ShareInvitationBody? body,
+        group.MapPost("/invitations", async (string workspaceId, Guid workId, ShareInvitationBody? body,
             HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
             var result = await mediator.Send(new CreateShareInvitationCommand(http.User.Caller(), workspaceId,
-                gameId, body?.Email, body?.ExpiresAt), ct);
+                workId, body?.Email, body?.ExpiresAt), ct);
             if (result.Outcome != ShareOutcome.Ok)
                 return Problem(http, result);
             return Results.Created((string?)null, result.Value);
         }).LimitSensitive();
 
-        group.MapPost("/invitations/{invitationId:guid}/renew", async (string workspaceId, Guid gameId,
+        group.MapPost("/invitations/{invitationId:guid}/renew", async (string workspaceId, Guid workId,
             Guid invitationId, HttpContext http, IMediator mediator, CancellationToken ct) => Answer(http,
-            await mediator.Send(new RenewShareInvitationCommand(http.User.Caller().Subject, workspaceId, gameId,
+            await mediator.Send(new RenewShareInvitationCommand(http.User.Caller().Subject, workspaceId, workId,
                 invitationId), ct))).LimitSensitive();
 
-        group.MapDelete("/invitations/{invitationId:guid}", async (string workspaceId, Guid gameId,
+        group.MapDelete("/invitations/{invitationId:guid}", async (string workspaceId, Guid workId,
             Guid invitationId, HttpContext http, IMediator mediator, CancellationToken ct) => Answer(http,
-            await mediator.Send(new WithdrawShareInvitationCommand(http.User.Caller().Subject, workspaceId, gameId,
+            await mediator.Send(new WithdrawShareInvitationCommand(http.User.Caller().Subject, workspaceId, workId,
                 invitationId), ct)));
 
         app.MapGet("/api/me/shares", async (HttpContext http, IMediator mediator, CancellationToken ct) =>

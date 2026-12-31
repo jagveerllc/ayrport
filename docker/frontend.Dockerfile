@@ -31,13 +31,13 @@ COPY --link --from=build /src/dist/ayrport/browser/ /usr/share/nginx/html/
 ENV API_UPSTREAM="" \
     CSP_CONNECT_SRC="" \
     CSP_FRAME_SRC="" \
-    CSP_GAME_SRC="" \
+    CSP_WORK_SRC="" \
     CSP_IMG_SRC="" \
     CSP_SCRIPT_SRC="" \
-    GAME_DELIVERY_ROOT_DOMAIN="" \
+    WORK_DELIVERY_ROOT_DOMAIN="" \
     NGINX_ENTRYPOINT_LOCAL_RESOLVERS="1" \
     PAGE_HEAD_UPSTREAM="" \
-    NGINX_ENVSUBST_FILTER="^(API_UPSTREAM|PAGE_HEAD_UPSTREAM|CSP_[A-Z_]+|GAME_DELIVERY_ROOT_DOMAIN|NGINX_LOCAL_RESOLVERS)$"
+    NGINX_ENVSUBST_FILTER="^(API_UPSTREAM|PAGE_HEAD_UPSTREAM|CSP_[A-Z_]+|WORK_DELIVERY_ROOT_DOMAIN|NGINX_LOCAL_RESOLVERS)$"
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]

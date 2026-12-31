@@ -14,13 +14,13 @@ namespace Ayrport.Infrastructure.Works;
 /// A committed upload owns its reservation until the release/failure triggers in the ProjectSources migration run.
 /// </summary>
 public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDraftStore drafts,
-    IGameUploadStore uploads, IPackageUploadStorage storage, IWorkspaceEntitlements entitlements, TimeProvider clock)
+    IWorkUploadStore uploads, IPackageUploadStorage storage, IWorkspaceEntitlements entitlements, TimeProvider clock)
     : IProjectSources
 {
     public async Task<StudioResult<UploadView>> UploadAsync(UploadPackageCommand request, ProjectRevision revision,
         long maxBytes, CancellationToken ct)
     {
-        if (await access.OpenAsync(request.WorkspaceId, request.GameId, request.Subject, ct)
+        if (await access.OpenAsync(request.WorkspaceId, request.WorkId, request.Subject, ct)
             is not { }) return StudioOutcome.NotFound;
         var id = Guid.NewGuid();
         if (await ReserveAsync(id, request, revision, ct) is { } result) return result;
@@ -32,25 +32,25 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
             if (body.Outcome != PackageStoreOutcome.Stored) return StudioOutcome.EmptyPackage;
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var now = clock.GetUtcNow();
-            if (!await access.LockForEditAsync(request.WorkspaceId, request.GameId, request.Subject, ct))
+            if (!await access.LockForEditAsync(request.WorkspaceId, request.WorkId, request.Subject, ct))
                 return StudioOutcome.NotFound;
-            if (!(await drafts.StateAsync(request.GameId, ct)).Matches(revision.Draft, revision.Releases))
+            if (!(await drafts.StateAsync(request.WorkId, ct)).Matches(revision.Draft, revision.Releases))
                 return StudioOutcome.DraftConflict;
             // Claim the same redeemed test only once. Cancellation or an edit wins before this transaction.
             if (revision.BuildId is { } buildId && await db.ArtifactTests.Where(r =>
-                    r.Id == buildId && r.GameId == request.GameId && r.WorkspaceId == request.WorkspaceId &&
+                    r.Id == buildId && r.WorkId == request.WorkId && r.WorkspaceId == request.WorkspaceId &&
                     r.Subject == request.Subject && r.SessionHash != null && r.ServedAt != null && r.ExpiresAt > now &&
                     r.Revision == revision.Draft && r.ReleaseRevision == revision.Releases)
                 .ExecuteDeleteAsync(ct) != 1) return StudioOutcome.TestExpired;
             if (await db.ProjectSources.Where(s => s.Id == id && s.ExpiresAt > now)
                 .ExecuteUpdateAsync(set => set.SetProperty(s => s.OutputSha256, body.Sha256)
                     .SetProperty(s => s.ExpiresAt, (DateTimeOffset?)null), ct) != 1) return StudioOutcome.DraftConflict;
-            uploads.Add(new NewUpload(id, request.GameId, request.WorkspaceId, request.Subject!, body.Bytes,
+            uploads.Add(new NewUpload(id, request.WorkId, request.WorkspaceId, request.Subject!, body.Bytes,
                 body.Sha256, body.ArchivePath, now, ReleaseDetails.Version(request.Version), request.ReleaseSchema));
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             queued = true;
-            return StudioResult<UploadView>.Ok(new UploadView(id, request.GameId, "Pending", body.Bytes, null, null));
+            return StudioResult<UploadView>.Ok(new UploadView(id, request.WorkId, "Pending", body.Bytes, null, null));
         }
         finally
         {
@@ -58,7 +58,7 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
             {
                 // If the commit's reply was lost, leave the worker's input intact.
                 await db.ProjectSources.Where(s => s.Id == id && s.ExpiresAt != null).ExecuteDeleteAsync(CancellationToken.None);
-                if (!await db.GameUploads.AnyAsync(u => u.Id == id, CancellationToken.None))
+                if (!await db.WorkUploads.AnyAsync(u => u.Id == id, CancellationToken.None))
                     await storage.DiscardAsync(id, CancellationToken.None);
             }
         }
@@ -68,28 +68,28 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
         ProjectRevision revision, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var gameId = request.GameId;
-        if (!await access.LockForEditAsync(request.WorkspaceId, gameId, request.Subject, ct)) return StudioOutcome.NotFound;
+        var workId = request.WorkId;
+        if (!await access.LockForEditAsync(request.WorkspaceId, workId, request.Subject, ct)) return StudioOutcome.NotFound;
         var now = clock.GetUtcNow();
-        var same = db.ProjectSources.Where(s => s.GameId == gameId && s.Revision == revision.Draft &&
+        var same = db.ProjectSources.Where(s => s.WorkId == workId && s.Revision == revision.Draft &&
             s.ReleaseRevision == revision.Releases);
         await same.Where(s => s.ExpiresAt <= now).ExecuteDeleteAsync(ct);
         if (await same.Select(s => new { s.Id, s.Compiler }).SingleOrDefaultAsync(ct) is { } existing)
         {
             if (!existing.Compiler.EndsWith("/" + revision.Mode, StringComparison.Ordinal)) return StudioOutcome.DraftConflict;
-            var upload = await uploads.GetAsync(existing.Id, gameId, request.WorkspaceId, ct);
+            var upload = await uploads.GetAsync(existing.Id, workId, request.WorkspaceId, ct);
             if (upload is null) return StudioOutcome.UploadInProgress;
-            if (!await db.GameUploads.AnyAsync(row => row.Id == existing.Id &&
+            if (!await db.WorkUploads.AnyAsync(row => row.Id == existing.Id &&
                     row.ReleaseSchema == request.ReleaseSchema, ct))
                 return StudioOutcome.DraftConflict;
             return StudioResult<UploadView>.Ok(upload);
         }
-        if (!(await drafts.StateAsync(gameId, ct)).Matches(revision.Draft, revision.Releases))
+        if (!(await drafts.StateAsync(workId, ct)).Matches(revision.Draft, revision.Releases))
             return StudioOutcome.DraftConflict;
-        var draft = await db.WorkDrafts.AsNoTracking().SingleAsync(d => d.GameId == gameId, ct);
+        var draft = await db.WorkDrafts.AsNoTracking().SingleAsync(d => d.WorkId == workId, ct);
         var project = JsonSerializer.Deserialize<JsonElement>(draft.Content);
         var kit = ArtifactProject.CompilerFor(project);
-        if (request.ReleaseSchema != GamePackageManifest.ArtifactSchemaVersion || revision.Mode != "full" ||
+        if (request.ReleaseSchema != WorkPackageManifest.ArtifactSchemaVersion || revision.Mode != "full" ||
             draft.ReleaseRevision != revision.Releases || kit is null || !ArtifactOutput.Ready(project))
             return StudioOutcome.DraftConflict;
         var limits = await entitlements.GetAsync(request.WorkspaceId, ct);
@@ -97,7 +97,7 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
             return StudioOutcome.StorageFull;
 
         // Only files named by the draft have a null expiry. Concurrent identical uploads may have duplicate rows.
-        var held = await db.WorkDraftFiles.AsNoTracking().Where(f => f.GameId == gameId && f.Stored && f.ExpiresAt == null)
+        var held = await db.WorkDraftFiles.AsNoTracking().Where(f => f.WorkId == workId && f.Stored && f.ExpiresAt == null)
             .Select(f => new { f.Id, f.Sha256 }).ToArrayAsync(ct);
         var files = held.DistinctBy(f => f.Sha256).OrderBy(f => f.Sha256, StringComparer.Ordinal).ToArray();
         if (!ArtifactProject.MatchesFiles(project, files.Select(f => f.Sha256).ToArray()))
@@ -105,7 +105,7 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
         var input = string.Join('\n', new[] { draft.Content }.Concat(files.Select(f => f.Sha256)));
         db.ProjectSources.Add(new ProjectSourceRecord
         {
-            Id = id, GameId = gameId, Revision = draft.Revision, ReleaseRevision = revision.Releases,
+            Id = id, WorkId = workId, Revision = draft.Revision, ReleaseRevision = revision.Releases,
             BaseReleaseId = draft.ReleaseId, Content = draft.Content, Bytes = draft.Bytes,
             Compiler = $"{kit}/{revision.Mode}", ExpiresAt = now.AddHours(1),
             InputSha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(input)))
@@ -116,18 +116,18 @@ public sealed class ProjectSources(AyrportDbContext db, DraftAccess access, IDra
         return null;
     }
 
-    public async Task<ProjectSource?> FindAsync(Guid gameId, Guid releaseId, CancellationToken ct)
+    public async Task<ProjectSource?> FindAsync(Guid workId, Guid releaseId, CancellationToken ct)
     {
         var row = await (from source in db.ProjectSources.AsNoTracking()
-                         join release in db.GameReleases on source.ReleaseId equals release.Id
-                         where release.IsValidated && release.GameId == gameId && source.GameId == gameId &&
+                         join release in db.WorkReleases on source.ReleaseId equals release.Id
+                         where release.IsValidated && release.WorkId == workId && source.WorkId == workId &&
                              release.Id == releaseId && source.OutputSha256 == release.Sha256
                          select new
                          {
                              Source = source,
                              Files = (from pin in db.ProjectSourceFiles
                                       join file in db.WorkDraftFiles on pin.FileId equals file.Id
-                                      where pin.SourceId == source.Id && file.GameId == gameId
+                                      where pin.SourceId == source.Id && file.WorkId == workId
                                       orderby file.Sha256
                                       select file.Sha256).ToArray()
                          }).SingleOrDefaultAsync(ct);

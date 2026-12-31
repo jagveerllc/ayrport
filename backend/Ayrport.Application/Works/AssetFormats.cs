@@ -24,8 +24,8 @@ internal static class AssetFormats
             return AssetOutcome.Invalid;
         var limit = (upload.Kind, upload.ContentType) switch
         {
-            ("image", "image/png" or "image/jpeg" or "image/webp") => GameMediaLimits.MaxBytes,
-            ("image", "image/svg+xml") => GameMediaLimits.MaxSvgBytes,
+            ("image", "image/png" or "image/jpeg" or "image/webp") => WorkMediaLimits.MaxBytes,
+            ("image", "image/svg+xml") => WorkMediaLimits.MaxSvgBytes,
             ("audio", "audio/wav" or "audio/mpeg") => WorkDrafts.MaxFileBytes,
             ("graphics" or "sound", "application/json") => WorkDrafts.MaxFileBytes,
             _ => 0

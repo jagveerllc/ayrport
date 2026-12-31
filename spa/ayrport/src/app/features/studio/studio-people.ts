@@ -14,7 +14,7 @@ import { CopyField, ToastService } from '@jagveerllc/platform/ui';
 import { firstValueFrom, forkJoin } from 'rxjs';
 import type { CreatedShareInvitation, PersonShare, ShareInvitation } from '@/api/types';
 import { SharingApi } from '@/features/shares/sharing-api';
-import { type StudioGame, WORDS } from './studio-game';
+import { type StudioWork, WORDS } from './studio-work';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
 /** Who may open a title for named people, and the invitations they haven't accepted yet. */
@@ -171,7 +171,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 export class StudioPeopleComponent implements OnDestroy {
   readonly base = input.required<string>();
   /** The listing as last read. Access is read again with each one. */
-  readonly game = input.required<Pick<StudioGame, 'id'>>();
+  readonly work = input.required<Pick<StudioWork, 'id'>>();
   readonly canEdit = input.required<boolean>();
 
   private readonly toast = inject(ToastService);
@@ -192,7 +192,7 @@ export class StudioPeopleComponent implements OnDestroy {
 
   constructor() {
     effect(() => {
-      this.game();
+      this.work();
       untracked(() => void this.load());
     });
   }

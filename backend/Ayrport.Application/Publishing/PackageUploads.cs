@@ -36,7 +36,7 @@ public interface IPackageUploadStorage : IPackagePartStorage
 }
 
 /// <summary>An upload as the studio polls it; <see cref="Status"/> is Pending, Processing, Ready or Failed.</summary>
-public sealed record UploadView(Guid Id, Guid GameId, string Status, long ArchiveBytes, Guid? ReleaseId,
+public sealed record UploadView(Guid Id, Guid WorkId, string Status, long ArchiveBytes, Guid? ReleaseId,
     string? ErrorCode, [property: JsonIgnore] string? ErrorFile = null)
 {
     /// <summary>Why it failed and what to change, for the publisher.</summary>
@@ -44,26 +44,26 @@ public sealed record UploadView(Guid Id, Guid GameId, string Status, long Archiv
 }
 
 /// <summary>A stored package's upload row; its release takes <see cref="Version"/> (<see cref="ReleaseDetails"/>).</summary>
-public sealed record NewUpload(Guid Id, Guid GameId, string WorkspaceId, string CreatedBySubject, long ArchiveBytes,
+public sealed record NewUpload(Guid Id, Guid WorkId, string WorkspaceId, string CreatedBySubject, long ArchiveBytes,
     string ArchiveSha256, string ArchivePath, DateTimeOffset CreatedAt, string? Version = null, int? ReleaseSchema = null);
 
-public interface IGameUploadStore
+public interface IWorkUploadStore
 {
     /// <summary>Adds a Pending upload, written by <see cref="IUnitOfWork.SaveAsync"/>.</summary>
     void Add(NewUpload upload);
 
-    /// <summary>The upload when it is the game's, in that workspace.</summary>
-    Task<UploadView?> GetAsync(Guid uploadId, Guid gameId, string workspaceId, CancellationToken ct = default);
+    /// <summary>The upload when it is the work's, in that workspace.</summary>
+    Task<UploadView?> GetAsync(Guid uploadId, Guid workId, string workspaceId, CancellationToken ct = default);
 }
 
 /// <summary>
-/// <c>POST /api/workspaces/{workspaceId}/games/{gameId}/uploads</c>: an editor of a workspace that may publish
+/// <c>POST /api/workspaces/{workspaceId}/works/{workId}/uploads</c>: an editor of a workspace that may publish
 /// uploads a ZIP package for the processor. A title that a moderator hid takes no new packages. The body is checked only after
-/// access, so nobody learns about a game they can't edit: its declared length against the workspace's
+/// access, so nobody learns about a work they can't edit: its declared length against the workspace's
 /// <c>upload_bytes_mb</c> (at most 256 MiB), its type, then its actual length as it streams into storage.
 /// <see cref="Version"/> (the <c>version</c> query parameter) becomes the release's version label.
 /// </summary>
-public sealed record UploadPackageCommand(string? Subject, string WorkspaceId, Guid GameId, long? ContentLength,
+public sealed record UploadPackageCommand(string? Subject, string WorkspaceId, Guid WorkId, long? ContentLength,
     string? ContentType, Stream Body, string? Version = null, UploadParts? Parts = null, ProjectRevision? Project = null,
     int? ReleaseSchema = null)
     : IRequest<StudioResult<UploadView>>;
@@ -74,7 +74,7 @@ public sealed class UploadPackageCommandValidator : AbstractValidator<UploadPack
     {
         RuleFor(x => x.Version).Must(ReleaseDetails.IsValidVersion)
             .WithMessage(UpdateReleaseDetailsCommandValidator.InvalidVersion);
-        RuleFor(x => x.ReleaseSchema).Equal(GamePackageManifest.ArtifactSchemaVersion)
+        RuleFor(x => x.ReleaseSchema).Equal(WorkPackageManifest.ArtifactSchemaVersion)
             .WithMessage("Only release schema 3 is supported for multimedia artifacts.");
         RuleFor(x => x.Parts).Must(p => p is null || p.Valid)
             .WithMessage("Supply ordered, distinct part IDs and the ZIP's lowercase SHA-256.");
@@ -82,40 +82,40 @@ public sealed class UploadPackageCommandValidator : AbstractValidator<UploadPack
 }
 
 public sealed class UploadPackageCommandHandler(
-    IPackageUploadStorage storage, IStudioGameStore store, IGameUploadStore uploads,
+    IPackageUploadStorage storage, IStudioWorkStore store, IWorkUploadStore uploads,
     IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements, IUnitOfWork unitOfWork,
     TimeProvider clock, IProjectSources? sources = null) : IRequestHandler<UploadPackageCommand, StudioResult<UploadView>>,
     IRequestHandler<StoreUploadPartCommand, StudioResult<UploadPartView>>
 {
-    private async Task<StudioResult<long>> LimitAsync(string? subject, string workspaceId, Guid gameId,
+    private async Task<StudioResult<long>> LimitAsync(string? subject, string workspaceId, Guid workId,
         CancellationToken ct, bool project = false)
     {
         if (!storage.CanUpload)
             return StudioOutcome.UploadsUnavailable;
-        var game = await store.FindAsync(gameId, edit: false, ct);
-        if (game is null || game.WorkspaceId != workspaceId || game.RemixCredit is not null && !project)
+        var work = await store.FindAsync(workId, edit: false, ct);
+        if (work is null || work.WorkspaceId != workspaceId || work.RemixCredit is not null && !project)
             return StudioOutcome.NotFound;
         var membership = await memberships.GetAsync(workspaceId, subject!, ct);
         var entitlement = await entitlements.GetAsync(workspaceId, ct);
-        var decision = GameAccess.CanPublish(workspaceId, subject, membership, entitlement, clock.GetUtcNow());
+        var decision = WorkAccess.CanPublish(workspaceId, subject, membership, entitlement, clock.GetUtcNow());
         if (decision != AccessDecision.Allowed)
             return StudioAccess.Refusal(decision);
-        if (game.IsHidden)
+        if (work.IsHidden)
             return StudioOutcome.Hidden;
-        return StudioResult<long>.Ok(Math.Min(GamePackageInspector.MaxArchiveBytes,
+        return StudioResult<long>.Ok(Math.Min(WorkPackageInspector.MaxArchiveBytes,
             (long)(entitlement?.Limit("upload_bytes_mb") ?? 256) * 1024 * 1024));
     }
 
     public async Task<StudioResult<UploadPartView>> Handle(StoreUploadPartCommand request, CancellationToken ct)
     {
-        var access = await LimitAsync(request.Subject, request.WorkspaceId, request.GameId, ct);
+        var access = await LimitAsync(request.Subject, request.WorkspaceId, request.WorkId, ct);
         if (access.Outcome != StudioOutcome.Ok) return access.Outcome;
         var max = Math.Min(access.Value, UploadParts.MaxBytes);
         if (request.ContentLength > max) return StudioOutcome.PackageTooLarge;
         if (!string.Equals(request.ContentType, "application/octet-stream", StringComparison.OrdinalIgnoreCase))
             return StudioOutcome.PartTypeRequired;
         var id = Guid.CreateVersion7(clock.GetUtcNow());
-        var key = UploadParts.Key(request.Subject, request.WorkspaceId, request.GameId, id);
+        var key = UploadParts.Key(request.Subject, request.WorkspaceId, request.WorkId, id);
         var stored = await storage.StorePartAsync(key, request.Body, max, ct);
         if (stored.Outcome == PackageStoreOutcome.TooLarge) return StudioOutcome.PackageTooLarge;
         if (stored.Outcome == PackageStoreOutcome.Empty) return StudioOutcome.EmptyPackage;
@@ -125,7 +125,7 @@ public sealed class UploadPackageCommandHandler(
     public async Task<StudioResult<UploadView>> Handle(UploadPackageCommand request,
         CancellationToken cancellationToken)
     {
-        var access = await LimitAsync(request.Subject, request.WorkspaceId, request.GameId, cancellationToken, request.Project is not null);
+        var access = await LimitAsync(request.Subject, request.WorkspaceId, request.WorkId, cancellationToken, request.Project is not null);
         if (access.Outcome != StudioOutcome.Ok) return access.Outcome;
         var max = access.Value;
         if (request.ContentLength is > 0 && request.ContentLength > max)
@@ -143,9 +143,9 @@ public sealed class UploadPackageCommandHandler(
         if (request.Parts is { } parts)
         {
             keys = parts.PartIds!.Select(part =>
-                UploadParts.Key(request.Subject, request.WorkspaceId, request.GameId, part)).ToArray();
+                UploadParts.Key(request.Subject, request.WorkspaceId, request.WorkId, part)).ToArray();
             id = parts.UploadId(keys, ReleaseDetails.Version(request.Version), request.ReleaseSchema);
-            var existing = await uploads.GetAsync(id, request.GameId, request.WorkspaceId, cancellationToken);
+            var existing = await uploads.GetAsync(id, request.WorkId, request.WorkspaceId, cancellationToken);
             if (existing != null) return StudioResult<UploadView>.Ok(existing);
             var now = clock.GetUtcNow();
             if (!parts.PartIds!.All(part => UploadParts.Current(part, now))) return StudioOutcome.InvalidUploadParts;
@@ -154,7 +154,7 @@ public sealed class UploadPackageCommandHandler(
             if (stored.Outcome is PackageStoreOutcome.InvalidParts or PackageStoreOutcome.Conflict)
             {
                 // A concurrent completion may already have committed and removed the parts.
-                existing = await uploads.GetAsync(id, request.GameId, request.WorkspaceId, cancellationToken);
+                existing = await uploads.GetAsync(id, request.WorkId, request.WorkspaceId, cancellationToken);
                 if (existing != null) return StudioResult<UploadView>.Ok(existing);
                 return stored.Outcome == PackageStoreOutcome.Conflict
                     ? StudioOutcome.UploadInProgress : StudioOutcome.InvalidUploadParts;
@@ -171,7 +171,7 @@ public sealed class UploadPackageCommandHandler(
             return StudioOutcome.EmptyPackage;
         try
         {
-            uploads.Add(new NewUpload(id, request.GameId, request.WorkspaceId, request.Subject!, stored.Bytes, stored.Sha256,
+            uploads.Add(new NewUpload(id, request.WorkId, request.WorkspaceId, request.Subject!, stored.Bytes, stored.Sha256,
                 stored.ArchivePath, clock.GetUtcNow(), ReleaseDetails.Version(request.Version), request.ReleaseSchema));
             await unitOfWork.SaveAsync(SaveConflict.None, cancellationToken);
         }
@@ -183,28 +183,28 @@ public sealed class UploadPackageCommandHandler(
         }
         if (keys is not null)
             await storage.DiscardPartsAsync(keys);
-        return StudioResult<UploadView>.Ok(new UploadView(id, request.GameId, "Pending", stored.Bytes, null, null));
+        return StudioResult<UploadView>.Ok(new UploadView(id, request.WorkId, "Pending", stored.Bytes, null, null));
     }
 }
 
 /// <summary>
-/// <c>GET /api/workspaces/{workspaceId}/games/{gameId}/uploads/{uploadId}</c>: an upload's processing state, for the
+/// <c>GET /api/workspaces/{workspaceId}/works/{workId}/uploads/{uploadId}</c>: an upload's processing state, for the
 /// workspace's editors.
 /// </summary>
-public sealed record GetUploadQuery(string? Subject, string WorkspaceId, Guid GameId, Guid UploadId)
+public sealed record GetUploadQuery(string? Subject, string WorkspaceId, Guid WorkId, Guid UploadId)
     : IRequest<UploadView?>;
 
 public sealed class GetUploadQueryHandler(
-    IStudioGameStore store, IGameUploadStore uploads, IWorkspaceMemberships memberships)
+    IStudioWorkStore store, IWorkUploadStore uploads, IWorkspaceMemberships memberships)
     : IRequestHandler<GetUploadQuery, UploadView?>
 {
     public async Task<UploadView?> Handle(GetUploadQuery request, CancellationToken cancellationToken)
     {
-        var game = await store.FindAsync(request.GameId, edit: false, cancellationToken);
-        if (game is null || game.WorkspaceId != request.WorkspaceId ||
-            await memberships.GetAsync(game.WorkspaceId, request.Subject!, cancellationToken) is not
+        var work = await store.FindAsync(request.WorkId, edit: false, cancellationToken);
+        if (work is null || work.WorkspaceId != request.WorkspaceId ||
+            await memberships.GetAsync(work.WorkspaceId, request.Subject!, cancellationToken) is not
                 { Role: not WorkspaceRole.Viewer })
             return null;
-        return await uploads.GetAsync(request.UploadId, request.GameId, request.WorkspaceId, cancellationToken);
+        return await uploads.GetAsync(request.UploadId, request.WorkId, request.WorkspaceId, cancellationToken);
     }
 }

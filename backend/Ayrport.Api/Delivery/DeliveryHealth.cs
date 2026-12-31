@@ -2,7 +2,7 @@ using System.Diagnostics.Metrics;
 
 namespace Ayrport.Api.Delivery;
 
-public enum DeliveryAction { Game, Gamelet, Continue, Preview, Prefetch, Save }
+public enum DeliveryAction { Work, Preview, Continue, OwnerPreview, Prefetch, Save }
 
 /// <summary>Only bounded server-selected dimensions are observable. Never record save contents,
 /// readers, titles, routes, query strings, launch/session secrets or token details.</summary>

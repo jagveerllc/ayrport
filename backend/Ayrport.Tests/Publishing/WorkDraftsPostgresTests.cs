@@ -11,7 +11,7 @@ using Ayrport.Tests.Media;
 using Ayrport.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using static Ayrport.Tests.Media.GameMediaApi;
+using static Ayrport.Tests.Media.WorkMediaApi;
 
 namespace Ayrport.Tests.Publishing;
 
@@ -21,7 +21,7 @@ public sealed class WorkDraftsPostgresTests
     private const string Colleague = "media-colleague";
     private static readonly byte[] Picture = Encoding.UTF8.GetBytes("not checked, so it is only ever a download");
 
-    private static string Draft(GameMediaApi api, Guid game) => $"/api/workspaces/{api.WorkspaceId}/games/{game}/draft";
+    private static string Draft(WorkMediaApi api, Guid work) => $"/api/workspaces/{api.WorkspaceId}/works/{work}/draft";
     private static string Sha(byte[] file) => Convert.ToHexStringLower(SHA256.HashData(file));
 
     private static object Content(string text, string[]? hashes = null)
@@ -31,14 +31,14 @@ public sealed class WorkDraftsPostgresTests
         return new { kit = "artifact-v1", recipe = "static-v1", files };
     }
 
-    private static Task<HttpResponseMessage> Save(GameMediaApi api, Guid game, string text, Guid? revision, string subject = Owner,
+    private static Task<HttpResponseMessage> Save(WorkMediaApi api, Guid work, string text, Guid? revision, string subject = Owner,
         string[]? files = null, Guid? releaseId = null, int counter = 1) =>
-        api.SendAsync(HttpMethod.Put, Draft(api, game), subject,
+        api.SendAsync(HttpMethod.Put, Draft(api, work), subject,
             JsonContent.Create(new { content = Content(text, files), releaseId, revision, files }),
             request => request.Headers.Add("If-Ayrport-Release-Revision", counter.ToString()));
 
-    private static Task<HttpResponseMessage> DeleteDraft(GameMediaApi api, Guid game, Guid revision) =>
-        api.SendAsync(HttpMethod.Delete, $"{Draft(api, game)}?revision={revision}", Owner,
+    private static Task<HttpResponseMessage> DeleteDraft(WorkMediaApi api, Guid work, Guid revision) =>
+        api.SendAsync(HttpMethod.Delete, $"{Draft(api, work)}?revision={revision}", Owner,
             configure: request => request.Headers.Add("If-Ayrport-Release-Revision", "1"));
 
     private static async Task<Guid> Revision(HttpResponseMessage response)
@@ -57,19 +57,19 @@ public sealed class WorkDraftsPostgresTests
                 (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()));
     }
 
-    private static Task<HttpResponseMessage> Send(GameMediaApi api, Guid game, byte[] file, string? sha = null) =>
-        api.SendAsync(HttpMethod.Put, $"{Draft(api, game)}/files/{sha ?? Sha(file)}", Owner, new ByteArrayContent(file));
+    private static Task<HttpResponseMessage> Send(WorkMediaApi api, Guid work, byte[] file, string? sha = null) =>
+        api.SendAsync(HttpMethod.Put, $"{Draft(api, work)}/files/{sha ?? Sha(file)}", Owner, new ByteArrayContent(file));
 
     [PostgresFact]
     public async Task Editors_share_one_draft_and_nobody_writes_over_it_unseen()
     {
         await using var api = await StartAsync(projects: true);
         api.Accounts.Join(api.WorkspaceId, Colleague, WorkspaceRole.Member);
-        var story = await api.CreateGameAsync(GameAudience.Public, published: true);
+        var story = await api.CreateWorkAsync(WorkAudience.Public, published: true);
         using (var none = await api.GetAsync(Draft(api, story), Owner))
             Assert.Equal(HttpStatusCode.NoContent, none.StatusCode);
 
-        var release = (await api.GameAsync(story)).ActiveReleaseId!.Value;
+        var release = (await api.WorkAsync(story)).ActiveReleaseId!.Value;
         var first = await Revision(await Save(api, story, "one", null, releaseId: release));
         // Two people had it open. The second learns about the first one's words, and can then decide.
         await Refused(await Save(api, story, "two", null, Colleague), HttpStatusCode.Conflict, "draft-conflict");
@@ -106,7 +106,7 @@ public sealed class WorkDraftsPostgresTests
         var story = Guid.NewGuid();
         await api.DbAsync(async db =>
         {
-            db.Games.Add(new GameRecord
+            db.Works.Add(new WorkRecord
             {
                 Id = story, WorkspaceId = api.WorkspaceId, Title = "New story", Slug = "new-story",
                 Description = "", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow
@@ -128,7 +128,7 @@ public sealed class WorkDraftsPostgresTests
     public async Task The_release_guard_follows_commit_order_even_when_the_earlier_upload_finishes_last(int days)
     {
         await using var api = await StartAsync(projects: true);
-        var story = await api.CreateGameAsync(GameAudience.Team, published: false);
+        var story = await api.CreateWorkAsync(WorkAudience.Team, published: false);
         var path = Draft(api, story);
         const string header = "If-Ayrport-Release-Revision";
         Task<HttpResponseMessage> Write(string counter, string text, Guid? revision = null) =>
@@ -140,7 +140,7 @@ public sealed class WorkDraftsPostgresTests
 
         var now = DateTimeOffset.UtcNow;
         var previous = now.AddDays(-2);
-        await api.DbAsync(db => db.GameReleases.Where(r => r.GameId == story)
+        await api.DbAsync(db => db.WorkReleases.Where(r => r.WorkId == story)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.CreatedAt, previous)));
         using var initial = await api.GetAsync(path, Owner);
         Assert.Equal(HttpStatusCode.NoContent, initial.StatusCode);
@@ -153,9 +153,9 @@ public sealed class WorkDraftsPostgresTests
         var upload = Guid.NewGuid();
         await api.DbAsync(async db =>
         {
-            db.GameReleases.Add(new GameReleaseRecord
+            db.WorkReleases.Add(new WorkReleaseRecord
             {
-                Id = upload, GameId = story, ArtifactJson = ArtifactOutput.DefaultManifest,
+                Id = upload, WorkId = story, ArtifactJson = ArtifactOutput.DefaultManifest,
                 Sha256 = new string('b', 64), StorageKey = "releases/late",
                 CreatedAt = previous.AddDays(days), IsValidated = true, ValidatedAt = now, InactiveSince = now
             });
@@ -177,10 +177,10 @@ public sealed class WorkDraftsPostgresTests
         // The bulk retention path, revalidation, and physical removal also invalidate an open editor.
         Assert.Equal(1, await api.DbAsync(db => new RetentionRepository(db).RemoveInactiveReleasesAsync(now, default)));
         await Refused(await Delete("2", second), HttpStatusCode.Conflict, "draft-conflict");
-        await api.DbAsync(db => db.GameReleases.Where(r => r.Id == upload)
+        await api.DbAsync(db => db.WorkReleases.Where(r => r.Id == upload)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.IsValidated, true)));
         await Refused(await Write("3", "stale", second), HttpStatusCode.Conflict, "draft-conflict");
-        await api.DbAsync(db => db.GameReleases.Where(r => r.Id == upload).ExecuteDeleteAsync());
+        await api.DbAsync(db => db.WorkReleases.Where(r => r.Id == upload).ExecuteDeleteAsync());
         await Refused(await Delete("4", second), HttpStatusCode.Conflict, "draft-conflict");
         using var deleted = await Delete("5", second);
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
@@ -190,7 +190,7 @@ public sealed class WorkDraftsPostgresTests
     public async Task A_story_keeps_the_files_that_its_draft_names()
     {
         await using var api = await StartAsync(projects: true);
-        var story = await api.CreateGameAsync(GameAudience.Team, published: false);
+        var story = await api.CreateWorkAsync(WorkAudience.Team, published: false);
         var sha = Sha(Picture);
         await Refused(await Save(api, story, "a", null, files: [sha]), HttpStatusCode.Conflict, "draft-files-missing");
         await Refused(await Send(api, story, Picture, sha: new string('0', 64)), HttpStatusCode.BadRequest, "invalid-request");
@@ -229,28 +229,28 @@ public sealed class WorkDraftsPostgresTests
     public async Task A_project_drafts_base_version_survives_explicit_removal_and_inactive_expiry()
     {
         await using var api = await StartAsync(projects: true);
-        var story = await api.CreateGameAsync(GameAudience.Team, published: false);
+        var story = await api.CreateWorkAsync(WorkAudience.Team, published: false);
         var older = await api.DbAsync(async db =>
         {
-            var release = new GameReleaseRecord
+            var release = new WorkReleaseRecord
             {
-                Id = Guid.NewGuid(), GameId = story, ArtifactJson = ArtifactOutput.DefaultManifest,
+                Id = Guid.NewGuid(), WorkId = story, ArtifactJson = ArtifactOutput.DefaultManifest,
                 Sha256 = new string('a', 64), StorageKey = "releases/older", IsValidated = true,
                 CreatedAt = DateTimeOffset.UtcNow.AddDays(-1), ValidatedAt = DateTimeOffset.UtcNow.AddDays(-1)
             };
-            db.GameReleases.Add(release);
+            db.WorkReleases.Add(release);
             await db.SaveChangesAsync();
             return release.Id;
         });
-        var path = $"/api/workspaces/{api.WorkspaceId}/games/{story}/releases/{older}";
+        var path = $"/api/workspaces/{api.WorkspaceId}/works/{story}/releases/{older}";
 
         var revision = await Revision(await Save(api, story, "a", null, releaseId: older, counter: 2));
         await Refused(await api.SendAsync(HttpMethod.Delete, path, Owner), HttpStatusCode.Conflict, "draft-needs-version");
-        await api.DbAsync(db => db.GameReleases.Where(r => r.Id == older)
+        await api.DbAsync(db => db.WorkReleases.Where(r => r.Id == older)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.InactiveSince, DateTimeOffset.UtcNow.AddDays(-10))));
         Assert.Equal(0, await api.DbAsync(db => new RetentionRepository(db)
             .RemoveInactiveReleasesAsync(DateTimeOffset.UtcNow, default)));
-        Assert.True(await api.DbAsync(db => db.GameReleases.AnyAsync(r => r.Id == older && r.IsValidated)));
+        Assert.True(await api.DbAsync(db => db.WorkReleases.AnyAsync(r => r.Id == older && r.IsValidated)));
         using (var unchanged = await api.GetAsync(Draft(api, story), Owner))
             Assert.Equal("2", Assert.Single(unchanged.Headers.GetValues("X-Ayrport-Release-Revision")));
         revision = await Revision(await Save(api, story, "a", revision, counter: 2));
@@ -270,7 +270,7 @@ public sealed class WorkDraftsPostgresTests
     public async Task Waiting_writes_use_the_current_role_and_storage_limit(bool revoke)
     {
         await using var api = await StartAsync(projects: true);
-        var story = await api.CreateGameAsync(GameAudience.Team, published: false);
+        var story = await api.CreateWorkAsync(WorkAudience.Team, published: false);
         var revision = await Revision(await Save(api, story, "keep", null));
         await using var scope = api.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
@@ -301,7 +301,7 @@ public sealed class WorkDraftsPostgresTests
     public async Task A_full_workspace_can_still_shorten_its_draft()
     {
         await using var api = await StartAsync(projects: true);
-        var story = await api.CreateGameAsync(GameAudience.Team, published: false);
+        var story = await api.CreateWorkAsync(WorkAudience.Team, published: false);
         var revision = await Revision(await Save(api, story, "long enough", null));
         api.Accounts.Publish(api.WorkspaceId, limits: new() { ["retained_bytes_mb"] = 0 });
         await Refused(await Save(api, story, "longer than before", revision), HttpStatusCode.PaymentRequired, "storage-quota-exceeded");

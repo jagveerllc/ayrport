@@ -7,10 +7,10 @@ using MediatR;
 namespace Ayrport.Application.Works;
 
 /// <summary>A picture that the owner uploaded for a collection, checked and ready.</summary>
-public sealed record CollectionPicture(Guid Id, string AltText, IReadOnlyList<GameMediaRendition> Renditions);
+public sealed record CollectionPicture(Guid Id, string AltText, IReadOnlyList<WorkMediaRendition> Renditions);
 
 /// <summary>The newest upload while it isn't the cover: waiting, being checked, or refused for <paramref name="ErrorCode"/>.</summary>
-public sealed record CoverUpload(GameMediaStatus Status, string? ErrorCode = null);
+public sealed record CoverUpload(WorkMediaStatus Status, string? ErrorCode = null);
 
 /// <summary>The picture of a collection: the one its owner uploaded, or else of one of its works.</summary>
 /// <param name="FullUrl">The same picture, as large as there is.</param>
@@ -65,13 +65,13 @@ public sealed class UploadCollectionCoverCommandValidator : AbstractValidator<Up
     public UploadCollectionCoverCommandValidator()
     {
         RuleFor(x => x.AltText).Must(text => string.IsNullOrWhiteSpace(text) || MediaText.IsAltText(text))
-            .WithMessage($"A description has at most {GameMediaLimits.MaxAltText} characters, without control characters.");
+            .WithMessage($"A description has at most {WorkMediaLimits.MaxAltText} characters, without control characters.");
         RuleFor(x => x.Content).NotEmpty().WithMessage("Choose a picture.");
     }
 }
 
 public sealed class UploadCollectionCoverCommandHandler(ICollectionStore collections, ICollectionCoverStore covers,
-    IGameMediaStorage storage, TimeProvider clock) : IRequestHandler<UploadCollectionCoverCommand, MediaResult<CoverUpload>>
+    IWorkMediaStorage storage, TimeProvider clock) : IRequestHandler<UploadCollectionCoverCommand, MediaResult<CoverUpload>>
 {
     public async Task<MediaResult<CoverUpload>> Handle(UploadCollectionCoverCommand request, CancellationToken cancellationToken)
     {
@@ -82,7 +82,7 @@ public sealed class UploadCollectionCoverCommandHandler(ICollectionStore collect
         if (request.PrivateOnly && own.Visibility != CollectionVisibility.Private) return MediaOutcome.PublishRequired;
 
         ImageHeader header;
-        try { header = ImageHeaderInspector.Inspect(request.Content, GameMediaKind.Cover.Profile()); }
+        try { header = ImageHeaderInspector.Inspect(request.Content, WorkMediaKind.Cover.Profile()); }
         catch (MediaRejectedException rejected)
         {
             return new MediaResult<CoverUpload>(MediaOutcome.Rejected, Code: rejected.Code, Message: rejected.Message);
@@ -100,7 +100,7 @@ public sealed class UploadCollectionCoverCommandHandler(ICollectionStore collect
         {
             if (outcome != MediaOutcome.Ok) await storage.DeleteAsync(id, CancellationToken.None);
         }
-        return outcome == MediaOutcome.Ok ? MediaResult<CoverUpload>.Ok(new(GameMediaStatus.Pending)) : outcome;
+        return outcome == MediaOutcome.Ok ? MediaResult<CoverUpload>.Ok(new(WorkMediaStatus.Pending)) : outcome;
     }
 }
 
@@ -123,7 +123,7 @@ public sealed class RemoveCollectionCoverCommandHandler(ICollectionCoverStore co
 public sealed record ReadCollectionCoverQuery(string? Viewer, Guid Id, Guid PictureId, string Rendition)
     : IRequest<MediaResult<MediaReadGrant>>;
 
-public sealed class ReadCollectionCoverQueryHandler(ICollectionStore collections, IGameMediaStorage storage)
+public sealed class ReadCollectionCoverQueryHandler(ICollectionStore collections, IWorkMediaStorage storage)
     : IRequestHandler<ReadCollectionCoverQuery, MediaResult<MediaReadGrant>>
 {
     public async Task<MediaResult<MediaReadGrant>> Handle(ReadCollectionCoverQuery request, CancellationToken cancellationToken)
@@ -135,6 +135,6 @@ public sealed class ReadCollectionCoverQueryHandler(ICollectionStore collections
         // Somebody whose profile is hidden still sees their own public collection, and visitors don't.
         var shared = found.Visibility == CollectionVisibility.Public &&
             (request.Viewer is null || await collections.FindVisibleAsync(request.Id, null, cancellationToken) is not null);
-        return MediaResult<MediaReadGrant>.Ok(new(picture.Id, rendition, shared, shared ? GameMediaAccess.PublicMaxAgeSeconds : 0));
+        return MediaResult<MediaReadGrant>.Ok(new(picture.Id, rendition, shared, shared ? WorkMediaAccess.PublicMaxAgeSeconds : 0));
     }
 }

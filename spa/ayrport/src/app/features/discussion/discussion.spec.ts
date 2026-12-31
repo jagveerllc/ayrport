@@ -8,7 +8,7 @@ import { AuthService } from '@jagveerllc/platform/auth';
 import { ConfirmService } from '@jagveerllc/platform/ui';
 import { DiscussionComponent } from './discussion';
 
-const url = '/api/games/orbit/comments';
+const url = '/api/works/orbit/comments';
 const person = (handle: string, name: string | null = null) => ({
   id: 'ws_' + handle,
   kind: 'person',
@@ -56,8 +56,8 @@ function setup(signedIn = true, management = false) {
   });
   const fixture = TestBed.createComponent(DiscussionComponent);
   const { componentRef, componentInstance } = fixture;
-  componentRef.setInput('gameId', 'orbit');
-  componentRef.setInput('gameTitle', 'Long Orbit');
+  componentRef.setInput('workId', 'orbit');
+  componentRef.setInput('workTitle', 'Long Orbit');
   componentRef.setInput('management', management);
   const counts: number[] = [];
   componentInstance.countChange.subscribe((n) => counts.push(n));
@@ -368,9 +368,9 @@ describe('Shared discussion', () => {
   it('discards late results on navigation and clears drafts on sign-out', async () => {
     const { http, element, componentRef, userId, update, type, counts } = setup();
     const old = http.expectOne(url);
-    componentRef.setInput('gameId', 'next');
+    componentRef.setInput('workId', 'next');
     await update();
-    http.expectOne('/api/games/next/comments').flush({ ...page, comments: 0, items: [] });
+    http.expectOne('/api/works/next/comments').flush({ ...page, comments: 0, items: [] });
     await update();
     await type('Unsent message');
     old.flush(page);
@@ -379,7 +379,7 @@ describe('Shared discussion', () => {
     expect(element.querySelector('textarea')?.value).toBe('Unsent message');
     userId.set(null);
     await update();
-    http.expectOne('/api/games/next/comments').flush(null, { status: 404, statusText: 'Missing' });
+    http.expectOne('/api/works/next/comments').flush(null, { status: 404, statusText: 'Missing' });
     await update();
     expect(element.textContent).toContain('Comments are unavailable');
   });

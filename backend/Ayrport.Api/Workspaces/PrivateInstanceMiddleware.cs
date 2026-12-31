@@ -5,7 +5,7 @@ using Jagveer.Platform.Contracts.Problems;
 namespace Ayrport.Api.Workspaces;
 
 /// <summary>
-/// <c>Features:publicAccess=false</c>: catalog, search, media, discussion, profile and game service routes answer only people
+/// <c>Features:publicAccess=false</c>: catalog, search, media, discussion, profile and work service routes answer only people
 /// Accounts admits to this instance; everyone else gets a non-disclosing 404. The content host authenticates its own
 /// ticket and session, which are issued by one of these routes, and so does a route with <see cref="TicketAdmits"/>.
 /// </summary>
@@ -18,8 +18,8 @@ public sealed class PrivateInstanceMiddleware(RequestDelegate next)
     public sealed class TicketAdmits;
 
     private static readonly PathString[] Browsing =
-        ["/api/remixes", "/api/makers", "/api/works", "/api/collections", "/api/bookmarks", "/api/purchases", "/api/games", "/api/explore", "/api/continue",
-            "/api/jams", "/api/me/recent-games", "/api/pages", "/api/profiles", "/api/reports", "/sitemap.xml", "/mcp"];
+        ["/api/remixes", "/api/makers", "/api/works", "/api/collections", "/api/bookmarks", "/api/purchases", "/api/works", "/api/explore", "/api/continue",
+            "/api/jams", "/api/me/recent-works", "/api/pages", "/api/profiles", "/api/reports", "/sitemap.xml", "/mcp"];
 
     public async Task InvokeAsync(HttpContext context)
     {

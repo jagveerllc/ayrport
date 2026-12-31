@@ -12,15 +12,15 @@ using MediatR;
 namespace Ayrport.Application.Jams;
 
 public sealed record ManagedJam(Jam Jam, string Revision);
-public sealed record ManagedEntry(Guid JamId, Guid GameId, string Title, DateTimeOffset EnteredAt, string Revision)
+public sealed record ManagedEntry(Guid JamId, Guid WorkId, string Title, DateTimeOffset EnteredAt, string Revision)
 {
-    public string Id => $"{JamId:N}_{GameId:N}";
+    public string Id => $"{JamId:N}_{WorkId:N}";
 
-    public static bool Parse(string? value, out Guid jam, out Guid game)
+    public static bool Parse(string? value, out Guid jam, out Guid work)
     {
-        jam = game = default;
+        jam = work = default;
         return value is { Length: 65 } && value[32] == '_' && Guid.TryParseExact(value[..32], "N", out jam)
-            && Guid.TryParseExact(value[33..], "N", out game);
+            && Guid.TryParseExact(value[33..], "N", out work);
     }
 }
 
@@ -29,7 +29,7 @@ public interface IJamAdministration
     Task<IReadOnlyList<ManagedJam>> ListAsync(Guid? after, string query, int take, CancellationToken ct);
     Task<IReadOnlyList<ManagedEntry>> EntriesAsync(string? after, string query, int take, CancellationToken ct);
     Task<ManagedJam?> LockAsync(Guid id, CancellationToken ct);
-    Task<ManagedEntry?> LockEntryAsync(Guid id, Guid game, CancellationToken ct);
+    Task<ManagedEntry?> LockEntryAsync(Guid id, Guid work, CancellationToken ct);
 }
 
 public sealed record JamItem(string Id, string Revision, Dictionary<string, string> Values, string[] Actions);
@@ -64,11 +64,11 @@ public sealed class ListManagedJamsHandler(AdministrationOptions options, Admini
         var search = request.Query?.Trim() ?? "";
         if (request.Entries)
         {
-            // Identify a submitted game without revealing a withdrawn or restricted title, or any votes.
+            // Identify a submitted work without revealing a withdrawn or restricted title, or any votes.
             var entries = await store.EntriesAsync(request.Cursor, search, PageSize + 1, ct);
             return new(entries.Take(PageSize).Select(e => new JamItem(e.Id, e.Revision, new()
             {
-                ["jam"] = e.Title, ["game"] = e.GameId.ToString("D"), ["enteredAt"] = Utc(e.EnteredAt)
+                ["jam"] = e.Title, ["work"] = e.WorkId.ToString("D"), ["enteredAt"] = Utc(e.EnteredAt)
             }, ["remove"])).ToList(), entries.Count > PageSize ? entries[PageSize - 1].Id : null);
         }
 
@@ -145,10 +145,10 @@ public sealed class ManageJamHandler(AdministrationOptions options, Administrati
         var revision = "removed-" + request.RequestId.ToString("N");
         if (request.Action == "remove")
         {
-            if (!ManagedEntry.Parse(request.ItemId, out var jamId, out var gameId) ||
-                await store.LockEntryAsync(jamId, gameId, ct) is not { } entry) return new(SelectionOutcome.NotFound);
+            if (!ManagedEntry.Parse(request.ItemId, out var jamId, out var workId) ||
+                await store.LockEntryAsync(jamId, workId, ct) is not { } entry) return new(SelectionOutcome.NotFound);
             if (entry.Revision != request.Revision) return new(SelectionOutcome.Stale);
-            await jams.LeaveAsync(jamId, gameId, ct);
+            await jams.LeaveAsync(jamId, workId, ct);
         }
         else
         {

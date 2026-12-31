@@ -53,7 +53,7 @@ internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess acce
 
     public static void Map(WebApplication app)
     {
-        var jobs = app.MapGroup("/api/workspaces/{workspaceId}/games/{gameId:guid}/media-jobs")
+        var jobs = app.MapGroup("/api/workspaces/{workspaceId}/works/{workId:guid}/media-jobs")
             .RequireAuthorization();
         jobs.AddEndpointFilter(async (context, next) =>
         {
@@ -63,32 +63,32 @@ internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess acce
                 return ApiProblems.NotFound();
             return await next(context);
         });
-        jobs.MapGet("", (string workspaceId, Guid gameId, string? scope, int? page, HttpContext http,
+        jobs.MapGet("", (string workspaceId, Guid workId, string? scope, int? page, HttpContext http,
             MediaJobEndpoints api, CancellationToken ct) =>
-            api.ListAsync(new(workspaceId, gameId, http.User.Subject()!), scope, page ?? 1, ct)).LimitEdits();
-        jobs.MapPost("", (string workspaceId, Guid gameId, MediaRequest request, HttpContext http,
+            api.ListAsync(new(workspaceId, workId, http.User.Subject()!), scope, page ?? 1, ct)).LimitEdits();
+        jobs.MapPost("", (string workspaceId, Guid workId, MediaRequest request, HttpContext http,
             MediaJobEndpoints api, CancellationToken ct) =>
-            api.QueueAsync(new(workspaceId, gameId, http.User.Subject()!), request, ct))
+            api.QueueAsync(new(workspaceId, workId, http.User.Subject()!), request, ct))
             .WithMetadata(new RequestSizeLimitAttribute(12 * 1024 * 1024)).LimitMediaUploads();
-        jobs.MapGet("/{id:guid}", (string workspaceId, Guid gameId, Guid id, HttpContext http,
+        jobs.MapGet("/{id:guid}", (string workspaceId, Guid workId, Guid id, HttpContext http,
             MediaJobEndpoints api, CancellationToken ct) =>
-            api.ReadAsync(new(workspaceId, gameId, http.User.Subject()!), id, false, ct)).LimitEdits();
-        jobs.MapGet("/{id:guid}/result", (string workspaceId, Guid gameId, Guid id, HttpContext http,
+            api.ReadAsync(new(workspaceId, workId, http.User.Subject()!), id, false, ct)).LimitEdits();
+        jobs.MapGet("/{id:guid}/result", (string workspaceId, Guid workId, Guid id, HttpContext http,
             MediaJobEndpoints api, CancellationToken ct) =>
         {
             http.Response.Headers.XContentTypeOptions = "nosniff";
             http.Response.Headers.ContentSecurityPolicy = "sandbox; default-src 'none'";
             http.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
-            return api.ReadAsync(new(workspaceId, gameId, http.User.Subject()!), id, true, ct);
+            return api.ReadAsync(new(workspaceId, workId, http.User.Subject()!), id, true, ct);
         }).LimitMediaBytes();
         foreach (var action in new[] { "accept", "cancel" })
-            jobs.MapPost("/{id:guid}/" + action, (string workspaceId, Guid gameId, Guid id, HttpContext http,
+            jobs.MapPost("/{id:guid}/" + action, (string workspaceId, Guid workId, Guid id, HttpContext http,
                 MediaJobEndpoints api, CancellationToken ct) =>
-                api.DecideAsync(new(workspaceId, gameId, http.User.Subject()!), id, action == "accept", ct)).LimitEdits();
+                api.DecideAsync(new(workspaceId, workId, http.User.Subject()!), id, action == "accept", ct)).LimitEdits();
     }
 
     private IQueryable<MediaJob> Owned(JobOwner owner) => db.Set<MediaJob>().Where(j =>
-        j.GameId == owner.Game && j.WorkspaceId == owner.Workspace && j.Subject == owner.Actor);
+        j.WorkId == owner.Work && j.WorkspaceId == owner.Workspace && j.Subject == owner.Actor);
 
     // Read only metadata. The sweep may run a few minutes after access to the bytes ends.
     private IQueryable<JobStatus> Statuses(IQueryable<MediaJob> jobs) =>
@@ -190,7 +190,7 @@ internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess acce
             return ApiProblems.Problem(429, "media-job-limit", "The provider allowance is unavailable. Check pending jobs.");
         var job = new MediaJob
         {
-            Id = charge.Id, Subject = owner.Actor, WorkspaceId = owner.Workspace, GameId = owner.Game,
+            Id = charge.Id, Subject = owner.Actor, WorkspaceId = owner.Workspace, WorkId = owner.Work,
             Operation = operation, Model = offer.Model!, Notice = input.Notice, RightsApprovedAt = now,
             Voice = input.Voice, Language = input.Language, Pace = input.Pace,
             TranscriptSha256 = transcript,
@@ -217,7 +217,7 @@ internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess acce
         }
         var job = await db.Set<MediaJob>().FromSql($"""
             SELECT * FROM "MediaJobs" WHERE "Id" = {id} AND "Subject" = {owner.Actor}
-                AND "GameId" = {owner.Game} AND "WorkspaceId" = {owner.Workspace} FOR UPDATE
+                AND "WorkId" = {owner.Work} AND "WorkspaceId" = {owner.Workspace} FOR UPDATE
             """).SingleOrDefaultAsync(ct);
         if (job == null) return ApiProblems.NotFound();
         if (accept)

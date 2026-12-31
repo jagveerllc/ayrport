@@ -38,7 +38,7 @@ public sealed partial class VectorGraphic
 
     public static VectorGraphic Read(ReadOnlySpan<byte> data)
     {
-        if (data.Length > GameMediaLimits.MaxSvgBytes) throw TooLarge();
+        if (data.Length > WorkMediaLimits.MaxSvgBytes) throw TooLarge();
         var graphic = new VectorGraphic();
         var bytes = data.StartsWith(Encoding.UTF8.Preamble) ? data[Encoding.UTF8.Preamble.Length..] : data;
         try
@@ -49,7 +49,7 @@ public sealed partial class VectorGraphic
                 XmlResolver = null,
                 IgnoreComments = true,
                 IgnoreWhitespace = true,
-                MaxCharactersInDocument = GameMediaLimits.MaxSvgBytes
+                MaxCharactersInDocument = WorkMediaLimits.MaxSvgBytes
             });
             graphic.Build(reader);
         }
@@ -59,7 +59,7 @@ public sealed partial class VectorGraphic
         }
         graphic.SetDimensions(data.Length);
         graphic.Canonical = Utf8.GetBytes(graphic.root.ToString(SaveOptions.DisableFormatting));
-        if (graphic.Canonical.Length > GameMediaLimits.MaxSvgBytes) throw TooLarge();
+        if (graphic.Canonical.Length > WorkMediaLimits.MaxSvgBytes) throw TooLarge();
         return graphic;
     }
 
@@ -332,7 +332,7 @@ public sealed partial class VectorGraphic
     private static partial Regex PathTokens();
 
     private static MediaRejectedException TooLarge() =>
-        new(MediaRejectedException.TooLarge, $"SVG graphics can be at most {GameMediaLimits.MaxSvgBytes / 1024} KiB.");
+        new(MediaRejectedException.TooLarge, $"SVG graphics can be at most {WorkMediaLimits.MaxSvgBytes / 1024} KiB.");
     private static MediaRejectedException Invalid(string message =
         "Use self-contained SVG shapes and gradients without scripts, CSS, linked resources or unsupported attributes.") =>
         new(MediaRejectedException.Invalid, message);

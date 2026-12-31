@@ -45,7 +45,7 @@ services:
       # A retention policy, with periods long enough that nothing is due during a run, so the studio shows its notice
       # and the retention worker runs (specs/stack/retention.spec.ts; docs/configuration.md#retention).
       Retention__LapsedPublishingDays: "30"
-      Retention__HiddenGamesDays: "30"
+      Retention__HiddenWorksDays: "30"
       Retention__InactiveReleasesDays: "30"
       Retention__OrphanedUploadsDays: "30"
     depends_on:

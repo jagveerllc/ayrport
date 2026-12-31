@@ -7,7 +7,7 @@ using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.Media;
 using Jagveer.Platform.Contracts;
 using Microsoft.EntityFrameworkCore;
-using static Ayrport.Tests.Media.GameMediaApi;
+using static Ayrport.Tests.Media.WorkMediaApi;
 using Ayrport.Tests.TestSupport;
 
 namespace Ayrport.Tests.Publishing;
@@ -15,7 +15,7 @@ namespace Ayrport.Tests.Publishing;
 /// <summary>Public listings and their player-visible details through the API on PostgreSQL.</summary>
 public sealed class LiveDetailsPostgresTests
 {
-    private static async Task<string> VersionAsync(GameMediaApi api, string path, string subject = Owner)
+    private static async Task<string> VersionAsync(WorkMediaApi api, string path, string subject = Owner)
     {
         using var response = await api.GetAsync(path, subject);
         response.EnsureSuccessStatusCode();
@@ -26,8 +26,8 @@ public sealed class LiveDetailsPostgresTests
     public async Task A_stale_edit_cannot_restore_team_access_or_overwrite_the_listing()
     {
         await using var api = await StartAsync();
-        var id = await api.CreateGameAsync(GameAudience.Team, published: true);
-        var studio = $"/api/workspaces/{api.WorkspaceId}/games/{id}";
+        var id = await api.CreateWorkAsync(WorkAudience.Team, published: true);
+        var studio = $"/api/workspaces/{api.WorkspaceId}/works/{id}";
         const string editor = "second-publisher";
         api.Accounts.Join(api.WorkspaceId, editor, WorkspaceRole.Member);
 
@@ -48,10 +48,10 @@ public sealed class LiveDetailsPostgresTests
             using var stale = await Save(token);
             Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
             var problem = await stale.Content.ReadFromJsonAsync<JsonElement>();
-            Assert.Equal("game-conflict", problem.GetProperty("code").GetString());
+            Assert.Equal("work-conflict", problem.GetProperty("code").GetString());
         }
-        var game = await api.GameAsync(id);
-        Assert.Equal(("Invited guests", GameAudience.People, true), (game.Title, game.Audience, game.IsPublished));
+        var work = await api.WorkAsync(id);
+        Assert.Equal(("Invited guests", WorkAudience.People, true), (work.Title, work.Audience, work.IsPublished));
 
         // A token is never permission. A former member must not learn whether the version matches.
         api.Accounts.Leave(api.WorkspaceId, editor);
@@ -59,15 +59,15 @@ public sealed class LiveDetailsPostgresTests
         Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
         using var hidden = await Save(second);
         Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
-        Assert.Equal(GameAudience.People, (await api.GameAsync(id)).Audience);
+        Assert.Equal(WorkAudience.People, (await api.WorkAsync(id)).Audience);
     }
 
     [PostgresFact]
     public async Task A_direct_edit_updates_the_live_page_and_catalog_in_one_revision()
     {
         await using var api = await StartAsync();
-        var gameId = await api.CreateGameAsync(GameAudience.Public, published: true);
-        var studio = $"/api/workspaces/{api.WorkspaceId}/games/{gameId}";
+        var workId = await api.CreateWorkAsync(WorkAudience.Public, published: true);
+        var studio = $"/api/workspaces/{api.WorkspaceId}/works/{workId}";
 
         using (var edit = await api.SendAsync(HttpMethod.Put, studio, Owner, JsonContent.Create(new
                {
@@ -86,7 +86,7 @@ public sealed class LiveDetailsPostgresTests
                 (view.GetProperty("controls").GetString(), view.GetProperty("displayMode").GetString()));
         }
 
-        var live = await DetailsAsync(api, gameId, null);
+        var live = await DetailsAsync(api, workId, null);
         Assert.Equal(("https://ko-fi.com/moonlit", "#ffb224"),
             (live.GetProperty("supportUrl").GetString(), live.GetProperty("color").GetString()));
         Assert.Equal(("Moonlit Run", "Run under the moons.", "standard", true), (live.GetProperty("title").GetString(),
@@ -98,9 +98,9 @@ public sealed class LiveDetailsPostgresTests
         Assert.Equal("""{"genre":"platformer"}""", live.GetProperty("labels").GetRawText());
         Assert.Equal(["Moonlit Run"], await CatalogTitlesAsync(api, "?q=Moonlit"));
         Assert.Equal(["Moonlit Run"], await CatalogTitlesAsync(api, "?label=genre:platformer"));
-        Assert.Equal(2, (await api.GameAsync(gameId)).LiveMetadataRevision);
+        Assert.Equal(2, (await api.WorkAsync(workId)).LiveMetadataRevision);
 
-        var preview = await DetailsAsync(api, gameId, Owner, preview: true);
+        var preview = await DetailsAsync(api, workId, Owner, preview: true);
         Assert.Equal(("Moonlit Run", maker, "Arrow keys move.\nSpace jumps."),
             (preview.GetProperty("title").GetString(), preview.GetProperty("maker").GetProperty("handle").GetString(),
                 preview.GetProperty("controls").GetString()));
@@ -109,59 +109,59 @@ public sealed class LiveDetailsPostgresTests
     }
 
     [PostgresFact]
-    public async Task A_game_leaving_and_rejoining_the_public_shows_its_details_to_whoever_may_play_it()
+    public async Task A_work_leaving_and_rejoining_the_public_shows_its_details_to_whoever_may_play_it()
     {
         await using var api = await StartAsync();
-        var gameId = await api.CreateGameAsync(GameAudience.Public, published: true);
-        var studio = $"/api/workspaces/{api.WorkspaceId}/games/{gameId}";
+        var workId = await api.CreateWorkAsync(WorkAudience.Public, published: true);
+        var studio = $"/api/workspaces/{api.WorkspaceId}/works/{workId}";
         async Task<HttpResponseMessage> Edit(string title, string audience) =>
             await api.SendAsync(HttpMethod.Put, studio, Owner, JsonContent.Create(new
                 { title, description = "A test game", audience, stateToken = await VersionAsync(api, studio) }));
 
-        // A team game shows its members every change at once, and stays published.
+        // A team work shows its members every change at once, and stays published.
         using (var team = await Edit("Team title", "Team"))
             Assert.Equal(HttpStatusCode.OK, team.StatusCode);
-        Assert.Equal("Team title", (await DetailsAsync(api, gameId, Viewer)).GetProperty("title").GetString());
-        Assert.True((await api.GameAsync(gameId)).IsPublished);
+        Assert.Equal("Team title", (await DetailsAsync(api, workId, Viewer)).GetProperty("title").GetString());
+        Assert.True((await api.WorkAsync(workId)).IsPublished);
 
         // Opening it to everyone keeps it live too, and is its first time in the catalog.
         using (var again = await Edit("Public title", "Public"))
             Assert.Equal(HttpStatusCode.OK, again.StatusCode);
-        var game = await api.GameAsync(gameId);
-        Assert.Equal((true, 3, 3), (game.IsPublished, game.MetadataRevision, game.LiveMetadataRevision));
-        Assert.Equal("Public title", (await DetailsAsync(api, gameId, null)).GetProperty("title").GetString());
-        var first = game.FirstPublishedAt;
+        var work = await api.WorkAsync(workId);
+        Assert.Equal((true, 3, 3), (work.IsPublished, work.MetadataRevision, work.LiveMetadataRevision));
+        Assert.Equal("Public title", (await DetailsAsync(api, workId, null)).GetProperty("title").GetString());
+        var first = work.FirstPublishedAt;
         Assert.NotNull(first);
 
         using (var unpublish = await api.SendAsync(HttpMethod.Put, $"{studio}/publication", Owner,
                    JsonContent.Create(new { published = false })))
             Assert.Equal(HttpStatusCode.OK, unpublish.StatusCode);
-        using (var hidden = await api.GetAsync($"/api/games/{gameId}", null))
+        using (var hidden = await api.GetAsync($"/api/works/{workId}", null))
             Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
         using (var stale = await api.SendAsync(HttpMethod.Put, $"{studio}/publication", Owner,
                    JsonContent.Create(new { published = true })))
             Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
-        var intended = game.ActiveReleaseId;
-        game.ActiveReleaseId = Guid.NewGuid();
+        var intended = work.ActiveReleaseId;
+        work.ActiveReleaseId = Guid.NewGuid();
         using (var stale = await api.SendAsync(HttpMethod.Put, $"{studio}/publication", Owner,
-                   JsonContent.Create(PublicationBody.For(game))))
+                   JsonContent.Create(PublicationBody.For(work))))
             Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
-        game.ActiveReleaseId = intended;
-        Assert.False((await api.GameAsync(gameId)).IsPublished);
+        work.ActiveReleaseId = intended;
+        Assert.False((await api.WorkAsync(workId)).IsPublished);
         using (var publish = await api.SendAsync(HttpMethod.Put, $"{studio}/publication", Owner,
-                   JsonContent.Create(PublicationBody.For(game))))
+                   JsonContent.Create(PublicationBody.For(work))))
             Assert.Equal(HttpStatusCode.OK, publish.StatusCode);
         // Publishing it again doesn't move when it was first listed.
-        Assert.Equal(first, (await api.GameAsync(gameId)).FirstPublishedAt);
+        Assert.Equal(first, (await api.WorkAsync(workId)).FirstPublishedAt);
     }
 
     [PostgresFact]
-    public async Task A_public_games_achievement_edits_are_immediately_playable()
+    public async Task A_public_works_achievement_edits_are_immediately_playable()
     {
         await using var api = await StartAsync();
-        var gameId = await api.CreateGameAsync(GameAudience.Public, published: true);
-        var studio = $"/api/workspaces/{api.WorkspaceId}/games/{gameId}";
-        await api.DbAsync(db => db.Games.Where(g => g.Id == gameId).ExecuteUpdateAsync(set => set
+        var workId = await api.CreateWorkAsync(WorkAudience.Public, published: true);
+        var studio = $"/api/workspaces/{api.WorkspaceId}/works/{workId}";
+        await api.DbAsync(db => db.Works.Where(g => g.Id == workId).ExecuteUpdateAsync(set => set
             .SetProperty(g => g.AchievementsJson, """[{"id":"first_win","name":"First win","hidden":false}]""")
             .SetProperty(g => g.LiveAchievementsJson, """[{"id":"first_win","name":"First win","hidden":false}]""")));
 
@@ -178,47 +178,47 @@ public sealed class LiveDetailsPostgresTests
             Assert.Equal(2, view.GetProperty("achievements").GetArrayLength());
             Assert.False(view.TryGetProperty("pendingReview", out _));
         }
-        var game = await api.GameAsync(gameId);
-        Assert.Equal((true, 2, 2), (game.IsPublished, game.MetadataRevision, game.LiveMetadataRevision));
-        Assert.Equal(2, (await ServiceAsync(api, gameId, Owner, "listAchievements", new { }, preview: true))
+        var work = await api.WorkAsync(workId);
+        Assert.Equal((true, 2, 2), (work.IsPublished, work.MetadataRevision, work.LiveMetadataRevision));
+        Assert.Equal(2, (await ServiceAsync(api, workId, Owner, "listAchievements", new { }, preview: true))
             .GetProperty("total").GetInt32());
 
-        var page = await PageAsync(api, gameId);
+        var page = await PageAsync(api, workId);
         Assert.Equal((2, 1), (page.GetProperty("total").GetInt32(), page.GetProperty("hiddenLocked").GetInt32()));
-        Assert.True((await ServiceAsync(api, gameId, Guest, "unlockAchievement", new { achievement = "cellar" }))
+        Assert.True((await ServiceAsync(api, workId, Guest, "unlockAchievement", new { achievement = "cellar" }))
             .GetProperty("newlyUnlocked").GetBoolean());
         using var after = await api.GetAsync($"{studio}/achievements", Owner);
         var achievements = (await after.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("achievements");
         Assert.Equal(1, achievements[1].GetProperty("players").GetInt32());
     }
 
-    private static async Task<JsonElement> PageAsync(GameMediaApi api, Guid gameId)
+    private static async Task<JsonElement> PageAsync(WorkMediaApi api, Guid workId)
     {
-        using var response = await api.GetAsync($"/api/games/{gameId}/achievements", null);
+        using var response = await api.GetAsync($"/api/works/{workId}/achievements", null);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    private static async Task<JsonElement> ServiceAsync(GameMediaApi api, Guid gameId, string subject, string method,
+    private static async Task<JsonElement> ServiceAsync(WorkMediaApi api, Guid workId, string subject, string method,
         object payload, bool preview = false)
     {
         using var response = await api.SendAsync(HttpMethod.Post,
-            $"/api/games/{gameId}/services{(preview ? "?preview=true" : "")}", subject,
+            $"/api/works/{workId}/services{(preview ? "?preview=true" : "")}", subject,
             JsonContent.Create(new { method, payload }));
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    private static async Task<JsonElement> DetailsAsync(GameMediaApi api, Guid gameId, string? subject,
+    private static async Task<JsonElement> DetailsAsync(WorkMediaApi api, Guid workId, string? subject,
         bool preview = false)
     {
-        using var response = await api.GetAsync($"/api/games/{gameId}" + (preview ? "?preview=true" : ""), subject);
+        using var response = await api.GetAsync($"/api/works/{workId}" + (preview ? "?preview=true" : ""), subject);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    private static async Task<List<string?>> CatalogTitlesAsync(GameMediaApi api, string query)
+    private static async Task<List<string?>> CatalogTitlesAsync(WorkMediaApi api, string query)
     {
-        using var response = await api.GetAsync("/api/games" + query, null);
+        using var response = await api.GetAsync("/api/works" + query, null);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<ListPage<JsonElement>>())!.Items
             .Select(card => card.GetProperty("title").GetString()).ToList();

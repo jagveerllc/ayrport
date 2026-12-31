@@ -6,7 +6,7 @@ import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { Instance } from '@/core/instance';
 import { RemixOffer, type Offer } from '../remixes/offer';
-import type { StudioGame } from './studio-game';
+import type { StudioWork } from './studio-work';
 
 interface OwnerPreview {
   offer: Offer | null;
@@ -136,7 +136,7 @@ interface OwnerPreview {
 })
 export class StudioRemix implements OnChanges {
   readonly base = input.required<string>();
-  readonly game = input.required<StudioGame>();
+  readonly work = input.required<StudioWork>();
   private readonly http = inject(HttpClient);
   protected readonly enabled = inject(Instance).remixesEnabled;
   protected readonly preview = signal<OwnerPreview | null>(null);
@@ -150,7 +150,7 @@ export class StudioRemix implements OnChanges {
 
   ngOnChanges() {
     this.clear();
-    this.hasGrant.set(!!this.game().hasRemixGrant);
+    this.hasGrant.set(!!this.work().hasRemixGrant);
     this.withdrawn.set(false);
   }
 
@@ -204,12 +204,12 @@ export class StudioRemix implements OnChanges {
 
   private async perform(action: () => Promise<OwnerPreview | null>) {
     if (this.busy()) return;
-    const game = this.game();
+    const work = this.work();
     this.busy.set(true);
     this.clear();
     try {
       const result = await action();
-      if (game !== this.game()) return;
+      if (work !== this.work()) return;
       this.preview.set(result);
       this.hasGrant.set(!!result?.activeGrantId);
       this.withdrawn.set(!result);

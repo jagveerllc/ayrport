@@ -17,8 +17,8 @@ export interface PlayDay {
   players: number;
 }
 
-/** `GET /api/workspaces/{id}/games/{gameId}/stats`: the title's plays for its editors. */
-export interface GamePlayStats {
+/** `GET /api/workspaces/{id}/works/{workId}/stats`: the title's plays for its editors. */
+export interface WorkPlayStats {
   days: number;
   daily: PlayDay[];
   plays: number;
@@ -60,7 +60,7 @@ export interface PlayShare {
   plays: number;
 }
 
-/** Load times over the window, from the player starting the game to the game calling `Ayrport.game.ready()`. */
+/** Load times over the window, from the player starting the work to the work calling `Ayrport.work.ready()`. */
 export interface LoadTime {
   /** The plays that reported one. */
   plays: number;

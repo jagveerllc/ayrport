@@ -15,7 +15,7 @@ public sealed class ArtifactTestFilesTests
     [InlineData("https", 8443, ":8443")]
     public void Studio_test_origin_matches_browser_port_serialization(string scheme, int? port, string suffix)
     {
-        var settings = new GameDeliverySettings(Microsoft.Extensions.Options.Options.Create(new GameDeliveryOptions
+        var settings = new WorkDeliverySettings(Microsoft.Extensions.Options.Options.Create(new WorkDeliveryOptions
         {
             Scheme = scheme, RootDomain = "tests.example", Port = port, AppOrigin = "https://app.example"
         }));

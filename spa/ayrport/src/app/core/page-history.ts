@@ -175,7 +175,7 @@ export class PageHistory {
     if (!steps) return navigate();
     const from = this.router.lastSuccessfulNavigation()?.id;
     this.location.historyGo(-steps);
-    // A game can add entries of its own to the browser's history. Going back then changes only the game.
+    // A work can add entries of its own to the browser's history. Going back then changes only the work.
     setTimeout(() => {
       if (!this.router.currentNavigation() && this.router.lastSuccessfulNavigation()?.id === from)
         navigate();

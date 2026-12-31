@@ -28,31 +28,31 @@ public sealed class RateLimitPartitionTests
     public static TheoryData<string, int> Policies => new()
     {
         // Every one is answered before any database work in this host.
-        { "POST /api/games/{game}/launch", 30 },
-        { "POST /api/workspaces/ws_rate/games/{game}/uploads", 5 }
+        { "POST /api/works/{work}/launch", 30 },
+        { "POST /api/workspaces/ws_rate/works/{work}/uploads", 5 }
     };
 
     /// <summary>Each limited route and the name of its limit.</summary>
     public static TheoryData<string, string, string> Routes => new()
     {
-        { "POST", "/__session", "game-session" },
-        { "GET", "/api/games/{gameId:guid}/rooms/{roomId:guid}/socket", "socket-connect" },
-        { "GET", "/api/games", "catalog" },
-        { "GET", "/api/games/{gameId:guid}", "catalog" },
-        { "GET", "/api/games/{gameId:guid}/media/{mediaId:guid}/{rendition}", "media-bytes" },
-        { "HEAD", "/api/games/{gameId:guid}/media/{mediaId:guid}/{rendition}", "media-bytes" },
-        { "GET", "/api/workspaces/{workspaceId}/games/{gameId:guid}/media/{mediaId:guid}/{rendition}", "media-bytes" },
-        { "HEAD", "/api/workspaces/{workspaceId}/games/{gameId:guid}/media/{mediaId:guid}/{rendition}", "media-bytes" },
-        { "POST", "/api/workspaces/{workspaceId}/games/", "title-changes" },
-        { "PUT", "/api/workspaces/{workspaceId}/games/{gameId:guid}", "title-changes" },
-        { "PUT", "/api/workspaces/{workspaceId}/games/{gameId:guid}/publication", "title-changes" },
-        { "POST", "/api/workspaces/{workspaceId}/games/{gameId:guid}/delete", "title-changes" },
-        { "PATCH", "/api/workspaces/{workspaceId}/games/{gameId:guid}/media/{mediaId:guid}", "edits" },
-        { "DELETE", "/api/workspaces/{workspaceId}/games/{gameId:guid}/media/{mediaId:guid}", "edits" },
+        { "POST", "/__session", "work-session" },
+        { "GET", "/api/works/{workId:guid}/rooms/{roomId:guid}/socket", "socket-connect" },
+        { "GET", "/api/works", "catalog" },
+        { "GET", "/api/works/{workId:guid}", "catalog" },
+        { "GET", "/api/works/{workId:guid}/media/{mediaId:guid}/{rendition}", "media-bytes" },
+        { "HEAD", "/api/works/{workId:guid}/media/{mediaId:guid}/{rendition}", "media-bytes" },
+        { "GET", "/api/workspaces/{workspaceId}/works/{workId:guid}/media/{mediaId:guid}/{rendition}", "media-bytes" },
+        { "HEAD", "/api/workspaces/{workspaceId}/works/{workId:guid}/media/{mediaId:guid}/{rendition}", "media-bytes" },
+        { "POST", "/api/workspaces/{workspaceId}/works/", "title-changes" },
+        { "PUT", "/api/workspaces/{workspaceId}/works/{workId:guid}", "title-changes" },
+        { "PUT", "/api/workspaces/{workspaceId}/works/{workId:guid}/publication", "title-changes" },
+        { "POST", "/api/workspaces/{workspaceId}/works/{workId:guid}/delete", "title-changes" },
+        { "PATCH", "/api/workspaces/{workspaceId}/works/{workId:guid}/media/{mediaId:guid}", "edits" },
+        { "DELETE", "/api/workspaces/{workspaceId}/works/{workId:guid}/media/{mediaId:guid}", "edits" },
         { "PUT", "/api/collections/{id:guid}", "edits" },
         { "PUT", "/api/collections/{id:guid}/cover/", "media-upload" },
         { "GET", "/api/collections/{id:guid}/cover/{pictureId:guid}/{rendition}", "media-bytes" },
-        { "PUT", "/api/jams/{id:guid}/entries/{gameId:guid}", "edits" }
+        { "PUT", "/api/jams/{id:guid}/entries/{workId:guid}", "edits" }
     };
 
     [Fact]
@@ -62,7 +62,7 @@ public sealed class RateLimitPartitionTests
         using var client = factory.CreateClient();
         var routes = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>();
         var report = Assert.Single(routes, route =>
-            route.RoutePattern.RawText == "/api/games/{gameId:guid}/launches/{launchId:guid}/report");
+            route.RoutePattern.RawText == "/api/works/{workId:guid}/launches/{launchId:guid}/report");
         Assert.Equal(32 * 1024L, report.Metadata.GetMetadata<IRequestSizeLimitMetadata>()?.MaxRequestBodySize);
     }
 
@@ -81,7 +81,7 @@ public sealed class RateLimitPartitionTests
 
     [Theory]
     [InlineData("POST /__session")]
-    [InlineData("GET /api/games/{game}/rooms/{room}/socket")]
+    [InlineData("GET /api/works/{work}/rooms/{room}/socket")]
     public async Task Redemptions_and_handshakes_are_guarded_per_address_only_against_floods(string route)
     {
         await using var factory = Factory();
@@ -100,7 +100,7 @@ public sealed class RateLimitPartitionTests
         await using var factory = Factory();
         var client = factory.CreateClient();
         // This cursor is refused before any database work, after the limiter.
-        const string route = "GET /api/games?cursor=none";
+        const string route = "GET /api/works?cursor=none";
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var allowed = 0;
         HttpStatusCode last = default;
@@ -139,7 +139,7 @@ public sealed class RateLimitPartitionTests
     [Fact]
     public async Task Anonymous_callers_count_by_their_forwarded_address()
     {
-        const string route = "POST /api/games/{game}/launch";
+        const string route = "POST /api/works/{work}/launch";
         await using var factory = Factory();
         var client = factory.CreateClient();
         for (var i = 0; i < 30; i++)
@@ -152,7 +152,7 @@ public sealed class RateLimitPartitionTests
     private static Task<HttpResponseMessage> Send(HttpClient client, string route, string address, string? subject)
     {
         var (method, path) = (route.Split(' ')[0], route.Split(' ')[1]
-            .Replace("{game}", Guid.NewGuid().ToString()).Replace("{room}", Guid.NewGuid().ToString()));
+            .Replace("{work}", Guid.NewGuid().ToString()).Replace("{room}", Guid.NewGuid().ToString()));
         var request = new HttpRequestMessage(new HttpMethod(method), path);
         request.Headers.Add("X-Forwarded-For", address);
         if (subject is not null)
@@ -166,7 +166,7 @@ public sealed class RateLimitPartitionTests
     /// </summary>
     private static AyrportApiFactory Factory() => new(new()
     {
-        ["GameDelivery:Enabled"] = "false",
+        ["WorkDelivery:Enabled"] = "false",
         ["Storage:Mode"] = "disabled",
         ["Processing:Mode"] = "disabled",
     }, configure: builder => builder.ConfigureTestServices(services =>

@@ -61,12 +61,12 @@
   "InstanceName" $root.Release.Name "JobServiceAccount" (include "ayrport.processor.serviceAccountName" $root)
   "Image" $v.processor.image "StorageAddresses" $v.processor.storageAddresses)) }}
 {{- end }}
-{{- $g := $v.gameContent }}
-- name: GameDelivery__Enabled
+{{- $g := $v.workContent }}
+- name: WorkDelivery__Enabled
   value: {{ $g.enabled | quote }}
 {{- if $g.enabled }}
-{{- include "ayrport.setting" (dict "name" "GameDelivery" "value" (dict "RootDomain" (lower $g.rootDomain) "Scheme" $g.scheme
-  "Port" $g.port "AppOrigin" (include "ayrport.gameContent.appOrigin" $root)
+{{- include "ayrport.setting" (dict "name" "WorkDelivery" "value" (dict "RootDomain" (lower $g.rootDomain) "Scheme" $g.scheme
+  "Port" $g.port "AppOrigin" (include "ayrport.workContent.appOrigin" $root)
   "RedirectSharedLibraries" $g.redirectSharedLibraries "SharedLibraries" $g.sharedLibraries)) }}
 {{- end }}
 {{- end }}
@@ -80,33 +80,33 @@
 {{- define "ayrport.own.frontendEnv" -}}
 - name: PAGE_HEAD_UPSTREAM
   value: {{ include "ayrport.backendUrl" . | quote }}
-- name: CSP_GAME_SRC
-  value: {{ and .Values.gameContent.enabled (include "ayrport.gameContent.source" .) | default "" | quote }}
+- name: CSP_WORK_SRC
+  value: {{ and .Values.workContent.enabled (include "ayrport.workContent.source" .) | default "" | quote }}
 {{- end }}
 
 {{/* Assistants and scripts send a game's package beside the tools' own address. */}}
 {{- define "ayrport.own.routes" -}}
-- { path: /mcp/games }
+- { path: /mcp/works }
 {{- end }}
 
 {{/* Every game origin goes to the API, which serves only checked game files there and refuses its own routes. */}}
 {{- define "ayrport.own.hosts" -}}
-{{- with .Values.gameContent }}
+{{- with .Values.workContent }}
 {{- if .enabled }}
-{{- list (dict "name" "game-content" "host" (printf "*.%s" (lower .rootDomain)) "path" "/" "service" "backend"
+{{- list (dict "name" "work-content" "host" (printf "*.%s" (lower .rootDomain)) "path" "/" "service" "backend"
   "port" $.Values.backend.service.port "parentRefs" .parentRefs) | toYaml }}
 {{- end }}
 {{- end }}
 {{- end }}
 
-{{/* GameDelivery:AppOrigin, the only origin that may frame a game. */}}
-{{- define "ayrport.gameContent.appOrigin" -}}
-{{- .Values.gameContent.appOrigin | default (include "ayrport.origin" (include "ayrport.publicUrl" .)) | trimSuffix "/" }}
+{{/* WorkDelivery:AppOrigin, the only origin that may frame a game. */}}
+{{- define "ayrport.workContent.appOrigin" -}}
+{{- .Values.workContent.appOrigin | default (include "ayrport.origin" (include "ayrport.publicUrl" .)) | trimSuffix "/" }}
 {{- end }}
 
 {{/* Every game origin, for the web app's Content-Security-Policy. */}}
-{{- define "ayrport.gameContent.source" -}}
-{{- $g := .Values.gameContent }}
+{{- define "ayrport.workContent.source" -}}
+{{- $g := .Values.workContent }}
 {{- printf "%s://*.%s" $g.scheme (lower $g.rootDomain) }}
 {{- with $g.port }}:{{ int . }}{{ end }}
 {{- end }}

@@ -12,7 +12,7 @@ namespace Ayrport.Api.Mcp;
 
 /// <summary>
 /// What is in a version of a title, for the people who make it: an assistant can only change a work that it can read. It
-/// needs the permission to edit, because a connection that only reads has no use for the files of a game.
+/// needs the permission to edit, because a connection that only reads has no use for the files of a work.
 /// </summary>
 public sealed partial class ConnectorTools
 {
@@ -65,7 +65,7 @@ public sealed partial class ConnectorTools
         if (paths.Length == 0)
         {
             var all = files.Values.Where(IsText).ToArray();
-            // All of a small game, or the page that a larger one starts with.
+            // All of a small work, or the page that a larger one starts with.
             paths = all.Sum(file => file.Bytes) <= MaxText ? [.. all.Select(file => file.Path)]
                 : files.TryGetValue("index.html", out var page) && page.Bytes <= MaxText ? [page.Path] : [];
         }

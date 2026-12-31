@@ -4,7 +4,7 @@ namespace Ayrport.Infrastructure.Database;
 
 /// <summary>
 /// What a workspace's <c>retained_bytes_mb</c> limit counts, everywhere it is checked or shown: every byte Ayrport
-/// stores for the workspace's games, including release files, WebP renditions,
+/// stores for the workspace's works, including release files, WebP renditions,
 /// drafts with their files and private workspace assets. A release or image being deleted keeps counting until the cleanup workers have removed its files (and with them its
 /// file or rendition rows), so the count always matches what storage holds. Uploaded ZIPs and processor outputs are
 /// transient and don't count.
@@ -13,19 +13,19 @@ public static class RetainedStorage
 {
     public static async Task<long> UsedBytesAsync(AyrportDbContext db, string workspaceId, CancellationToken ct)
     {
-        var games = db.Games.Where(g => g.WorkspaceId == workspaceId).Select(g => g.Id);
+        var works = db.Works.Where(g => g.WorkspaceId == workspaceId).Select(g => g.Id);
         var releases = await (from file in db.ReleaseFiles.AsNoTracking()
-                              join release in db.GameReleases.AsNoTracking() on file.ReleaseId equals release.Id
-                              where games.Contains(release.GameId)
+                              join release in db.WorkReleases.AsNoTracking() on file.ReleaseId equals release.Id
+                              where works.Contains(release.WorkId)
                               select (long?)file.Bytes).SumAsync(ct) ?? 0;
-        var media = await (from rendition in db.GameMediaRenditions.AsNoTracking()
-                           join item in db.GameMedia.AsNoTracking() on rendition.MediaId equals item.Id
-                           where games.Contains(item.GameId!.Value)
+        var media = await (from rendition in db.WorkMediaRenditions.AsNoTracking()
+                           join item in db.WorkMedia.AsNoTracking() on rendition.MediaId equals item.Id
+                           where works.Contains(item.WorkId!.Value)
                            select (long?)rendition.Bytes).SumAsync(ct) ?? 0;
-        var drafts = await db.WorkDrafts.AsNoTracking().Where(d => games.Contains(d.GameId)).SumAsync(d => (long?)d.Bytes, ct) ?? 0;
-        var draftFiles = await db.WorkDraftFiles.AsNoTracking().Where(f => games.Contains(f.GameId))
+        var drafts = await db.WorkDrafts.AsNoTracking().Where(d => works.Contains(d.WorkId)).SumAsync(d => (long?)d.Bytes, ct) ?? 0;
+        var draftFiles = await db.WorkDraftFiles.AsNoTracking().Where(f => works.Contains(f.WorkId))
             .SumAsync(f => (long?)f.Bytes, ct) ?? 0;
-        var sources = await db.ProjectSources.AsNoTracking().Where(s => games.Contains(s.GameId))
+        var sources = await db.ProjectSources.AsNoTracking().Where(s => works.Contains(s.WorkId))
             .SumAsync(s => (long?)s.Bytes, ct) ?? 0;
         var assets = await db.WorkspaceBlobs.Where(b => b.WorkspaceId == workspaceId)
             .SumAsync(b => (long?)b.Bytes, ct) ?? 0;

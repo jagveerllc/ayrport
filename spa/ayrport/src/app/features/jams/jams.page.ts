@@ -8,7 +8,7 @@ import { LoadErrorComponent } from '@jagveerllc/platform/ui';
 import { type Jam, type JamList, entriesOf, whenOf } from './jam';
 import { JamForm } from './jam-form';
 
-/** Every game jam, and an operator's way to start one. */
+/** Every work jam, and an operator's way to start one. */
 @Component({
   selector: 'app-jams',
   imports: [JamForm, LoadErrorComponent, RouterLink],

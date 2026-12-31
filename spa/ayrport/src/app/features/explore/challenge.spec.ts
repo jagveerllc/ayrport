@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { beatOf, cardLink, challenge } from './challenge';
-import type { GameCard } from './explore-card';
+import type { PreviewCard } from './explore-card';
 
 const card = {
-  gameId: 'orbit',
-  gameletId: 'moon',
+  workId: 'orbit',
+  previewId: 'moon',
   title: 'Moon landing',
-  gameTitle: 'Orbit',
-} as unknown as GameCard;
+  workTitle: 'Orbit',
+} as unknown as PreviewCard;
 
 describe('Challenge links', () => {
   it('read a time to beat only when a round could take that long', () => {
@@ -20,23 +20,23 @@ describe('Challenge links', () => {
     expect(challenge({ ...card, best: 8.4 })).toEqual({
       title: 'Moon landing · Orbit',
       text: 'I won “Moon landing” in 8.4 seconds. Can you beat that?',
-      url: '/explore?game=orbit&gamelet=moon&beat=8.4',
+      url: '/explore?work=orbit&preview=moon&beat=8.4',
     });
     // A time that someone else set isn't the person's own.
     expect(challenge({ ...card, beat: 5 })).toEqual({
       title: 'Moon landing · Orbit',
       text: undefined,
-      url: '/explore?game=orbit&gamelet=moon',
+      url: '/explore?work=orbit&preview=moon',
     });
   });
 
   it('name the day’s challenge by its game, because the link may be opened on another day', () => {
     const daily = { ...card, daily: '2026-12-22' };
     expect(cardLink(daily)).toBe('/explore?daily=1');
-    expect(challenge(daily).url).toBe('/explore?game=orbit&gamelet=moon');
+    expect(challenge(daily).url).toBe('/explore?work=orbit&preview=moon');
   });
 
   it('uses the same share link for non-challenge previews', () => {
-    expect(challenge({ ...card, mode: 'continue' }).url).toBe('/explore?game=orbit&gamelet=moon');
+    expect(challenge({ ...card, mode: 'continue' }).url).toBe('/explore?work=orbit&preview=moon');
   });
 });

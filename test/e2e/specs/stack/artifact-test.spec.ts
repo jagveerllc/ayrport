@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { Api } from '../../lib/api.ts';
 import { APP } from '../../lib/env.ts';
-import { publishingWorkspace } from '../../lib/games.ts';
+import { publishingWorkspace } from '../../lib/works.ts';
 import { signIn } from '../../lib/session.ts';
 import { zip } from '../../lib/zip.ts';
 
@@ -11,7 +11,7 @@ test('open an exact private revision, revoke it, then create an inactive version
   const contract = await publisher.get<{version: number; releaseSchema: number; projectFormat: string; studio: boolean}>('/artifacts/v1');
   expect(contract).toMatchObject({ version: 1, releaseSchema: 3, projectFormat: 'artifact-v1', studio: true });
   const workspace = await publishingWorkspace(publisher);
-  const games = `/workspaces/${workspace}/games`;
+  const works = `/workspaces/${workspace}/works`;
   const files = [
     { path: 'cues.vtt', text: 'WEBVTT\n\n00:00.000 --> 00:03.000\nWaves' },
     { path: 'index.html', text: '<main>Opening</main><script src="scene.js"></script>' },
@@ -21,15 +21,14 @@ test('open an exact private revision, revoke it, then create an inactive version
   const initialDraft = { kit: 'artifact-v1', recipe: 'static-v1', files };
   const created = await publisher.ok<{ id: string }>(
     'POST',
-    games,
+    works,
     {
-      kind: 'game',
       title: 'Sea light',
       initialDraft,
     },
     { 'Idempotency-Key': randomUUID() },
   );
-  const base = games + '/' + created.id;
+  const base = works + '/' + created.id;
   const { revision } = await publisher.get<{ revision: string }>(base + '/draft');
   const revisions = { revision, releaseRevision: '0' };
   const builds = base + '/builds';
@@ -91,7 +90,7 @@ test('open an exact private revision, revoke it, then create an inactive version
   });
   expect(version.status, version.errorCode ?? '').toBe('Ready');
   expect(await second.status('/index.html')).toBe(404);
-  expect((await publisher.game(workspace, created.id)).activeReleaseId).toBeNull();
+  expect((await publisher.work(workspace, created.id)).activeReleaseId).toBeNull();
   expect(await publisher.get(base + '/draft')).toMatchObject({ revision, releaseRevision: '1' });
   await context.close();
 });

@@ -141,7 +141,7 @@ public sealed class ProcessorJobs : IDisposable
 
     public static string Name(Guid uploadId) => "ayrport-" + uploadId.ToString("N");
 
-    /// <summary>A game media Job's name, 47 characters.</summary>
+    /// <summary>A work media Job's name, 47 characters.</summary>
     public static string MediaName(Guid mediaId) => "ayrport-media-" + mediaId.ToString("N");
 
     public Task<ProcessorJobState> GetAsync(Guid uploadId, CancellationToken ct) => GetAsync(Name(uploadId), ct);
@@ -211,7 +211,7 @@ public sealed class ProcessorJobs : IDisposable
                                 args = arguments,
                                 env = new[]
                                 {
-                                    new { name = "ArtifactProtocol__Version", value = Application.Publishing.GamePackageManifest
+                                    new { name = "ArtifactProtocol__Version", value = Application.Publishing.WorkPackageManifest
                                         .ArtifactSchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture) }
                                 },
                                 securityContext = new { allowPrivilegeEscalation = false,

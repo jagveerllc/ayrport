@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ayrport.Application.Access;
-using Ayrport.Application.Gamelets;
+using Ayrport.Application.Previews;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Workspaces;
 using Ayrport.Domain.Access;
@@ -55,8 +55,8 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         new AyrportApiFactory(new()
         {
             ["ConnectionStrings:Database"] = connection, ["Storage:Mode"] = "local", ["Storage:Root"] = root,
-            ["GameDelivery:Enabled"] = delivery.ToString(), ["GameDelivery:RootDomain"] = "games.example.test",
-            ["GameDelivery:Scheme"] = "https", ["GameDelivery:AppOrigin"] = "https://app.example.test",
+            ["WorkDelivery:Enabled"] = delivery.ToString(), ["WorkDelivery:RootDomain"] = "games.example.test",
+            ["WorkDelivery:Scheme"] = "https", ["WorkDelivery:AppOrigin"] = "https://app.example.test",
             ["Features:discovery"] = discovery.ToString(), ["Features:publishing"] = publishing.ToString(),
             ["Features:delivery"] = deliveryFeature.ToString(),
             ["Commerce:DeliveryCheckKey"] = new string('k', 32),
@@ -138,7 +138,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
     private static async Task<HttpResponseMessage> PriceAsync(HttpClient client, string workspace, Guid id, bool paid = true,
         long price = 300, string? title = null, string? audience = null)
     {
-        var path = $"/api/workspaces/{workspace}/games/{id}";
+        var path = $"/api/workspaces/{workspace}/works/{id}";
         var details = JsonNode.Parse(await client.GetStringAsync(path))!.AsObject();
         if (title is not null) details["title"] = title;
         if (audience is not null) details["audience"] = audience;
@@ -181,13 +181,13 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         var workspace = people.Accounts.Team("works", "owner");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Unlisted, true, "Sail");
-        await SeedEntryPointAsync(db, db.Games.Local.Single().ActiveReleaseId!.Value);
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Unlisted, true, "Sail");
+        await SeedEntryPointAsync(db, db.Works.Local.Single().ActiveReleaseId!.Value);
         using var owner = people.As("owner");
         Assert.Contains("open to everyone", await Refused(await PriceAsync(owner, workspace, id), HttpStatusCode.BadRequest));
         var saved = await Read(await PriceAsync(owner, workspace, id, audience: "Public"));
         Assert.Equal(("Public", 300), (saved.GetProperty("audience").GetString(), saved.GetProperty("price").GetInt64()));
-        Assert.Equal("pending", (await Read(await owner.GetAsync($"/api/games/{id}/listing"))).GetProperty("state").GetString());
+        Assert.Equal("pending", (await Read(await owner.GetAsync($"/api/works/{id}/listing"))).GetProperty("state").GetString());
     }
 
     [PostgresFact]
@@ -197,11 +197,11 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         var workspace = people.Accounts.Team("works", "owner", ("editor", WorkspaceRole.Member));
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, false, "Sail");
-        var release = db.Games.Local.Single().ActiveReleaseId!.Value;
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, false, "Sail");
+        var release = db.Works.Local.Single().ActiveReleaseId!.Value;
         await SeedEntryPointAsync(db, release);
-        var listing = $"/api/games/{id}/listing";
-        var studio = $"/api/workspaces/{workspace}/games/{id}";
+        var listing = $"/api/works/{id}/listing";
+        var studio = $"/api/workspaces/{workspace}/works/{id}";
         using var owner = people.As("owner");
         using var editor = people.As("editor");
         using var guest = people.Anonymous();
@@ -221,7 +221,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         Assert.Equal("apply", status.GetProperty("seller").GetString());
         Assert.Equal(1000, status.GetProperty("policy").GetProperty("basisPoints").GetInt32());
         async Task<HttpResponseMessage> Publish(HttpClient by) => await by.PutAsJsonAsync(studio + "/publication",
-            PublicationBody.For(await db.Games.AsNoTracking().SingleAsync()));
+            PublicationBody.For(await db.Works.AsNoTracking().SingleAsync()));
         Assert.Contains("Apply as a seller first.", await Refused(await Publish(owner), HttpStatusCode.Conflict));
         sellerStep = "ready";
         Assert.Contains("Choose a price from $0.99 to $199.99.", await Refused(await Publish(owner), HttpStatusCode.BadRequest));
@@ -233,9 +233,9 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         Assert.Contains("its owner does that in Studio", await Refused(await Publish(key), HttpStatusCode.Forbidden));
         await using (var asked = people.Services.CreateAsyncScope())
             await Assert.ThrowsAsync<RuleException>(async () => await asked.ServiceProvider.GetRequiredService<ISender>().Send(
-                new SetPublicationCommand("owner", workspace, id, true, GameExpectation.From(await db.Games.AsNoTracking().SingleAsync()),
+                new SetPublicationCommand("owner", workspace, id, true, WorkExpectation.From(await db.Works.AsNoTracking().SingleAsync()),
                     Assisted: true)));
-        Assert.False((await db.Games.AsNoTracking().SingleAsync()).IsPublished);
+        Assert.False((await db.Works.AsNoTracking().SingleAsync()).IsPublished);
         Assert.DoesNotContain(calls, c => c.Path == "/v1/commerce/listings");
 
         await Read(await Publish(owner));
@@ -248,32 +248,32 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         Assert.Equal("pending", (await Read(await owner.GetAsync(listing))).GetProperty("state").GetString());
         Approve();
         Assert.Equal("active", (await Read(await owner.GetAsync(listing))).GetProperty("state").GetString());
-        var game = $"/api/games/{id}";
-        var page = await Read(await guest.GetAsync(game));
+        var work = $"/api/works/{id}";
+        var page = await Read(await guest.GetAsync(work));
         Assert.Contains($"resource=title-{id:N}&offer=listing-", page.GetProperty("purchase").GetProperty("url").GetString());
         Assert.Equal(JsonValueKind.Null, page.GetProperty("tip").ValueKind);
-        await TeamPeople.AssertProblemAsync(await buyer.PostAsync(game + "/launch", null),
+        await TeamPeople.AssertProblemAsync(await buyer.PostAsync(work + "/launch", null),
             HttpStatusCode.PaymentRequired, "purchase-required");
         bought.Add(TitleBinding.Resource(id));
-        var owned = await Read(await buyer.GetAsync(game));
+        var owned = await Read(await buyer.GetAsync(work));
         Assert.Equal(JsonValueKind.Null, owned.GetProperty("purchase").ValueKind);
         closed = true;
-        Assert.Equal("", (await Read(await guest.GetAsync(game))).GetProperty("purchase").GetProperty("url").GetString());
-        Assert.Equal(HttpStatusCode.OK, (await buyer.PostAsync(game + "/launch", null)).StatusCode);
+        Assert.Equal("", (await Read(await guest.GetAsync(work))).GetProperty("purchase").GetProperty("url").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await buyer.PostAsync(work + "/launch", null)).StatusCode);
         bought.Clear();
-        Assert.Equal(HttpStatusCode.PaymentRequired, (await buyer.PostAsync(game + "/launch", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.PaymentRequired, (await buyer.PostAsync(work + "/launch", null)).StatusCode);
         offline = true;
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await buyer.PostAsync(game + "/launch", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await buyer.PostAsync(work + "/launch", null)).StatusCode);
         offline = false;
         enabled = false;
         using var disabled = people.As("owner");
         Assert.False((await Read(await disabled.GetAsync(studio))).GetProperty("creatorSales").GetBoolean());
         Assert.Equal(HttpStatusCode.NotFound, (await disabled.GetAsync(listing)).StatusCode);
-        Assert.Equal(HttpStatusCode.PaymentRequired, (await disabled.PostAsync(game + "/launch", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.PaymentRequired, (await disabled.PostAsync(work + "/launch", null)).StatusCode);
         offline = true;
         await Read(await owner.PutAsJsonAsync(studio + "/publication", new { published = false }));
         Assert.Equal("/v1/commerce/listings/withdraw", calls[^1].Path);
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(game)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(work)).StatusCode);
         offline = false;
         await using var scope = people.Services.CreateAsyncScope();
         var market = scope.ServiceProvider.GetRequiredService<CreatorMarket>();
@@ -299,12 +299,12 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         var workspace = people.Accounts.Team("works", "owner");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, true, "Sail");
-        await SeedEntryPointAsync(db, db.Games.Local.Single().ActiveReleaseId!.Value);
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, true, "Sail");
+        await SeedEntryPointAsync(db, db.Works.Local.Single().ActiveReleaseId!.Value);
         using var owner = people.As("owner");
         using var buyer = people.As("buyer");
-        var launch = $"/api/games/{id}/launch";
-        var listing = $"/api/games/{id}/listing";
+        var launch = $"/api/works/{id}/launch";
+        var listing = $"/api/works/{id}/listing";
         string? Sent() => calls.Last(c => c.Path == "/v1/commerce/listings").Body.GetProperty("action").GetString();
 
         // Nothing closes the free title before Accounts would take its price.
@@ -367,22 +367,22 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         await using var db = people.Db();
         var workspace = people.Accounts.Team("works", "owner");
         people.Accounts.Publish(workspace);
-        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Sail");
-        var game = db.Games.Local.Single(g => g.Id == id);
-        game.CreatorProduct = "ayrport";
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Sail");
+        var work = db.Works.Local.Single(g => g.Id == id);
+        work.CreatorProduct = "ayrport";
         await db.SaveChangesAsync();
         using var owner = people.As("owner");
         await using var scope = people.Services.CreateAsyncScope();
         var market = scope.ServiceProvider.GetRequiredService<CreatorMarket>();
-        game.LiveDescription = "Another description";
+        work.LiveDescription = "Another description";
         await db.SaveChangesAsync();
         Assert.False(await market.Bindings.WaitingAsync(id, default));
-        (game.LiveSuitability, game.LiveContentNotes) = (ContentRating.Mature, "Violence");
+        (work.LiveSuitability, work.LiveContentNotes) = (ContentRating.Mature, "Violence");
         await db.SaveChangesAsync();
         Assert.True(await market.Bindings.WaitingAsync(id, default));
     }
 
-    private async Task SeedPreviewFilesAsync(AyrportDbContext db, GameReleaseRecord release, ArtifactProfile profile)
+    private async Task SeedPreviewFilesAsync(AyrportDbContext db, WorkReleaseRecord release, ArtifactProfile profile)
     {
         var folder = Path.Combine(root, release.StorageKey);
         var files = new List<ProcessedFile>();
@@ -407,7 +407,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         }
 
         await Store("index.html", "<article>Private page</article>");
-        await Store(GamePackageManifest.FileName, profile.ToJson());
+        await Store(WorkPackageManifest.FileName, profile.ToJson());
         await Store("private.js", "/* Private file */");
         await Store("previews/tide/index.html", "<article>Free demo</article>");
         if (profile.Action == "listen")
@@ -423,7 +423,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         }
         var package = new ProcessedPackage("index.html", release.Sha256, files, files.Sum(f => f.Bytes));
         var declaration = Assert.Single(new PackageDeclarations(profile).Samples);
-        db.Set<ReleaseGameletRecord>().Add(ReleaseGameletRecord.From(release.Id, declaration, 0, package));
+        db.Set<ReleasePreviewRecord>().Add(ReleasePreviewRecord.From(release.Id, declaration, 0, package));
         await db.SaveChangesAsync();
     }
 
@@ -445,11 +445,11 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         var profile = new ArtifactProfile(action, [category], [], mode == "continue" ? ["start", "end"] : [],
             [new("tide", mode, "Tide", 15, Objective: mode == "challenge" ? "Ride a wave" : null,
                 RouteId: mode == "continue" ? "start" : null)]);
-        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Sail", profile: profile);
-        var release = db.GameReleases.Local.Single();
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Sail", profile: profile);
+        var release = db.WorkReleases.Local.Single();
         await SeedPreviewFilesAsync(db, release, profile);
-        var studio = $"/api/workspaces/{workspace}/games/{id}/gamelets";
-        var draft = await Read(await owner.PostAsJsonAsync(studio, new GameletDraft("project", release.Id, "tide")));
+        var studio = $"/api/workspaces/{workspace}/works/{id}/previews";
+        var draft = await Read(await owner.PostAsJsonAsync(studio, new PreviewDraft("project", release.Id, "tide")));
         var slot = draft.GetProperty("id").GetGuid();
         var revision = Assert.Single(draft.GetProperty("revisions").EnumerateArray());
         var revisionId = revision.GetProperty("id").GetGuid();
@@ -460,11 +460,11 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         reviewed = true;
         await Read(await PriceAsync(owner, workspace, id));
 
-        var title = $"/api/games/{id}";
-        var clips = title + "/gamelets";
+        var title = $"/api/works/{id}";
+        var clips = title + "/previews";
         var feed = await Read(await guest.GetAsync("/api/explore"));
         var card = Assert.Single(feed.GetProperty("items").EnumerateArray());
-        Assert.Equal(slot, card.GetProperty("gameletId").GetGuid());
+        Assert.Equal(slot, card.GetProperty("previewId").GetGuid());
         Assert.Equal(mode, card.GetProperty("mode").GetString());
         Assert.Equal(JsonValueKind.Object, card.GetProperty("purchase").ValueKind);
         Assert.DoesNotContain("Private", feed.GetRawText());
@@ -472,9 +472,9 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         var launch = await Read(await guest.PostAsJsonAsync($"{clips}/{slot}/launch", new { revisionId }));
         var origin = launch.GetProperty("contentOrigin").GetString();
         var ticket = new Uri(launch.GetProperty("embedUrl").GetString()!).Fragment["#ticket=".Length..];
-        using var session = await guest.PostAsJsonAsync(origin + "/__gamelet/session", new { ticket });
+        using var session = await guest.PostAsJsonAsync(origin + "/__preview/session", new { ticket });
         Assert.Equal(HttpStatusCode.NoContent, session.StatusCode);
-        Assert.Equal(mode == "challenge", session.Headers.Contains("X-Ayrport-Gamelet"));
+        Assert.Equal(mode == "challenge", session.Headers.Contains("X-Ayrport-Preview"));
         var cookie = Assert.Single(session.Headers.GetValues("Set-Cookie")).Split(';')[0];
         async Task<HttpResponseMessage> FileRequest(string path, bool range = false)
         {
@@ -517,12 +517,12 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
 
         // A crash between the local transaction and the Accounts call must leave a durable withdrawal.
         if (mode == "challenge")
-            await db.Games.Where(g => g.Id == id).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
+            await db.Works.Where(g => g.Id == id).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
         else
         {
-            var retired = await new GameletStudioStore(db).SaveAsync(new("owner", workspace, id, GameletChange.Retire,
+            var retired = await new PreviewStudioStore(db).SaveAsync(new("owner", workspace, id, PreviewChange.Retire,
                 slot, StateToken: active.GetProperty("stateToken").GetGuid()), DateTimeOffset.UtcNow, default);
-            Assert.Equal(GameletResult.Ok, retired.Result);
+            Assert.Equal(PreviewResult.Ok, retired.Result);
         }
         Assert.Equal(HttpStatusCode.NotFound, (await FileRequest("index.html")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(clips)).StatusCode);
@@ -539,12 +539,12 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         var workspace = people.Accounts.Team("works", "owner");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, true, "Sail");
-        var release = db.Games.Local.Single().ActiveReleaseId!.Value;
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, true, "Sail");
+        var release = db.Works.Local.Single().ActiveReleaseId!.Value;
         await SeedEntryPointAsync(db, release);
         using var owner = people.As("owner");
-        var game = $"/api/games/{id}";
-        var listing = game + "/listing";
+        var work = $"/api/works/{id}";
+        var listing = work + "/listing";
         reviewed = true;
         await Read(await PriceAsync(owner, workspace, id));
         foreach (var disabled in new[] { "discovery", "publishing", "delivery" })
@@ -558,10 +558,10 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
             var before = calls.Count;
             if (deliveryFeature)
             {
-                var page = await Read(await buyer.GetAsync(game));
+                var page = await Read(await buyer.GetAsync(work));
                 Assert.Equal("", page.GetProperty("purchase").GetProperty("url").GetString());
             }
-            else Assert.Equal(HttpStatusCode.NotFound, (await buyer.GetAsync(game)).StatusCode);
+            else Assert.Equal(HttpStatusCode.NotFound, (await buyer.GetAsync(work)).StatusCode);
             Assert.DoesNotContain(calls.Skip(before), c => c.Path == "/v1/commerce/quote");
             var status = await Read(await restricted.GetAsync(listing));
             Assert.Equal("active", status.GetProperty("state").GetString());

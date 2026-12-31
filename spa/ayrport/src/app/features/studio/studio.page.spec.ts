@@ -11,7 +11,7 @@ import { StudioPage } from './studio.page';
 
 const unsaved = () => TestBed.inject(UnsavedChanges).any();
 
-const game = {
+const work = {
   id: 'g-1',
   slug: 'space-rocks',
   title: 'Space Rocks',
@@ -22,9 +22,9 @@ const game = {
   hasValidatedRelease: false,
 };
 const usage = {
-  games: 1,
-  publishedGames: 0,
-  offlineGames: 0,
+  works: 1,
+  publishedWorks: 0,
+  offlineWorks: 0,
   retainedBytes: 0,
   deliveredBytesThisMonth: 0,
   limits: { games: 5 },
@@ -36,7 +36,7 @@ const page = (items: unknown[]) => ({ items, nextCursor: null, total: items.leng
 
 /** The one request for titles that is waiting. */
 const titles = (http: HttpTestingController) =>
-  http.expectOne(({ method, url }) => method === 'GET' && url === '/api/workspaces/ws_1/games');
+  http.expectOne(({ method, url }) => method === 'GET' && url === '/api/workspaces/ws_1/works');
 
 async function render(workspace: Partial<Workspace> = {}, config: TestInstance = {}) {
   TestBed.configureTestingModule({
@@ -65,23 +65,23 @@ describe('StudioPage', () => {
 
   it("lists the current workspace's games, linked under its slug, and its usage", async () => {
     const { http, settle, element } = await render();
-    titles(http).flush(page([game, { ...game, id: 'g-2', title: 'Paused', isHidden: true }]));
+    titles(http).flush(page([work, { ...work, id: 'g-2', title: 'Paused', isHidden: true }]));
     http.expectOne('/api/workspaces/ws_1/usage').flush(usage);
     await settle();
 
-    element.querySelector<HTMLButtonElement>('[aria-controls="new-game"]')!.click();
-    expect(document.activeElement).toBe(element.querySelector('#game-title'));
-    expect(element.querySelector<HTMLInputElement>('#game-title')!.maxLength).toBe(200);
+    element.querySelector<HTMLButtonElement>('[aria-controls="new-work"]')!.click();
+    expect(document.activeElement).toBe(element.querySelector('#work-title'));
+    expect(element.querySelector<HTMLInputElement>('#work-title')!.maxLength).toBe(200);
     expect(element.textContent).toContain('Arcade');
     expect(element.textContent).toContain('Hidden');
-    expect(element.querySelector('a[href="/w/arcade/games/g-1"]')?.textContent).toContain('Manage');
+    expect(element.querySelector('a[href="/w/arcade/works/g-1"]')?.textContent).toContain('Manage');
     expect(element.textContent).toContain('1 of 5 used');
     expect(element.querySelector('[data-testid="cannot-publish"]')).toBeNull();
   });
 
   it('places the release guide beside the titles, below the new draft', async () => {
     const { http, settle, element } = await render();
-    titles(http).flush(page([game]));
+    titles(http).flush(page([work]));
     http.expectOne('/api/workspaces/ws_1/usage').flush(usage);
     await settle();
     const tools = element.querySelector('app-creator-tools')!;
@@ -97,7 +97,7 @@ describe('StudioPage', () => {
     http.expectOne('/api/workspaces/ws_1/usage').flush(usage);
     await settle();
     expect(unsaved()).toBe(false);
-    const title = element.querySelector<HTMLInputElement>('#game-title')!;
+    const title = element.querySelector<HTMLInputElement>('#work-title')!;
     title.value = 'A work in progress';
     title.dispatchEvent(new Event('input'));
     await settle();
@@ -121,13 +121,13 @@ describe('StudioPage', () => {
     const upgrade = new URL(card.querySelector('a[href^="https://"]')!.getAttribute('href')!);
     expect(upgrade.searchParams.get('product')).toBe('ayrport');
     expect(upgrade.searchParams.get('workspace')).toBe('ws_1');
-    expect(element.querySelector('#game-title')).toBeNull();
+    expect(element.querySelector('#work-title')).toBeNull();
     expect(element.textContent).not.toMatch(/\bPro\b|subscription|price/);
   });
 
   it('says that a moderator hid everything the workspace makes public', async () => {
     const { http, settle, element } = await render({ kind: 'Personal' });
-    titles(http).flush(page([game]));
+    titles(http).flush(page([work]));
     http.expectOne('/api/workspaces/ws_1/usage').flush({ ...usage, hidden: true });
     await settle();
     expect(element.querySelector('app-hidden-notice')!.textContent).toMatch(
@@ -140,11 +140,11 @@ describe('StudioPage', () => {
     http.expectNone('/api/workspaces/ws_1/usage');
     await settle();
 
-    http.expectNone((request) => request.url === '/api/workspaces/ws_1/games');
+    http.expectNone((request) => request.url === '/api/workspaces/ws_1/works');
     expect(element.textContent).not.toContain('Your titles');
     expect(element.querySelector('a[href="/artifacts"]')?.textContent).toContain('Artifacts');
     expect(element.querySelector('[data-testid="cannot-publish"]')).toBeNull();
-    expect(element.querySelector('#game-title')).toBeNull();
+    expect(element.querySelector('#work-title')).toBeNull();
   });
 
   it('locks all draft fields during creation and keeps the values on a failed request', async () => {
@@ -155,7 +155,7 @@ describe('StudioPage', () => {
 
     const fields = [
       ...element.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-        '#new-game input, #new-game textarea'
+        '#new-work input, #new-work textarea'
       ),
     ];
     const values = ['Test flight'];
@@ -165,15 +165,15 @@ describe('StudioPage', () => {
       field.dispatchEvent(new Event('input'));
     });
     await settle();
-    const submit = element.querySelector<HTMLButtonElement>('#new-game button[type="submit"]')!;
+    const submit = element.querySelector<HTMLButtonElement>('#new-work button[type="submit"]')!;
     submit.click();
     await settle();
 
-    const request = http.expectOne({ method: 'POST', url: '/api/workspaces/ws_1/games' });
+    const request = http.expectOne({ method: 'POST', url: '/api/workspaces/ws_1/works' });
     expect(fields.every((field) => field.disabled)).toBe(true);
     expect(submit.disabled).toBe(true);
     request.flush(
-      { code: 'games-limit', detail: 'Your plan has room for 2 titles.' },
+      { code: 'works-limit', detail: 'Your plan has room for 2 titles.' },
       { status: 409, statusText: 'Conflict' }
     );
     await settle();
@@ -190,7 +190,7 @@ describe('StudioPage', () => {
     await settle();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
-    const title = element.querySelector<HTMLInputElement>('#game-title')!;
+    const title = element.querySelector<HTMLInputElement>('#work-title')!;
     title.value = 'Space Rocks';
     title.dispatchEvent(new Event('input'));
     await fixture.whenStable();
@@ -198,46 +198,46 @@ describe('StudioPage', () => {
     element.querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
     await settle();
 
-    const request = http.expectOne({ method: 'POST', url: '/api/workspaces/ws_1/games' });
+    const request = http.expectOne({ method: 'POST', url: '/api/workspaces/ws_1/works' });
     expect(request.request.body).toEqual({ title: 'Space Rocks' });
-    request.flush(game);
+    request.flush(work);
     await settle();
 
-    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'games', 'g-1']);
+    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'works', 'g-1']);
     expect(unsaved()).toBe(false);
   });
 
   it('puts back in one step what went offline with the plan', async () => {
     const { http, settle, element } = await render();
     const toast = vi.spyOn(TestBed.inject(ToastService), 'success');
-    const offline = { ...game, audience: 'Public', hasValidatedRelease: true, canReturn: true };
+    const offline = { ...work, audience: 'Public', hasValidatedRelease: true, canReturn: true };
     const load = (shown: unknown[], published: number, waiting = 0) => {
       titles(http).flush(page(shown));
       http.expectOne('/api/workspaces/ws_1/usage').flush({
         ...usage,
-        publishedGames: published,
-        offlineGames: waiting,
+        publishedWorks: published,
+        offlineWorks: waiting,
         limits: { published_games: 3 },
       });
       return settle();
     };
-    await load([offline, { ...offline, id: 'g-2' }, { ...game, id: 'g-3' }], 1, 2);
+    await load([offline, { ...offline, id: 'g-2' }, { ...work, id: 'g-3' }], 1, 2);
     const notice = () => element.querySelector('[data-testid="titles-to-return"]');
     expect(notice()!.textContent).toContain('2 titles went offline when the plan ended.');
     expect(element.textContent).toContain('Offline');
     notice()!.querySelector('button')!.click();
     http
-      .expectOne({ method: 'POST', url: '/api/workspaces/ws_1/games/return' })
+      .expectOne({ method: 'POST', url: '/api/workspaces/ws_1/works/return' })
       .flush({ restored: 2, offline: 0 });
     await settle();
     expect(toast).toHaveBeenCalledWith('Your titles are live again.');
-    await load([{ ...game, isPublished: true }], 3);
+    await load([{ ...work, isPublished: true }], 3);
     expect(notice()).toBeNull();
   });
 
   it('warns before the downloads of the month run out', async () => {
     const { http, settle, element } = await render();
-    titles(http).flush(page([game]));
+    titles(http).flush(page([work]));
     http.expectOne('/api/workspaces/ws_1/usage').flush({
       ...usage,
       deliveredBytesThisMonth: 22 * 1024 * 1048576,
@@ -254,11 +254,11 @@ describe('StudioPage', () => {
 
   it('says so when the plan has no room for everything', async () => {
     const { http, settle, element } = await render();
-    titles(http).flush(page([1, 2, 3].map((id) => ({ ...game, id: `g-${id}`, canReturn: true }))));
+    titles(http).flush(page([1, 2, 3].map((id) => ({ ...work, id: `g-${id}`, canReturn: true }))));
     http.expectOne('/api/workspaces/ws_1/usage').flush({
       ...usage,
-      games: 3,
-      offlineGames: 3,
+      works: 3,
+      offlineWorks: 3,
       retainedBytes: 400 * 1048576,
       limits: { games: 2, published_games: 2, retained_bytes_mb: 300 },
     });

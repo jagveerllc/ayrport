@@ -14,7 +14,7 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
 {
     private static object Page(string content = "<!doctype html><title>Tide</title>") => new { path = "index.html", content };
 
-    private async Task<(Guid Id, JsonElement Ready)> GameAsync(string title = "Tide")
+    private async Task<(Guid Id, JsonElement Ready)> WorkAsync(string title = "Tide")
     {
         var ready = await ReadyAsync(await Call("ayrport_save_artifact", new { title, files = new[] { Page() } }));
         return (ready.GetProperty("titleId").GetGuid(), ready);
@@ -31,13 +31,13 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
     private static string Next(JsonElement answer) => answer.GetProperty("next").GetString()!;
 
     [PostgresFact]
-    public async Task A_game_gets_its_logo_cover_and_screenshots()
+    public async Task A_work_gets_its_logo_cover_and_screenshots()
     {
         api.Chat = request => new(HttpStatusCode.OK)
         {
             Content = new ByteArrayContent(request.RequestUri!.AbsolutePath == "/logo" ? TestImages.Png(256, 256) : TestImages.Jpeg(1280, 720))
         };
-        var (titleId, ready) = await GameAsync();
+        var (titleId, ready) = await WorkAsync();
         Assert.Contains("ayrport_save_artwork", Next(ready));
 
         var saved = await Call("ayrport_save_artwork", new
@@ -69,14 +69,14 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
         Assert.Equal(["A wave", "A lighthouse", "Level 1", "Level 2"], Texts(pictures));
         Assert.All(pictures, picture => Assert.Equal("Ready", picture.GetProperty("status").GetString()));
         // They belong to the listing: no version has them, and they stay when the work that brought them is gone.
-        Assert.Equal(1, await CountAsync(db => db.GameReleases));
+        Assert.Equal(1, await CountAsync(db => db.WorkReleases));
         await DbAsync(async db =>
         {
-            await db.PendingWorks.ExecuteDeleteAsync();
-            Assert.Equal(0, await new GameMediaRepository(db).DiscardAbandonedAsync(DateTimeOffset.UtcNow, default));
+            await db.PendingVersions.ExecuteDeleteAsync();
+            Assert.Equal(0, await new WorkMediaRepository(db).DiscardAbandonedAsync(DateTimeOffset.UtcNow, default));
         });
         await PublishAsync(ready);
-        var page = await visitor.GetFromJsonAsync<JsonElement>($"/api/games/{titleId}");
+        var page = await visitor.GetFromJsonAsync<JsonElement>($"/api/works/{titleId}");
         Assert.Equal("A wave", page.GetProperty("media").GetProperty("logo").GetProperty("altText").GetString());
         var cover = page.GetProperty("media").GetProperty("gallery")[0].GetProperty("renditions");
         Assert.Equal(("image/svg+xml", "image/webp"), (cover.GetProperty("full").GetProperty("mediaType").GetString(), cover.GetProperty("preview").GetProperty("mediaType").GetString()));
@@ -85,7 +85,7 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
     [PostgresFact]
     public async Task Pictures_can_be_described_again_put_in_order_and_removed()
     {
-        var (titleId, ready) = await GameAsync();
+        var (titleId, ready) = await WorkAsync();
         await ReadyAsync(await Call("ayrport_save_artwork", new
         {
             titleId, pictures = new[] { "One", "Two", "Three" }.Select(altText => new { altText, caption = "Old", svg = Drawing.Replace("0 0 1200 800", "0 0 600 400") })
@@ -123,7 +123,7 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
         using (var replaced = await SendAsync(Link(waiting), 0, TestImages.Png(256, 256))) Assert.Equal(HttpStatusCode.NotFound, replaced.StatusCode);
         await PublishAsync(ready);
         // Other sites show no SVG, so the picture they get is never the drawing itself, also when its size fits best.
-        Assert.Contains($"/media/{ids[2]}/thumb", await visitor.GetStringAsync("/api/games"));
+        Assert.Contains($"/media/{ids[2]}/thumb", await visitor.GetStringAsync("/api/works"));
         using (var refused = await SendAsync(Link(writing), 0, TestImages.Png(256, 256)))
             await TeamPeople.AssertProblemAsync(refused, HttpStatusCode.Forbidden, "insufficient-scope");
         api.Scopes = "ayrport.read ayrport.write";
@@ -140,7 +140,7 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
     [PostgresFact]
     public async Task Artwork_says_what_is_wrong_before_anything_is_sent()
     {
-        var (titleId, _) = await GameAsync();
+        var (titleId, _) = await WorkAsync();
         object Drawn(int count) => new { titleId, pictures = Enumerable.Range(1, count).Select(n => new { altText = $"Picture {n}", svg = Drawing }) };
         Assert.Contains("room for 8 more", await RefusalAsync(mcp, "ayrport_save_artwork", Drawn(9)));
         await Call("ayrport_save_artwork", Drawn(6));
@@ -157,7 +157,7 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
     }
 
     [PostgresFact]
-    public async Task A_game_is_read_file_by_file()
+    public async Task A_work_is_read_file_by_file()
     {
         var files = new[] { new { path = "index.html", content = "<!doctype html><script src='js/game.js'></script>" }, new { path = "js/game.js", content = "let score = 1; // 🌊" } };
         var first = await ReadyAsync(await Call("ayrport_save_artifact", new { title = "Tide", files, version = "1" }));
@@ -187,7 +187,7 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
         Assert.Contains("let score", (await Call("ayrport_read_version", new { titleId, releaseId = first.GetProperty("releaseId").GetGuid(), paths = new[] { "js/game.js" } })).GetRawText());
         Assert.Contains("no such version", await RefusalAsync(mcp, "ayrport_read_version", new { titleId, releaseId = Guid.NewGuid() }));
         // Another title's version isn't this one's.
-        var other = (await GameAsync("Dune")).Id;
+        var other = (await WorkAsync("Dune")).Id;
         Assert.Contains("no such version", await RefusalAsync(mcp, "ayrport_read_version", new { titleId = other, releaseId = first.GetProperty("releaseId").GetGuid() }));
         // Only a connection that may edit reads what is inside.
         api.Scopes = "ayrport.read";
@@ -197,7 +197,7 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
     [PostgresFact]
     public async Task Scoreboards_and_achievements_are_set_up_one_by_one()
     {
-        var (titleId, ready) = await GameAsync();
+        var (titleId, ready) = await WorkAsync();
         var stateToken = await TokenAsync(titleId);
         Assert.Contains("Board best time", await RefusalAsync(mcp, "ayrport_edit_scoring", new
         {
@@ -238,7 +238,7 @@ public sealed class ConnectorStudioTests : ConnectorWorkshop
         {
             var now = DateTimeOffset.UtcNow;
             for (var i = 0; i < 45; i++)
-                db.Games.Add(new GameRecord
+                db.Works.Add(new WorkRecord
                 {
                     Id = Guid.NewGuid(), WorkspaceId = Team, Slug = $"tide-{i}", Title = $"Tide {i}", Description = "",
                     CreatedAt = now, UpdatedAt = now.AddMinutes(-i)

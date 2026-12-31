@@ -13,7 +13,7 @@ public sealed class UploadHandlersTests
     private const string Workspace = "ws_studio";
     private static readonly DateTimeOffset Now = new(2026, 11, 25, 12, 0, 0, TimeSpan.Zero);
 
-    private readonly FakeStudioGames store = new();
+    private readonly FakeStudioWorks store = new();
     private readonly FakeStorage storage = new();
     private readonly FakeUploads uploads = new();
     private readonly FakeUnitOfWork unitOfWork = new();
@@ -26,21 +26,21 @@ public sealed class UploadHandlersTests
     private UploadPackageCommandHandler Handler() =>
         new(storage, store, uploads, memberships, entitlements, unitOfWork, new FixedClock(Now));
 
-    private static UploadPackageCommand Upload(Guid gameId, string? subject = "editor", long? length = 100,
-        string? type = "application/zip") => new(subject, Workspace, gameId, length, type, Stream.Null);
+    private static UploadPackageCommand Upload(Guid workId, string? subject = "editor", long? length = 100,
+        string? type = "application/zip") => new(subject, Workspace, workId, length, type, Stream.Null);
 
     [Fact]
-    public async Task An_expired_part_cannot_be_assembled_and_a_hidden_game_cannot_stage_parts()
+    public async Task An_expired_part_cannot_be_assembled_and_a_hidden_work_cannot_stage_parts()
     {
-        var game = store.Add(new EditableGame(Workspace));
-        var request = Upload(game.Id) with
+        var work = store.Add(new EditableWork(Workspace));
+        var request = Upload(work.Id) with
         {
             Parts = new UploadParts([Guid.CreateVersion7(Now.AddHours(-2))], new string('0', 64))
         };
         uploads.Missing = true;
         Assert.Equal(StudioOutcome.InvalidUploadParts, (await Handler().Handle(request, CancellationToken.None)).Outcome);
-        var part = new StoreUploadPartCommand("editor", Workspace, game.Id, null, "application/octet-stream", Stream.Null);
-        game.IsHidden = true;
+        var part = new StoreUploadPartCommand("editor", Workspace, work.Id, null, "application/octet-stream", Stream.Null);
+        work.IsHidden = true;
         Assert.Equal(StudioOutcome.Hidden, (await Handler().Handle(part, CancellationToken.None)).Outcome);
         Assert.Empty(storage.Stored);
         Assert.Empty(uploads.Added);
@@ -49,43 +49,43 @@ public sealed class UploadHandlersTests
     [Fact]
     public async Task A_package_is_stored_and_recorded_as_pending()
     {
-        var game = store.Add(new EditableGame(Workspace));
+        var work = store.Add(new EditableWork(Workspace));
 
-        var result = await Handler().Handle(Upload(game.Id, type: "Application/ZIP"), CancellationToken.None);
+        var result = await Handler().Handle(Upload(work.Id, type: "Application/ZIP"), CancellationToken.None);
 
         Assert.Equal(StudioOutcome.Ok, result.Outcome);
         var (id, max) = Assert.Single(storage.Stored);
         Assert.Equal(2L * 1024 * 1024, max);
-        Assert.Equal(new UploadView(id, game.Id, "Pending", 42, null, null), result.Value);
-        Assert.Equal([new NewUpload(id, game.Id, Workspace, "editor", 42, "sha", "uploads/x.zip", Now)], uploads.Added);
+        Assert.Equal(new UploadView(id, work.Id, "Pending", 42, null, null), result.Value);
+        Assert.Equal([new NewUpload(id, work.Id, Workspace, "editor", 42, "sha", "uploads/x.zip", Now)], uploads.Added);
         Assert.Equal(1, unitOfWork.Saved);
     }
 
     [Fact]
     public async Task Nothing_about_the_body_is_checked_before_access_and_hiding()
     {
-        var game = store.Add(new EditableGame(Workspace));
-        var hidden = store.Add(new EditableGame(Workspace) { IsHidden = true });
+        var work = store.Add(new EditableWork(Workspace));
+        var hidden = store.Add(new EditableWork(Workspace) { IsHidden = true });
         var tooLarge = 3L * 1024 * 1024;
 
-        Assert.Equal(StudioOutcome.NotFound, (await Handler().Handle(Upload(game.Id, "stranger", tooLarge, "text/plain"),
+        Assert.Equal(StudioOutcome.NotFound, (await Handler().Handle(Upload(work.Id, "stranger", tooLarge, "text/plain"),
             CancellationToken.None)).Outcome);
         Assert.Equal(StudioOutcome.NotFound, (await Handler().Handle(Upload(Guid.NewGuid(), length: tooLarge),
             CancellationToken.None)).Outcome);
-        Assert.Equal(StudioOutcome.NotFound, (await Handler().Handle(Upload(game.Id) with { WorkspaceId = "ws_other" },
+        Assert.Equal(StudioOutcome.NotFound, (await Handler().Handle(Upload(work.Id) with { WorkspaceId = "ws_other" },
             CancellationToken.None)).Outcome);
-        Assert.Equal(StudioOutcome.Forbidden, (await Handler().Handle(Upload(game.Id, "viewer", tooLarge, "text/plain"),
+        Assert.Equal(StudioOutcome.Forbidden, (await Handler().Handle(Upload(work.Id, "viewer", tooLarge, "text/plain"),
             CancellationToken.None)).Outcome);
         Assert.Equal(StudioOutcome.Hidden, (await Handler().Handle(Upload(hidden.Id, length: tooLarge,
             type: "text/plain"), CancellationToken.None)).Outcome);
-        Assert.Equal(StudioOutcome.PackageTooLarge, (await Handler().Handle(Upload(game.Id, length: tooLarge,
+        Assert.Equal(StudioOutcome.PackageTooLarge, (await Handler().Handle(Upload(work.Id, length: tooLarge,
             type: "text/plain"), CancellationToken.None)).Outcome);
-        Assert.Equal(StudioOutcome.ZipRequired, (await Handler().Handle(Upload(game.Id, type: "text/plain"),
+        Assert.Equal(StudioOutcome.ZipRequired, (await Handler().Handle(Upload(work.Id, type: "text/plain"),
             CancellationToken.None)).Outcome);
-        Assert.Equal(StudioOutcome.ZipRequired, (await Handler().Handle(Upload(game.Id, type: null),
+        Assert.Equal(StudioOutcome.ZipRequired, (await Handler().Handle(Upload(work.Id, type: null),
             CancellationToken.None)).Outcome);
         entitlements.With(new PublishingEntitlement(Workspace, true, Now));
-        Assert.Equal(StudioOutcome.PublisherOffline, (await Handler().Handle(Upload(game.Id),
+        Assert.Equal(StudioOutcome.PublisherOffline, (await Handler().Handle(Upload(work.Id),
             CancellationToken.None)).Outcome);
         Assert.Empty(storage.Stored);
     }
@@ -103,14 +103,14 @@ public sealed class UploadHandlersTests
     [Fact]
     public async Task The_limit_defaults_to_256_MiB_and_never_exceeds_it()
     {
-        var game = store.Add(new EditableGame(Workspace));
+        var work = store.Add(new EditableWork(Workspace));
         entitlements.With(new PublishingEntitlement(Workspace, true, Now.AddDays(1)));
-        await Handler().Handle(Upload(game.Id, length: null), CancellationToken.None);
+        await Handler().Handle(Upload(work.Id, length: null), CancellationToken.None);
         entitlements.With(new PublishingEntitlement(Workspace, true, Now.AddDays(1),
             Limits: new Dictionary<string, int?> { ["upload_bytes_mb"] = 4096 }));
-        await Handler().Handle(Upload(game.Id, length: 0), CancellationToken.None);
+        await Handler().Handle(Upload(work.Id, length: 0), CancellationToken.None);
 
-        Assert.Equal([GamePackageInspector.MaxArchiveBytes, GamePackageInspector.MaxArchiveBytes],
+        Assert.Equal([WorkPackageInspector.MaxArchiveBytes, WorkPackageInspector.MaxArchiveBytes],
             storage.Stored.Select(s => s.Max));
     }
 
@@ -120,10 +120,10 @@ public sealed class UploadHandlersTests
     public async Task A_body_larger_than_declared_or_empty_is_refused_and_not_recorded(PackageStoreOutcome stored,
         StudioOutcome outcome)
     {
-        var game = store.Add(new EditableGame(Workspace));
+        var work = store.Add(new EditableWork(Workspace));
         storage.Answer = new StoredPackage(stored);
 
-        Assert.Equal(outcome, (await Handler().Handle(Upload(game.Id), CancellationToken.None)).Outcome);
+        Assert.Equal(outcome, (await Handler().Handle(Upload(work.Id), CancellationToken.None)).Outcome);
         Assert.Empty(uploads.Added);
         Assert.Equal(0, unitOfWork.Saved);
     }
@@ -131,10 +131,10 @@ public sealed class UploadHandlersTests
     [Fact]
     public async Task What_was_stored_is_removed_when_the_upload_cant_be_recorded()
     {
-        var game = store.Add(new EditableGame(Workspace));
+        var work = store.Add(new EditableWork(Workspace));
         unitOfWork.Failure = new InvalidOperationException("database down");
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Handler().Handle(Upload(game.Id),
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Handler().Handle(Upload(work.Id),
             CancellationToken.None));
 
         Assert.Equal([storage.Stored[0].Id], storage.Discarded);
@@ -143,17 +143,17 @@ public sealed class UploadHandlersTests
     [Fact]
     public async Task An_upload_is_shown_to_the_workspace_editors()
     {
-        var game = store.Add(new EditableGame(Workspace));
+        var work = store.Add(new EditableWork(Workspace));
         var handler = new GetUploadQueryHandler(store, uploads, memberships);
         var uploadId = Guid.NewGuid();
 
-        Assert.Equal(new UploadView(uploadId, game.Id, "Ready", 1, null, null), await handler.Handle(
-            new GetUploadQuery("editor", Workspace, game.Id, uploadId), CancellationToken.None));
-        Assert.Null(await handler.Handle(new GetUploadQuery("viewer", Workspace, game.Id, uploadId),
+        Assert.Equal(new UploadView(uploadId, work.Id, "Ready", 1, null, null), await handler.Handle(
+            new GetUploadQuery("editor", Workspace, work.Id, uploadId), CancellationToken.None));
+        Assert.Null(await handler.Handle(new GetUploadQuery("viewer", Workspace, work.Id, uploadId),
             CancellationToken.None));
-        Assert.Null(await handler.Handle(new GetUploadQuery("editor", "ws_other", game.Id, uploadId),
+        Assert.Null(await handler.Handle(new GetUploadQuery("editor", "ws_other", work.Id, uploadId),
             CancellationToken.None));
-        Assert.Equal([(uploadId, game.Id, Workspace)], uploads.Reads);
+        Assert.Equal([(uploadId, work.Id, Workspace)], uploads.Reads);
     }
 
     private sealed class FakeStorage : IPackageUploadStorage
@@ -184,7 +184,7 @@ public sealed class UploadHandlersTests
         }
     }
 
-    private sealed class FakeUploads : IGameUploadStore
+    private sealed class FakeUploads : IWorkUploadStore
     {
         public bool Missing { get; set; }
         public List<NewUpload> Added { get; } = [];
@@ -192,11 +192,11 @@ public sealed class UploadHandlersTests
 
         public void Add(NewUpload upload) => Added.Add(upload);
 
-        public Task<UploadView?> GetAsync(Guid uploadId, Guid gameId, string workspaceId, CancellationToken ct = default)
+        public Task<UploadView?> GetAsync(Guid uploadId, Guid workId, string workspaceId, CancellationToken ct = default)
         {
-            Reads.Add((uploadId, gameId, workspaceId));
+            Reads.Add((uploadId, workId, workspaceId));
             if (Missing) return Task.FromResult<UploadView?>(null);
-            return Task.FromResult<UploadView?>(new UploadView(uploadId, gameId, "Ready", 1, null, null));
+            return Task.FromResult<UploadView?>(new UploadView(uploadId, workId, "Ready", 1, null, null));
         }
     }
 }

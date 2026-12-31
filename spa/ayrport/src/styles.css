@@ -8,7 +8,7 @@
 @source '../node_modules/@jagveerllc/platform/fesm2022/*.mjs';
 
 /*
- * Keep the full game visible, with page gutters available for scrolling. The frame takes the game's display setting
+ * Keep the full work visible, with page gutters available for scrolling. The frame takes the work's display setting
  * (data-display: 16:9 by default, 4:3, 9:16, or all the room there is); the heading keeps the widescreen width.
  */
 .player-page {
@@ -53,17 +53,17 @@
     display: none;
   }
 }
-.game-player {
+.work-player {
   width: var(--player-frame-width);
   margin-inline: auto;
   aspect-ratio: var(--player-ratio);
 }
 .player-page[data-display='fill']
-  .game-player:not(:fullscreen, .game-player-maximized, .game-player-immersive) {
+  .work-player:not(:fullscreen, .work-player-maximized, .work-player-immersive) {
   height: var(--player-height);
   aspect-ratio: auto;
 }
-/* Its width doesn't follow its words, which change with each save: the game below would move. */
+/* Its width doesn't follow its words, which change with each save: the work below would move. */
 .player-save {
   display: flex;
   flex: 1 0 var(--player-save-width, 19rem);
@@ -111,7 +111,7 @@
     flex-direction: column;
     height: calc(100dvh - var(--appbar-height));
   }
-  .player-fit .game-player:not(:fullscreen, .game-player-maximized, .game-player-immersive) {
+  .player-fit .work-player:not(:fullscreen, .work-player-maximized, .work-player-immersive) {
     flex: 1 0 8rem;
     width: 100%;
     aspect-ratio: auto;
@@ -192,8 +192,8 @@
   }
 }
 /* Desktop fullscreen reserves a toolbar. On phones the controls are a dialog,
- * so the game's viewport never changes when the player opens or closes them. */
-.game-player:is(:fullscreen, .game-player-maximized, .game-player-immersive):not(.hidden) {
+ * so the work's viewport never changes when the player opens or closes them. */
+.work-player:is(:fullscreen, .work-player-maximized, .work-player-immersive):not(.hidden) {
   --player-toolbar-height: 2.75rem;
   --player-top: calc(var(--player-toolbar-height) + env(safe-area-inset-top));
   display: flex;
@@ -207,7 +207,7 @@
   border: 0;
   border-radius: 0;
 }
-.game-player:is(.game-player-maximized, .game-player-immersive):not(.hidden) {
+.work-player:is(.work-player-maximized, .work-player-immersive):not(.hidden) {
   position: fixed;
   inset: 0;
   z-index: 80;
@@ -217,13 +217,13 @@
   height: var(--player-toolbar-height);
 }
 /* Keep the iframe absolutely positioned through every transition. Switching
- * it to a flex item can briefly give the game a zero-height viewport and
+ * it to a flex item can briefly give the work a zero-height viewport and
  * leave its renderer blank even after the browser finishes resizing. */
-.game-player > iframe {
+.work-player > iframe {
   min-width: 1rem;
   min-height: 1rem;
 }
-.game-player:is(:fullscreen, .game-player-maximized, .game-player-immersive) > iframe {
+.work-player:is(:fullscreen, .work-player-maximized, .work-player-immersive) > iframe {
   inset: var(--player-top) auto auto env(safe-area-inset-left);
   width: calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right));
   height: calc(100% - var(--player-top) - env(safe-area-inset-bottom));
@@ -269,12 +269,12 @@
   height: 100%;
   object-fit: contain;
 }
-.player-show-game {
+.player-show-work {
   position: absolute;
   top: 0.75rem;
   right: 0.75rem;
 }
-/* The name of the game below its picture. */
+/* The name of the work below its picture. */
 .player-starting-illustrated {
   inset: auto env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   display: flex;
@@ -293,16 +293,16 @@
 .player-notice {
   bottom: calc(1rem + env(safe-area-inset-bottom));
 }
-html:has(.game-player-immersive),
-html:has(.game-player-immersive) body,
+html:has(.work-player-immersive),
+html:has(.work-player-immersive) body,
 html.player-maximized,
 html.player-maximized body {
   overflow: hidden;
 }
-app-shell:has(.game-player-immersive) > :is(.appbar, .app-footer) {
+app-shell:has(.work-player-immersive) > :is(.appbar, .app-footer) {
   display: none;
 }
-.game-player.game-player-immersive:not(.hidden) {
+.work-player.work-player-immersive:not(.hidden) {
   --player-toolbar-height: 0px;
 }
 /* Narrow enough for the outer files of a full-width chessboard. Both edges
@@ -361,12 +361,12 @@ app-shell:has(.game-player-immersive) > :is(.appbar, .app-footer) {
     visibility: hidden;
   }
 }
-.game-player-immersive .dialog-backdrop {
+.work-player-immersive .dialog-backdrop {
   align-items: center;
   padding: max(0.5rem, env(safe-area-inset-top)) max(0.5rem, env(safe-area-inset-right))
     max(0.5rem, env(safe-area-inset-bottom)) max(0.5rem, env(safe-area-inset-left));
 }
-.game-player-immersive .dialog {
+.work-player-immersive .dialog {
   max-height: 100%;
   border-radius: 1rem;
 }
@@ -445,8 +445,8 @@ app-shell:has(.game-player-immersive) > :is(.appbar, .app-footer) {
     border-radius: 1.25rem;
   }
 }
-/* A game's logo, where there is no room for its cover. */
-.game-logo {
+/* A work's logo, where there is no room for its cover. */
+.work-logo {
   display: block;
   width: 3.5rem;
   height: 3.5rem;
@@ -455,13 +455,13 @@ app-shell:has(.game-player-immersive) > :is(.appbar, .app-footer) {
   border-radius: 0.5rem;
   background: var(--color-surface-2);
 }
-.game-logo img,
-.game-logo span {
+.work-logo img,
+.work-logo span {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.game-logo span {
+.work-logo span {
   display: grid;
   place-items: center;
   font-size: 1.375rem;
@@ -577,7 +577,7 @@ app-shell:has(app-explore) {
   padding-top: env(safe-area-inset-top);
 }
 
-/* The browser composites the outgoing game as a still, even for an isolated iframe. */
+/* The browser composites the outgoing work as a still, even for an isolated iframe. */
 html[data-explore-slide] {
   view-transition-name: none;
 }

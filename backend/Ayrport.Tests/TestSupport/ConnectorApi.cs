@@ -66,7 +66,7 @@ public sealed class ConnectorApi
                         ayrport = new
                         {
                             tier = Paid ? "pro" : "free", features = Paid ? new[] { "publish_games" } : [],
-                            limits = new { games = Titles }, unlimited = Array.Empty<string>()
+                            limits = new { works = Titles }, unlimited = Array.Empty<string>()
                         }
                     }
                 }

@@ -29,8 +29,8 @@
 {{- $jobs := $c.studioMedia.jobs }}
 {{- $builds := $c.artifactBuilds }}
 {{- if $c.projects.enabled }}
-{{- if or (not $v.gameContent.enabled) (ne $c.processing.mode "job") (not (trim $c.processing.runtimeClassName)) }}
-{{- fail "config.projects.enabled requires gameContent.enabled and isolated processing Jobs with a runtimeClassName" }}
+{{- if or (not $v.workContent.enabled) (ne $c.processing.mode "job") (not (trim $c.processing.runtimeClassName)) }}
+{{- fail "config.projects.enabled requires workContent.enabled and isolated processing Jobs with a runtimeClassName" }}
 {{- end }}
 {{- range $feature := list "authoring" "delivery" "publishing" "processing" }}
 {{- if and (hasKey $c.features $feature) (not (index $c.features $feature)) }}
@@ -84,7 +84,7 @@
 {{- range $values.extraEnv }}
 {{- if regexMatch "^(ai|projects|studiomedia|remixes|providerbudget|artifactbuilds|artifactprotocol|stories)($|:|__)" (lower .name) }}
 {{- fail (printf "%s.extraEnv.%s: set it in config.ai, config.projects, config.studioMedia, config.remixes, config.providerBudget or config.artifactBuilds instead" $component .name) }}
-{{- else if regexMatch "^(catalog|processing|gamedelivery|storage)($|:|__)" (lower .name) }}
+{{- else if regexMatch "^(catalog|processing|workdelivery|storage)($|:|__)" (lower .name) }}
 {{- fail (printf "%s.extraEnv.%s: use typed chart settings" $component .name) }}
 {{- else if hasPrefix "foundingcatalog" (lower .name) }}
 {{- fail (printf "%s.extraEnv.%s: set it in config.foundingCatalog instead" $component .name) }}
@@ -106,23 +106,23 @@
 {{- fail (printf "config.extraAppSettings.%s: set it in config.foundingCatalog instead" $key) }}
 {{- else if regexMatch "^administration($|:|__)" (lower $key) }}
 {{- fail (printf "config.extraAppSettings.%s: set it in config.administration instead" $key) }}
-{{- else if hasPrefix "gamedelivery" (lower $key) }}
-{{- fail (printf "config.extraAppSettings.%s: set it in gameContent instead" $key) }}
+{{- else if hasPrefix "workdelivery" (lower $key) }}
+{{- fail (printf "config.extraAppSettings.%s: set it in workContent instead" $key) }}
 {{- end }}
 {{- end }}
-{{- $g := $v.gameContent }}
+{{- $g := $v.workContent }}
 {{- if and $g.sharedLibraries (not $g.enabled) }}
-{{- fail "gameContent.sharedLibraries requires gameContent.enabled" }}
+{{- fail "workContent.sharedLibraries requires workContent.enabled" }}
 {{- end }}
 {{- if $g.enabled }}
 {{- if and (ne $g.scheme "https") (ne $c.environment "Development") }}
-{{- fail "gameContent.scheme must be https outside Development" }}
+{{- fail "workContent.scheme must be https outside Development" }}
 {{- end }}
 {{- $rootDomain := $g.rootDomain | lower }}
-{{- range $url := list (include "ayrport.publicUrl" .) (include "ayrport.gameContent.appOrigin" .) $c.accounts.url $c.accounts.issuer }}
+{{- range $url := list (include "ayrport.publicUrl" .) (include "ayrport.workContent.appOrigin" .) $c.accounts.url $c.accounts.issuer }}
 {{- $host := (urlParse $url).hostname | lower }}
 {{- if or (eq $host $rootDomain) (hasSuffix (printf ".%s" $rootDomain) $host) }}
-{{- fail (printf "%s must not be gameContent.rootDomain or under it: game code runs there" $url) }}
+{{- fail (printf "%s must not be workContent.rootDomain or under it: game code runs there" $url) }}
 {{- end }}
 {{- end }}
 {{- end }}

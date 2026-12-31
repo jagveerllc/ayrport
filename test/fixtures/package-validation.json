@@ -11,9 +11,9 @@
   {"name":"api folder","valid":false,"extraFiles":["API/data.json"]},
   {"name":"protected resource metadata","valid":false,"extraFiles":[".well-known/oauth-protected-resource/x"]},
   {"name":"launch page","valid":false,"extraFiles":["__launch"]},
-  {"name":"gamelet entry","valid":false,"extraFiles":["__gamelet"]},
-  {"name":"gamelet session","valid":false,"extraFiles":["__gamelet/session"]},
-  {"name":"gamelet neighbors","valid":true,"extraFiles":["__gamelets/session","assets/__gamelet/play"]},
+  {"name":"preview entry","valid":false,"extraFiles":["__preview"]},
+  {"name":"preview session","valid":false,"extraFiles":["__preview/session"]},
+  {"name":"preview neighbors","valid":true,"extraFiles":["__previews/session","assets/__preview/play"]},
   {"name":"folder named like a reserved one","valid":true,"extraFiles":["apis/data.json","assets/api/data.json"]},
   {"name":"retired schema","extraFiles":[],"valid":false,"manifest":"{\"schemaVersion\":2,\"runtime\":\"web\",\"entrypoint\":\"index.html\"}"},
   {"name":"duplicate field","extraFiles":[],"valid":false,"manifest":"{\"schemaVersion\":3,\"runtime\":\"web\",\"entrypoint\":\"index.html\",\"action\":\"view\",\"action\":\"play\",\"categories\":[\"game\"]}"}

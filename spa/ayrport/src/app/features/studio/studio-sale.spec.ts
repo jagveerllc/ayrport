@@ -7,7 +7,7 @@ import { provideTestInstance } from '@/core/instance.testing';
 import { provideTestWorkspaces } from '@/core/workspaces/workspace.testing';
 import { StudioSale, StudioSaleComponent, priceCents, priceText, type Offer } from './studio-sale';
 
-const url = '/api/games/title/listing';
+const url = '/api/works/title/listing';
 const item = {
   id: 'title',
   paid: true,

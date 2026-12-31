@@ -2,7 +2,7 @@ import { Directive, ElementRef, OnDestroy, inject, output } from '@angular/core'
 
 /**
  * Owned by the host, outside of the interactive iframe. A vertical swipe can start on a
- * button without also clicking it. The game gets every gesture that starts on its canvas.
+ * button without also clicking it. The work gets every gesture that starts on its canvas.
  */
 @Directive({
   selector: '[appSwipe]',

@@ -16,13 +16,13 @@ public sealed class ArtifactReleasePostgresTests
         await using var db = new AyrportDbContext(
             new DbContextOptionsBuilder<AyrportDbContext>().UseNpgsql(database.ConnectionString).Options);
         await db.Database.MigrateAsync();
-        var title = await PlayableGames.SeedAsync(db, "studio", GameAudience.Public);
-        var release = db.GameReleases.Local.Single();
-        var catalog = from game in db.Games
-                      join r in db.GameReleases on game.ActiveReleaseId equals r.Id
-                      where game.Id == r.GameId && r.IsValidated && r.ArtifactJson != null
+        var title = await PlayableWorks.SeedAsync(db, "studio", WorkAudience.Public);
+        var release = db.WorkReleases.Local.Single();
+        var catalog = from work in db.Works
+                      join r in db.WorkReleases on work.ActiveReleaseId equals r.Id
+                      where work.Id == r.WorkId && r.IsValidated && r.ArtifactJson != null
                           && EF.Functions.JsonContains(r.ArtifactJson, """{"categories":["music"]}""")
-                      select new { game.Id, r.ArtifactJson };
+                      select new { work.Id, r.ArtifactJson };
         Assert.False(await catalog.AnyAsync());
 
         var profile = new ArtifactProfile("listen", ["music", "fiction"], ["progress"], ["harbor"],
@@ -37,10 +37,10 @@ public sealed class ArtifactReleasePostgresTests
         {
             var error = await Assert.ThrowsAsync<PostgresException>(() => update);
             Assert.Equal(PostgresErrorCodes.CheckViolation, error.SqlState);
-            Assert.Equal("CK_GameReleases_Declaration", error.ConstraintName);
+            Assert.Equal("CK_WorkReleases_Declaration", error.ConstraintName);
         }
 
-        var row = db.GameReleases.Where(r => r.Id == release.Id);
+        var row = db.WorkReleases.Where(r => r.Id == release.Id);
         await RejectAsync(row.ExecuteUpdateAsync(s => s.SetProperty(r => r.ArtifactJson, "[]")));
 
         Assert.Equal(1, await new RetentionRepository(db).RemoveBuildsAsync([title], DateTimeOffset.UtcNow, default));

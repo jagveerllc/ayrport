@@ -27,9 +27,9 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
             scope.GetRequiredService<IWorkspaceMemberships>(), clock, logger, scope.GetService<FoundingCatalogOptions>());
 
     /// <summary>Whether the title that the upload is for is still there. The commit checks it again.</summary>
-    public async Task RequireTitleAsync(GameUploadRecord upload, CancellationToken ct)
+    public async Task RequireTitleAsync(WorkUploadRecord upload, CancellationToken ct)
     {
-        if (!await db.Games.AnyAsync(g => g.Id == upload.GameId && g.WorkspaceId == upload.WorkspaceId && g.RetiredAt == null, ct))
+        if (!await db.Works.AnyAsync(g => g.Id == upload.WorkId && g.WorkspaceId == upload.WorkspaceId && g.RetiredAt == null, ct))
             throw new InvalidDataException("The upload's publication is unavailable.");
     }
 
@@ -37,26 +37,26 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
     /// The workspace's storage limit, and whether the uploader may still publish: an expired or removed publisher
     /// can't activate an upload that waited. Asks the control plane, so call it while no lock is held.
     /// </summary>
-    public async Task<PublisherRights> RightsAsync(GameUploadRecord upload, CancellationToken ct)
+    public async Task<PublisherRights> RightsAsync(WorkUploadRecord upload, CancellationToken ct)
     {
         if (founding?.Allows(upload.CreatedBySubject, upload.WorkspaceId) == false)
             throw new PublishingEndedException();
         var entitlement = await entitlements.GetAsync(upload.WorkspaceId, ct);
         var membership = await memberships.GetAsync(upload.WorkspaceId, upload.CreatedBySubject, ct);
-        return new PublisherRights(entitlement?.Limit("retained_bytes_mb"), GameAccess.CanPublish(upload.WorkspaceId,
+        return new PublisherRights(entitlement?.Limit("retained_bytes_mb"), WorkAccess.CanPublish(upload.WorkspaceId,
             upload.CreatedBySubject, membership, entitlement, clock.GetUtcNow()) == AccessDecision.Allowed);
     }
 
     /// <summary>
     /// Adds the release in the caller's transaction, which the caller commits. It takes the workspace's quota lock
     /// first, so a concurrent commit (another package or an image) can't pass the same storage check, and reads the
-    /// game only then, so an edit made while the files were copied is no conflict.
+    /// work only then, so an edit made while the files were copied is no conflict.
     /// </summary>
-    public async Task CommitAsync(GameUploadRecord upload, ProcessedPackage package,
+    public async Task CommitAsync(WorkUploadRecord upload, ProcessedPackage package,
         IReadOnlyDictionary<string, long> brotli, string storageKey, PublisherRights rights, CancellationToken ct)
     {
         var profile = package.Declarations.Artifact;
-        if (profile is null || upload.ReleaseSchema != GamePackageManifest.ArtifactSchemaVersion)
+        if (profile is null || upload.ReleaseSchema != WorkPackageManifest.ArtifactSchemaVersion)
             throw new PackageRejectedException(PackageRejections.InvalidManifest,
                 "The requested release schema does not match the verified output.");
         if (!rights.CanActivate) throw new PublishingEndedException();
@@ -66,33 +66,33 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
         await RetainedStorageQuota.EnsureFitsAsync(db, upload.WorkspaceId, package.TotalBytes, rights.RetainedLimitMb, ct);
         var now = clock.GetUtcNow();
         // Only while it is still processing; the upload's row stays locked until the commit.
-        if (!await UploadTransitions.FinishAsync(db, upload.Id, GameUploadStatus.Ready, null, upload.Id, now, ct))
+        if (!await UploadTransitions.FinishAsync(db, upload.Id, WorkUploadStatus.Ready, null, upload.Id, now, ct))
             throw new UploadNoLongerProcessingException();
-        var game = await db.Games.SingleOrDefaultAsync(g => g.Id == upload.GameId &&
+        var work = await db.Works.SingleOrDefaultAsync(g => g.Id == upload.WorkId &&
                 g.WorkspaceId == upload.WorkspaceId && g.RetiredAt == null, ct)
             ?? throw new InvalidDataException("The upload's game is unavailable.");
-        if (game.HiddenAt is not null)
+        if (work.HiddenAt is not null)
             throw new InvalidDataException("This title cannot receive a multimedia release.");
         var pinned = await db.ProjectSources.AsNoTracking()
             .SingleOrDefaultAsync(s => s.Id == upload.Id, ct);
         if (pinned is not null &&
-            (pinned.GameId != game.Id || pinned.OutputSha256 != package.ArchiveSha256 ||
+            (pinned.WorkId != work.Id || pinned.OutputSha256 != package.ArchiveSha256 ||
              !ArtifactOutput.Matches(pinned.Compiler, pinned.Content, package.Files)))
             throw new PackageRejectedException(PackageRejections.InvalidManifest,
                 "The uploaded files differ from the private project.");
-        if (pinned is null && await db.RemixCopies.AnyAsync(copy => copy.GameId == game.Id, ct))
+        if (pinned is null && await db.RemixCopies.AnyAsync(copy => copy.WorkId == work.Id, ct))
             throw new InvalidDataException("Rebuild this adaptation from its saved project.");
 
         // Only an explicit activation can change the live version.
-        db.GameReleases.Add(new GameReleaseRecord
+        db.WorkReleases.Add(new WorkReleaseRecord
         {
-            Id = upload.Id, GameId = game.Id, Sha256 = package.ArchiveSha256,
+            Id = upload.Id, WorkId = work.Id, Sha256 = package.ArchiveSha256,
             ArtifactJson = profile.ToJson(), StorageKey = storageKey, IsValidated = true,
             CreatedAt = upload.CreatedAt, ValidatedAt = now, InactiveSince = now,
             Version = upload.Version
         });
-        db.Set<ReleaseGameletRecord>().AddRange(package.Declarations.Samples.Select((sample, index) =>
-            ReleaseGameletRecord.From(upload.Id, sample, index, package)));
+        db.Set<ReleasePreviewRecord>().AddRange(package.Declarations.Samples.Select((sample, index) =>
+            ReleasePreviewRecord.From(upload.Id, sample, index, package)));
         db.ReleaseFiles.AddRange(package.Files.Select(file => new ReleaseFileRecord
         {
             ReleaseId = upload.Id, Path = file.Path, Bytes = file.Bytes, Sha256 = file.Sha256,
@@ -104,9 +104,9 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
         if (pinned is not null)
         {
             var next = pinned.ReleaseRevision + 1;
-            await db.WorkDrafts.Where(d => d.GameId == game.Id && d.Revision == pinned.Revision &&
+            await db.WorkDrafts.Where(d => d.WorkId == work.Id && d.Revision == pinned.Revision &&
                     d.ReleaseRevision == pinned.ReleaseRevision && db.Set<ReleaseRevisionRecord>()
-                        .Any(r => r.GameId == d.GameId && r.Revision == next))
+                        .Any(r => r.WorkId == d.WorkId && r.Revision == next))
                 .ExecuteUpdateAsync(set => set.SetProperty(d => d.ReleaseRevision, next), ct);
         }
     }
@@ -133,7 +133,7 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
                 logger.LogInformation("Upload {UploadId} was refused: {Code}", uploadId, rejected.Code);
                 await FailAsync(uploadId, PackageRejections.Accept(rejected.Code), ct, rejected.File);
                 return true;
-            // Output that doesn't verify, or a game that is gone.
+            // Output that doesn't verify, or a work that is gone.
             case InvalidDataException:
                 logger.LogWarning(error, "Upload {UploadId} failed validation", uploadId);
                 await FailAsync(uploadId, PackageRejections.InvalidPackage, ct);
@@ -147,6 +147,6 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
     public async Task FailAsync(Guid uploadId, string code, CancellationToken ct, string? file = null)
     {
         db.ChangeTracker.Clear();
-        await UploadTransitions.FinishAsync(db, uploadId, GameUploadStatus.Failed, code, null, clock.GetUtcNow(), ct, file);
+        await UploadTransitions.FinishAsync(db, uploadId, WorkUploadStatus.Failed, code, null, clock.GetUtcNow(), ct, file);
     }
 }

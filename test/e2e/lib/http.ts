@@ -1,4 +1,4 @@
-// Plain HTTP to the stack, for what fetch can't do: choose the Host header (a game origin, a wrong host) and send or
+// Plain HTTP to the stack, for what fetch can't do: choose the Host header (a work origin, a wrong host) and send or
 // read cookies as they are. Every request goes to nginx on 127.0.0.1:HTTP_PORT, as the browser's would.
 import http from 'node:http';
 import { HTTP_PORT } from './env.ts';

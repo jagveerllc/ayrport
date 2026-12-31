@@ -10,7 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Draft, DraftAutosave } from './draft-autosave';
 
-const url = '/api/games/g/draft';
+const url = '/api/works/g/draft';
 
 describe('DraftAutosave', () => {
   let http: HttpTestingController;
@@ -31,7 +31,7 @@ describe('DraftAutosave', () => {
       TestBed.inject(Injector),
       () =>
         new DraftAutosave(
-          () => '/api/games/g',
+          () => '/api/works/g',
           () => now,
           sendAll
         )
@@ -296,7 +296,7 @@ describe('DraftAutosave', () => {
         { headers: { 'X-Ayrport-Release-Revision': '5' } }
       );
     await wait();
-    http.expectOne('/api/games/g/releases').flush([{ id: 'v5' }]);
+    http.expectOne('/api/works/g/releases').flush([{ id: 'v5' }]);
     const result = await comparison;
     expect(result).toMatchObject({
       mine: { words: 'mine' },

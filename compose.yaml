@@ -36,7 +36,7 @@ x-backend-environment: &backend-environment
   Accounts__ClientSecret: ${ACCOUNTS_CLIENT_SECRET:-}
   ArtifactProtocol__Version: "3"
   # The URL the browser opens. It is also the only origin allowed to frame
-  # games (GameDelivery:AppOrigin), so open the app at exactly this address.
+  # games (WorkDelivery:AppOrigin), so open the app at exactly this address.
   App__PublicUrl: http://${APP_HOST:-app.ayrport.localhost}:${HTTP_PORT:-8080}
   Database__Host: postgres
   Database__Port: "5432"
@@ -46,18 +46,18 @@ x-backend-environment: &backend-environment
   Database__SslMode: Disable
   Database__MaxPoolSize: ${DATABASE_MAX_POOL_SIZE:-20}
   Database__Migrate: startup
-  # Uploaded ZIPs and validated releases on the game-data volume, checked by
+  # Uploaded ZIPs and validated releases on the work-data volume, checked by
   # the processor in a child process with an empty environment.
   Storage__Mode: local
   Storage__Root: /app/data
   Processing__Mode: local
   # Each launch gets its own origin, g-l<launch id>.<RootDomain>:<Port>, which
   # the frontend's nginx sends to the backend.
-  GameDelivery__Enabled: "true"
-  GameDelivery__RootDomain: ${GAME_ROOT_DOMAIN:-games.ayrport.localhost}
-  GameDelivery__Scheme: http
-  GameDelivery__Port: ${HTTP_PORT:-8080}
-  GameDelivery__AppOrigin: http://${APP_HOST:-app.ayrport.localhost}:${HTTP_PORT:-8080}
+  WorkDelivery__Enabled: "true"
+  WorkDelivery__RootDomain: ${WORK_ROOT_DOMAIN:-games.ayrport.localhost}
+  WorkDelivery__Scheme: http
+  WorkDelivery__Port: ${HTTP_PORT:-8080}
+  WorkDelivery__AppOrigin: http://${APP_HOST:-app.ayrport.localhost}:${HTTP_PORT:-8080}
   # The backend publishes no ports, so only containers on the compose network
   # (the frontend's nginx) reach it; trust their X-Forwarded-* headers. nginx
   # appends the client to X-Forwarded-For, and one hop is read.
@@ -105,7 +105,7 @@ services:
       StudioMedia__Jobs__Enabled: "false"
       ArtifactBuilds__Gateway: ""
     volumes:
-      - game-data:/app/data
+      - work-data:/app/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -129,13 +129,13 @@ services:
     restart: unless-stopped
     environment:
       API_UPSTREAM: http://backend:8080
-      GAME_DELIVERY_ROOT_DOMAIN: ${GAME_ROOT_DOMAIN:-games.ayrport.localhost}
+      WORK_DELIVERY_ROOT_DOMAIN: ${WORK_ROOT_DOMAIN:-games.ayrport.localhost}
       CSP_IMG_SRC: ${CSP_IMG_SRC:-}
       # What the browser may call besides the app: sign-in, which is everything below the issuer's address (also if that
       # has no slash at its end). Nothing while it isn't set.
       CSP_CONNECT_SRC: ${ACCOUNTS_ISSUER:+${ACCOUNTS_ISSUER}/ ${ACCOUNTS_ISSUER}}
       # The player frames games from their own origins.
-      CSP_GAME_SRC: http://*.${GAME_ROOT_DOMAIN:-games.ayrport.localhost}:${HTTP_PORT:-8080}
+      CSP_WORK_SRC: http://*.${WORK_ROOT_DOMAIN:-games.ayrport.localhost}:${HTTP_PORT:-8080}
       CSP_SCRIPT_SRC: ""
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-8080}:8080"
@@ -145,4 +145,4 @@ services:
 
 volumes:
   postgres-data:
-  game-data:
+  work-data:

@@ -24,7 +24,7 @@ public sealed class HostedArtifactExtractorTests
             Directory.CreateDirectory(target);
             var entries = new Dictionary<string, string>
             {
-                ["ayrport-game.json"] = GamePackageInspectorTests.WebManifest,
+                ["ayrport-game.json"] = WorkPackageInspectorTests.WebManifest,
                 ["index.html"] = "<html>game</html>",
                 ["index.js"] = "game();",
                 ["index.wasm"] = "wasm",

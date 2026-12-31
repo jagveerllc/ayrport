@@ -26,10 +26,10 @@ public sealed partial class CreatorMarketPostgresTests
         var folder = Directory.CreateDirectory(Path.Combine(root, "releases", entry.ReleaseId.ToString("N")));
         await File.WriteAllBytesAsync(Path.Combine(folder.FullName, entry.Path), page);
         var manifest = Encoding.UTF8.GetBytes(PoemManifest);
-        await File.WriteAllBytesAsync(Path.Combine(folder.FullName, GamePackageManifest.FileName), manifest);
+        await File.WriteAllBytesAsync(Path.Combine(folder.FullName, WorkPackageManifest.FileName), manifest);
         db.ReleaseFiles.Add(new ReleaseFileRecord
         {
-            ReleaseId = entry.ReleaseId, Path = GamePackageManifest.FileName, Bytes = manifest.Length,
+            ReleaseId = entry.ReleaseId, Path = WorkPackageManifest.FileName, Bytes = manifest.Length,
             Sha256 = Convert.ToHexStringLower(SHA256.HashData(manifest))
         });
         await db.SaveChangesAsync();
@@ -37,8 +37,8 @@ public sealed partial class CreatorMarketPostgresTests
 
     private async Task<(Guid Title, Guid Release)> SeedPaidPoemAsync(AyrportDbContext db, string workspace)
     {
-        var title = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Sail");
-        var original = db.GameReleases.Local.Single();
+        var title = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Sail");
+        var original = db.WorkReleases.Local.Single();
         original.ArtifactJson = PoemManifest;
         await StorePoemAsync(db, db.ReleaseFiles.Local.Single());
         return (title, original.Id);
@@ -48,9 +48,9 @@ public sealed partial class CreatorMarketPostgresTests
     {
         var id = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
-        db.GameReleases.Add(new GameReleaseRecord
+        db.WorkReleases.Add(new WorkReleaseRecord
         {
-            Id = id, GameId = title, StorageKey = $"releases/{id:N}", ArtifactJson = PoemManifest,
+            Id = id, WorkId = title, StorageKey = $"releases/{id:N}", ArtifactJson = PoemManifest,
             IsValidated = true, CreatedAt = now, ValidatedAt = now, InactiveSince = now, Sha256 = new string('c', 64)
         });
         var entry = new ReleaseFileRecord { ReleaseId = id, Path = "index.html", Sha256 = "" };
@@ -61,7 +61,7 @@ public sealed partial class CreatorMarketPostgresTests
 
     private static async Task AssertPoemAsync(HttpClient buyer, HttpClient player, Guid title, Guid release)
     {
-        var launch = await Read(await buyer.PostAsync($"/api/games/{title}/launch", null));
+        var launch = await Read(await buyer.PostAsync($"/api/works/{title}/launch", null));
         var origin = launch.GetProperty("contentOrigin").GetString();
         var ticket = new Uri(launch.GetProperty("embedUrl").GetString()!).Fragment["#ticket=".Length..];
         using var session = await player.PostAsJsonAsync(origin + "/__session", new { ticket });
@@ -85,8 +85,8 @@ public sealed partial class CreatorMarketPostgresTests
         using var editor = people.As("editor");
         using var guest = people.Anonymous();
         var (poem, original) = await SeedPaidPoemAsync(db, workspace);
-        var studio = $"/api/workspaces/{workspace}/games/{poem}";
-        var listing = $"/api/games/{poem}/listing";
+        var studio = $"/api/workspaces/{workspace}/works/{poem}";
+        var listing = $"/api/works/{poem}/listing";
         await Read(await PriceAsync(owner, workspace, poem));
         Approve();
         bought.Add(TitleBinding.Resource(poem));
@@ -110,7 +110,7 @@ public sealed partial class CreatorMarketPostgresTests
             state = review;
             Assert.Equal(HttpStatusCode.Conflict, (await owner.PutAsJsonAsync(path, activate)).StatusCode);
             await AssertPoemAsync(buyer, guest, poem, original);
-            Assert.Null((await db.GameReleases.AsNoTracking().SingleAsync(r => r.Id == original)).InactiveSince);
+            Assert.Null((await db.WorkReleases.AsNoTracking().SingleAsync(r => r.Id == original)).InactiveSince);
         }
         Assert.DoesNotContain(calls, c => c.Path == "/v1/commerce/listings/withdraw");
         Approve();
@@ -125,7 +125,7 @@ public sealed partial class CreatorMarketPostgresTests
         Assert.Contains(calls, c => c.Path == "/v1/commerce/listings/withdraw" && c.Body.GetProperty("version").GetGuid() == original);
         Assert.Equal(("active", next.ToString()), (state, listingVersion));
         await AssertPoemAsync(buyer, guest, poem, next);
-        Assert.Equal(HttpStatusCode.PaymentRequired, (await guest.PostAsync($"/api/games/{poem}/launch", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.PaymentRequired, (await guest.PostAsync($"/api/works/{poem}/launch", null)).StatusCode);
     }
 
     [PostgresFact]
@@ -140,8 +140,8 @@ public sealed partial class CreatorMarketPostgresTests
         using var buyer = people.As("buyer");
         using var guest = people.Anonymous();
         var (poem, original) = await SeedPaidPoemAsync(db, workspace);
-        var studio = $"/api/workspaces/{workspace}/games/{poem}";
-        var listing = $"/api/games/{poem}/listing";
+        var studio = $"/api/workspaces/{workspace}/works/{poem}";
+        var listing = $"/api/works/{poem}/listing";
         await Read(await PriceAsync(owner, workspace, poem));
         Approve();
         bought.Add(TitleBinding.Resource(poem));
@@ -159,15 +159,15 @@ public sealed partial class CreatorMarketPostgresTests
         await Read(await owner.PostAsJsonAsync(listing, submit));
         Assert.Equal(next, calls[^1].Body.GetProperty("version").GetGuid());
         Assert.Equal(HttpStatusCode.Conflict, (await owner.PutAsJsonAsync(path, activate)).StatusCode);
-        Assert.Null((await db.Games.AsNoTracking().SingleAsync()).ActiveReleaseId);
+        Assert.Null((await db.Works.AsNoTracking().SingleAsync()).ActiveReleaseId);
         Approve();
         await Read(await owner.PutAsJsonAsync(path, activate));
-        var restored = await db.Games.AsNoTracking().SingleAsync();
+        var restored = await db.Works.AsNoTracking().SingleAsync();
         Assert.Equal(next, restored.ActiveReleaseId);
         Assert.False(restored.IsPublished);
         Assert.True(restored.CreatorSale);
         await Read(await owner.PutAsJsonAsync(studio + "/publication", PublicationBody.For(restored)));
         await AssertPoemAsync(buyer, guest, poem, next);
-        Assert.Equal(HttpStatusCode.PaymentRequired, (await guest.PostAsync($"/api/games/{poem}/launch", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.PaymentRequired, (await guest.PostAsync($"/api/works/{poem}/launch", null)).StatusCode);
     }
 }

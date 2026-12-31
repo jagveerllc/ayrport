@@ -67,8 +67,8 @@ public sealed class RemotePackageProcessorTests
         using (var zip = new ZipArchive(archive, ZipArchiveMode.Create, leaveOpen: true))
         {
             Write(zip, "index.html", "x");
-            Write(zip, "ayrport-game.json", GamePackageInspectorTests.WebManifest);
-            for (var i = 2; i < GamePackageInspector.MaxFiles; i++)
+            Write(zip, "ayrport-game.json", WorkPackageInspectorTests.WebManifest);
+            for (var i = 2; i < WorkPackageInspector.MaxFiles; i++)
                 Write(zip, LongestPath(i, 'a'), "x");
         }
         long uploaded = 0;
@@ -106,7 +106,7 @@ public sealed class RemotePackageProcessorTests
                 var content = new ByteArrayContent(archive);
                 // A source that says it is larger than the limit is refused before it is read.
                 if (tooLarge)
-                    content.Headers.ContentLength = GamePackageInspector.MaxArchiveBytes + 1;
+                    content.Headers.ContentLength = WorkPackageInspector.MaxArchiveBytes + 1;
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
             }
             uploaded = await request.Content!.ReadAsByteArrayAsync(ct);

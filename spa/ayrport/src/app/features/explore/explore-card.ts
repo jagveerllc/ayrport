@@ -1,4 +1,4 @@
-import type { MediaImage } from '../games/game-media';
+import type { MediaImage } from '../works/work-media';
 
 import type { Purchase } from '@/shared/titles/buy';
 
@@ -10,14 +10,14 @@ interface Card {
   remixCredit?: string | null;
   /** The card is free even when the full title needs a license. */
   purchase?: Purchase | null;
-  gameId: string;
+  workId: string;
   revisionId: string;
   slug: string;
   title: string;
   objective: string;
   durationSeconds: number;
-  gameTitle: string;
-  gameSlug: string;
+  workTitle: string;
+  workSlug: string;
   /** Credited creator. */
   author?: string | null;
   cover: MediaImage | null;
@@ -40,11 +40,11 @@ interface Card {
 }
 
 /** An approved, isolated preview of a published artifact. */
-export interface GameCard extends Card {
-  gameletId: string;
+export interface PreviewCard extends Card {
+  previewId: string;
 }
 
-export type ExploreCard = GameCard;
+export type ExploreCard = PreviewCard;
 
 export interface ExplorePageResult {
   items: ExploreCard[];
@@ -52,12 +52,12 @@ export interface ExplorePageResult {
 }
 
 /** Every card of the title that this one is from. */
-export function cardsUrl({ gameId }: Pick<ExploreCard, 'gameId'>): string {
-  return `/api/games/${encodeURIComponent(gameId)}/gamelets`;
+export function cardsUrl({ workId }: Pick<ExploreCard, 'workId'>): string {
+  return `/api/works/${encodeURIComponent(workId)}/previews`;
 }
 
-export const cardId = (card: ExploreCard): string => card.gameletId;
+export const cardId = (card: ExploreCard): string => card.previewId;
 
-/** Only a challenge is a round of the game: it has sound, can be paused and won, and can start ahead of its card. */
+/** Only a challenge is a round of the work: it has sound, can be paused and won, and can start ahead of its card. */
 export const isChallenge = (preview: { mode?: PreviewMode | null }): boolean =>
   preview.mode === 'challenge';

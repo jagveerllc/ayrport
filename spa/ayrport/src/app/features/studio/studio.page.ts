@@ -22,7 +22,7 @@ import { StudioTitles } from './studio-titles';
           <button
             type="button"
             class="btn btn-primary min-h-11 max-sm:px-2 lg:hidden"
-            aria-controls="new-game"
+            aria-controls="new-work"
             (click)="draft()?.focus()"
           >
             <span aria-hidden="true">+</span> Create
@@ -61,7 +61,7 @@ import { StudioTitles } from './studio-titles';
             <app-studio-titles
               [workspace]="current"
               [canCreate]="canCreate()"
-              [searchable]="usageError() || !!usage()?.games"
+              [searchable]="usageError() || !!usage()?.works"
             />
             <div class="grid h-fit min-w-0 gap-6">
               @if (canCreate()) {

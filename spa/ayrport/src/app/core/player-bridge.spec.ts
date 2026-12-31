@@ -172,7 +172,7 @@ describe('parent bridge', () => {
         { contentWindow: child } as unknown as HTMLIFrameElement,
         appWindow,
         { post } as unknown as HttpClient,
-        'host-selected-game',
+        'host-selected-work',
         { ...launch, canSave: launchAccess },
         () => currentAccess
       );
@@ -208,7 +208,7 @@ describe('parent bridge', () => {
       await vi.waitFor(() => expect(replies).toHaveLength(3));
       if (launchAccess && currentAccess) {
         expect(post).toHaveBeenCalledWith(
-          '/api/games/host-selected-game/services',
+          '/api/works/host-selected-work/services',
           { method: 'updatePreferences', payload: { patch: { muted: true } } },
           inlineErrors()
         );
@@ -366,12 +366,12 @@ describe('parent bridge', () => {
         return of(null);
       },
     } as unknown as HttpClient;
-    const gameId = 'c395cf47-498f-48db-b5ff-e55087c06946';
+    const workId = 'c395cf47-498f-48db-b5ff-e55087c06946';
     const bridge = new PlayerBridge(
       { contentWindow: child } as unknown as HTMLIFrameElement,
       appWindow,
       http,
-      gameId,
+      workId,
       launch,
       () => true,
       true
@@ -391,7 +391,7 @@ describe('parent bridge', () => {
         },
       })
     );
-    await vi.waitFor(() => expect(urls).toEqual([`/api/games/${gameId}/saves/main?preview=true`]));
+    await vi.waitFor(() => expect(urls).toEqual([`/api/works/${workId}/saves/main?preview=true`]));
     bridge.dispose();
   });
 
@@ -605,7 +605,7 @@ describe('gamelets in the full player', () => {
     send();
     send();
     expect(post).toHaveBeenCalledExactlyOnceWith(
-      '/api/games/first-game/launches/c395cf47-498f-48db-b5ff-e55087c06946/gamelets/try-1/complete',
+      '/api/works/first-game/launches/c395cf47-498f-48db-b5ff-e55087c06946/previews/try-1/complete',
       { outcome: 'won' },
       { ...inlineErrors(), keepalive: true }
     );

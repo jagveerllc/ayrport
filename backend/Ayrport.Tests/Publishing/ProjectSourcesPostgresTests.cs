@@ -15,7 +15,7 @@ using Ayrport.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using static Ayrport.Tests.Media.GameMediaApi;
+using static Ayrport.Tests.Media.WorkMediaApi;
 
 namespace Ayrport.Tests.Publishing;
 
@@ -57,14 +57,14 @@ public sealed class ProjectSourcesPostgresTests
     }
 
     // Lease issuance and redemption are exercised separately in the browser suite.
-    internal static async Task Tested(GameMediaApi api, HttpClient client, Guid title, Guid revision, long releaseRevision = 1)
+    internal static async Task Tested(WorkMediaApi api, HttpClient client, Guid title, Guid revision, long releaseRevision = 1)
     {
         var test = Guid.NewGuid();
         await api.DbAsync(async db =>
         {
             db.ArtifactTests.Add(new ArtifactTestRecord
             {
-                Id = test, WorkspaceId = api.WorkspaceId, GameId = title, Subject = Owner, Revision = revision,
+                Id = test, WorkspaceId = api.WorkspaceId, WorkId = title, Subject = Owner, Revision = revision,
                 ReleaseRevision = releaseRevision, TicketHash = new string('a', 64), SessionHash = new string('b', 64),
                 ServedAt = DateTimeOffset.UtcNow, ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(15)
             });
@@ -106,8 +106,8 @@ public sealed class ProjectSourcesPostgresTests
     [PostgresFact]
     public async Task A_starter_and_title_are_created_together_and_retry_preserves_the_shared_draft()
     {
-        await using var api = await GameMediaApi.StartAsync();
-        var path = $"/api/workspaces/{api.WorkspaceId}/games";
+        await using var api = await WorkMediaApi.StartAsync();
+        var path = $"/api/workspaces/{api.WorkspaceId}/works";
         var project = Project(42);
         var body = new { title = "Snow line", initialDraft = project };
         var requestId = Guid.NewGuid().ToString();
@@ -129,7 +129,7 @@ public sealed class ProjectSourcesPostgresTests
         using var full = await client.PostAsJsonAsync(path, body);
         Assert.Equal(HttpStatusCode.PaymentRequired, full.StatusCode);
         Assert.Equal("storage-quota-exceeded", (await full.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
-        Assert.False(await api.DbAsync(db => db.Games.AnyAsync()));
+        Assert.False(await api.DbAsync(db => db.Works.AnyAsync()));
         Assert.False(await api.DbAsync(db => db.WorkDrafts.AnyAsync()));
 
         api.Accounts.Publish(api.WorkspaceId, limits: new() { ["games"] = 1 });
@@ -149,9 +149,9 @@ public sealed class ProjectSourcesPostgresTests
     [PostgresFact]
     public async Task Verified_build_keeps_its_private_inputs_across_later_edits_and_releases_them_on_removal()
     {
-        await using var api = await GameMediaApi.StartAsync();
-        var id = await api.CreateGameAsync(GameAudience.Public, published: true);
-        var path = $"/api/workspaces/{api.WorkspaceId}/games/{id}";
+        await using var api = await WorkMediaApi.StartAsync();
+        var id = await api.CreateWorkAsync(WorkAudience.Public, published: true);
+        var path = $"/api/workspaces/{api.WorkspaceId}/works/{id}";
         await using var server = api.KeyServer(settings: new() { ["Projects:Enabled"] = "true" });
         await using var host = server.WithWebHostBuilder(builder => builder.UseTestSubject(Owner));
         using var client = host.CreateClient();
@@ -197,10 +197,10 @@ public sealed class ProjectSourcesPostgresTests
         await using (var scope = api.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
-            var row = await db.GameUploads.AsNoTracking().SingleAsync();
+            var row = await db.WorkUploads.AsNoTracking().SingleAsync();
             Assert.True(await UploadTransitions.StartAsync(db, row.Id, row.Status, null, DateTimeOffset.UtcNow, default));
             var output = Path.Combine(api.Root, "processed");
-            await GamePackageProcessor.ProcessAsync(Path.Combine(api.Root, row.ArchivePath), output);
+            await WorkPackageProcessor.ProcessAsync(Path.Combine(api.Root, row.ArchivePath), output);
             var package = await ProcessedOutputVerifier.VerifyAsync(output, row.ArchiveSha256);
             Assert.Equal(3, package.Files.Count);
             var committer = ReleaseCommitter.For(scope.ServiceProvider, TimeProvider.System, NullLogger.Instance);
@@ -242,9 +242,9 @@ public sealed class ProjectSourcesPostgresTests
     [PostgresFact]
     public async Task Failed_or_expired_builds_release_quota_and_keep_the_editable_draft()
     {
-        await using var api = await GameMediaApi.StartAsync();
-        var id = await api.CreateGameAsync(GameAudience.Team, published: false);
-        var path = $"/api/workspaces/{api.WorkspaceId}/games/{id}";
+        await using var api = await WorkMediaApi.StartAsync();
+        var id = await api.CreateWorkAsync(WorkAudience.Team, published: false);
+        var path = $"/api/workspaces/{api.WorkspaceId}/works/{id}";
         await using var server = api.KeyServer(settings: new() { ["Projects:Enabled"] = "true" });
         await using var host = server.WithWebHostBuilder(builder => builder.UseTestSubject(Owner));
         using var client = host.CreateClient();

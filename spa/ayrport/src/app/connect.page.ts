@@ -24,7 +24,7 @@ import { Instance } from '@/core/instance';
           can’t hand over a file, it gives you a link or a box in the chat. Add the file there, and
           it goes into the same draft. The link works for an hour, without signing in.
         </p>
-        @if (games) {
+        @if (works) {
           <p i18n>
             An assistant on your computer can also send a build folder with the
             <a class="link" href="/ayrport-desktop-upload.py" download>desktop uploader</a>, which
@@ -42,7 +42,7 @@ import { Instance } from '@/core/instance';
   `,
 })
 export class ConnectAssistantPage {
-  protected readonly games = inject(Instance).opens;
+  protected readonly works = inject(Instance).opens;
   protected readonly command = `python3 -I ayrport-desktop-upload.py --url ${
     inject(DOCUMENT).location.origin
   } --game TITLE_ID dist`;

@@ -1,4 +1,4 @@
-import type { MediaImage, MediaKind } from '@/features/games/game-media';
+import type { MediaImage, MediaKind } from '@/features/works/work-media';
 
 export type MediaStatus = 'Pending' | 'Processing' | 'Ready' | 'Failed';
 

@@ -45,7 +45,7 @@ Where to look for a behaviour:
 | Area | Tests |
 |---|---|
 | Launches, game files, saves and ETags, access loss | `PlayerApiPostgresTests`, `SaveHandlersTests`, `PlayerDataPostgresTests` |
-| Publishing, replacement releases, moderation | `PublicReleaseWorkflowPostgresTests`, `ReportableContentPostgresTests`, `HiddenTitleDeliveryPostgresTests`, `GamePackageInspectorTests` |
+| Publishing, replacement releases, moderation | `PublicReleaseWorkflowPostgresTests`, `ReportableContentPostgresTests`, `HiddenTitleDeliveryPostgresTests`, `WorkPackageInspectorTests` |
 | Project source and assistant | `ArtifactSourcePostgresTests`, `ConnectorProjectTests`, `DraftAssistantTests`, `MediaJobTests` |
 | Explore feed, order and cursors | `ExploreFeedTests`, `ExploreChoiceTests`, `ExploreCursorTests` |
 | Reading `.ayr` files | `AyrCollectionTests`, with [the format's test collection](../test/fixtures/ayr-format/README.md), and `AyrFileTests` |
@@ -57,7 +57,7 @@ Where to look for a behaviour:
 | API keys | `ApiKeyTests` |
 | Team access and share invitations | `TeamMembershipAccessPostgresTests`, `ShareInvitationsPostgresTests` |
 | Accounts and its feeds | `AccountsWorkspaceAccessTests`, `ServingLossConsumerTests` |
-| Game services, rooms, live events | `GameServicesTests`, `GamePreferencesValidationTests`, `RealtimeRecheckTests`, `LivePeersTests`, `BridgeCapabilitiesTests` |
+| Game services, rooms, live events | `WorkServicesTests`, `WorkPreferencesValidationTests`, `RealtimeRecheckTests`, `LivePeersTests`, `BridgeCapabilitiesTests` |
 | Settings and startup | `OptionsValidatorTests`, `StartupValidationTests`, `ExtraAppSettingsTests` |
 | Problem codes are documented | `ProblemCodesDocumentedTests` |
 

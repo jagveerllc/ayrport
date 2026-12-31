@@ -13,7 +13,7 @@ import {
 import { unsavedChangesGuard } from '@jagveerllc/platform/ui';
 import { Instance, type Settings } from '@/core/instance';
 import type { VisitKind } from '@/core/page-history';
-import type { PlayPage } from '@/features/games/player.page';
+import type { PlayPage } from '@/features/works/player.page';
 import { draftGuard } from '@/features/studio/draft-guard';
 import { MainLayout } from './main-layout';
 
@@ -41,8 +41,8 @@ export function pages({ catalog }: Settings): RoutePolicy {
       'collections/:id/edit': 'discovery',
       saved: 'discovery',
       'u/:handle': 'discovery',
-      'artifacts/:gameId': 'delivery',
-      'artifacts/:gameId/open': 'delivery',
+      'artifacts/:workId': 'delivery',
+      'artifacts/:workId/open': 'delivery',
     },
     unavailable: [
       ...(catalog.discoverable ? [] : ['artifacts', 'explore', 'settings/explore']),
@@ -68,12 +68,11 @@ const FORMER: Routes = Object.entries({
   music: '/artifacts?category=music',
 }).map(([path, redirectTo]) => ({ path, redirectTo }));
 
-/** Explore can still be asked for a scene or work of those kinds. */
+/** Explore can still be asked for a scene of a story. */
 const formerScene: CanMatchFn = () => {
   const router = inject(Router);
-  const { story, work } = router.currentNavigation()?.extractedUrl.queryParams ?? {};
-  if (story) return router.parseUrl('/artifacts?category=story');
-  return work ? router.parseUrl('/artifacts') : true;
+  const { story } = router.currentNavigation()?.extractedUrl.queryParams ?? {};
+  return story ? router.parseUrl('/artifacts?category=story') : true;
 };
 
 const catalogRoutes: Routes = [
@@ -144,7 +143,7 @@ const catalogRoutes: Routes = [
     title: $localize`Discover`,
     data: visit('list'),
     canMatch: [lists],
-    loadComponent: () => import('./features/games/games.page').then((m) => m.GamesPage),
+    loadComponent: () => import('./features/works/works.page').then((m) => m.WorksPage),
   },
   {
     path: 'jams',
@@ -160,19 +159,19 @@ const catalogRoutes: Routes = [
     loadComponent: () => import('./features/jams/jam.page').then((m) => m.JamPage),
   },
   {
-    path: 'artifacts/:gameId',
+    path: 'artifacts/:workId',
     title: $localize`Artifact`,
     data: visit('title'),
     canMatch: [opens],
-    loadComponent: () => import('./features/games/game-detail.page').then((m) => m.GameDetailPage),
+    loadComponent: () => import('./features/works/work-detail.page').then((m) => m.WorkDetailPage),
   },
   {
-    path: 'artifacts/:gameId/open',
+    path: 'artifacts/:workId/open',
     title: $localize`Open`,
     data: visit('play'),
     canMatch: [opens],
     canDeactivate: [(player: PlayPage) => player.canLeave()],
-    loadComponent: () => import('./features/games/player.page').then((m) => m.PlayPage),
+    loadComponent: () => import('./features/works/player.page').then((m) => m.PlayPage),
   },
 ];
 
@@ -279,15 +278,15 @@ export const routes: Routes = [
             loadComponent: () => import('./features/studio/studio.page').then((m) => m.StudioPage),
           },
           {
-            path: 'games/:gameId',
+            path: 'works/:workId',
             title: $localize`Studio`,
             data: { project: true },
             canDeactivate: [unsavedChangesGuard],
             loadComponent: () =>
-              import('./features/studio/studio-game.page').then((m) => m.StudioGamePage),
+              import('./features/studio/studio-work.page').then((m) => m.StudioWorkPage),
           },
           {
-            path: 'games/:gameId/edit',
+            path: 'works/:workId/edit',
             data: { project: true },
             title: $localize`Studio`,
             canMatch: [() => inject(Instance).artifactStudioEnabled],

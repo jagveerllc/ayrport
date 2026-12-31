@@ -26,42 +26,42 @@ public sealed class MakersPostgresTests
         people.Accounts.Publish(team);
         await using var db = people.Db();
         await db.KnowAsync(team, handle: "night-owls");
-        var game = await PlayableGames.SeedAsync(db, team, GameAudience.Public, title: "Space Race");
+        var work = await PlayableWorks.SeedAsync(db, team, WorkAudience.Public, title: "Space Race");
         using var guest = people.Anonymous();
         using var player = people.As(Player);
         using var owner = people.As("owner");
         (await player.GetAsync("/api/me/player-name")).EnsureSuccessStatusCode();
         var me = people.Accounts.Personal(Player);
 
-        await AssertSeesAsync(guest, team, game, true);
-        await AssertSeesAsync(player, team, game, true);
+        await AssertSeesAsync(guest, team, work, true);
+        await AssertSeesAsync(player, team, work, true);
         foreach (var (source, target) in new[] { (me, team), (team, me) })
         {
             await db.RelateAsync(source, RelationKinds.Block, target);
-            await AssertSeesAsync(player, team, game, false);
-            await AssertSeesAsync(guest, team, game, true);
+            await AssertSeesAsync(player, team, work, false);
+            await AssertSeesAsync(guest, team, work, true);
             await db.Set<ProfileRelation>().ExecuteDeleteAsync();
         }
 
         await db.HideAsync(team);
-        await AssertSeesAsync(guest, team, game, false);
-        await AssertSeesAsync(player, team, game, false);
-        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync($"/api/workspaces/{team}/games/{game}")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync($"/api/games/{game}?preview=true")).StatusCode);
+        await AssertSeesAsync(guest, team, work, false);
+        await AssertSeesAsync(player, team, work, false);
+        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync($"/api/workspaces/{team}/works/{work}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await owner.GetAsync($"/api/works/{work}?preview=true")).StatusCode);
 
         await db.HideAsync(team, hidden: false);
-        await AssertSeesAsync(guest, team, game, true);
+        await AssertSeesAsync(guest, team, work, true);
         // A maker that this instance doesn't know may be hidden or blocked: nobody sees the title until Accounts answers.
         await db.Set<Profile>().Where(p => p.Id == team).ExecuteDeleteAsync();
-        await AssertSeesAsync(guest, team, game, false);
+        await AssertSeesAsync(guest, team, work, false);
     }
 
-    private static async Task AssertSeesAsync(HttpClient client, string maker, Guid game, bool seen)
+    private static async Task AssertSeesAsync(HttpClient client, string maker, Guid work, bool seen)
     {
-        foreach (var list in new[] { "/api/games", "/api/makers/" + maker + "/works" })
-            Assert.Equal(seen, (await client.GetStringAsync(list)).Contains(game.ToString(), StringComparison.Ordinal));
+        foreach (var list in new[] { "/api/works", "/api/makers/" + maker + "/works" })
+            Assert.Equal(seen, (await client.GetStringAsync(list)).Contains(work.ToString(), StringComparison.Ordinal));
         Assert.Equal(seen ? HttpStatusCode.OK : HttpStatusCode.NotFound,
-            (await client.GetAsync($"/api/games/{game}")).StatusCode);
+            (await client.GetAsync($"/api/works/{work}")).StatusCode);
         Assert.Equal(seen ? HttpStatusCode.OK : HttpStatusCode.NotFound,
             (await client.GetAsync("/api/profiles/night-owls")).StatusCode);
     }
@@ -74,11 +74,11 @@ public sealed class MakersPostgresTests
         var mine = people.Accounts.Personal("ada");
         people.Accounts.Publish(mine);
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, mine, GameAudience.Public, published: false);
+        var work = await PlayableWorks.SeedAsync(db, mine, WorkAudience.Public, published: false);
         await db.Set<Profile>().Where(p => p.Id == mine).ExecuteUpdateAsync(p => p.SetProperty(x => x.Handle, (string?)null));
-        var path = $"/api/workspaces/{mine}/games/{game}";
+        var path = $"/api/workspaces/{mine}/works/{work}";
         async Task<HttpResponseMessage> Publish() =>
-            await ada.PutAsJsonAsync(path + "/publication", PublicationBody.For(await db.Games.AsNoTracking().SingleAsync(g => g.Id == game)));
+            await ada.PutAsJsonAsync(path + "/publication", PublicationBody.For(await db.Works.AsNoTracking().SingleAsync(g => g.Id == work)));
 
         await TeamPeople.AssertProblemAsync(await Publish(), HttpStatusCode.Conflict, "handle-needed");
         await db.Set<Profile>().Where(p => p.Id == mine).ExecuteUpdateAsync(p => p.SetProperty(x => x.Handle, "ada"));
@@ -86,11 +86,11 @@ public sealed class MakersPostgresTests
         await TeamPeople.AssertProblemAsync(await Publish(), HttpStatusCode.Forbidden, "profile-hidden");
         await db.HideAsync(mine, hidden: false);
         Assert.Equal(HttpStatusCode.OK, (await Publish()).StatusCode);
-        Assert.Equal("ada", (await JsonAsync(ada, $"/api/games/{game}")).GetProperty("maker").GetProperty("handle").GetString());
+        Assert.Equal("ada", (await JsonAsync(ada, $"/api/works/{work}")).GetProperty("maker").GetProperty("handle").GetString());
 
         // For named people and a Team no page is needed, so neither is a handle.
-        await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(g => g
-            .SetProperty(x => x.IsPublished, false).SetProperty(x => x.Audience, GameAudience.People));
+        await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(g => g
+            .SetProperty(x => x.IsPublished, false).SetProperty(x => x.Audience, WorkAudience.People));
         await db.Set<Profile>().Where(p => p.Id == mine).ExecuteUpdateAsync(p => p.SetProperty(x => x.Handle, (string?)null));
         Assert.Equal(HttpStatusCode.OK, (await Publish()).StatusCode);
     }
@@ -105,28 +105,28 @@ public sealed class MakersPostgresTests
         await using var db = people.Db();
         await db.KnowAsync(team, handle: "night-owls", name: "Night Owls");
         await db.KnowAsync(other, handle: "larks");
-        var secret = await PlayableGames.SeedAsync(db, team, GameAudience.Unlisted, title: "Playtest");
-        var elsewhere = await PlayableGames.SeedAsync(db, other, GameAudience.Public, title: "Dawn");
+        var secret = await PlayableWorks.SeedAsync(db, team, WorkAudience.Unlisted, title: "Playtest");
+        var elsewhere = await PlayableWorks.SeedAsync(db, other, WorkAudience.Public, title: "Dawn");
         using var guest = people.Anonymous();
         using var player = people.As(Player);
         (await player.GetAsync("/api/me/player-name")).EnsureSuccessStatusCode();
 
         // Whoever has the address reads who made it, without a link to a page that isn't there.
-        var maker = (await JsonAsync(guest, $"/api/games/{secret}")).GetProperty("maker");
+        var maker = (await JsonAsync(guest, $"/api/works/{secret}")).GetProperty("maker");
         Assert.Equal(("Night Owls", JsonValueKind.Null), (maker.GetProperty("name").GetString(), maker.GetProperty("handle").ValueKind));
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync("/api/profiles/night-owls")).StatusCode);
 
-        var game = await PlayableGames.SeedAsync(db, team, GameAudience.Public, title: "Space Race");
+        var work = await PlayableWorks.SeedAsync(db, team, WorkAudience.Public, title: "Space Race");
         var page = await JsonAsync(guest, "/api/profiles/night-owls");
         Assert.Contains("Night Owls", page.GetRawText());
-        Assert.Equal([game], await TitlesAsync(guest, $"/api/makers/{team}/works"));
+        Assert.Equal([work], await TitlesAsync(guest, $"/api/makers/{team}/works"));
         Assert.Equal([elsewhere], await TitlesAsync(guest, $"/api/makers/{other}/works"));
 
         // Only the titles of those one follows, and nobody's without following anyone.
-        const string list = "/api/games?following=true";
+        const string list = "/api/works?following=true";
         Assert.Empty(await TitlesAsync(player, list));
         await db.RelateAsync(people.Accounts.Personal(Player), RelationKinds.Follow, team);
-        Assert.Equal([game], await TitlesAsync(player, list));
+        Assert.Equal([work], await TitlesAsync(player, list));
         Assert.Empty(await TitlesAsync(guest, list));
     }
 
@@ -137,12 +137,12 @@ public sealed class MakersPostgresTests
         var team = people.Accounts.Team("works", "owner", ("member", WorkspaceRole.Member));
         people.Accounts.Publish(team);
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, team, GameAudience.Public);
+        var work = await PlayableWorks.SeedAsync(db, team, WorkAudience.Public);
         using var player = people.As(Player);
         using var reader = people.As("reader");
         using var member = people.As("member");
         using var guest = people.Anonymous();
-        var comments = $"/api/games/{game}/comments";
+        var comments = $"/api/works/{work}/comments";
         foreach (var client in new[] { reader, member }) (await client.GetAsync("/api/me/player-name")).EnsureSuccessStatusCode();
         Task<HttpResponseMessage> Say(string text) => player.PostAsJsonAsync(comments, new { text, clientRequestId = Guid.NewGuid() });
         (await Say("The jump is late")).EnsureSuccessStatusCode();

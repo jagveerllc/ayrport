@@ -23,7 +23,7 @@ public sealed class ConfigEndpointTests
         Assert.Equal("ayrport", root.GetProperty("signIn").GetProperty("clientId").GetString());
         Assert.Equal(["apiKeys", "mcp", "connectors", "publishing", "discovery", "processing", "delivery", "publicAccess", "authoring"],
             Names(root.GetProperty("customization").GetProperty("features")));
-        Assert.Equal(["catalog", "gameLibraries", "projectsEnabled", "studioMediaEnabled", "remixesEnabled",
+        Assert.Equal(["catalog", "workLibraries", "projectsEnabled", "studioMediaEnabled", "remixesEnabled",
             "artifactStudioEnabled", "managedBuilds", "ai"], Names(root.GetProperty("settings")));
         Assert.Equal(JsonValueKind.Null, root.GetProperty("settings").GetProperty("ai").ValueKind);
         Assert.False(root.GetProperty("settings").GetProperty("artifactStudioEnabled").GetBoolean());
@@ -40,23 +40,23 @@ public sealed class ConfigEndpointTests
     [Theory]
     [InlineData("true", "http://shared.games.example.com:8080/_shared/{0}/library.wasm http://shared.games.example.com:8080/_shared/{1}/library.js")]
     [InlineData("false", "")]
-    public async Task The_engine_most_games_share_can_be_fetched_before_the_first_game(string redirect, string expected)
+    public async Task The_engine_most_works_share_can_be_fetched_before_the_first_work(string redirect, string expected)
     {
         var (engine, loader, older) = (new string('a', 64), new string('b', 64), new string('c', 64));
         var settings = new Dictionary<string, string?>
         {
-            ["GameDelivery:Enabled"] = "true", ["GameDelivery:RootDomain"] = "games.example.com",
-            ["GameDelivery:Scheme"] = "http", ["GameDelivery:Port"] = "8080", ["GameDelivery:RedirectSharedLibraries"] = redirect
+            ["WorkDelivery:Enabled"] = "true", ["WorkDelivery:RootDomain"] = "games.example.com",
+            ["WorkDelivery:Scheme"] = "http", ["WorkDelivery:Port"] = "8080", ["WorkDelivery:RedirectSharedLibraries"] = redirect
         };
         foreach (var (index, (kind, digest)) in new[] { ("wasm", engine), ("javascript", loader), ("wasm", older) }.Index())
         {
-            settings[$"GameDelivery:SharedLibraries:{index}:Name"] = "library-" + index;
-            settings[$"GameDelivery:SharedLibraries:{index}:Kind"] = kind;
-            settings[$"GameDelivery:SharedLibraries:{index}:Sha256"] = digest;
+            settings[$"WorkDelivery:SharedLibraries:{index}:Name"] = "library-" + index;
+            settings[$"WorkDelivery:SharedLibraries:{index}:Kind"] = kind;
+            settings[$"WorkDelivery:SharedLibraries:{index}:Sha256"] = digest;
         }
         using var config = await GetConfigAsync(settings);
         Assert.Equal(string.Format(CultureInfo.InvariantCulture, expected, engine, loader), string.Join(' ',
-            config.RootElement.GetProperty("settings").GetProperty("gameLibraries").EnumerateArray().Select(url => url.GetString())));
+            config.RootElement.GetProperty("settings").GetProperty("workLibraries").EnumerateArray().Select(url => url.GetString())));
     }
 
     [Theory]

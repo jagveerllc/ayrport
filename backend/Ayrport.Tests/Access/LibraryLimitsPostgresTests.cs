@@ -20,8 +20,8 @@ public sealed class LibraryLimitsPostgresTests
             new(new DbContextOptionsBuilder<AyrportDbContext>().UseNpgsql(database.ConnectionString).Options);
         await using var db = Open();
         await db.Database.MigrateAsync();
-        var games = new List<Guid>();
-        for (var i = 0; i < 6; i++) games.Add(await PlayableGames.SeedAsync(db, "ws_maker", GameAudience.Public));
+        var works = new List<Guid>();
+        for (var i = 0; i < 6; i++) works.Add(await PlayableWorks.SeedAsync(db, "ws_maker", WorkAudience.Public));
 
         async Task<CollectionResult> Collect(Guid id, long revision = 0)
         {
@@ -29,7 +29,7 @@ public sealed class LibraryLimitsPostgresTests
             return await new CollectionStore(own, own.People()).SaveAsync(
                 new StoredCollection(id, "ada", "Tides", "", CollectionVisibility.Private, revision, null, []), 2, T0);
         }
-        var made = await Task.WhenAll(games.Select(id => Collect(id)));
+        var made = await Task.WhenAll(works.Select(id => Collect(id)));
         Assert.Equal(2, made.Count(result => result is { Outcome: CollectionOutcome.Ok, Value.Revision: 1 }));
         Assert.Equal(4, made.Count(result => result.Outcome == CollectionOutcome.LimitReached));
         // At the limit, a collection that is there still changes.
@@ -42,10 +42,10 @@ public sealed class LibraryLimitsPostgresTests
             await using var own = Open();
             return await new BookmarkStore(own).AddAsync("ada", work, 2, T0);
         }
-        var saved = await Task.WhenAll(games.Select(Save));
+        var saved = await Task.WhenAll(works.Select(Save));
         Assert.Equal(2, saved.Count(done => done));
         // A work that is saved already is no new one.
-        Assert.True(await Save(games[Array.IndexOf(saved, true)]));
+        Assert.True(await Save(works[Array.IndexOf(saved, true)]));
         Assert.Equal(2, await db.Set<BookmarkRecord>().CountAsync());
 
         var shared = made.Where(result => result.Outcome == CollectionOutcome.Ok).Select(result => result.Value!.Id).ToArray();

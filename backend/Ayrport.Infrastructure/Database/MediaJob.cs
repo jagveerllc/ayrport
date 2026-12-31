@@ -13,7 +13,7 @@ public sealed class MediaJob
     public Guid Id { get; init; }
     public required string Subject { get; init; }
     public required string WorkspaceId { get; init; }
-    public Guid GameId { get; init; }
+    public Guid WorkId { get; init; }
     public required string Operation { get; init; }
     public required string Model { get; init; }
     public required string Notice { get; init; }
@@ -59,11 +59,11 @@ public sealed class MediaJob
             b.Property(x => x.Language).HasMaxLength(35);
             b.Property(x => x.TranscriptSha256).HasMaxLength(64);
             b.Property(x => x.CandidateSha256).HasMaxLength(64);
-            b.HasIndex(x => new { x.Subject, x.GameId, x.CreatedAt });
+            b.HasIndex(x => new { x.Subject, x.WorkId, x.CreatedAt });
             b.HasIndex(x => new { x.WorkspaceId, x.Bytes });
             b.HasIndex(x => new { x.State, x.CreatedAt });
             b.HasIndex(x => x.ExpiresAt);
-            b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<WorkRecord>().WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.Cascade);
         });
         model.Entity<MediaCharge>(b =>
         {

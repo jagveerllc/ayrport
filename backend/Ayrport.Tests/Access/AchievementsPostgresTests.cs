@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Ayrport.Application.GameServices;
+using Ayrport.Application.WorkServices;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Ayrport.Tests.Access;
 
 /// <summary>
-/// Achievements (docs/game-services.md, "Achievements"), against PostgreSQL: unlocked once per player through the game
+/// Achievements (docs/game-services.md, "Achievements"), against PostgreSQL: unlocked once per player through the work
 /// services, with separate unlocks in preview. Player data deletion also erases unlocks.
 /// </summary>
 public sealed class AchievementsPostgresTests
@@ -26,69 +26,69 @@ public sealed class AchievementsPostgresTests
         new AyrportApiFactory(new() { ["ConnectionStrings:Database"] = connection },
             configure: builder => builder.UseTestSubject(subject, claims)));
 
-    private static async Task<JsonElement> CallAsync(HttpClient client, Guid game, string method, object payload,
+    private static async Task<JsonElement> CallAsync(HttpClient client, Guid work, string method, object payload,
         bool preview = false)
     {
-        var response = await client.PostAsJsonAsync($"/api/games/{game}/services{(preview ? "?preview=true" : "")}",
+        var response = await client.PostAsJsonAsync($"/api/works/{work}/services{(preview ? "?preview=true" : "")}",
             new { method, payload });
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         return await response.Content.ReadFromJsonAsync<JsonElement>();
     }
 
-    private static Task<HttpResponseMessage> UnlockAsync(HttpClient client, Guid game, object payload) =>
-        client.PostAsJsonAsync($"/api/games/{game}/services", new { method = "unlockAchievement", payload });
+    private static Task<HttpResponseMessage> UnlockAsync(HttpClient client, Guid work, object payload) =>
+        client.PostAsJsonAsync($"/api/works/{work}/services", new { method = "unlockAchievement", payload });
 
     [PostgresFact]
-    public async Task Players_unlock_achievements_once_and_the_game_page_shows_rates_among_recent_players()
+    public async Task Players_unlock_achievements_once_and_the_work_page_shows_rates_among_recent_players()
     {
         await using var people = await PeopleAsync();
         var publisher = people.As("pub-1", "pub@example.com");
         var ada = people.As("player-1", "ada@example.com");
         var grace = people.As("player-2", "grace@example.com");
         var lin = people.As("player-3", "lin@example.com");
-        var workspace = await PlayableGames.PersonalAsync(publisher);
-        Guid game;
+        var workspace = await PlayableWorks.PersonalAsync(publisher);
+        Guid work;
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         await using (var db = people.Db())
         {
             people.Accounts.Publish(workspace);
-            game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
-            await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(set => set
-                .SetProperty(g => g.AchievementsJson, GameAchievements.Serialize(Live))
-                .SetProperty(g => g.LiveAchievementsJson, GameAchievements.Serialize(Live)));
+            work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
+            await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(set => set
+                .SetProperty(g => g.AchievementsJson, WorkAchievements.Serialize(Live))
+                .SetProperty(g => g.LiveAchievementsJson, WorkAchievements.Serialize(Live)));
             // Three players this month and one long ago: the rates count the three.
             foreach (var (subject, day) in new[]
                      {
                          ("player-1", today), ("player-1", today.AddDays(-3)), ("player-2", today.AddDays(-29)),
                          ("player-3", today), ("player-4", today.AddDays(-30))
                      })
-                db.GameDayPlayers.Add(new GameDayPlayerRecord
+                db.WorkDayPlayers.Add(new WorkDayPlayerRecord
                 {
-                    GameId = game, Day = day, SubjectHash = PlayStatsStore.SubjectHash(subject)
+                    WorkId = work, Day = day, SubjectHash = PlayStatsStore.SubjectHash(subject)
                 });
             await db.SaveChangesAsync();
         }
 
         // An unlock happens once; later calls answer the first.
-        var first = await CallAsync(ada, game, "unlockAchievement", new { achievement = "first_win" });
+        var first = await CallAsync(ada, work, "unlockAchievement", new { achievement = "first_win" });
         Assert.Equal(("first_win", "First win", true), (first.GetProperty("id").GetString(),
             first.GetProperty("name").GetString(), first.GetProperty("newlyUnlocked").GetBoolean()));
-        var again = await CallAsync(ada, game, "unlockAchievement", new { achievement = "first_win" });
+        var again = await CallAsync(ada, work, "unlockAchievement", new { achievement = "first_win" });
         Assert.False(again.GetProperty("newlyUnlocked").GetBoolean());
         Assert.Equal(first.GetProperty("unlockedAt").GetDateTimeOffset(), again.GetProperty("unlockedAt")
             .GetDateTimeOffset());
 
         // Unknown achievements and invalid input are refused.
-        await TeamPeople.AssertProblemAsync(await UnlockAsync(ada, game, new { achievement = "new_one" }),
+        await TeamPeople.AssertProblemAsync(await UnlockAsync(ada, work, new { achievement = "new_one" }),
             HttpStatusCode.NotFound, "unknown-achievement");
-        await TeamPeople.AssertProblemAsync(await UnlockAsync(ada, game, new { achievement = "has space" }),
+        await TeamPeople.AssertProblemAsync(await UnlockAsync(ada, work, new { achievement = "has space" }),
             HttpStatusCode.BadRequest, "invalid-achievement");
-        await TeamPeople.AssertProblemAsync(await UnlockAsync(ada, game, new { achievement = new string('a', 33) }),
+        await TeamPeople.AssertProblemAsync(await UnlockAsync(ada, work, new { achievement = new string('a', 33) }),
             HttpStatusCode.BadRequest, "invalid-request");
-        await TeamPeople.AssertProblemAsync(await UnlockAsync(ada, game, new { achievement = "first_win", subject = "x" }),
+        await TeamPeople.AssertProblemAsync(await UnlockAsync(ada, work, new { achievement = "first_win", subject = "x" }),
             HttpStatusCode.BadRequest, "invalid-request");
 
-        var list = await CallAsync(ada, game, "listAchievements", new { });
+        var list = await CallAsync(ada, work, "listAchievements", new { });
         Assert.Equal((1, 3), (list.GetProperty("unlocked").GetInt32(), list.GetProperty("total").GetInt32()));
         Assert.Equal(["first_win", "speedrun", "cellar"],
             list.GetProperty("achievements").EnumerateArray().Select(a => a.GetProperty("id").GetString()));
@@ -97,19 +97,19 @@ public sealed class AchievementsPostgresTests
             cellar.GetProperty("unlocked").GetBoolean(), cellar.GetProperty("unlockedAt").ValueKind));
 
         // Preview unlocks stay separate even though the achievement definitions are shared.
-        var preview = await CallAsync(publisher, game, "unlockAchievement", new { achievement = "speedrun" }, true);
+        var preview = await CallAsync(publisher, work, "unlockAchievement", new { achievement = "speedrun" }, true);
         Assert.True(preview.GetProperty("newlyUnlocked").GetBoolean());
-        Assert.Equal(0, (await CallAsync(publisher, game, "listAchievements", new { })).GetProperty("unlocked")
+        Assert.Equal(0, (await CallAsync(publisher, work, "listAchievements", new { })).GetProperty("unlocked")
             .GetInt32());
-        Assert.Equal(1, (await CallAsync(publisher, game, "listAchievements", new { }, true)).GetProperty("unlocked")
+        Assert.Equal(1, (await CallAsync(publisher, work, "listAchievements", new { }, true)).GetProperty("unlocked")
             .GetInt32());
 
-        await CallAsync(grace, game, "unlockAchievement", new { achievement = "first_win" });
-        await CallAsync(grace, game, "unlockAchievement", new { achievement = "cellar" });
+        await CallAsync(grace, work, "unlockAchievement", new { achievement = "first_win" });
+        await CallAsync(grace, work, "unlockAchievement", new { achievement = "cellar" });
         // A player who didn't play this month counts toward neither side of a rate.
-        await CallAsync(people.As("player-4"), game, "unlockAchievement", new { achievement = "speedrun" });
+        await CallAsync(people.As("player-4"), work, "unlockAchievement", new { achievement = "speedrun" });
 
-        var page = await ada.GetFromJsonAsync<JsonElement>($"/api/games/{game}/achievements");
+        var page = await ada.GetFromJsonAsync<JsonElement>($"/api/works/{work}/achievements");
         Assert.Equal((3, 1, 3, 30, 1), (page.GetProperty("total").GetInt32(), page.GetProperty("unlocked").GetInt32(),
             page.GetProperty("players").GetInt32(), page.GetProperty("windowDays").GetInt32(),
             page.GetProperty("hiddenLocked").GetInt32()));
@@ -121,20 +121,20 @@ public sealed class AchievementsPostgresTests
         Assert.Equal(JsonValueKind.Null, shown["speedrun"].GetProperty("unlockedAt").ValueKind);
 
         // A hidden achievement is on the page only for a player who has it.
-        var gracePage = await grace.GetFromJsonAsync<JsonElement>($"/api/games/{game}/achievements");
+        var gracePage = await grace.GetFromJsonAsync<JsonElement>($"/api/works/{work}/achievements");
         Assert.Equal(0, gracePage.GetProperty("hiddenLocked").GetInt32());
         var graceCellar = gracePage.GetProperty("achievements").EnumerateArray()
             .Single(a => a.GetProperty("id").GetString() == "cellar");
         Assert.Equal((true, 0.3333), (graceCellar.GetProperty("hidden").GetBoolean(),
             graceCellar.GetProperty("rate").GetDouble()));
-        var guest = await people.Anonymous().GetFromJsonAsync<JsonElement>($"/api/games/{game}/achievements");
+        var guest = await people.Anonymous().GetFromJsonAsync<JsonElement>($"/api/works/{work}/achievements");
         Assert.Equal(JsonValueKind.Null, guest.GetProperty("unlocked").ValueKind);
         Assert.Equal(1, guest.GetProperty("hiddenLocked").GetInt32());
-        var linPage = await lin.GetFromJsonAsync<JsonElement>($"/api/games/{game}/achievements");
+        var linPage = await lin.GetFromJsonAsync<JsonElement>($"/api/works/{work}/achievements");
         Assert.Equal(0, linPage.GetProperty("unlocked").GetInt32());
 
-        // A game nobody may see has no achievements page.
-        Assert.Equal(HttpStatusCode.NotFound, (await ada.GetAsync($"/api/games/{Guid.NewGuid()}/achievements"))
+        // A work nobody may see has no achievements page.
+        Assert.Equal(HttpStatusCode.NotFound, (await ada.GetAsync($"/api/works/{Guid.NewGuid()}/achievements"))
             .StatusCode);
 
         // Deleting a player's data deletes their unlocks, and only theirs.
@@ -144,18 +144,18 @@ public sealed class AchievementsPostgresTests
             .GetProperty("achievements").GetInt32());
         await using (var db = people.Db())
         {
-            Assert.False(await db.GameAchievementUnlocks.AnyAsync(u =>
+            Assert.False(await db.WorkAchievementUnlocks.AnyAsync(u =>
                 u.SubjectHash == PlayStatsStore.SubjectHash("player-2")));
-            Assert.Equal(1, await db.GameAchievementUnlocks.CountAsync(u =>
+            Assert.Equal(1, await db.WorkAchievementUnlocks.CountAsync(u =>
                 u.SubjectHash == PlayStatsStore.SubjectHash("player-1")));
-            // Deleting the game deletes every unlock of it.
-            await db.Games.Where(g => g.Id == game).ExecuteDeleteAsync();
-            Assert.False(await db.GameAchievementUnlocks.AnyAsync());
+            // Deleting the work deletes every unlock of it.
+            await db.Works.Where(g => g.Id == work).ExecuteDeleteAsync();
+            Assert.False(await db.WorkAchievementUnlocks.AnyAsync());
         }
     }
 
     [PostgresFact]
-    public async Task Editors_set_achievements_in_the_studio_and_a_game_outside_the_catalog_gets_them_at_once()
+    public async Task Editors_set_achievements_in_the_studio_and_a_work_outside_the_catalog_gets_them_at_once()
     {
         await using var people = await TeamPeople.CreateAsync();
         var owner = people.As("owner-1", "owner@example.com");
@@ -163,13 +163,13 @@ public sealed class AchievementsPostgresTests
         var stranger = people.As("stranger-1", "stranger@example.com");
         var team = people.Accounts.Team("achievements-team", "owner-1");
         people.Accounts.Join(team, "viewer-1", WorkspaceRole.Viewer);
-        Guid game;
+        Guid work;
         await using (var db = people.Db())
         {
             people.Accounts.Publish(team);
-            game = await PlayableGames.SeedAsync(db, team, GameAudience.Team);
+            work = await PlayableWorks.SeedAsync(db, team, WorkAudience.Team);
         }
-        var studio = $"/api/workspaces/{team}/games/{game}/achievements";
+        var studio = $"/api/workspaces/{team}/works/{work}/achievements";
 
         var empty = await owner.GetAsync(studio);
         Assert.Equal("no-store", empty.Headers.CacheControl?.ToString());
@@ -193,11 +193,11 @@ public sealed class AchievementsPostgresTests
             view.GetProperty("achievements")[1].GetProperty("hidden").GetBoolean()));
         await using (var db = people.Db())
         {
-            var row = await db.Games.AsNoTracking().SingleAsync(g => g.Id == game);
+            var row = await db.Works.AsNoTracking().SingleAsync(g => g.Id == work);
             Assert.Equal((2, true), (row.MetadataRevision, row.IsPublished));
             Assert.Equal(row.AchievementsJson, row.LiveAchievementsJson);
         }
-        var unlocked = await CallAsync(owner, game, "unlockAchievement", new { achievement = "cellar" });
+        var unlocked = await CallAsync(owner, work, "unlockAchievement", new { achievement = "cellar" });
         Assert.True(unlocked.GetProperty("newlyUnlocked").GetBoolean());
         var counted = await owner.GetFromJsonAsync<JsonElement>(studio);
         Assert.Equal((0, 1), (counted.GetProperty("achievements")[0].GetProperty("players").GetInt32(),
@@ -213,7 +213,7 @@ public sealed class AchievementsPostgresTests
             }
         })).IsSuccessStatusCode);
         await using (var db = people.Db())
-            Assert.Equal(2, await db.Games.Where(g => g.Id == game).Select(g => g.MetadataRevision).SingleAsync());
+            Assert.Equal(2, await db.Works.Where(g => g.Id == work).Select(g => g.MetadataRevision).SingleAsync());
 
         foreach (var body in new object[]
                  {
@@ -232,7 +232,7 @@ public sealed class AchievementsPostgresTests
         await TeamPeople.AssertProblemAsync(await stranger.GetAsync(studio), HttpStatusCode.NotFound, "not-found");
         await TeamPeople.AssertProblemAsync(await stranger.PutAsJsonAsync(studio, new { achievements = Array.Empty<object>() }),
             HttpStatusCode.NotFound, "not-found");
-        await TeamPeople.AssertProblemAsync(await owner.GetAsync($"/api/workspaces/{team}/games/{Guid.NewGuid()}/achievements"),
+        await TeamPeople.AssertProblemAsync(await owner.GetAsync($"/api/workspaces/{team}/works/{Guid.NewGuid()}/achievements"),
             HttpStatusCode.NotFound, "not-found");
 
         // An empty list removes them all.
@@ -240,19 +240,19 @@ public sealed class AchievementsPostgresTests
             .ReadFromJsonAsync<JsonElement>();
         Assert.Equal(0, cleared.GetProperty("achievements").GetArrayLength());
         await using (var db = people.Db())
-            Assert.Null(await db.Games.Where(g => g.Id == game).Select(g => g.AchievementsJson).SingleAsync());
+            Assert.Null(await db.Works.Where(g => g.Id == work).Select(g => g.AchievementsJson).SingleAsync());
 
         // A moderation hold freezes them.
         await using (var db = people.Db())
-            await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
+            await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
         await TeamPeople.AssertProblemAsync(await owner.PutAsJsonAsync(studio, new
         {
             achievements = new object[] { new { id = "first_win", name = "First win" } }
         }), HttpStatusCode.Conflict, "title-hidden");
         await using (var db = people.Db())
         {
-            Assert.Null(await db.Games.Where(g => g.Id == game).Select(g => g.AchievementsJson).SingleAsync());
-            await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, (DateTimeOffset?)null));
+            Assert.Null(await db.Works.Where(g => g.Id == work).Select(g => g.AchievementsJson).SingleAsync());
+            await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, (DateTimeOffset?)null));
         }
 
         // Without a publishing right nothing changes.
@@ -264,14 +264,14 @@ public sealed class AchievementsPostgresTests
     [Fact]
     public void Achievements_are_checked_and_cleaned_as_stored()
     {
-        var list = GameAchievements.Normalize([
+        var list = WorkAchievements.Normalize([
             new AchievementInput("first_win", "  First  win ", " Win. ", null),
             new AchievementInput("b", "B 🚀", "  ", true)
         ]);
         Assert.Equal([new Achievement("first_win", "First win", "Win.", false), new Achievement("b", "B 🚀", null, true)],
             list);
-        Assert.Equal(list, GameAchievements.Parse(GameAchievements.Serialize(list!)));
-        Assert.Empty(GameAchievements.Parse(null));
+        Assert.Equal(list, WorkAchievements.Parse(WorkAchievements.Serialize(list!)));
+        Assert.Empty(WorkAchievements.Parse(null));
         foreach (var bad in new AchievementInput?[][]
                  {
                      [new("a b", "A", null, null)], [new("", "A", null, null)], [new(new string('a', 33), "A", null, null)],
@@ -279,12 +279,12 @@ public sealed class AchievementsPostgresTests
                      [new("a", "A", new string('x', 201), null)], [new("a", "A\nB", null, null)],
                      [new("a", "A", null, null), new("a", "B", null, null)], [null]
                  })
-            Assert.Null(GameAchievements.Normalize(bad));
-        Assert.Null(GameAchievements.Normalize(Enumerable.Range(0, 101)
+            Assert.Null(WorkAchievements.Normalize(bad));
+        Assert.Null(WorkAchievements.Normalize(Enumerable.Range(0, 101)
             .Select(i => (AchievementInput?)new AchievementInput($"a{i}", "A", null, null)).ToList()));
-        Assert.Equal(100, GameAchievements.Normalize(Enumerable.Range(0, 100)
+        Assert.Equal(100, WorkAchievements.Normalize(Enumerable.Range(0, 100)
             .Select(i => (AchievementInput?)new AchievementInput($"a{i}", "A", null, null)).ToList())!.Count);
-        Assert.Equal(((double?)null, (double?)1.0, (double?)0.5), (GameAchievements.Rate(1, 0), GameAchievements.Rate(3, 2),
-            GameAchievements.Rate(1, 2)));
+        Assert.Equal(((double?)null, (double?)1.0, (double?)0.5), (WorkAchievements.Rate(1, 0), WorkAchievements.Rate(3, 2),
+            WorkAchievements.Rate(1, 2)));
     }
 }

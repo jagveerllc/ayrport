@@ -9,38 +9,38 @@ namespace Ayrport.Infrastructure.Database;
 /// <summary>The studio's retention reads.</summary>
 public sealed class RetentionStore(AyrportDbContext db) : IRetentionStore
 {
-    public Task<string?> WorkspaceOfAsync(Guid gameId, CancellationToken ct = default) =>
-        db.Games.AsNoTracking().Where(g => g.Id == gameId && g.RetiredAt == null)
+    public Task<string?> WorkspaceOfAsync(Guid workId, CancellationToken ct = default) =>
+        db.Works.AsNoTracking().Where(g => g.Id == workId && g.RetiredAt == null)
             .Select(g => g.WorkspaceId).SingleOrDefaultAsync(ct);
 
-    public async Task<GameRetentionFacts?> GetGameAsync(Guid gameId, CancellationToken ct = default)
+    public async Task<WorkRetentionFacts?> GetWorkAsync(Guid workId, CancellationToken ct = default)
     {
-        var game = await db.Games.AsNoTracking().Where(g => g.Id == gameId && g.RetiredAt == null)
+        var work = await db.Works.AsNoTracking().Where(g => g.Id == workId && g.RetiredAt == null)
             .Select(g => new
             {
                 g.WorkspaceId, g.HiddenAt, g.ActiveReleaseId,
-                HasBuilds = db.GameReleases.Any(r => r.GameId == g.Id && r.IsValidated)
+                HasBuilds = db.WorkReleases.Any(r => r.WorkId == g.Id && r.IsValidated)
             }).SingleOrDefaultAsync(ct);
-        if (game is null)
+        if (work is null)
             return null;
-        var lostAt = await db.WorkspaceRetention.AsNoTracking().Where(w => w.WorkspaceId == game.WorkspaceId)
+        var lostAt = await db.WorkspaceRetention.AsNoTracking().Where(w => w.WorkspaceId == work.WorkspaceId)
             .Select(w => w.PublishingLostAt).SingleOrDefaultAsync(ct);
         var inactive = await RetentionRepository.Unpinned(db).AsNoTracking()
-            .Where(r => r.GameId == gameId && r.IsValidated && r.Id != game.ActiveReleaseId)
+            .Where(r => r.WorkId == workId && r.IsValidated && r.Id != work.ActiveReleaseId)
             .OrderByDescending(r => r.CreatedAt)
             .Select(r => new InactiveRelease(r.Id, r.InactiveSince))
             .ToListAsync(ct);
-        return new GameRetentionFacts(game.WorkspaceId, game.HasBuilds, game.HiddenAt, lostAt, inactive,
+        return new WorkRetentionFacts(work.WorkspaceId, work.HasBuilds, work.HiddenAt, lostAt, inactive,
             await RetentionRepository.PolicySinceAsync(db, ct));
     }
 
-    public async Task<ReleasePackageFiles?> GetPackageAsync(Guid gameId, Guid releaseId,
+    public async Task<ReleasePackageFiles?> GetPackageAsync(Guid workId, Guid releaseId,
         CancellationToken ct = default)
     {
-        // The community grant allows restoration in Studio, not exporting the game for redistribution.
-        var slug = await db.Games.AsNoTracking().Where(g => g.Id == gameId && g.RetiredAt == null &&
-                !db.RemixCopies.Any(c => c.GameId == g.Id) &&
-                db.GameReleases.Any(r => r.Id == releaseId && r.GameId == g.Id && r.IsValidated))
+        // The community grant allows restoration in Studio, not exporting the work for redistribution.
+        var slug = await db.Works.AsNoTracking().Where(g => g.Id == workId && g.RetiredAt == null &&
+                !db.RemixCopies.Any(c => c.WorkId == g.Id) &&
+                db.WorkReleases.Any(r => r.Id == releaseId && r.WorkId == g.Id && r.IsValidated))
             .Select(g => g.Slug).SingleOrDefaultAsync(ct);
         if (slug is null)
             return null;
@@ -90,23 +90,23 @@ public sealed class RetentionRepository(AyrportDbContext db)
     }
 
     /// <summary>
-    /// Keeps <see cref="GameReleaseRecord.InactiveSince"/> right where the code that moves a game's active release
+    /// Keeps <see cref="WorkReleaseRecord.InactiveSince"/> right where the code that moves a work's active release
     /// didn't (an older release, a failed second write): set on validated releases that aren't active, cleared on
     /// active ones.
     /// </summary>
     public async Task<int> TrackInactiveReleasesAsync(DateTimeOffset now, CancellationToken ct)
     {
-        var started = await db.GameReleases.Where(r => r.IsValidated && r.InactiveSince == null &&
-                !db.Games.Any(g => g.ActiveReleaseId == r.Id))
+        var started = await db.WorkReleases.Where(r => r.IsValidated && r.InactiveSince == null &&
+                !db.Works.Any(g => g.ActiveReleaseId == r.Id))
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.InactiveSince, now), ct);
-        await db.GameReleases.Where(r => r.InactiveSince != null && db.Games.Any(g => g.ActiveReleaseId == r.Id))
+        await db.WorkReleases.Where(r => r.InactiveSince != null && db.Works.Any(g => g.ActiveReleaseId == r.Id))
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.InactiveSince, (DateTimeOffset?)null), ct);
         return started;
     }
 
-    /// <summary>The workspaces that own games that aren't retired.</summary>
-    public async Task<IReadOnlyList<string>> WorkspacesWithGamesAsync(CancellationToken ct) =>
-        await db.Games.AsNoTracking().Where(g => g.RetiredAt == null).Select(g => g.WorkspaceId).Distinct()
+    /// <summary>The workspaces that own works that aren't retired.</summary>
+    public async Task<IReadOnlyList<string>> WorkspacesWithWorksAsync(CancellationToken ct) =>
+        await db.Works.AsNoTracking().Where(g => g.RetiredAt == null).Select(g => g.WorkspaceId).Distinct()
             .OrderBy(id => id).ToListAsync(ct);
 
     /// <summary>
@@ -148,25 +148,25 @@ public sealed class RetentionRepository(AyrportDbContext db)
             .ToDictionaryAsync(w => w.WorkspaceId, w => w.PublishingLostAt!.Value, StringComparer.Ordinal, ct);
     }
 
-    /// <summary>Games of these workspaces, not retired, that still have builds.</summary>
-    public async Task<IReadOnlyList<Guid>> GamesWithBuildsAsync(IReadOnlyCollection<string> workspaceIds,
+    /// <summary>Works of these workspaces, not retired, that still have builds.</summary>
+    public async Task<IReadOnlyList<Guid>> WorksWithBuildsAsync(IReadOnlyCollection<string> workspaceIds,
         CancellationToken ct)
     {
         var ids = workspaceIds.ToArray();
-        return await db.Games.AsNoTracking().Where(g => ids.Contains(g.WorkspaceId) && g.RetiredAt == null &&
-                db.GameReleases.Any(r => r.GameId == g.Id && r.IsValidated))
+        return await db.Works.AsNoTracking().Where(g => ids.Contains(g.WorkspaceId) && g.RetiredAt == null &&
+                db.WorkReleases.Any(r => r.WorkId == g.Id && r.IsValidated))
             .Select(g => g.Id).ToListAsync(ct);
     }
 
-    /// <summary>Hidden games, not retired, with builds: hidden at <paramref name="cutoff"/> or earlier.</summary>
-    public async Task<IReadOnlyDictionary<Guid, DateTimeOffset>> HiddenGamesDueAsync(
+    /// <summary>Hidden works, not retired, with builds: hidden at <paramref name="cutoff"/> or earlier.</summary>
+    public async Task<IReadOnlyDictionary<Guid, DateTimeOffset>> HiddenWorksDueAsync(
         DateTimeOffset cutoff, CancellationToken ct) =>
-        await HiddenGames().Where(g => g.HiddenAt <= cutoff).OrderBy(g => g.Id).Take(500)
+        await HiddenWorks().Where(g => g.HiddenAt <= cutoff).OrderBy(g => g.Id).Take(500)
             .ToDictionaryAsync(g => g.Id, g => g.HiddenAt!.Value, ct);
 
-    private IQueryable<GameRecord> HiddenGames() =>
-        db.Games.AsNoTracking().Where(g => g.HiddenAt != null && g.RetiredAt == null &&
-            db.GameReleases.Any(r => r.GameId == g.Id && r.IsValidated));
+    private IQueryable<WorkRecord> HiddenWorks() =>
+        db.Works.AsNoTracking().Where(g => g.HiddenAt != null && g.RetiredAt == null &&
+            db.WorkReleases.Any(r => r.WorkId == g.Id && r.IsValidated));
 
     public async Task<int> RemoveHiddenBuildsAsync(IReadOnlyDictionary<Guid, DateTimeOffset> due,
         DateTimeOffset now, CancellationToken ct)
@@ -176,21 +176,21 @@ public sealed class RetentionRepository(AyrportDbContext db)
         var ids = due.Keys.ToArray();
         // Wait for concurrent moderation first. The second statement sees any newly committed decision.
         await db.Database.SqlQuery<Guid>($"""
-            SELECT "Id" AS "Value" FROM "Games" WHERE "Id" = ANY({ids}) ORDER BY "Id" FOR UPDATE
+            SELECT "Id" AS "Value" FROM "Works" WHERE "Id" = ANY({ids}) ORDER BY "Id" FOR UPDATE
             """).ToListAsync(ct);
-        var current = await HiddenGames().Where(g => ids.Contains(g.Id)).Select(g => new { g.Id, g.HiddenAt }).ToListAsync(ct);
+        var current = await HiddenWorks().Where(g => ids.Contains(g.Id)).Select(g => new { g.Id, g.HiddenAt }).ToListAsync(ct);
         var unchanged = current.Where(g => due[g.Id] == g.HiddenAt).Select(g => g.Id).ToArray();
         var removed = await InvalidateAsync(unchanged, now, ct);
         await transaction.CommitAsync(ct);
         return removed;
     }
 
-    /// <summary>Removes the games' builds: every validated release invalidated (no active one, so unpublished). Returns the releases.</summary>
-    public async Task<int> RemoveBuildsAsync(IReadOnlyCollection<Guid> gameIds, DateTimeOffset now, CancellationToken ct)
+    /// <summary>Removes the works' builds: every validated release invalidated (no active one, so unpublished). Returns the releases.</summary>
+    public async Task<int> RemoveBuildsAsync(IReadOnlyCollection<Guid> workIds, DateTimeOffset now, CancellationToken ct)
     {
-        if (gameIds.Count == 0)
+        if (workIds.Count == 0)
             return 0;
-        var ids = gameIds.ToArray();
+        var ids = workIds.ToArray();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var releases = await InvalidateAsync(ids, now, ct);
         await transaction.CommitAsync(ct);
@@ -200,10 +200,10 @@ public sealed class RetentionRepository(AyrportDbContext db)
     private async Task<int> InvalidateAsync(Guid[] ids, DateTimeOffset now, CancellationToken ct)
     {
         if (ids.Length == 0) return 0;
-        var releases = await db.GameReleases.Where(r => ids.Contains(r.GameId) && r.IsValidated)
+        var releases = await db.WorkReleases.Where(r => ids.Contains(r.WorkId) && r.IsValidated)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.IsValidated, false)
                 .SetProperty(r => r.ArtifactJson, (string?)null), ct);
-        await db.Games.Where(g => ids.Contains(g.Id))
+        await db.Works.Where(g => ids.Contains(g.Id))
             .ExecuteUpdateAsync(set => set.SetProperty(g => g.ActiveReleaseId, (Guid?)null)
                 .SetProperty(g => g.IsPublished, false).SetProperty(g => g.UpdatedAt, now), ct);
         return releases;
@@ -212,10 +212,10 @@ public sealed class RetentionRepository(AyrportDbContext db)
     // Keep the version a project draft references, and the newest one of a title that has no active version: it may
     // be all that its maker has. This exception applies only to inactive-version expiry, never to moderation, lost
     // publishing rights or erasure.
-    internal static IQueryable<GameReleaseRecord> Unpinned(AyrportDbContext db) =>
-        db.GameReleases.Where(r => !db.WorkDrafts.Any(d => d.GameId == r.GameId && d.ReleaseId == r.Id) &&
-            (db.Games.Any(g => g.Id == r.GameId && g.ActiveReleaseId != null) ||
-             db.GameReleases.Any(n => n.GameId == r.GameId && n.IsValidated && n.CreatedAt > r.CreatedAt)));
+    internal static IQueryable<WorkReleaseRecord> Unpinned(AyrportDbContext db) =>
+        db.WorkReleases.Where(r => !db.WorkDrafts.Any(d => d.WorkId == r.WorkId && d.ReleaseId == r.Id) &&
+            (db.Works.Any(g => g.Id == r.WorkId && g.ActiveReleaseId != null) ||
+             db.WorkReleases.Any(n => n.WorkId == r.WorkId && n.IsValidated && n.CreatedAt > r.CreatedAt)));
 
     /// <summary>Claim the release against activation and its title against draft saves. Busy rows wait for
     /// another pass. The second statement sees any draft that committed just before we took the locks.</summary>
@@ -223,7 +223,7 @@ public sealed class RetentionRepository(AyrportDbContext db)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var due = await db.Database.SqlQuery<Guid>($"""
-            SELECT r."Id" AS "Value" FROM "GameReleases" r JOIN "Games" g ON g."Id" = r."GameId"
+            SELECT r."Id" AS "Value" FROM "WorkReleases" r JOIN "Works" g ON g."Id" = r."WorkId"
             WHERE r."IsValidated" AND r."InactiveSince" <= {cutoff} AND g."ActiveReleaseId" IS DISTINCT FROM r."Id"
             FOR NO KEY UPDATE OF r, g SKIP LOCKED
             """).ToListAsync(ct);
@@ -244,18 +244,18 @@ public sealed class RetentionRepository(AyrportDbContext db)
     public async Task<IReadOnlyList<Guid>> ExpireUploadsAsync(DateTimeOffset cutoff, DateTimeOffset now,
         CancellationToken ct)
     {
-        var (pending, processing, failed) = (nameof(GameUploadStatus.Pending), nameof(GameUploadStatus.Processing),
-            nameof(GameUploadStatus.Failed));
+        var (pending, processing, failed) = (nameof(WorkUploadStatus.Pending), nameof(WorkUploadStatus.Processing),
+            nameof(WorkUploadStatus.Failed));
         return await db.Database.SqlQuery<Guid>($"""
-            UPDATE "GameUploads" SET "Status" = {failed}, "ErrorCode" = {PackageRejections.UploadExpired}, "FinishedAt" = {now}
+            UPDATE "WorkUploads" SET "Status" = {failed}, "ErrorCode" = {PackageRejections.UploadExpired}, "FinishedAt" = {now}
             WHERE "Status" IN ({pending}, {processing}) AND "ReleaseId" IS NULL
                 AND ("StartedAt" IS NULL OR "StartedAt" <= {cutoff})
-                AND NOT EXISTS (SELECT 1 FROM "GameReleases" r WHERE r."Id" = "GameUploads"."Id")
+                AND NOT EXISTS (SELECT 1 FROM "WorkReleases" r WHERE r."Id" = "WorkUploads"."Id")
                 AND "Id" IN (
-                SELECT "Id" FROM "GameUploads"
+                SELECT "Id" FROM "WorkUploads"
                 WHERE "CreatedAt" <= {cutoff} AND "Status" IN ({pending}, {processing})
                   AND ("StartedAt" IS NULL OR "StartedAt" <= {cutoff}) AND "ReleaseId" IS NULL
-                  AND NOT EXISTS (SELECT 1 FROM "GameReleases" r WHERE r."Id" = "GameUploads"."Id")
+                  AND NOT EXISTS (SELECT 1 FROM "WorkReleases" r WHERE r."Id" = "WorkUploads"."Id")
                 ORDER BY "CreatedAt" LIMIT 500)
             RETURNING "Id" AS "Value"
             """).ToListAsync(ct);
@@ -266,16 +266,16 @@ public sealed class RetentionRepository(AyrportDbContext db)
     /// media cleanup deletes their source and then their rows. Returns how many.
     /// </summary>
     public Task<int> ExpireMediaUploadsAsync(DateTimeOffset cutoff, DateTimeOffset now, CancellationToken ct) =>
-        db.GameMedia.Where(m => m.DeletedAt == null && m.CreatedAt <= cutoff && !m.IsLive &&
+        db.WorkMedia.Where(m => m.DeletedAt == null && m.CreatedAt <= cutoff && !m.IsLive &&
                 (m.StartedAt == null || m.StartedAt <= cutoff) &&
-                !db.GameMediaRenditions.Any(r => r.MediaId == m.Id) &&
-                (m.Status == GameMediaStatus.Pending ||
-                 m.Status == GameMediaStatus.Processing))
+                !db.WorkMediaRenditions.Any(r => r.MediaId == m.Id) &&
+                (m.Status == WorkMediaStatus.Pending ||
+                 m.Status == WorkMediaStatus.Processing))
             .ExecuteUpdateAsync(set => set.SetProperty(m => m.DeletedAt, now), ct);
 
     /// <summary>Records that an expired upload's files are gone.</summary>
     public Task MarkUploadArtifactsDeletedAsync(Guid uploadId, DateTimeOffset now, CancellationToken ct) =>
-        db.GameUploads.Where(u => u.Id == uploadId && u.ArtifactsDeletedAt == null)
+        db.WorkUploads.Where(u => u.Id == uploadId && u.ArtifactsDeletedAt == null)
             .ExecuteUpdateAsync(set => set.SetProperty(u => u.ArtifactsDeletedAt, now), ct);
 }
 
@@ -290,41 +290,41 @@ public static class UploadTransitions
     /// Starts processing an upload still in the status (and start time) the worker read. False when it changed since:
     /// another worker took it, or it expired.
     /// </summary>
-    public static async Task<bool> StartAsync(AyrportDbContext db, Guid uploadId, GameUploadStatus status,
+    public static async Task<bool> StartAsync(AyrportDbContext db, Guid uploadId, WorkUploadStatus status,
         DateTimeOffset? startedAt, DateTimeOffset now, CancellationToken ct) =>
-        await db.GameUploads.Where(u => u.Id == uploadId && u.Status == status && u.StartedAt == startedAt)
-            .ExecuteUpdateAsync(set => set.SetProperty(u => u.Status, GameUploadStatus.Processing)
+        await db.WorkUploads.Where(u => u.Id == uploadId && u.Status == status && u.StartedAt == startedAt)
+            .ExecuteUpdateAsync(set => set.SetProperty(u => u.Status, WorkUploadStatus.Processing)
                 .SetProperty(u => u.StartedAt, now), ct) == 1;
 
     /// <summary>
-    /// Records a processing upload's result (<see cref="GameUploadStatus.Ready"/> with its release, or
-    /// <see cref="GameUploadStatus.Failed"/> with an error code). In the commit's transaction it holds the upload's row
+    /// Records a processing upload's result (<see cref="WorkUploadStatus.Ready"/> with its release, or
+    /// <see cref="WorkUploadStatus.Failed"/> with an error code). In the commit's transaction it holds the upload's row
     /// until the commit. False when the upload is no longer processing (it expired meanwhile): nothing is written.
     /// </summary>
-    public static async Task<bool> FinishAsync(AyrportDbContext db, Guid uploadId, GameUploadStatus status,
+    public static async Task<bool> FinishAsync(AyrportDbContext db, Guid uploadId, WorkUploadStatus status,
         string? errorCode, Guid? releaseId, DateTimeOffset now, CancellationToken ct, string? errorFile = null) =>
-        await db.GameUploads.Where(u => u.Id == uploadId && u.Status == GameUploadStatus.Processing)
+        await db.WorkUploads.Where(u => u.Id == uploadId && u.Status == WorkUploadStatus.Processing)
             .ExecuteUpdateAsync(set => set.SetProperty(u => u.Status, status).SetProperty(u => u.ErrorCode, errorCode)
                 .SetProperty(u => u.ErrorFile, errorFile).SetProperty(u => u.ReleaseId, releaseId).SetProperty(u => u.FinishedAt, now), ct) == 1;
 
     /// <summary>Puts a processing upload back in the queue (the control plane was down); false when it changed.</summary>
     public static async Task<bool> RequeueAsync(AyrportDbContext db, Guid uploadId, CancellationToken ct) =>
-        await db.GameUploads.Where(u => u.Id == uploadId && u.Status == GameUploadStatus.Processing)
-            .ExecuteUpdateAsync(set => set.SetProperty(u => u.Status, GameUploadStatus.Pending)
+        await db.WorkUploads.Where(u => u.Id == uploadId && u.Status == WorkUploadStatus.Processing)
+            .ExecuteUpdateAsync(set => set.SetProperty(u => u.Status, WorkUploadStatus.Pending)
                 .SetProperty(u => u.StartedAt, (DateTimeOffset?)null), ct) == 1;
 }
 
 /// <summary>A worker's commit found its upload no longer processing: the retention policy expired it meanwhile.</summary>
 public sealed class UploadNoLongerProcessingException() : Exception("The upload is no longer processing.");
 
-/// <summary>Starts a release's inactive-release clock when it stops being its game's active one.</summary>
+/// <summary>Starts a release's inactive-release clock when it stops being its work's active one.</summary>
 public static class ReleaseActivity
 {
     public static async Task DeactivateAsync(AyrportDbContext db, Guid? releaseId, DateTimeOffset now,
         CancellationToken ct)
     {
         if (releaseId is { } id)
-            await db.GameReleases.Where(r => r.Id == id && r.InactiveSince == null)
+            await db.WorkReleases.Where(r => r.Id == id && r.InactiveSince == null)
                 .ExecuteUpdateAsync(set => set.SetProperty(r => r.InactiveSince, now), ct);
     }
 }

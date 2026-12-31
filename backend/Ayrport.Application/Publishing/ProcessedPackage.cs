@@ -9,5 +9,5 @@ public sealed record ProcessedPackage(string EntryPoint, string ArchiveSha256,
     public PackageDeclarations Declarations { get; init; } = PackageDeclarations.Unverified;
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public IReadOnlyList<GameletDeclaration> Gamelets => Declarations.Samples.ToArray();
+    public IReadOnlyList<PreviewDeclaration> Previews => Declarations.Samples.ToArray();
 }

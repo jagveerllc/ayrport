@@ -4,11 +4,11 @@ import { TestBed } from '@angular/core/testing';
 import { provideTestInstance } from '@/core/instance.testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastService } from '@jagveerllc/platform/ui';
-import { stubObjectUrls, testImage } from '@/features/games/media.testing';
+import { stubObjectUrls, testImage } from '@/features/works/media.testing';
 import { DEFAULT_MEDIA_LIMITS, type StudioMedia, processingErrorMessage } from './studio-media';
 import { StudioMediaEditorComponent } from './studio-media-editor';
 
-const base = '/api/workspaces/ws_1/games/g-1';
+const base = '/api/workspaces/ws_1/works/g-1';
 
 function item(id: string, overrides: Partial<StudioMedia> = {}): StudioMedia {
   const kind = overrides.kind ?? 'screenshot';
@@ -63,7 +63,7 @@ describe('StudioMediaEditorComponent', () => {
     // Ready images in the list are fetched with credentials.
     for (const entry of items.filter((i) => i.image))
       http
-        .expectOne(`/api/games/g-1/media/${entry.id}/${entry.kind === 'logo' ? 'full' : 'thumb'}`)
+        .expectOne(`/api/works/g-1/media/${entry.id}/${entry.kind === 'logo' ? 'full' : 'thumb'}`)
         .flush(new Blob(['webp']));
     await settle(fixture);
     const element = fixture.nativeElement as HTMLElement;
@@ -196,7 +196,7 @@ describe('StudioMediaEditorComponent', () => {
     await settle(fixture);
     http.expectOne(`${base}/media`).flush(list([item('m-9')]));
     await settle(fixture);
-    http.expectOne('/api/games/g-1/media/m-9/thumb').flush(new Blob(['webp']));
+    http.expectOne('/api/works/g-1/media/m-9/thumb').flush(new Blob(['webp']));
     await settle(fixture);
 
     expect(success).toHaveBeenCalledWith('The image is ready.');

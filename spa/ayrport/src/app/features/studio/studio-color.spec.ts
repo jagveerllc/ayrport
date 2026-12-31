@@ -2,12 +2,12 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { stubObjectUrls, stubPictures, testImage } from '../games/media.testing';
+import { stubObjectUrls, stubPictures, testImage } from '../works/media.testing';
 import { StudioColorComponent } from './studio-color';
 
 describe('StudioColorComponent', () => {
   let show: ReturnType<typeof stubPictures>;
-  const base = '/api/workspaces/ws-1/games/g-1';
+  const base = '/api/workspaces/ws-1/works/g-1';
 
   beforeEach(() => {
     stubObjectUrls();
@@ -56,7 +56,7 @@ describe('StudioColorComponent', () => {
       .expectOne(base + '/media')
       .flush({ items: [ready('m-2', 2), ready('m-1', 1), ready('logo', 0, 'logo')] });
     await Promise.resolve();
-    http.expectOne('/api/games/g-1/media/m-1/preview').flush(new Blob(['webp']));
+    http.expectOne('/api/works/g-1/media/m-1/preview').flush(new Blob(['webp']));
     await settle();
     const colors = [...element.querySelectorAll('[role="group"] button')];
     const names = colors.map((color) => color.getAttribute('aria-label'));
@@ -86,7 +86,7 @@ describe('StudioColorComponent', () => {
     button('Suggest')!.click();
     http.expectOne(base + '/media').flush({ items: [ready('m-1', 1)] });
     await Promise.resolve();
-    http.expectOne('/api/games/g-1/media/m-1/preview').flush(new Blob(['webp']));
+    http.expectOne('/api/works/g-1/media/m-1/preview').flush(new Blob(['webp']));
     await settle();
     expect(said()).toContain('no strong color');
     button('Suggest')!.click();

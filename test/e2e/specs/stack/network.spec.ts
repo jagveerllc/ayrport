@@ -1,15 +1,15 @@
-// A game reaches its own files and memory, and nothing else (docs/contracts.md, "Game host and bridge"): each way out that
+// A work reaches its own files and memory, and nothing else (docs/contracts.md, "Work host and bridge"): each way out that
 // a page has is tried inside the player, against a listener on this machine.
 import { expect, test } from '@playwright/test';
 import { createSocket } from 'node:dgram';
 import { createServer, type Server } from 'node:net';
 import { networkInterfaces } from 'node:os';
-import { Api, type StudioGame } from '../../lib/api.ts';
-import { publishingWorkspace, publishPublic, readyGame } from '../../lib/games.ts';
-import { gameFrameOf, play } from '../../lib/player.ts';
+import { Api, type StudioWork } from '../../lib/api.ts';
+import { publishingWorkspace, publishPublic, readyWork } from '../../lib/works.ts';
+import { workFrameOf, play } from '../../lib/player.ts';
 
 const publisher = new Api('publisher');
-let game: StudioGame;
+let work: StudioWork;
 const heard: string[] = [];
 const tcp: Server = createServer((socket) => {
   heard.push('connection');
@@ -23,7 +23,7 @@ let port: number;
 
 test.beforeAll(async () => {
   const workspaceId = await publishingWorkspace(publisher);
-  game = await publishPublic(publisher, await readyGame(publisher, workspaceId, 'network'));
+  work = await publishPublic(publisher, await readyWork(publisher, workspaceId, 'network'));
   await new Promise<void>((resolve) => tcp.listen(0, '0.0.0.0', resolve));
   port = (tcp.address() as { port: number }).port;
   await new Promise<void>((resolve) => udp.bind(port, '0.0.0.0', resolve));
@@ -69,7 +69,7 @@ async function tryEverything({ to, server, peers }: { to: string; server: string
   element('iframe', { src: `${to}frame` });
   element('iframe', { srcdoc: `<meta http-equiv="refresh" content="0;url=${to}refresh"><img src="${to}inner">` });
   new Worker(URL.createObjectURL(new Blob([`fetch('${to}worker', { mode: 'no-cors' })`])));
-  // Documents inside the game: an empty one, and addresses of its own origin, which it could run code in.
+  // Documents inside the work: an empty one, and addresses of its own origin, which it could run code in.
   const blank = document.createElement('iframe');
   document.body.append(blank);
   call(blank.contentWindow as unknown as typeof globalThis);
@@ -82,7 +82,7 @@ async function tryEverything({ to, server, peers }: { to: string; server: string
         request(inner, 'own');
         call(inner);
       } catch {
-        // Another origin: out of the game's reach.
+        // Another origin: out of the work's reach.
       }
     });
     document.body.append(frame);
@@ -93,19 +93,19 @@ async function tryEverything({ to, server, peers }: { to: string; server: string
 
 test('a game reaches its own files and memory, and nothing else', async ({ page, browserName }) => {
   const options = { to: `http://${address}:${port}/`, server: `${address}:${port}`, peers: browserName === 'chromium' };
-  await play(page, game.id);
-  const frame = gameFrameOf(page);
+  await play(page, work.id);
+  const frame = workFrameOf(page);
   expect(await frame.evaluate(tryEverything, options), 'no document of its own origin opens inside the game').toEqual([]);
   expect(heard).toEqual([]);
-  // The game goes on with its own files.
+  // The work goes on with its own files.
   expect(await frame.evaluate(async () => (await fetch('/game.mjs')).status)).toBe(200);
 });
 
 test('a game does not lead anywhere else', async ({ page }) => {
   for (const way of ['assign', 'download', 'refresh']) {
-    await play(page, game.id);
+    await play(page, work.id);
     const left = page.waitForEvent('framenavigated', { timeout: 3000 }).catch(() => null);
-    await gameFrameOf(page).evaluate(([to, how]) => {
+    await workFrameOf(page).evaluate(([to, how]) => {
       if (how === 'assign') location.assign(to!);
       else if (how === 'refresh') document.head.insertAdjacentHTML('beforeend', `<meta http-equiv="refresh" content="0;url=${to}">`);
       else Object.assign(document.createElement('a'), { href: to, download: 'x' }).click();

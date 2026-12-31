@@ -45,12 +45,12 @@ internal sealed class RemixAdmission(RemixSources sources, IOptionsMonitor<Remix
                 copy.RequestId == body.RequestId && copy.GrantId == body.GrantId, ct)) return ApiProblems.NotFound();
 
         var claim = new RemixClaim(body.GrantId, body.RequestId, subject, body.TermsVersion, body.Digest);
-        var result = await sender.Send(new CreateGameCommand(subject, workspaceId, body.Slug,
+        var result = await sender.Send(new CreateWorkCommand(subject, workspaceId, body.Slug,
             body.Title ?? "", "", RequestId: body.RequestId, Remix: claim), ct);
-        return GameEndpoints.CreationResponse(workspaceId, result);
+        return WorkEndpoints.CreationResponse(workspaceId, result);
     }
 
-    public async Task<ApprovedRemix?> AcceptAsync(GameDraft draft, RemixClaim claim, CancellationToken ct)
+    public async Task<ApprovedRemix?> AcceptAsync(NewWork draft, RemixClaim claim, CancellationToken ct)
     {
         if (!options.CurrentValue.Enabled || await sources.ReadAsync(claim.GrantId, true, ct) is not { } source)
             return null;
@@ -63,9 +63,9 @@ internal sealed class RemixAdmission(RemixSources sources, IOptionsMonitor<Remix
         if (!valid || !options.CurrentValue.Enabled) return null;
         var copy = new RemixCopy
         {
-            GameId = draft.Id, WorkspaceId = draft.WorkspaceId, Recipient = claim.Recipient,
+            WorkId = draft.Id, WorkspaceId = draft.WorkspaceId, Recipient = claim.Recipient,
             RequestId = claim.RequestId, GrantId = grant.Id, Grantor = grant.Grantor,
-            SourceGameId = grant.SourceGameId, ReleaseId = grant.ReleaseId, Credit = grant.Credit,
+            SourceWorkId = grant.SourceWorkId, ReleaseId = grant.ReleaseId, Credit = grant.Credit,
             Digest = grant.Digest, TermsVersion = grant.TermsVersion, Terms = grant.Terms,
             Components = [.. grant.Components], CreatedAt = clock.GetUtcNow()
         };

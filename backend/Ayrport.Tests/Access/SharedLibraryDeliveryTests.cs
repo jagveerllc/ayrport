@@ -40,22 +40,22 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
             ["Storage:Mode"] = "local",
             ["Storage:Root"] = root.FullName,
             ["Processing:Mode"] = "disabled",
-            ["GameDelivery:Enabled"] = "true",
-            ["GameDelivery:RootDomain"] = "games.ayrport.localhost",
-            ["GameDelivery:Scheme"] = "http",
-            ["GameDelivery:Port"] = "5084",
-            ["GameDelivery:AppOrigin"] = "http://app.ayrport.localhost:4200"
+            ["WorkDelivery:Enabled"] = "true",
+            ["WorkDelivery:RootDomain"] = "games.ayrport.localhost",
+            ["WorkDelivery:Scheme"] = "http",
+            ["WorkDelivery:Port"] = "5084",
+            ["WorkDelivery:AppOrigin"] = "http://app.ayrport.localhost:4200"
         };
         if (enabled)
         {
-            settings["GameDelivery:SharedLibraries:0:Name"] = "Godot";
-            settings["GameDelivery:SharedLibraries:0:Kind"] = "wasm";
-            settings["GameDelivery:SharedLibraries:0:Sha256"] = Digest(Engine);
-            settings["GameDelivery:SharedLibraries:1:Name"] = "Scene library";
-            settings["GameDelivery:SharedLibraries:1:Kind"] = "javascript";
-            settings["GameDelivery:SharedLibraries:1:Sha256"] = Digest(Script);
+            settings["WorkDelivery:SharedLibraries:0:Name"] = "Godot";
+            settings["WorkDelivery:SharedLibraries:0:Kind"] = "wasm";
+            settings["WorkDelivery:SharedLibraries:0:Sha256"] = Digest(Engine);
+            settings["WorkDelivery:SharedLibraries:1:Name"] = "Scene library";
+            settings["WorkDelivery:SharedLibraries:1:Kind"] = "javascript";
+            settings["WorkDelivery:SharedLibraries:1:Sha256"] = Digest(Script);
         }
-        if (!redirect) settings["GameDelivery:RedirectSharedLibraries"] = "false";
+        if (!redirect) settings["WorkDelivery:RedirectSharedLibraries"] = "false";
         return new AyrportApiFactory(settings, configure: builder => builder.UseTestSubject("publisher"));
     }
 
@@ -65,7 +65,7 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
     [Theory]
     [InlineData(true, "(response-origin \"http://shared.games.ayrport.localhost:5084/_shared/*\");redirects=allow")]
     [InlineData(false, "(response-origin)")]
-    public async Task Every_answer_on_a_game_host_carries_the_policies_of_a_game_origin(bool libraries, string connections)
+    public async Task Every_answer_on_a_work_host_carries_the_policies_of_a_work_origin(bool libraries, string connections)
     {
         await using var host = Host(enabled: libraries);
         using var client = Client(host);
@@ -83,7 +83,7 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
         }
 
         Assert.Contains("script-src 'nonce-", await PolicyAsync("/__launch", HttpStatusCode.OK));
-        Assert.Contains("script-src 'nonce-", await PolicyAsync("/__gamelet", HttpStatusCode.OK));
+        Assert.Contains("script-src 'nonce-", await PolicyAsync("/__preview", HttpStatusCode.OK));
         // No session, an address of the app, a service worker, a host without a launch, and a failure: no database here.
         const string refusal = "default-src 'none'; frame-ancestors http://app.ayrport.localhost:4200; " +
             "base-uri 'none'; form-action 'none'; sandbox";
@@ -93,8 +93,8 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
         Assert.Equal(refusal, await PolicyAsync("/index.html", HttpStatusCode.Forbidden, worker: true));
         Assert.Equal(refusal, await PolicyAsync("/__launch", HttpStatusCode.NotFound, label: "g-x"));
         Assert.Equal(refusal, await PolicyAsync("/index.html", HttpStatusCode.InternalServerError,
-            cookie: "ayrport-game=" + new string('A', 43)));
-        // A private test's host is a game host too.
+            cookie: "ayrport-work=" + new string('A', 43)));
+        // A private test's host is a work host too.
         var test = "t-" + Guid.NewGuid().ToString("N");
         Assert.Contains("script-src 'nonce-", await PolicyAsync("/__launch", HttpStatusCode.OK, label: test));
         Assert.Equal(refusal, await PolicyAsync("/index.html", HttpStatusCode.NotFound, label: test));
@@ -113,8 +113,8 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
             services, NullLogger<SharedLibraryStore>.Instance);
         using var first = Replica();
         using var second = Replica();
-        var file = new GameFileGrant(Guid.NewGuid(), "engine.wasm", Engine.Length, Digest(Engine), "ws_test", null, null);
-        var source = GcsGameStorage.ReleaseKey(file.ReleaseId, file.Path);
+        var file = new WorkFileGrant(Guid.NewGuid(), "engine.wasm", Engine.Length, Digest(Engine), "ws_test", null, null);
+        var source = GcsWorkStorage.ReleaseKey(file.ReleaseId, file.Path);
         var key = $"shared/sha256/{file.Sha256}";
         bucket.Files[source] = Engine;
 
@@ -166,7 +166,7 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
     [Fact]
     public async Task A_second_replica_serves_verified_bytes_without_the_source_release_or_any_player_credentials()
     {
-        var file = new GameFileGrant(Guid.NewGuid(), "index.wasm", Engine.Length, Digest(Engine), "ws_test", null, null);
+        var file = new WorkFileGrant(Guid.NewGuid(), "index.wasm", Engine.Length, Digest(Engine), "ws_test", null, null);
         var release = Directory.CreateDirectory(Path.Combine(root.FullName, "releases", file.ReleaseId.ToString("N")));
         var path = Path.Combine(release.FullName, file.Path);
         await using (var writer = Host())
@@ -238,10 +238,10 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
         await using var scope = host.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
         await db.Database.MigrateAsync();
-        var workspace = await PlayableGames.PersonalAsync(client);
+        var workspace = await PlayableWorks.PersonalAsync(client);
         host.Accounts!.Publish(workspace);
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
-        var release = await db.GameReleases.Where(r => r.GameId == game).Select(r => r.Id).SingleAsync();
+        var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
+        var release = await db.WorkReleases.Where(r => r.WorkId == work).Select(r => r.Id).SingleAsync();
         var dir = Directory.CreateDirectory(Path.Combine(root.FullName, "releases", release.ToString("N")));
         foreach (var (path, data) in new[] { ("engine.wasm", Engine), ("scene.mjs", Script),
                      ("main.js", "main()"u8.ToArray()), ("misnamed.js", Engine) })
@@ -254,7 +254,7 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
         }
         await db.SaveChangesAsync();
 
-        var launch = await client.PostAsync($"/api/games/{game}/launch", null);
+        var launch = await client.PostAsync($"/api/works/{work}/launch", null);
         var embed = new Uri((await launch.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("embedUrl").GetString()!);
         var session = await client.PostAsJsonAsync(new Uri(embed, "/__session"), new { ticket = embed.Fragment["#ticket=".Length..] });
         var cookie = session.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
@@ -274,7 +274,7 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
         Assert.True(engine.Headers.CacheControl?.NoStore);
         Assert.Equal(EngineUrl, engine.Headers.Location!.AbsoluteUri);
 
-        // A broken public copy must not break the original, metered game download.
+        // A broken public copy must not break the original, metered work download.
         var badCopy = Path.Combine(root.FullName, "shared", "sha256", Digest(Script));
         await File.WriteAllBytesAsync(badCopy, new byte[Script.Length]);
         var fallback = await Request("scene.mjs", "script");
@@ -315,9 +315,9 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
         Assert.Equal(HttpStatusCode.PartialContent, partial.StatusCode);
         Assert.Equal(Engine[..4], await partial.Content.ReadAsByteArrayAsync());
 
-        // A public copy never authorizes the original game URL.
+        // A public copy never authorizes the original work URL.
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(new Uri(embed, "engine.wasm"))).StatusCode);
-        await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(set => set.SetProperty(g => g.IsPublished, false));
+        await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(set => set.SetProperty(g => g.IsPublished, false));
         Assert.Equal(HttpStatusCode.NotFound, (await Request("engine.wasm")).StatusCode);
     }
 }

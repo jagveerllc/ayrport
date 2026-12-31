@@ -1,5 +1,5 @@
 /**
- * Browser snapshots keep the outgoing game's actual pixels without keeping its
+ * Browser snapshots keep the outgoing work's actual pixels without keeping its
  * iframe alive. Only the deck participates, leaving the header still and usable.
  */
 export class FeedSlide {
@@ -53,11 +53,11 @@ export class FeedSlide {
     });
   }
 
-  /** Older browsers can slide a static poster. Never connect a copy of the game. */
+  /** Older browsers can slide a static poster. Never connect a copy of the work. */
   private slidePoster(deck: HTMLElement, step: number, commit: () => void): void {
     if (!deck.animate) return commit();
     const poster = deck.cloneNode(true) as HTMLElement;
-    for (const frame of poster.querySelectorAll('app-gamelet-frame,iframe')) frame.remove();
+    for (const frame of poster.querySelectorAll('app-preview-frame,iframe')) frame.remove();
     for (const node of [poster, ...poster.querySelectorAll('[data-testid]')])
       node.removeAttribute('data-testid');
     poster.inert = true;

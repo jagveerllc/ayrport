@@ -3,24 +3,24 @@
 // follow and a block made here count at once.
 import { expect, test } from '@playwright/test';
 import { accounts, person, personalWorkspace, team } from '../../lib/accounts.ts';
-import { Api, type StudioGame } from '../../lib/api.ts';
+import { Api, type StudioWork } from '../../lib/api.ts';
 import { ACCOUNTS, APP, RUN } from '../../lib/env.ts';
-import { publishPublic, publishTo, readyGame } from '../../lib/games.ts';
+import { publishPublic, publishTo, readyWork } from '../../lib/works.ts';
 import { fillForm, signIn, visitor } from '../../lib/session.ts';
 
 test.describe.configure({ mode: 'serial' });
 
 const maker = new Api(`profile-maker-${RUN}`);
 const fan = new Api(`profile-fan-${RUN}`);
-let game: StudioGame;
+let work: StudioWork;
 
 test('publishing for everyone waits for a handle, which people choose when they first sign in', async ({ browser }) => {
   await accounts('POST', '/people', { username: maker.username, name: 'Their Full Name', handle: null });
   const { id } = await maker.personal();
-  game = await readyGame(maker, id, 'handle');
-  await maker.updateGame(id, game.id, { audience: 'Public' });
+  work = await readyWork(maker, id, 'handle');
+  await maker.updateWork(id, work.id, { audience: 'Public' });
   const early = await maker.call<{ code: string; links: { welcome: string } }>(
-    'PUT', `/workspaces/${id}/games/${game.id}/publication`, { published: true });
+    'PUT', `/workspaces/${id}/works/${work.id}/publication`, { published: true });
   expect([early.status, early.json.code]).toEqual([409, 'handle-needed']);
   expect(early.json.links.welcome).toContain('/welcome');
 
@@ -34,24 +34,24 @@ test('publishing for everyone waits for a handle, which people choose when they 
   await page.getByRole('button').click();
   await expect(page).toHaveURL(`${APP}/artifacts`);
 
-  game = await publishPublic(maker, game);
-  await page.goto(`${APP}/artifacts/${game.id}`);
-  const byline = page.getByTestId('game-maker').getByRole('link');
+  work = await publishPublic(maker, work);
+  await page.goto(`${APP}/artifacts/${work.id}`);
+  const byline = page.getByTestId('work-maker').getByRole('link');
   await expect(byline).toContainText(`@${maker.username}`);
   await byline.click();
   await expect(page).toHaveURL(`${APP}/u/${maker.username}`);
   // The name of their account is theirs alone.
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`@${maker.username}`);
   await expect(page.locator('body')).not.toContainText('Their Full Name');
-  await expect(page.locator('app-maker-works').getByRole('link', { name: game.title })).toHaveAttribute('href', `/artifacts/${game.id}`);
+  await expect(page.locator('app-maker-works').getByRole('link', { name: work.title })).toHaveAttribute('href', `/artifacts/${work.id}`);
   await context.close();
 });
 
 test('a Team stands by its name, and has a page once it has something public', async ({ browser }) => {
   const crew = await team('profile-crew', 'Profile crew', maker.username!);
-  let own = await publishTo(maker, await readyGame(maker, crew.id, 'profile-crew-game'), 'Unlisted');
+  let own = await publishTo(maker, await readyWork(maker, crew.id, 'profile-crew-work'), 'Unlisted');
   const { context, page } = await visitor(browser, `/artifacts/${own.id}`);
-  const byline = page.getByTestId('game-maker');
+  const byline = page.getByTestId('work-maker');
   await expect(byline).toContainText(crew.name);
   await expect(byline.getByRole('link')).toHaveCount(0);
   await page.goto(`${APP}/u/${crew.slug}`);
@@ -72,23 +72,23 @@ test('people follow a maker, comment under their handle, and show their name on 
   await page.goto(`${APP}/artifacts`);
   await page.getByRole('button', { name: 'Following', exact: true }).click();
   await expect(page).toHaveURL(`${APP}/artifacts?following=true`);
-  await expect(page.locator('app-game-tile').getByRole('link', { name: game.title }).first()).toBeVisible();
-  expect((await fan.get<{ items: unknown[] }>('/games?following=true')).items).toHaveLength(1);
+  await expect(page.locator('app-catalog-tile').getByRole('link', { name: work.title }).first()).toBeVisible();
+  expect((await fan.get<{ items: unknown[] }>('/works?following=true')).items).toHaveLength(1);
 
-  await page.goto(`${APP}/artifacts/${game.id}`);
+  await page.goto(`${APP}/artifacts/${work.id}`);
   await page.getByLabel('Comment', { exact: true }).fill('The last level is great');
   await page.getByRole('button', { name: 'Post comment' }).click();
   await expect(page.locator('app-comment-row')).toContainText(`@${fan.username}`);
 
-  await maker.ok('PUT', `/workspaces/${game.workspaceId}/games/${game.id}/boards/rings`, { order: 'descending', format: 'integer' });
-  await fan.post(`/games/${game.id}/services`, { method: 'submitScore', payload: { board: 'rings', score: 7 } });
+  await maker.ok('PUT', `/workspaces/${work.workspaceId}/works/${work.id}/boards/rings`, { order: 'descending', format: 'integer' });
+  await fan.post(`/works/${work.id}/services`, { method: 'submitScore', payload: { board: 'rings', score: 7 } });
   await page.reload();
-  await expect(page.getByTestId('game-boards')).toContainText('Anonymous (you)');
+  await expect(page.getByTestId('work-boards')).toContainText('Anonymous (you)');
   await page.goto(`${APP}/me/data`);
   await page.getByRole('switch', { name: 'Show my name' }).click();
   await expect(page.getByTestId('player-name')).toContainText(`Players see @${fan.username}.`);
-  const seen = await visitor(browser, `/artifacts/${game.id}`);
-  await expect(seen.page.getByTestId('game-boards').getByRole('link')).toHaveAttribute('href', `/u/${fan.username}`);
+  const seen = await visitor(browser, `/artifacts/${work.id}`);
+  await expect(seen.page.getByTestId('work-boards').getByRole('link')).toHaveAttribute('href', `/u/${fan.username}`);
   await seen.context.close();
   await context.close();
 });
@@ -98,12 +98,12 @@ test('after a block neither sees what the other made', async ({ browser }) => {
   await page.getByRole('button', { name: 'Block', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Block' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`You blocked @${fan.username}`);
-  expect((await fan.details(game.id)).status).toBe(404);
-  expect((await fan.get<{ items: unknown[] }>(`/works?maker=${(await personalWorkspace(maker)).id}`)).items).toEqual([]);
-  expect((await new Api().details(game.id)).status).toBe(200);
+  expect((await fan.details(work.id)).status).toBe(404);
+  expect((await fan.get<{ items: unknown[] }>(`/makers/${(await personalWorkspace(maker)).id}/works`)).items).toEqual([]);
+  expect((await new Api().details(work.id)).status).toBe(200);
 
   await page.getByRole('button', { name: 'Unblock' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`@${fan.username}`);
-  expect((await fan.details(game.id)).status).toBe(200);
+  expect((await fan.details(work.id)).status).toBe(200);
   await context.close();
 });

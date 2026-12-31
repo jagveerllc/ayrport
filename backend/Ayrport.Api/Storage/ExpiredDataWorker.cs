@@ -1,4 +1,4 @@
-using Ayrport.Application.Gamelets;
+using Ayrport.Application.Previews;
 using Ayrport.Application.Plays;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Sharing;
@@ -21,14 +21,14 @@ public sealed class ExpiredDataWorker(IServiceScopeFactory scopes, TimeProvider 
     private static readonly (string Name, Step Run)[] Steps =
     [
         ("artifact tests", (db, now, ct) => db.ArtifactTests.Where(t => t.ExpiresAt <= now).ExecuteDeleteAsync(ct)),
-        ("game launches", (db, now, ct) => db.GameLaunches.Where(l =>
+        ("launches", (db, now, ct) => db.WorkLaunches.Where(l =>
             l.SessionExpiresAt != null && l.SessionExpiresAt < now ||
             l.SessionExpiresAt == null && l.TicketExpiresAt < now).ExecuteDeleteAsync(ct)),
-        ("gamelet launches", (db, now, ct) =>
-            db.GameletLaunches.Where(l => l.ExpiresAt < now).ExecuteDeleteAsync(ct)),
-        ("rooms", (db, now, ct) => db.GameRooms.Where(r => r.ExpiresAt < now).ExecuteDeleteAsync(ct)),
-        ("socket tickets", (db, now, ct) => db.GameSocketTickets.Where(t => t.ExpiresAt < now).ExecuteDeleteAsync(ct)),
-        ("pending works", (db, now, ct) => db.PendingWorks.Where(w => w.ExpiresAt < now).ExecuteDeleteAsync(ct)),
+        ("preview launches", (db, now, ct) =>
+            db.PreviewLaunches.Where(l => l.ExpiresAt < now).ExecuteDeleteAsync(ct)),
+        ("rooms", (db, now, ct) => db.WorkRooms.Where(r => r.ExpiresAt < now).ExecuteDeleteAsync(ct)),
+        ("socket tickets", (db, now, ct) => db.WorkSocketTickets.Where(t => t.ExpiresAt < now).ExecuteDeleteAsync(ct)),
+        ("pending works", (db, now, ct) => db.PendingVersions.Where(w => w.ExpiresAt < now).ExecuteDeleteAsync(ct)),
         ("media jobs", MediaJob.SweepAsync),
         ("counts of AI requests", (db, now, ct) =>
         {
@@ -36,7 +36,7 @@ public sealed class ExpiredDataWorker(IServiceScopeFactory scopes, TimeProvider 
             var yesterday = DateOnly.FromDateTime(now.UtcDateTime).AddDays(-1);
             return db.AiCallDays.Where(d => d.Day < yesterday).ExecuteDeleteAsync(ct);
         }),
-        ("abandoned pictures", (db, now, ct) => new GameMediaRepository(db).DiscardAbandonedAsync(now, ct)),
+        ("abandoned pictures", (db, now, ct) => new WorkMediaRepository(db).DiscardAbandonedAsync(now, ct)),
         // Charges stop counting after one minute. Remove the hashes even when nobody posts again.
         ("withdrawn comment limits", (db, now, ct) => db.Database.ExecuteSqlInterpolatedAsync($"""
             DELETE FROM "WithdrawnPostLimits" WHERE "CreatedAt" <= {now.AddMinutes(-1)}
@@ -44,29 +44,29 @@ public sealed class ExpiredDataWorker(IServiceScopeFactory scopes, TimeProvider 
         ("save requests", (db, now, ct) =>
         {
             var week = now.AddDays(-7);
-            return db.GameSaveMutations.Where(m => m.CreatedAt < week).ExecuteDeleteAsync(ct);
+            return db.WorkSaveMutations.Where(m => m.CreatedAt < week).ExecuteDeleteAsync(ct);
         }),
         // Who played on a day is kept only as long as the studio's window needs it.
         ("daily players", (db, now, ct) =>
         {
             var day = PlayerDays(now);
-            return db.GameDayPlayers.Where(p => p.Day < day).ExecuteDeleteAsync(ct);
+            return db.WorkDayPlayers.Where(p => p.Day < day).ExecuteDeleteAsync(ct);
         }),
         ("plays", (db, now, ct) =>
         {
             var day = PlayerDays(now);
-            return db.GamePlays.Where(p => p.Day < day).ExecuteDeleteAsync(ct);
+            return db.WorkPlays.Where(p => p.Day < day).ExecuteDeleteAsync(ct);
         }),
-        ("game errors", (db, now, ct) =>
+        ("errors of plays", (db, now, ct) =>
         {
             var day = PlayerDays(now);
-            return db.GameErrors.Where(e => e.Day < day).ExecuteDeleteAsync(ct);
+            return db.WorkErrors.Where(e => e.Day < day).ExecuteDeleteAsync(ct);
         }),
-        // A game leaves a player's "Recently played" half a year after they last started it.
-        ("recently played games", (db, now, ct) =>
+        // A work leaves a player's "Recently played" half a year after they last started it.
+        ("recently played works", (db, now, ct) =>
         {
             var recent = now.AddDays(-PlayStats.RecentDays);
-            return db.PlayerRecentGames.Where(r => r.LastPlayedAt < recent).ExecuteDeleteAsync(ct);
+            return db.PlayerRecentWorks.Where(r => r.LastPlayedAt < recent).ExecuteDeleteAsync(ct);
         }),
         ("seen cards", (db, now, ct) =>
         {
@@ -76,18 +76,18 @@ public sealed class ExpiredDataWorker(IServiceScopeFactory scopes, TimeProvider 
         ("ended shares", (db, now, ct) =>
         {
             var ended = now - ShareInvitationTokens.KeptAfterEnd;
-            return db.GamePlayGrants.Where(g => g.ExpiresAt < ended).ExecuteDeleteAsync(ct);
+            return db.WorkPlayGrants.Where(g => g.ExpiresAt < ended).ExecuteDeleteAsync(ct);
         }),
         // An email address stays only with a share that gives access. The invitation it came from stays with it, for the
         // name of whoever sent it. An expired invitation whose addressee asks for a new one waits for its editors.
         ("ended invitations", (db, now, ct) =>
         {
             var ended = now - ShareInvitationTokens.KeptAfterEnd;
-            return db.GameShareInvitations.Where(i =>
+            return db.WorkShareInvitations.Where(i =>
                     i.Status == InvitationStatus.Pending || i.Status == InvitationStatus.Expired
                         ? i.ExpiresAt < ended && (i.AskedAt == null || i.AskedAt < ended)
-                        : i.RespondedAt < ended && !(i.Status == InvitationStatus.Accepted && db.GamePlayGrants.Any(g =>
-                            g.GameId == i.GameId && g.Subject == i.RespondedBySubject && g.Email == i.Email &&
+                        : i.RespondedAt < ended && !(i.Status == InvitationStatus.Accepted && db.WorkPlayGrants.Any(g =>
+                            g.WorkId == i.WorkId && g.Subject == i.RespondedBySubject && g.Email == i.Email &&
                             (g.ExpiresAt == null || g.ExpiresAt > now))))
                 .ExecuteDeleteAsync(ct);
         })

@@ -1,0 +1,247 @@
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Ayrport.Api.Storage;
+using Ayrport.Application.Publishing;
+using Ayrport.Domain.Access;
+using Ayrport.Infrastructure.Database;
+using Ayrport.Tests.TestSupport;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Ayrport.Tests.Publishing;
+
+/// <summary>
+/// A work that a moderator hid takes no new package, and a package that was already processing when the work was
+/// hidden never becomes its active release: otherwise bytes no moderator saw could go live once it is
+/// lifted.
+/// </summary>
+public sealed class HiddenWorkPackagesPostgresTests
+{
+    [PostgresFact]
+    public async Task A_package_upload_to_a_hidden_work_is_refused()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var work = await fixture.AddWorkAsync(hidden: true);
+
+        using var content = new ByteArrayContent(Fixture.Package());
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
+        fixture.Client.DefaultRequestHeaders.Add("Ayrport-Release-Schema", "3");
+        var response = await fixture.Client.PostAsync(
+            $"/api/workspaces/{fixture.WorkspaceId}/works/{work}/uploads", content);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("title-hidden", problem.RootElement.GetProperty("code").GetString());
+        Assert.False(await fixture.Db.WorkUploads.AnyAsync(u => u.WorkId == work));
+        Assert.False(Directory.Exists(Path.Combine(fixture.Root, "uploads")) &&
+            Directory.EnumerateFiles(Path.Combine(fixture.Root, "uploads")).Any());
+    }
+
+    [PostgresTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_local_worker_never_activates_a_release_of_a_hidden_work(bool hidden)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var work = await fixture.AddWorkAsync(hidden);
+        var upload = await fixture.AddPendingUploadAsync(work);
+        await fixture.ProcessAsync(upload);
+
+        var processed = await fixture.Db.WorkUploads.AsNoTracking().SingleAsync(u => u.Id == upload);
+        var accepted = !hidden;
+        Assert.Equal(accepted ? WorkUploadStatus.Ready : WorkUploadStatus.Failed, processed.Status);
+        var row = await fixture.Db.Works.AsNoTracking().SingleAsync(g => g.Id == work);
+        Assert.Null(row.ActiveReleaseId);
+        Assert.Equal(accepted, await fixture.Db.WorkReleases.AnyAsync(r =>
+            r.Id == upload && r.IsValidated && r.ArtifactJson != null));
+    }
+
+    [PostgresFact]
+    public async Task The_local_worker_refuses_schema_two_before_promoting_an_upload()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var work = await fixture.AddWorkAsync(hidden: false);
+        var upload = await fixture.AddPendingUploadAsync(work, legacySchema: true);
+        await fixture.ProcessAsync(upload);
+
+        var result = await fixture.Db.WorkUploads.AsNoTracking().SingleAsync(u => u.Id == upload);
+        Assert.Equal(WorkUploadStatus.Failed, result.Status);
+        Assert.Equal(PackageRejections.InvalidManifest, result.ErrorCode);
+        Assert.False(await fixture.Db.WorkReleases.AnyAsync(r => r.Id == upload));
+        var paths = fixture.Factory.Services.GetRequiredService<StoragePaths>();
+        Assert.False(Directory.Exists(paths.Release(upload)));
+        Assert.False(Directory.Exists(paths.Staging(upload)));
+    }
+
+    [PostgresTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_release_is_activated_by_hand_only_while_the_work_is_not_hidden(bool hidden)
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var work = await fixture.AddWorkAsync(hidden);
+        var release = await fixture.AddValidatedReleaseAsync(work);
+
+        var response = await fixture.Client.PutAsJsonAsync(
+            $"/api/workspaces/{fixture.WorkspaceId}/works/{work}/active-release", new { releaseId = release });
+
+        var row = await fixture.Db.Works.AsNoTracking().SingleAsync(g => g.Id == work);
+        if (hidden)
+        {
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.Equal("title-hidden", problem.RootElement.GetProperty("code").GetString());
+            Assert.Null(row.ActiveReleaseId);
+        }
+        else
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(release, row.ActiveReleaseId);
+        }
+    }
+
+    [PostgresFact]
+    public async Task A_hidden_publication_retains_its_inactive_release()
+    {
+        await using var fixture = await Fixture.CreateAsync();
+        var work = await fixture.AddWorkAsync(hidden: true);
+        var release = await fixture.AddValidatedReleaseAsync(work);
+        var url = $"/api/workspaces/{fixture.WorkspaceId}/works/{work}/releases/{release}";
+        using var response = await fixture.Client.DeleteAsync(url);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("title-hidden", error.GetProperty("code").GetString());
+        Assert.True(await fixture.Db.WorkReleases.AnyAsync(r => r.Id == release && r.IsValidated));
+    }
+
+    private sealed class Fixture : IAsyncDisposable
+    {
+        public required WebApplicationFactory<Program> Factory { get; init; }
+        public required HttpClient Client { get; init; }
+        public required IServiceScope Scope { get; init; }
+        public required AyrportDbContext Db { get; init; }
+        public required string WorkspaceId { get; init; }
+        public required string Root { get; init; }
+
+        public static async Task<Fixture> CreateAsync()
+        {
+            var connection = PostgresFactAttribute.ServerConnectionString;
+            await using (var migration = new AyrportDbContext(
+                new DbContextOptionsBuilder<AyrportDbContext>().UseNpgsql(connection).Options))
+                await migration.Database.MigrateAsync();
+            var root = Path.Combine(Path.GetTempPath(), "ayrport-hidden-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            var factory = new AyrportApiFactory(new()
+            {
+                ["ConnectionStrings:Database"] = connection,
+                ["Storage:Mode"] = "local",
+                ["Storage:Root"] = root,
+                ["Processing:Mode"] = "local",
+                ["Processing:ProcessorPath"] = Path.Combine(AppContext.BaseDirectory, "Ayrport.Processor.dll"),
+            }, configure: builder => builder.UseTestSubject("hidden-publisher"));
+            var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
+            var workspaceId = factory.Accounts!.Personal("hidden-publisher");
+            factory.Accounts!.Publish(workspaceId);
+            return new Fixture
+            {
+                Factory = factory, Client = client, Scope = scope, Db = db, WorkspaceId = workspaceId, Root = root
+            };
+        }
+
+        public async Task<Guid> AddWorkAsync(bool hidden)
+        {
+            var id = Guid.NewGuid();
+            var now = DateTimeOffset.UtcNow;
+            Db.Works.Add(new WorkRecord
+            {
+                Id = id, WorkspaceId = WorkspaceId, Slug = "hidden-" + id.ToString("N"), Title = "Hidden",
+                Description = "Test", Audience = WorkAudience.Team, IsPublished = false,
+                HiddenAt = hidden ? now : null, CreatedAt = now, UpdatedAt = now
+            });
+            await Db.SaveChangesAsync();
+            return id;
+        }
+
+        /// <summary>A release processed before it was hidden that isn't the work's active one.</summary>
+        public async Task<Guid> AddValidatedReleaseAsync(Guid workId)
+        {
+            var id = Guid.NewGuid();
+            var now = DateTimeOffset.UtcNow;
+            Db.WorkReleases.Add(new WorkReleaseRecord
+            {
+                Id = id, WorkId = workId, Sha256 = new string('c', 64), StorageKey = "releases/" + id.ToString("N"),
+                ArtifactJson = WorkPackageInspectorTests.WebManifest, IsValidated = true, CreatedAt = now, ValidatedAt = now
+            });
+            await Db.SaveChangesAsync();
+            return id;
+        }
+
+        /// <summary>An upload made before it was hidden, waiting for the worker.</summary>
+        public async Task<Guid> AddPendingUploadAsync(Guid workId, bool legacySchema = false)
+        {
+            var id = Guid.NewGuid();
+            var paths = Factory.Services.GetRequiredService<StoragePaths>();
+            var package = Package(legacySchema);
+            Directory.CreateDirectory(Path.GetDirectoryName(paths.Upload(id))!);
+            await File.WriteAllBytesAsync(paths.Upload(id), package);
+            Db.WorkUploads.Add(new WorkUploadRecord
+            {
+                Id = id, WorkId = workId, WorkspaceId = WorkspaceId, CreatedBySubject = "hidden-publisher",
+                Status = WorkUploadStatus.Pending, ArchiveBytes = package.Length, ReleaseSchema = 3,
+                ArchiveSha256 = Convert.ToHexStringLower(SHA256.HashData(package)),
+                ArchivePath = Path.GetRelativePath(paths.Root, paths.Upload(id)), CreatedAt = DateTimeOffset.UtcNow
+            });
+            await Db.SaveChangesAsync();
+            return id;
+        }
+
+        public async Task ProcessAsync(Guid upload)
+        {
+            var worker = ActivatorUtilities.CreateInstance<LocalProcessingWorker>(Factory.Services);
+            await worker.StartAsync(CancellationToken.None);
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+                while (await Db.WorkUploads.AsNoTracking().AnyAsync(u => u.Id == upload &&
+                    (u.Status == WorkUploadStatus.Pending || u.Status == WorkUploadStatus.Processing), timeout.Token))
+                    await Task.Delay(100, timeout.Token);
+            }
+            finally { await worker.StopAsync(CancellationToken.None); }
+        }
+
+        public static byte[] Package(bool legacySchema = false)
+        {
+            using var stream = new MemoryStream();
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                Write(zip, "ayrport-game.json", legacySchema ? """{"schemaVersion":2,"runtime":"web","entrypoint":"index.html"}""" : WorkPackageInspectorTests.WebManifest);
+                Write(zip, "index.html", "<html>game</html>");
+            }
+            return stream.ToArray();
+        }
+
+        private static void Write(ZipArchive zip, string path, string text)
+        {
+            using var writer = new StreamWriter(zip.CreateEntry(path).Open());
+            writer.Write(text);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            Db.ChangeTracker.Clear();
+            await Db.WorkUploads.Where(u => u.WorkspaceId == WorkspaceId).ExecuteDeleteAsync();
+            await Db.Works.Where(g => g.WorkspaceId == WorkspaceId).ExecuteDeleteAsync();
+            Scope.Dispose();
+            Client.Dispose();
+            await Factory.DisposeAsync();
+            Directory.Delete(Root, recursive: true);
+        }
+    }
+}

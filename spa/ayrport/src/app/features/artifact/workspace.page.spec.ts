@@ -16,7 +16,7 @@ async function openWorkspace(recipe = 'static-v1') {
   const workspace = testWorkspace({ id: 'studio' });
   TestBed.configureTestingModule({
     providers: [
-      provideRouter([{ path: 'editor/:gameId', component: ArtifactWorkspacePage }]),
+      provideRouter([{ path: 'editor/:workId', component: ArtifactWorkspacePage }]),
       provideHttpClient(),
       provideHttpClientTesting(),
       provideTestInstance(),
@@ -34,7 +34,7 @@ async function openWorkspace(recipe = 'static-v1') {
     harness.detectChanges();
   };
   const http = TestBed.inject(HttpTestingController);
-  const base = '/api/workspaces/studio/games/example';
+  const base = '/api/workspaces/studio/works/example';
   http.expectOne(base).flush({ title: 'Example' });
   const draft = await vi.waitFor(() => http.expectOne(base + '/draft'));
   draft.flush(

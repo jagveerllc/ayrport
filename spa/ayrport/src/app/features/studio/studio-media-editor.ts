@@ -119,14 +119,14 @@ const POLL_DEADLINE_MS = 5 * 60 * 1000;
   `,
 })
 export class StudioMediaEditorComponent implements OnInit, OnDestroy {
-  /** The game's studio route, `/api/workspaces/{workspaceId}/games/{gameId}`. */
+  /** The work's studio route, `/api/workspaces/{workspaceId}/works/{workId}`. */
   readonly base = input.required<string>();
   /** The workspace may publish now: uploads and edits. Removing needs only an editing role. */
   readonly canEdit = input(false);
   /** Storage and processing can take uploads (the `publishing` feature). */
   readonly canUpload = input(true);
   readonly isPublic = input(false);
-  /** The images players can see changed: the game has a new metadata revision. */
+  /** The images players can see changed: the work has a new metadata revision. */
   readonly changed = output<void>();
 
   private readonly http = inject(HttpClient);

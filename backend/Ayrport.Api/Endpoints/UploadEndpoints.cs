@@ -24,49 +24,49 @@ public static class UploadEndpoints
     public static void MapUploadEndpoints(this WebApplication app)
     {
         // A build pipeline uploads with an API key, and follows the processing, as well as a signed-in editor.
-        var group = app.MapGroup("/api/workspaces/{workspaceId}/games/{gameId:guid}/uploads")
+        var group = app.MapGroup("/api/workspaces/{workspaceId}/works/{workId:guid}/uploads")
             .RequireAuthorization();
         group.MapPost("", Upload).AllowKeys(AgentScopes.Write).LimitUploads()
-            .WithMetadata(new RequestSizeLimitAttribute(GamePackageInspector.MaxArchiveBytes + 1));
+            .WithMetadata(new RequestSizeLimitAttribute(WorkPackageInspector.MaxArchiveBytes + 1));
         group.MapGet("/{uploadId:guid}", Status).AllowKeys(AgentScopes.Read);
 
-        var parts = app.MapGroup("/api/workspaces/{workspaceId}/games/{gameId:guid}/upload-parts")
+        var parts = app.MapGroup("/api/workspaces/{workspaceId}/works/{workId:guid}/upload-parts")
             .RequireAuthorization().AllowKeys(AgentScopes.Write);
-        parts.MapPost("", async (string workspaceId, Guid gameId, HttpContext http, IMediator mediator, CancellationToken ct) =>
+        parts.MapPost("", async (string workspaceId, Guid workId, HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
-            var part = await mediator.Send(new StoreUploadPartCommand(http.User.Subject(), workspaceId, gameId,
+            var part = await mediator.Send(new StoreUploadPartCommand(http.User.Subject(), workspaceId, workId,
                 http.Request.ContentLength, http.Request.ContentType, http.Request.Body), ct);
             return part.Outcome == StudioOutcome.Ok ? Results.Ok(part.Value) : StudioProblems.For(part.Outcome);
         }).Limit("upload-parts", 20).WithMetadata(new RequestSizeLimitAttribute(UploadParts.MaxBytes + 1));
 
-        parts.MapPost("/complete", async (string workspaceId, Guid gameId, CompleteBody body,
+        parts.MapPost("/complete", async (string workspaceId, Guid workId, CompleteBody body,
             HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
             if (SchemaProblem(http) is { } problem) return problem;
-            var upload = await mediator.Send(new UploadPackageCommand(http.User.Subject(), workspaceId, gameId,
+            var upload = await mediator.Send(new UploadPackageCommand(http.User.Subject(), workspaceId, workId,
                 null, "application/zip", Stream.Null, body.Version, new UploadParts(body.PartIds, body.Sha256),
-                ReleaseSchema: GamePackageManifest.ArtifactSchemaVersion), ct);
+                ReleaseSchema: WorkPackageManifest.ArtifactSchemaVersion), ct);
             if (upload.Outcome == StudioOutcome.UploadsBusy)
                 http.Response.Headers.RetryAfter = "10";
-            return Answer(upload, $"/api/workspaces/{Uri.EscapeDataString(workspaceId)}/games/{gameId}/uploads");
+            return Answer(upload, $"/api/workspaces/{Uri.EscapeDataString(workspaceId)}/works/{workId}/uploads");
         }).LimitUploads().WithMetadata(new RequestSizeLimitAttribute(8192));
     }
 
     // The key or connection says which workspace.
     internal static void MapConnectorUploads(this WebApplication app)
     {
-        var group = app.MapGroup("/mcp/games/{gameId:guid}/uploads").ForAgents();
-        group.MapPost("", async (Guid gameId, HttpContext http, IMediator mediator, CancellationToken ct) =>
+        var group = app.MapGroup("/mcp/works/{workId:guid}/uploads").ForAgents();
+        group.MapPost("", async (Guid workId, HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
             if (AgentGrant.Of(http.User) is not { CanWrite: true } grant) throw new InsufficientScopeException(AgentScopes.Write);
-            return await Upload(grant.WorkspaceId, gameId, http, mediator, ct);
-        }).LimitUploads().WithMetadata(new RequestSizeLimitAttribute(GamePackageInspector.MaxArchiveBytes + 1));
+            return await Upload(grant.WorkspaceId, workId, http, mediator, ct);
+        }).LimitUploads().WithMetadata(new RequestSizeLimitAttribute(WorkPackageInspector.MaxArchiveBytes + 1));
 
-        group.MapGet("/{uploadId:guid}", async (Guid gameId, Guid uploadId, HttpContext http, IMediator mediator,
+        group.MapGet("/{uploadId:guid}", async (Guid workId, Guid uploadId, HttpContext http, IMediator mediator,
             CancellationToken ct) =>
         {
             if (AgentGrant.Of(http.User) is not { Editor: true } grant) return ApiProblems.NotFound();
-            return await Status(grant.WorkspaceId, gameId, uploadId, http, mediator, ct);
+            return await Status(grant.WorkspaceId, workId, uploadId, http, mediator, ct);
         }).LimitCatalog();
     }
 
@@ -74,13 +74,13 @@ public static class UploadEndpoints
     private static IResult? SchemaProblem(HttpContext http)
     {
         const string header = "Ayrport-Release-Schema";
-        var schema = GamePackageManifest.ArtifactSchemaVersion.ToString(CultureInfo.InvariantCulture);
+        var schema = WorkPackageManifest.ArtifactSchemaVersion.ToString(CultureInfo.InvariantCulture);
         return http.Request.Headers[header] == schema ? null : ApiProblems.Invalid(
             $"Send the header {header}: {schema} with the upload. An upload script that doesn't is from another version of " +
             "Ayrport: download it again from this site.");
     }
 
-    private static async Task<IResult> Upload(string workspaceId, Guid gameId, HttpContext http, IMediator mediator,
+    private static async Task<IResult> Upload(string workspaceId, Guid workId, HttpContext http, IMediator mediator,
         CancellationToken ct)
     {
         if (SchemaProblem(http) is { } problem) return problem;
@@ -100,9 +100,9 @@ public static class UploadEndpoints
                 return ApiProblems.Invalid("Send the build you tested.");
             project = new ProjectRevision(draft, releases.Value, mode, id);
         }
-        var result = await mediator.Send(new UploadPackageCommand(http.User.Subject(), workspaceId, gameId,
+        var result = await mediator.Send(new UploadPackageCommand(http.User.Subject(), workspaceId, workId,
             http.Request.ContentLength, http.Request.ContentType, http.Request.Body,
-            http.Request.Query["version"].LastOrDefault(), Project: project, ReleaseSchema: GamePackageManifest.ArtifactSchemaVersion), ct);
+            http.Request.Query["version"].LastOrDefault(), Project: project, ReleaseSchema: WorkPackageManifest.ArtifactSchemaVersion), ct);
         return Answer(result, http.Request.Path.Value!.TrimEnd('/'));
     }
 
@@ -111,10 +111,10 @@ public static class UploadEndpoints
             ? Results.Accepted($"{path}/{result.Value!.Id}", result.Value)
             : StudioProblems.For(result.Outcome);
 
-    private static async Task<IResult> Status(string workspaceId, Guid gameId, Guid uploadId, HttpContext http,
+    private static async Task<IResult> Status(string workspaceId, Guid workId, Guid uploadId, HttpContext http,
         IMediator mediator, CancellationToken ct)
     {
-        var upload = await mediator.Send(new GetUploadQuery(http.User.Subject(), workspaceId, gameId, uploadId),
+        var upload = await mediator.Send(new GetUploadQuery(http.User.Subject(), workspaceId, workId, uploadId),
             ct);
         return upload is null ? ApiProblems.NotFound() : Results.Ok(upload);
     }

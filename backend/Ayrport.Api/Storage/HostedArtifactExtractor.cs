@@ -33,11 +33,11 @@ public static class HostedArtifactExtractor
         var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         while (await tar.GetNextEntryAsync(cancellationToken: ct) is { } entry)
         {
-            if (++count > GamePackageInspector.MaxFiles + 1 ||
+            if (++count > WorkPackageInspector.MaxFiles + 1 ||
                 entry.EntryType is not (TarEntryType.RegularFile or TarEntryType.V7RegularFile) ||
                 !PackagePath.IsSafe(entry.Name) || folders.Contains(entry.Name) || !names.Add(entry.Name) ||
                 entry.DataStream is null || entry.Length < 0 ||
-                entry.Length > GamePackageInspector.MaxExpandedBytes + ProcessedOutputVerifier.MaxInventoryBytes - total)
+                entry.Length > WorkPackageInspector.MaxExpandedBytes + ProcessedOutputVerifier.MaxInventoryBytes - total)
                 throw new InvalidDataException("The processor output TAR is invalid.");
             for (var i = entry.Name.IndexOf('/'); i >= 0; i = entry.Name.IndexOf('/', i + 1))
             {

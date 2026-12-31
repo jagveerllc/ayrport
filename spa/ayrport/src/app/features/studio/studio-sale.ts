@@ -14,7 +14,7 @@ import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { formatMoney } from '@jagveerllc/platform/i18n';
 import { type Subscription, fromEvent } from 'rxjs';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
-import { WORDS, type StudioGame } from './studio-game';
+import { WORDS, type StudioWork } from './studio-work';
 import { StudioSellerStepsComponent } from './studio-seller-steps';
 
 /** Accounts' answer about the sale, or the tips, of a title. */
@@ -115,7 +115,7 @@ export class StudioSale {
   }
 
   private ask(body?: object): void {
-    const path = `/api/games/${encodeURIComponent(this.title)}/listing`;
+    const path = `/api/works/${encodeURIComponent(this.title)}/listing`;
     this.request?.unsubscribe();
     this.busy.set(true);
     this.error.set('');
@@ -190,7 +190,7 @@ export class StudioSale {
 })
 export class StudioSaleComponent {
   protected readonly store = inject(StudioSale);
-  readonly item = input.required<Pick<StudioGame, 'id' | 'paid' | 'price' | 'activeReleaseId'>>();
+  readonly item = input.required<Pick<StudioWork, 'id' | 'paid' | 'price' | 'activeReleaseId'>>();
   /** The version to publish: its review is done. */
   readonly activate = output<string>();
 

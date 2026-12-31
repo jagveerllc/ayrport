@@ -19,19 +19,19 @@ test.beforeEach(async ({ page }) => {
     if (path === '/api/config') return route.fulfill({ json: config() });
     if (path === '/api/jams') return route.fulfill({ json: { items: [], canManage: false } });
     if (path.endsWith('/usage')) return route.fulfill({
-      json: { games: 0, publishedGames: 0, retainedBytes: 0, deliveredBytesThisMonth: 0, limits: {} },
+      json: { works: 0, publishedWorks: 0, retainedBytes: 0, deliveredBytesThisMonth: 0, limits: {} },
     });
     if (path === '/api/explore') return route.fulfill({ json: { items: [], nextCursor: null } });
     if (path === '/api/workspaces') return route.fulfill({ json: teams });
     if (path.endsWith('/achievements')) return route.fulfill({ json: { total: 0, achievements: [] } });
-    if (path.startsWith('/api/games/') && !path.endsWith('/scores')) return route.fulfill({ json: card(path.split('/')[3]) });
-    if (path === '/api/games' || path.endsWith('/team-works')) return route.fulfill({ json: { items: [], nextCursor: null } });
+    if (path.startsWith('/api/works/') && !path.endsWith('/scores')) return route.fulfill({ json: card(path.split('/')[3]) });
+    if (path === '/api/works' || path.endsWith('/team-works')) return route.fulfill({ json: { items: [], nextCursor: null } });
     return route.fulfill({ json: [] });
   });
 });
 
 test('Back and Forward show the list as it was left, without loading it again', async ({ page }) => {
-  await page.route('**/api/games?*', async (route) => {
+  await page.route('**/api/works?*', async (route) => {
     const second = new URL(route.request().url()).searchParams.get('cursor') === 'second';
     const items = Array.from({ length: second ? 4 : 24 }, (_, i) => card(String(i + (second ? 24 : 0))));
     await route.fulfill({ json: { items, nextCursor: second ? null : 'second' } });
@@ -53,7 +53,7 @@ test('Back and Forward show the list as it was left, without loading it again', 
 
   const requests: string[] = [];
   page.on('request', (request) => {
-    if (/api\/games\?|team-works/.test(request.url())) requests.push(request.url());
+    if (/api\/works\?|team-works/.test(request.url())) requests.push(request.url());
   });
   const seen = await goBack(page, () => ({
     title: document.title,
@@ -102,17 +102,17 @@ test('a list from before a workspace change never comes back, nor does its query
 
 test('failed private images retry with the same access path and Escape returns focus at 320px', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  const rendition = (size: string) => ({ url: '/api/games/one/media/shot/' + size + '?preview=true', width: 640, height: 360 });
+  const rendition = (size: string) => ({ url: '/api/works/one/media/shot/' + size + '?preview=true', width: 640, height: 360 });
   const image = {
     id: 'shot', public: false, kind: 'screenshot', altText: 'A blue planet',
     renditions: { thumb: rendition('thumb'), preview: rendition('preview'), full: rendition('full') },
   };
-  const art = { url: '/api/games/one/media/cover/full?preview=true', width: 640, height: 640 };
+  const art = { url: '/api/works/one/media/cover/full?preview=true', width: 640, height: 640 };
   const cover = { ...image, id: 'cover', kind: 'cover', altText: '', renditions: { thumb: art, preview: art, full: art } };
-  await page.route('**/api/games/one/media/cover/*', (route) => route.fulfill({ contentType: 'image/png', body: screenshot() }));
+  await page.route('**/api/works/one/media/cover/*', (route) => route.fulfill({ contentType: 'image/png', body: screenshot() }));
   const attempts: Record<string, number> = {};
-  await page.route('**/api/games/one?preview=true', (route) => route.fulfill({ json: { ...card('one'), media: { gallery: [cover, image] } } }));
-  await page.route('**/api/games/one/media/shot/*?preview=true', (route) => {
+  await page.route('**/api/works/one?preview=true', (route) => route.fulfill({ json: { ...card('one'), media: { gallery: [cover, image] } } }));
+  await page.route('**/api/works/one/media/shot/*?preview=true', (route) => {
     const size = new URL(route.request().url()).pathname.split('/').at(-1)!;
     attempts[size] = (attempts[size] ?? 0) + 1;
     if (size !== 'thumb' && attempts[size] === 1) return route.fulfill({ status: 404 });
@@ -135,7 +135,7 @@ test('failed private images retry with the same access path and Escape returns f
 });
 
 test('a long word in the name of a title stays whole on a phone', async ({ page }) => {
-  await page.route('**/api/games/one', (route) => route.fulfill({ json: { ...card('one'), title: 'Counterclockwise' } }));
+  await page.route('**/api/works/one', (route) => route.fulfill({ json: { ...card('one'), title: 'Counterclockwise' } }));
   await page.goto('/artifacts/one');
   const heading = page.getByRole('heading', { name: 'Counterclockwise', level: 1 });
   const lines = () => heading.evaluate(({ firstChild }) => {

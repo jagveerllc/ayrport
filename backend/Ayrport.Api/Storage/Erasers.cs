@@ -22,8 +22,8 @@ internal sealed class AccountEraser(IPlayerDataEraser player) : IAccountEraser
 internal sealed class WorkspaceEraser(AyrportDbContext db, TimeProvider clock) : ITeamEraser
 {
     public Task<IReadOnlyList<string>> ListAsync(string? after, int limit, CancellationToken ct) =>
-        GameTakedown.WorkspacesAsync(db, after, limit, ct);
+        WorkTakedown.WorkspacesAsync(db, after, limit, ct);
 
     public Task EraseAsync(string workspaceId, long? revision, CancellationToken ct) =>
-        GameTakedown.EraseWorkspaceAsync(db, workspaceId, clock.GetUtcNow(), ct);
+        WorkTakedown.EraseWorkspaceAsync(db, workspaceId, clock.GetUtcNow(), ct);
 }

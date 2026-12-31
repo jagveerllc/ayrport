@@ -16,7 +16,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using static Ayrport.Tests.Media.GameMediaApi;
+using static Ayrport.Tests.Media.WorkMediaApi;
 
 namespace Ayrport.Tests.Publishing;
 
@@ -26,23 +26,23 @@ public sealed class RemixGrantPostgresTests
     private const string Credit = "A. Author";
     private sealed record Status(Guid? ActiveGrantId, RemixOffer? Offer, string? SourcePreview);
 
-    internal static AyrportApiFactory Server(GameMediaApi api) => new(new()
+    internal static AyrportApiFactory Server(WorkMediaApi api) => new(new()
     {
         ["ConnectionStrings:Database"] = api.Services.GetRequiredService<IConfiguration>().GetConnectionString("Database"),
         ["Remixes:Enabled"] = "true", ["Projects:Enabled"] = "true",
         ["Storage:Mode"] = "local", ["Storage:Root"] = api.Root, ["Processing:Mode"] = "local",
-        ["GameDelivery:Enabled"] = "true"
+        ["WorkDelivery:Enabled"] = "true"
     }) { Accounts = api.Accounts };
 
     private static string Sha(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-    private static string PathFor(GameMediaApi api, Guid id, string? workspace = null) =>
-        $"/api/workspaces/{workspace ?? api.WorkspaceId}/games/{id}/remix";
+    private static string PathFor(WorkMediaApi api, Guid id, string? workspace = null) =>
+        $"/api/workspaces/{workspace ?? api.WorkspaceId}/works/{id}/remix";
 
-    internal static Task<Guid> SeedAsync(GameMediaApi api, string kit = "artifact-v1", string? workspace = null) => api.DbAsync(async db =>
+    internal static Task<Guid> SeedAsync(WorkMediaApi api, string kit = "artifact-v1", string? workspace = null) => api.DbAsync(async db =>
     {
         workspace ??= api.WorkspaceId;
-        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "River");
-        var release = await db.GameReleases.SingleAsync(r => r.GameId == id);
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "River");
+        var release = await db.WorkReleases.SingleAsync(r => r.WorkId == id);
         release.ArtifactJson = new ArtifactProfile("read", ["poem"], [], [], []).ToJson();
         // Eligible artifacts routinely exceed the eight-file limit of the retired kits.
         var extra = Enumerable.Range(1, 9).Select(i => new { path = $"chapter-{i}.txt", text = $"Chapter {i}" }).ToArray();
@@ -56,7 +56,7 @@ public sealed class RemixGrantPostgresTests
             });
         db.ProjectSources.Add(new ProjectSourceRecord
         {
-            Id = release.Id, ReleaseId = release.Id, GameId = id, Revision = Guid.NewGuid(), Compiler = "static-v1/full",
+            Id = release.Id, ReleaseId = release.Id, WorkId = id, Revision = Guid.NewGuid(), Compiler = "static-v1/full",
             Content = content, Bytes = Encoding.UTF8.GetByteCount(content), InputSha256 = Sha(content),
             OutputSha256 = release.Sha256
         });
@@ -68,13 +68,13 @@ public sealed class RemixGrantPostgresTests
             ReleaseId = release.Id, Path = "ayrport-game.json", Sha256 = Sha(release.ArtifactJson),
             Bytes = Encoding.UTF8.GetByteCount(release.ArtifactJson)
         });
-        var index = GameDeliveryConfig.LocalPath(api.Services, release.Id, "index.html");
+        var index = WorkDeliveryConfig.LocalPath(api.Services, release.Id, "index.html");
         Directory.CreateDirectory(Path.GetDirectoryName(index)!);
         await File.WriteAllTextAsync(index, Text);
         const string secret = """{"secret":"unsent draft"}""";
         db.WorkDrafts.Add(new WorkDraftRecord
         {
-            GameId = id, Revision = Guid.NewGuid(), Content = secret, Bytes = secret.Length, UpdatedAt = DateTimeOffset.UtcNow
+            WorkId = id, Revision = Guid.NewGuid(), Content = secret, Bytes = secret.Length, UpdatedAt = DateTimeOffset.UtcNow
         });
         await db.SaveChangesAsync();
         return id;
@@ -83,7 +83,7 @@ public sealed class RemixGrantPostgresTests
     private static object Approval(RemixOffer offer, bool rightsConfirmed = true, string credit = Credit) =>
         new { offer.ReleaseId, offer.Digest, offer.TermsVersion, offer.Terms, credit, rightsConfirmed };
 
-    internal static async Task<RemixOffer> GrantAsync(HttpClient owner, GameMediaApi api, Guid id, string? workspace = null)
+    internal static async Task<RemixOffer> GrantAsync(HttpClient owner, WorkMediaApi api, Guid id, string? workspace = null)
     {
         var path = PathFor(api, id, workspace);
         var preview = await owner.GetFromJsonAsync<Status>(path);
@@ -203,9 +203,9 @@ public sealed class RemixGrantPostgresTests
             Assert.Empty((await guest.GetFromJsonAsync<RemixOffer[]>("/api/remixes"))!);
             Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(review)).StatusCode);
         }
-        async Task Change(Action<GameRecord> change) => await api.DbAsync(async db =>
+        async Task Change(Action<WorkRecord> change) => await api.DbAsync(async db =>
         {
-            change(await db.Games.SingleAsync(g => g.Id == id));
+            change(await db.Works.SingleAsync(g => g.Id == id));
             await db.SaveChangesAsync();
         });
 
@@ -218,9 +218,9 @@ public sealed class RemixGrantPostgresTests
         await Refused();
         await Change(g => { g.HiddenAt = null; g.LiveSuitability = ContentRating.Mature; });
         await Refused();
-        await Change(g => { g.LiveSuitability = ContentRating.General; g.Audience = GameAudience.Unlisted; });
+        await Change(g => { g.LiveSuitability = ContentRating.General; g.Audience = WorkAudience.Unlisted; });
         await Refused();
-        await Change(g => { g.Audience = GameAudience.Public; g.IsPublished = false; });
+        await Change(g => { g.Audience = WorkAudience.Public; g.IsPublished = false; });
         await Refused();
         await Change(g => g.IsPublished = true);
         await api.DbAsync(db => db.HideAsync(api.WorkspaceId));
@@ -245,23 +245,23 @@ public sealed class RemixGrantPostgresTests
         var next = Guid.NewGuid();
         await api.DbAsync(async db =>
         {
-            var prior = await db.ProjectSources.SingleAsync(p => p.GameId == id);
-            var stored = await db.GameReleases.SingleAsync(r => r.Id == prior.ReleaseId);
+            var prior = await db.ProjectSources.SingleAsync(p => p.WorkId == id);
+            var stored = await db.WorkReleases.SingleAsync(r => r.Id == prior.ReleaseId);
             var now = DateTimeOffset.UtcNow;
             var digest = Sha(prior.Content + "/repack");
-            db.GameReleases.Add(new GameReleaseRecord
+            db.WorkReleases.Add(new WorkReleaseRecord
             {
-                Id = next, GameId = id, IsValidated = true, ValidatedAt = now, CreatedAt = now, Sha256 = digest,
+                Id = next, WorkId = id, IsValidated = true, ValidatedAt = now, CreatedAt = now, Sha256 = digest,
                 StorageKey = $"releases/{next:N}", ArtifactJson = stored.ArtifactJson
             });
             db.ProjectSources.Add(new ProjectSourceRecord
             {
-                Id = next, ReleaseId = next, GameId = id, Revision = Guid.NewGuid(), Compiler = prior.Compiler,
+                Id = next, ReleaseId = next, WorkId = id, Revision = Guid.NewGuid(), Compiler = prior.Compiler,
                 Content = prior.Content, Bytes = prior.Bytes, InputSha256 = prior.InputSha256, OutputSha256 = digest
             });
             foreach (var file in await db.ReleaseFiles.Where(f => f.ReleaseId == stored.Id).ToArrayAsync())
                 db.ReleaseFiles.Add(new ReleaseFileRecord { ReleaseId = next, Path = file.Path, Sha256 = file.Sha256, Bytes = file.Bytes });
-            var index = GameDeliveryConfig.LocalPath(api.Services, next, "index.html");
+            var index = WorkDeliveryConfig.LocalPath(api.Services, next, "index.html");
             Directory.CreateDirectory(Path.GetDirectoryName(index)!);
             await File.WriteAllTextAsync(index, Text);
             await db.SaveChangesAsync();
@@ -295,7 +295,7 @@ public sealed class RemixGrantPostgresTests
     }
 
     [PostgresFact]
-    public async Task Game_manifest_requires_a_bound_buildable_snapshot_with_no_attachments()
+    public async Task Work_manifest_requires_a_bound_buildable_snapshot_with_no_attachments()
     {
         await using var api = await StartAsync();
         await using var server = Server(api);
@@ -303,7 +303,7 @@ public sealed class RemixGrantPostgresTests
         using var owner = host.CreateClient();
         using var guest = server.CreateClient();
 
-        var upload = await api.CreateGameAsync(GameAudience.Public, published: true);
+        var upload = await api.CreateWorkAsync(WorkAudience.Public, published: true);
         Assert.Null((await owner.GetFromJsonAsync<Status>(PathFor(api, upload)))!.Offer);
         foreach (var kit in new[] { "artifact-v1" })
         {
@@ -316,9 +316,9 @@ public sealed class RemixGrantPostgresTests
             var json = await guest.GetStringAsync(review);
             foreach (var secret in new[] { "privateBundle", "unsent draft", "\"seed\":" }) Assert.DoesNotContain(secret, json);
 
-            var project = await api.DbAsync(db => db.ProjectSources.SingleAsync(s => s.GameId == id));
+            var project = await api.DbAsync(db => db.ProjectSources.SingleAsync(s => s.WorkId == id));
             async Task Replace(string content, string compiler, string input) => await api.DbAsync(db =>
-                db.ProjectSources.Where(s => s.GameId == id).ExecuteUpdateAsync(set => set
+                db.ProjectSources.Where(s => s.WorkId == id).ExecuteUpdateAsync(set => set
                     .SetProperty(s => s.Content, content).SetProperty(s => s.InputSha256, input).SetProperty(s => s.Compiler, compiler)));
             var unrelated = JsonSerializer.Deserialize<System.Text.Json.Nodes.JsonObject>(project.Content)!;
             unrelated["files"]![0]!["text"] = "Mutated";
@@ -337,7 +337,7 @@ public sealed class RemixGrantPostgresTests
             await api.DbAsync(async db =>
             {
                 var file = Guid.NewGuid();
-                db.WorkDraftFiles.Add(new WorkDraftFileRecord { Id = file, GameId = id, Sha256 = Sha("private"), Bytes = 7, Stored = true });
+                db.WorkDraftFiles.Add(new WorkDraftFileRecord { Id = file, WorkId = id, Sha256 = Sha("private"), Bytes = 7, Stored = true });
                 db.ProjectSourceFiles.Add(new ProjectSourceFileRecord { SourceId = project.Id, FileId = file });
                 await db.SaveChangesAsync();
             });

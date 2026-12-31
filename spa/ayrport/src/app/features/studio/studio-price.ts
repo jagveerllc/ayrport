@@ -1,6 +1,6 @@
 import { Component, computed, inject, input, model } from '@angular/core';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
-import { type Audience, WORDS, audienceText, type StudioGame } from './studio-game';
+import { type Audience, WORDS, audienceText, type StudioWork } from './studio-work';
 import { StudioSale, dollars, priceCents } from './studio-sale';
 import { StudioSellerStepsComponent } from './studio-seller-steps';
 
@@ -94,7 +94,7 @@ export class StudioPriceComponent {
   private readonly workspaces = inject(WorkspaceService);
   protected readonly sale = inject(StudioSale);
   readonly item =
-    input.required<Pick<StudioGame, 'paid' | 'price' | 'creatorSales' | 'isPublished'>>();
+    input.required<Pick<StudioWork, 'paid' | 'price' | 'creatorSales' | 'isPublished'>>();
   readonly disabled = input(false);
   /** What the sale of it still misses, when the page can tell. */
   readonly missing = input('');

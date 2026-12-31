@@ -9,7 +9,7 @@ import { Dialog } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { Instance } from '@/core/instance';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
-import { studioPath } from '../studio/studio-game';
+import { studioPath } from '../studio/studio-work';
 import { RemixOffer, type Offer } from './offer';
 
 @Component({

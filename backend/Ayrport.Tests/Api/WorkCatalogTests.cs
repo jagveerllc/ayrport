@@ -25,18 +25,18 @@ public sealed class WorkCatalogTests
         var workspace = people.Accounts.Team("works", "curator");
         await using var db = people.Db();
         people.Accounts.Publish(workspace);
-        var hidden = await PlayableGames.SeedAsync(db, workspace, GameAudience.Private, title: "Secret");
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Waves");
-        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Tides");
-        db.GameReleases.Local.Single(r => r.GameId == id).ArtifactJson =
+        var hidden = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Private, title: "Secret");
+        var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Waves");
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Tides");
+        db.WorkReleases.Local.Single(r => r.WorkId == id).ArtifactJson =
             new ArtifactProfile("read", ["poem"], [], [], []).ToJson();
-        var tides = await db.Games.SingleAsync(g => g.Id == id);
+        var tides = await db.Works.SingleAsync(g => g.Id == id);
         tides.Tags = ["shore"];
         tides.GoLive();
         await db.SaveChangesAsync();
         var list = $"/api/makers/{workspace}/works";
         var cards = (await guest.GetFromJsonAsync<JsonElement>(list)).GetProperty("items");
-        Assert.Equal([id, game], cards.EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).ToArray());
+        Assert.Equal([id, work], cards.EnumerateArray().Select(c => c.GetProperty("id").GetGuid()).ToArray());
         Assert.DoesNotContain("turns", cards.GetRawText());
         var poems = await guest.GetFromJsonAsync<JsonElement>(list + "?q=shore");
         Assert.Equal(1, poems.GetProperty("items").GetArrayLength());
@@ -45,7 +45,7 @@ public sealed class WorkCatalogTests
         Assert.Equal(HttpStatusCode.BadRequest, (await guest.GetAsync(list + "?cursor=v1.games")).StatusCode);
         var collection = $"/api/collections/{Guid.NewGuid()}";
         var draft = new { title = "Coast", revision = 0, visibility = "private", coverId = id,
-            items = new[] { new { id, note = "Retreating tide" }, new { id = game, note = "A wave" } } };
+            items = new[] { new { id, note = "Retreating tide" }, new { id = work, note = "A wave" } } };
         (await owner.PutAsJsonAsync(collection, draft)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync(collection)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await owner.PutAsJsonAsync(collection, draft)).StatusCode);
@@ -56,13 +56,13 @@ public sealed class WorkCatalogTests
         (await owner.PutAsJsonAsync($"/api/bookmarks/{id}", new {})).EnsureSuccessStatusCode();
         Assert.Contains("Tides", await owner.GetStringAsync("/api/bookmarks"));
         Assert.DoesNotContain("Tides", await other.GetStringAsync("/api/bookmarks"));
-        await db.Games.Where(x => x.Id == id).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
+        await db.Works.Where(x => x.Id == id).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
         var reduced = await guest.GetStringAsync(collection);
         Assert.DoesNotContain("Retreating tide", reduced);
         Assert.DoesNotContain(id.ToString(), reduced);
         Assert.DoesNotContain("Tides", await owner.GetStringAsync("/api/bookmarks"));
         var remaining = (await guest.GetFromJsonAsync<JsonElement>(list)).GetProperty("items");
-        Assert.Equal(game, remaining.EnumerateArray().Single().GetProperty("id").GetGuid());
+        Assert.Equal(work, remaining.EnumerateArray().Single().GetProperty("id").GetGuid());
         (await owner.DeleteAsync(collection)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(collection)).StatusCode);
     }
@@ -83,32 +83,32 @@ public sealed class WorkCatalogTests
         people.Accounts.Publish(team);
         people.Accounts.Publish(other);
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, team, GameAudience.Team, title: "Waves");
-        var story = await PlayableGames.SeedAsync(db, team, GameAudience.Team, title: "Winter", rating: new("mature", "Bereavement"));
-        var poem = await PlayableGames.SeedAsync(db, team, GameAudience.Team, title: "Tides");
-        db.GameReleases.Local.Single(r => r.GameId == poem).ArtifactJson =
+        var work = await PlayableWorks.SeedAsync(db, team, WorkAudience.Team, title: "Waves");
+        var story = await PlayableWorks.SeedAsync(db, team, WorkAudience.Team, title: "Winter", rating: new("mature", "Bereavement"));
+        var poem = await PlayableWorks.SeedAsync(db, team, WorkAudience.Team, title: "Tides");
+        db.WorkReleases.Local.Single(r => r.WorkId == poem).ArtifactJson =
             new ArtifactProfile("read", ["poem"], [], [], []).ToJson();
-        var open = await PlayableGames.SeedAsync(db, team, GameAudience.Public, title: "Dawn");
-        await PlayableGames.SeedAsync(db, team, GameAudience.Private, title: "Draft");
-        await PlayableGames.SeedAsync(db, team, GameAudience.Team, published: false, title: "Offline");
-        await PlayableGames.SeedAsync(db, other, GameAudience.Team, title: "Of another Team");
+        var open = await PlayableWorks.SeedAsync(db, team, WorkAudience.Public, title: "Dawn");
+        await PlayableWorks.SeedAsync(db, team, WorkAudience.Private, title: "Draft");
+        await PlayableWorks.SeedAsync(db, team, WorkAudience.Team, published: false, title: "Offline");
+        await PlayableWorks.SeedAsync(db, other, WorkAudience.Team, title: "Of another Team");
         var path = $"/api/workspaces/{team}/team-works";
         async Task<JsonElement[]> List(string query = "") =>
             (await viewer.GetFromJsonAsync<JsonElement>(path + query)).GetProperty("items").EnumerateArray().ToArray();
         async Task<Guid[]> Ids(string query) => (await List(query)).Select(c => c.GetProperty("id").GetGuid()).ToArray();
 
         var all = await List();
-        Assert.Equivalent(new[] { game, story, poem }, all.Select(c => c.GetProperty("id").GetGuid()), strict: true);
+        Assert.Equivalent(new[] { work, story, poem }, all.Select(c => c.GetProperty("id").GetGuid()), strict: true);
         // A title with mature themes shows its name and its notes.
         var notice = all.Single(c => c.GetProperty("id").GetGuid() == story);
         Assert.Equal(("Winter", "", "Bereavement"), (notice.GetProperty("title").GetString(),
             notice.GetProperty("description").GetString(), notice.GetProperty("contentNotes").GetString()));
         Assert.Equal([poem], await Ids("?category=poem"));
-        Assert.Equal([game], await Ids("?q=wav"));
+        Assert.Equal([work], await Ids("?q=wav"));
         Assert.Empty(await Ids("?mobile=true"));
-        await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(s => s.SetProperty(g => g.LiveMobileFriendly, true));
-        Assert.Equal([game], await Ids("?mobile=true"));
-        (await viewer.GetAsync($"/api/games/{poem}")).EnsureSuccessStatusCode();
+        await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(s => s.SetProperty(g => g.LiveMobileFriendly, true));
+        Assert.Equal([work], await Ids("?mobile=true"));
+        (await viewer.GetAsync($"/api/works/{poem}")).EnsureSuccessStatusCode();
 
         // No public list has them, and the Team's list is only for its members.
         foreach (var client in new[] { viewer, guest })
@@ -127,7 +127,7 @@ public sealed class WorkCatalogTests
         await using var db = people.Db();
         people.Accounts.Publish(maker);
         List<Guid> made = [];
-        for (var i = 0; i < 26; i++) made.Add(await PlayableGames.SeedAsync(db, maker, GameAudience.Public));
+        for (var i = 0; i < 26; i++) made.Add(await PlayableWorks.SeedAsync(db, maker, WorkAudience.Public));
         async Task<(Guid[] Ids, string? Next)> Fetch(string query)
         {
             var page = await guest.GetFromJsonAsync<JsonElement>($"/api/makers/{maker}/works{query}");
@@ -138,7 +138,7 @@ public sealed class WorkCatalogTests
         var (first, next) = await Fetch("");
         Assert.Equal(24, first.Length);
         // The next page is of the list as it was, whatever was published since.
-        await PlayableGames.SeedAsync(db, maker, GameAudience.Public);
+        await PlayableWorks.SeedAsync(db, maker, WorkAudience.Public);
         var (last, end) = await Fetch("?cursor=" + next);
         Assert.Equal((made.Order(), null), (first.Concat(last).Order(), end), (a, b) => a.Item1.SequenceEqual(b.Item1) && a.Item2 == b.Item2);
     }

@@ -23,11 +23,11 @@ public sealed class RemixCopyPostgresTests
     [PostgresFact]
     public async Task One_private_copy_per_accepted_release_preserves_only_the_reviewed_subset()
     {
-        await using var api = await GameMediaApi.StartAsync();
+        await using var api = await WorkMediaApi.StartAsync();
         var workspace = api.Accounts.Team("studio", Editor);
         api.Accounts.Publish(workspace);
         await using var server = Server(api);
-        await using var original = server.WithWebHostBuilder(b => b.UseTestSubject(GameMediaApi.Owner));
+        await using var original = server.WithWebHostBuilder(b => b.UseTestSubject(WorkMediaApi.Owner));
         await using var other = server.WithWebHostBuilder(b => b.UseTestSubject(Editor));
         using var owner = original.CreateClient();
         using var recipient = other.CreateClient();
@@ -47,36 +47,36 @@ public sealed class RemixCopyPostgresTests
                 (await recipient.PostAsJsonAsync(path, accept with { Digest = new string('0', 64) })).StatusCode);
             var pending = await Task.WhenAll(recipient.PostAsJsonAsync(path, accept), recipient.PostAsJsonAsync(path, accept));
             foreach (var response in pending) response.EnsureSuccessStatusCode();
-            var made = await pending[0].Content.ReadFromJsonAsync<GameDraft>(GameMediaApi.Json);
-            var copy = (await pending[1].Content.ReadFromJsonAsync<GameDraft>(GameMediaApi.Json))!;
+            var made = await pending[0].Content.ReadFromJsonAsync<NewWork>(WorkMediaApi.Json);
+            var copy = (await pending[1].Content.ReadFromJsonAsync<NewWork>(WorkMediaApi.Json))!;
             Assert.Equal(copy.Id, made!.Id);
             Assert.NotEqual(source, copy.Id);
-            Assert.Equal(GameAudience.Private, copy.Audience);
+            Assert.Equal(WorkAudience.Private, copy.Audience);
             Assert.False(copy.IsPublished || copy.Paid || copy.HasValidatedRelease);
             Assert.Equal(workspace, copy.WorkspaceId);
             await api.DbAsync(async db =>
             {
                 var link = await db.RemixCopies.SingleAsync(c => c.RequestId == accept.requestId);
-                Assert.Equal(copy.Id, link.GameId);
-                Assert.Equal(source, link.SourceGameId);
+                Assert.Equal(copy.Id, link.WorkId);
+                Assert.Equal(source, link.SourceWorkId);
                 Assert.Equal(offer.Credit, link.Credit);
                 Assert.Equal(offer.Terms, link.Terms);
                 Assert.Equal(offer.Components, link.Components);
-                var draft = await db.WorkDrafts.SingleAsync(d => d.GameId == copy.Id);
+                var draft = await db.WorkDrafts.SingleAsync(d => d.WorkId == copy.Id);
                 Assert.Null(draft.ReleaseId);
                 Assert.DoesNotContain(api.WorkspaceId, draft.Content);
                 Assert.DoesNotContain(source.ToString(), draft.Content);
                 var document = JsonSerializer.Deserialize<JsonElement>(draft.Content);
                 Assert.True(StarterContent.Valid(document));
-                Assert.False(await db.GameReleases.AnyAsync(r => r.GameId == copy.Id));
+                Assert.False(await db.WorkReleases.AnyAsync(r => r.WorkId == copy.Id));
             });
             Assert.Equal(HttpStatusCode.Conflict,
                 (await recipient.PostAsJsonAsync(path, accept with { title = "A different title" })).StatusCode);
             // Retirement prevents a fresh acceptance without confiscating or duplicating an earlier one.
-            await api.DbAsync(db => new GameRetirement(db).RetireAsync(source, DateTimeOffset.UtcNow));
+            await api.DbAsync(db => new WorkRetirement(db).RetireAsync(source, DateTimeOffset.UtcNow));
             var replay = await recipient.PostAsJsonAsync(path, accept);
             replay.EnsureSuccessStatusCode();
-            Assert.Equal(copy.Id, (await replay.Content.ReadFromJsonAsync<GameDraft>(GameMediaApi.Json))!.Id);
+            Assert.Equal(copy.Id, (await replay.Content.ReadFromJsonAsync<NewWork>(WorkMediaApi.Json))!.Id);
             Assert.Equal(HttpStatusCode.NotFound,
                 (await recipient.PostAsJsonAsync(path, accept with { requestId = Guid.NewGuid() })).StatusCode);
         }
@@ -85,13 +85,13 @@ public sealed class RemixCopyPostgresTests
     [PostgresFact]
     public async Task Account_erasure_cannot_scrub_an_offer_during_the_destination_recheck()
     {
-        await using var api = await GameMediaApi.StartAsync();
+        await using var api = await WorkMediaApi.StartAsync();
         await using var server = Server(api);
-        await using var host = server.WithWebHostBuilder(b => b.UseTestSubject(GameMediaApi.Owner));
+        await using var host = server.WithWebHostBuilder(b => b.UseTestSubject(WorkMediaApi.Owner));
         using var owner = host.CreateClient();
         var offer = await GrantAsync(owner, api, await SeedAsync(api));
         var grant = offer.GrantId!.Value;
-        var deletion = new PlayerDataScope(GameMediaApi.Owner, null, AccountDeleted: true);
+        var deletion = new PlayerDataScope(WorkMediaApi.Owner, null, AccountDeleted: true);
         await using var scope = host.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
         var sources = scope.ServiceProvider.GetRequiredService<RemixSources>();
@@ -116,11 +116,11 @@ public sealed class RemixCopyPostgresTests
     [PostgresFact]
     public async Task Withdrawal_serializes_against_a_copy_and_only_stops_later_creations()
     {
-        await using var api = await GameMediaApi.StartAsync();
+        await using var api = await WorkMediaApi.StartAsync();
         var workspace = api.Accounts.Team("receiver", Editor);
         api.Accounts.Publish(workspace);
         await using var server = Server(api);
-        await using var original = server.WithWebHostBuilder(b => b.UseTestSubject(GameMediaApi.Owner));
+        await using var original = server.WithWebHostBuilder(b => b.UseTestSubject(WorkMediaApi.Owner));
         await using var other = server.WithWebHostBuilder(b => b.UseTestSubject(Editor));
         using var owner = original.CreateClient();
         using var editor = other.CreateClient();
@@ -130,27 +130,27 @@ public sealed class RemixCopyPostgresTests
         var target = $"/api/workspaces/{workspace}/remixes";
         var race = await Task.WhenAll(
             editor.PostAsJsonAsync(target, request),
-            owner.DeleteAsync($"/api/workspaces/{api.WorkspaceId}/games/{source}/remix?grantId={offer.GrantId}"));
+            owner.DeleteAsync($"/api/workspaces/{api.WorkspaceId}/works/{source}/remix?grantId={offer.GrantId}"));
         race[1].EnsureSuccessStatusCode();
         Assert.True(race[0].StatusCode is HttpStatusCode.Created or HttpStatusCode.NotFound);
         Assert.Equal(HttpStatusCode.NotFound, (await editor.PostAsJsonAsync(target, request with { requestId = Guid.NewGuid() })).StatusCode);
         var expected = race[0].StatusCode == HttpStatusCode.Created ? 1 : 0;
         await api.DbAsync(async db =>
         {
-            Assert.Equal(expected, await db.Games.CountAsync(g => g.WorkspaceId == workspace));
+            Assert.Equal(expected, await db.Works.CountAsync(g => g.WorkspaceId == workspace));
             Assert.Equal(expected, await db.RemixCopies.CountAsync(c => c.WorkspaceId == workspace));
-            Assert.Equal(expected, await db.WorkDrafts.CountAsync(d => db.Games.Any(g => g.WorkspaceId == workspace && g.Id == d.GameId)));
+            Assert.Equal(expected, await db.WorkDrafts.CountAsync(d => db.Works.Any(g => g.WorkspaceId == workspace && g.Id == d.WorkId)));
         });
     }
 
     [PostgresFact]
     public async Task The_destination_must_have_room_and_a_current_editor_even_on_retry()
     {
-        await using var api = await GameMediaApi.StartAsync();
-        var workspace = api.Accounts.Team("quota", GameMediaApi.Owner, (Editor, WorkspaceRole.Admin));
+        await using var api = await WorkMediaApi.StartAsync();
+        var workspace = api.Accounts.Team("quota", WorkMediaApi.Owner, (Editor, WorkspaceRole.Admin));
         api.Accounts.Publish(workspace, limits: new() { ["games"] = 1 });
         await using var server = Server(api);
-        await using var original = server.WithWebHostBuilder(b => b.UseTestSubject(GameMediaApi.Owner));
+        await using var original = server.WithWebHostBuilder(b => b.UseTestSubject(WorkMediaApi.Owner));
         await using var other = server.WithWebHostBuilder(b => b.UseTestSubject(Editor));
         using var owner = original.CreateClient();
         using var editor = other.CreateClient();

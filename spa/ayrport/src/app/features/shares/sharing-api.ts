@@ -12,7 +12,7 @@ import type {
 } from '@/api/types';
 
 /**
- * People shares and invitations to play a game, for the game's editors and for recipients. The pages show
+ * People shares and invitations to play a work, for the work's editors and for recipients. The pages show
  * why a list or an invitation failed; answering an invitation leaves that to the shared error toast.
  */
 @Injectable({ providedIn: 'root' })

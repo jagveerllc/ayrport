@@ -295,7 +295,7 @@
               "minimum": 1,
               "maximum": 3650
             },
-            "hiddenGamesDays": {
+            "hiddenWorksDays": {
               "type": [
                 "integer",
                 "null"
@@ -1338,7 +1338,7 @@
         }
       ]
     },
-    "gameContent": {
+    "workContent": {
       "type": "object",
       "additionalProperties": false,
       "properties": {

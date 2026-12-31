@@ -2,7 +2,7 @@
 // the browser's sign-in belongs to the chatbot.
 import type { Api } from './api.ts';
 import { APP } from './env.ts';
-import { unique } from './games.ts';
+import { unique } from './works.ts';
 
 /** What the save tools and ayrport_upload_status answer. */
 export type Saved = {

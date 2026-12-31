@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { config, signedIn } from '../../lib/browser-app.ts';
 
 const origin = 'https://game.example.test';
-const game = { id: 'orbit', slug: 'orbit', title: 'Orbit', displayMode: 'wide' };
+const work = { id: 'orbit', slug: 'orbit', title: 'Orbit', displayMode: 'wide' };
 const launch = {
   contentOrigin: origin, embedUrl: origin + '/index.html#ticket=ticket', bridgeNonce: '1'.repeat(32),
   expiresAt: '2040-01-01T00:00:00Z', canSave: true,
@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
   await signedIn(page);
   const responses: Record<string, unknown> = {
     '/api/config': config(),
-    '/api/games/orbit': game, '/api/games/orbit/launch': launch,
+    '/api/works/orbit': work, '/api/works/orbit/launch': launch,
   };
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -38,15 +38,15 @@ test.beforeEach(async ({ page }) => {
 
 async function fillsScreen(page: Page, width: number, height: number) {
   await page.setViewportSize({ width, height });
-  await expect.poll(() => page.getByTestId('game-frame').boundingBox())
+  await expect.poll(() => page.getByTestId('work-frame').boundingBox())
     .toEqual({ x: 0, y: 0, width, height });
 }
 
 test('the canvas gets the first key after an illustrated launch without clicking the game', async ({ page }) => {
   const image = { url: '/cover.svg', width: 160, height: 90 };
   const cover = { kind: 'illustration', public: true, renditions: { full: image } };
-  await page.route('**/api/games/orbit', route => route.fulfill({
-    json: { ...game, media: { logo: null, gallery: [cover] } },
+  await page.route('**/api/works/orbit', route => route.fulfill({
+    json: { ...work, media: { logo: null, gallery: [cover] } },
   }));
   await page.route('**/cover.svg', route => route.fulfill({
     contentType: 'image/svg+xml',
@@ -71,7 +71,7 @@ test('the canvas gets the first key after an illustrated launch without clicking
       </script>`,
   }));
   await page.goto('/artifacts/orbit/open');
-  const coverArt = page.getByTestId('game-illustration');
+  const coverArt = page.getByTestId('work-illustration');
   const canvas = page.frameLocator('iframe').locator('canvas');
   await expect(coverArt).toBeVisible();
   // Godot focuses its canvas once, after downloading and before reporting ready.
@@ -88,7 +88,7 @@ test.describe('touch player', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   test('rotates and shows controls without moving the game or losing a turn', async ({ page }) => {
-    await page.route('**/api/games/orbit/saves/autosave', route => route.fulfill({
+    await page.route('**/api/works/orbit/saves/autosave', route => route.fulfill({
       json: { updatedAt: '2026-01-01T02:15:00Z', revision: '"1"' },
     }));
     await page.goto('/artifacts/orbit/open');
@@ -138,20 +138,20 @@ test.describe('touch player', () => {
     await page.addInitScript(() => {
       Object.defineProperty(Element.prototype, 'requestFullscreen', { value: undefined });
     });
-    await page.route('**/api/games/orbit/saves/autosave', route => route.fulfill({ status: 503, json: {} }));
+    await page.route('**/api/works/orbit/saves/autosave', route => route.fulfill({ status: 503, json: {} }));
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, bottom: 34 } });
     await page.goto('/artifacts/orbit/open');
     const tab = page.getByRole('button', { name: /Ayrport controls/ });
     await expect(tab).toBeVisible();
-    const frame = page.getByTestId('game-frame');
+    const frame = page.getByTestId('work-frame');
     await expect.poll(() => frame.boundingBox()).toEqual({ x: 0, y: 47, width: 390, height: 763 });
     await tab.tap();
     await page.getByRole('button', { name: 'Fullscreen', exact: true }).tap();
     await page.setViewportSize({ width: 844, height: 390 });
     await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 47, right: 47, bottom: 21 } });
     await expect.poll(() => frame.boundingBox()).toEqual({ x: 47, y: 0, width: 750, height: 369 });
-    // The game is drawn by a process of its own: a tap is lost until it has drawn the new size.
+    // The work is drawn by a process of its own: a tap is lost until it has drawn the new size.
     await expect.poll(() => page.frameLocator('iframe').locator('body').evaluate(() => new Promise(drawn =>
       requestAnimationFrame(() => requestAnimationFrame(() => drawn(innerWidth)))))).toBe(750);
     await page.touchscreen.tap(320, 150);
@@ -169,7 +169,7 @@ test.describe('touch player', () => {
 
 test('a desktop frame returns to its original size after a small window', async ({ page }) => {
   await page.goto('/artifacts/orbit/open');
-  const frame = page.getByTestId('game-frame');
+  const frame = page.getByTestId('work-frame');
   await expect(frame).toBeVisible();
   const initial = await frame.boundingBox();
   expect(initial!.width / initial!.height).toBeCloseTo(16 / 9, 1);
@@ -180,16 +180,16 @@ test('a desktop frame returns to its original size after a small window', async 
 
 test('the whole title is readable at every size, and a save never moves the game', async ({ page }) => {
   const title = 'Wick Against the Rain';
-  await page.route('**/api/games/orbit', route => route.fulfill({ json: { ...game, title } }));
+  await page.route('**/api/works/orbit', route => route.fulfill({ json: { ...work, title } }));
   let saved = () => {};
-  await page.route('**/api/games/orbit/saves/autosave', async (route) => {
+  await page.route('**/api/works/orbit/saves/autosave', async (route) => {
     if (route.request().method() !== 'GET') await new Promise<void>(resolve => { saved = resolve; });
     await route.fulfill({ json: { updatedAt: '2026-01-01T02:15:00Z', revision: '"1"' } });
   });
   await page.goto('/artifacts/orbit/open');
   const heading = page.getByRole('heading', { name: title });
   const status = page.getByTestId('save-status');
-  const frame = page.getByTestId('game-frame');
+  const frame = page.getByTestId('work-frame');
   await expect(status).toBeVisible();
   for (const [width, height] of [[1920, 970], [1440, 790], [1280, 720], [1366, 625], [1280, 590], [800, 900]]) {
     await page.setViewportSize({ width, height });
@@ -223,7 +223,7 @@ test.describe('the name on a phone', () => {
 
   test('is whole in the controls and above the original frame', async ({ page }) => {
     const title = 'Wick Against the Rain';
-    await page.route('**/api/games/orbit', route => route.fulfill({ json: { ...game, title } }));
+    await page.route('**/api/works/orbit', route => route.fulfill({ json: { ...work, title } }));
     await page.goto('/artifacts/orbit/open');
     const heading = page.getByRole('heading', { name: title });
     const whole = () => heading.evaluate(name => name.clientWidth > 0 && name.scrollWidth <= name.clientWidth);

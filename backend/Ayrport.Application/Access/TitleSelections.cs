@@ -15,7 +15,7 @@ using MediatR;
 namespace Ayrport.Application.Access;
 
 /// <summary>Only live metadata is eligible for a selection. An existing selection can always be withdrawn.</summary>
-public sealed record SelectionCandidate(GameSnapshot Game, string Title,
+public sealed record SelectionCandidate(WorkSnapshot Work, string Title,
     string Suitability, bool Featured, string Revision, Guid? ArtifactRelease = null)
 {
     public string? Evidence { get; init; }
@@ -41,7 +41,7 @@ public interface IAdministrationReceipts
     void Record(Guid requestId, string fingerprint, string revision);
 }
 
-public sealed record RelatedTitle(Guid GameId, Guid SourceGameId, Guid ReleaseId, string Credit, bool Held);
+public sealed record RelatedTitle(Guid WorkId, Guid SourceWorkId, Guid ReleaseId, string Credit, bool Held);
 
 public interface ITitleSelections
 {
@@ -57,7 +57,7 @@ public interface ITitleSelections
 /// can separately review hidden titles. Check the live gallery in the same way as direct selection.
 /// </summary>
 public sealed class SelectionEligibility(InstanceConfiguration instance, IWorkspaceEntitlements rights, IMakers makers,
-    IGameMediaRepository media, TimeProvider clock)
+    IWorkMediaRepository media, TimeProvider clock)
 {
     public async Task<IReadOnlyDictionary<Guid, string>> EligibleAsync(
         IReadOnlyList<SelectionCandidate> candidates, string subject, CancellationToken ct)
@@ -65,27 +65,27 @@ public sealed class SelectionEligibility(InstanceConfiguration instance, IWorksp
         var found = new Dictionary<Guid, string>();
         if (!instance.Enabled("discovery") || !instance.Enabled("delivery")) return found;
         var published = candidates.Where(c =>
-            c.Game is { Audience: GameAudience.Public, IsPublished: true, IsHidden: false, HasValidatedRelease: true } &&
+            c.Work is { Audience: WorkAudience.Public, IsPublished: true, IsHidden: false, HasValidatedRelease: true } &&
             c.Suitability == ContentRating.General).ToList();
         if (published.Count == 0) return found;
-        var workspaces = published.Select(c => c.Game.WorkspaceId).Distinct().ToArray();
+        var workspaces = published.Select(c => c.Work.WorkspaceId).Distinct().ToArray();
         var state = await rights.GetManyAsync(workspaces, ct);
         var seen = await makers.FindAsync(workspaces, subject, ct);
-        var pictures = await media.ListLiveAsync(published.Select(c => c.Game.Id).ToArray(), ct);
+        var pictures = await media.ListLiveAsync(published.Select(c => c.Work.Id).ToArray(), ct);
         foreach (var candidate in published)
         {
-            var game = candidate.Game;
-            if (seen.GetValueOrDefault(game.WorkspaceId) is not { ForEveryone: true } maker ||
-                GameAccess.CanPlay(game, state.GetValueOrDefault(game.WorkspaceId),
+            var work = candidate.Work;
+            if (seen.GetValueOrDefault(work.WorkspaceId) is not { ForEveryone: true } maker ||
+                WorkAccess.CanPlay(work, state.GetValueOrDefault(work.WorkspaceId),
                     new PlayerContext(subject, null, null, SeesMaker: true), clock.GetUtcNow()) != AccessDecision.Allowed ||
-                !HasPicture(pictures[game.Id])) continue;
-            found[game.Id] = maker.Profile.Name ?? "@" + maker.Profile.Handle;
+                !HasPicture(pictures[work.Id])) continue;
+            found[work.Id] = maker.Profile.Name ?? "@" + maker.Profile.Handle;
         }
         return found;
     }
 
-    internal static bool HasPicture(IReadOnlyList<GameMediaItem> pictures) =>
-        GameMediaViews.Game(pictures, (_, _) => "", isPublic: true).Gallery.Count > 0;
+    internal static bool HasPicture(IReadOnlyList<WorkMediaItem> pictures) =>
+        WorkMediaViews.Work(pictures, (_, _) => "", isPublic: true).Gallery.Count > 0;
 }
 
 public sealed record SelectionItem(Guid Id, string Revision, IReadOnlyDictionary<string, string> Values, string[] Actions);
@@ -127,10 +127,10 @@ public sealed class ListSelectionsQueryHandler(AdministrationAccess administrati
             var eligible = await eligibility.EligibleAsync(page, request.Subject, cancellationToken);
             foreach (var row in page)
             {
-                after = row.Game.Id;
-                var available = eligible.TryGetValue(row.Game.Id, out var maker);
+                after = row.Work.Id;
+                var available = eligible.TryGetValue(row.Work.Id, out var maker);
                 if (!available && (!row.Featured || query.Length > 0)) continue;
-                items.Add(new(row.Game.Id, row.Revision, new Dictionary<string, string>
+                items.Add(new(row.Work.Id, row.Revision, new Dictionary<string, string>
                 {
                     ["title"] = available ? row.Title : "Unavailable title",
                     ["maker"] = maker ?? "",
@@ -154,13 +154,13 @@ public sealed class ListSelectionsQueryHandler(AdministrationAccess administrati
         if (!Guid.TryParseExact(query, "N", out var title) && !Guid.TryParseExact(query, "D", out title))
             return new([], null);
         var rows = await store.RelatedAsync(title, after, PageSize + 1, ct);
-        var items = rows.Take(PageSize).Select(row => new SelectionItem(row.GameId, "remix", new Dictionary<string, string>
+        var items = rows.Take(PageSize).Select(row => new SelectionItem(row.WorkId, "remix", new Dictionary<string, string>
         {
-            ["title"] = TitleBinding.Resource(row.GameId), ["maker"] = row.Credit,
-            ["status"] = $"{(row.Held ? "Held" : "Remix")} of {row.SourceGameId:D} · release {row.ReleaseId:D}",
+            ["title"] = TitleBinding.Resource(row.WorkId), ["maker"] = row.Credit,
+            ["status"] = $"{(row.Held ? "Held" : "Remix")} of {row.SourceWorkId:D} · release {row.ReleaseId:D}",
             ["retiredAt"] = ""
         }, [])).ToList();
-        return new(items, rows.Count > PageSize ? rows[PageSize - 1].GameId.ToString("N") : null);
+        return new(items, rows.Count > PageSize ? rows[PageSize - 1].WorkId.ToString("N") : null);
     }
 
     private async Task<ListPage<SelectionItem>> RetiredAsync(string query, RetiredTitle? after, CancellationToken ct)

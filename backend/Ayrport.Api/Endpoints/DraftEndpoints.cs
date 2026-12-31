@@ -10,11 +10,11 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Ayrport.Api.Endpoints;
 
-/// <summary><c>PUT /api/workspaces/{workspaceId}/games/{gameId}/draft</c>'s body.</summary>
+/// <summary><c>PUT /api/workspaces/{workspaceId}/works/{workId}/draft</c>'s body.</summary>
 public sealed record SaveDraftBody(JsonElement Content, Guid? ReleaseId, Guid? Revision, IReadOnlyList<string>? Files);
 
 /// <summary>
-/// <c>POST /api/workspaces/{workspaceId}/games/{gameId}/draft/assistant</c>'s body. <paramref name="Model"/> is one of
+/// <c>POST /api/workspaces/{workspaceId}/works/{workId}/draft/assistant</c>'s body. <paramref name="Model"/> is one of
 /// <c>settings.ai.models</c> of <c>/api/config</c>, or null for the default.
 /// </summary>
 public sealed record AssistantBody(Guid Revision, string ReleaseRevision, string Brief, IReadOnlyList<AssistantSelection> Files,
@@ -30,28 +30,28 @@ public static class DraftEndpoints
 
     public static void Map(WebApplication app)
     {
-        var draft = app.MapGroup("/api/workspaces/{workspaceId}/games/{gameId:guid}/draft").RequireAuthorization();
-        app.MapGet("/api/workspaces/{workspaceId}/games/{gameId:guid}/releases/{releaseId:guid}/source",
-            async (string workspaceId, Guid gameId, Guid releaseId, HttpContext http, IMediator mediator, CancellationToken ct) =>
+        var draft = app.MapGroup("/api/workspaces/{workspaceId}/works/{workId:guid}/draft").RequireAuthorization();
+        app.MapGet("/api/workspaces/{workspaceId}/works/{workId:guid}/releases/{releaseId:guid}/source",
+            async (string workspaceId, Guid workId, Guid releaseId, HttpContext http, IMediator mediator, CancellationToken ct) =>
             {
                 if (http.User.AgentId() != null || http.User.IsKey()) return ApiProblems.NotFound();
-                var source = await mediator.Send(new GetProjectSource(http.User.Subject(), workspaceId, gameId, releaseId), ct);
+                var source = await mediator.Send(new GetProjectSource(http.User.Subject(), workspaceId, workId, releaseId), ct);
                 if (source == null) return ApiProblems.NotFound();
                 DownloadHeaders(http.Response.Headers, "attachment; filename=project.json");
                 return Results.Ok(source);
             }).RequireAuthorization().LimitPackageDownloads();
-        draft.MapGet("/assistant", async (string workspaceId, Guid gameId, HttpContext http, IMediator mediator, CancellationToken ct) =>
+        draft.MapGet("/assistant", async (string workspaceId, Guid workId, HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "private, no-store";
-            return await mediator.Send(new OffersAssistantQuery(http.User.Subject(), workspaceId, gameId), ct) is { } enabled
+            return await mediator.Send(new OffersAssistantQuery(http.User.Subject(), workspaceId, workId), ct) is { } enabled
                 ? Results.Ok(new AssistantOffer(enabled, DraftAssistant.MaxFiles, DraftAssistant.MaxCharacters))
                 : ApiProblems.NotFound();
         }).LimitEdits();
-        draft.MapPost("/assistant", async (string workspaceId, Guid gameId, AssistantBody body, HttpContext http, IMediator mediator,
+        draft.MapPost("/assistant", async (string workspaceId, Guid workId, AssistantBody body, HttpContext http, IMediator mediator,
             CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "private, no-store";
-            var result = await mediator.Send(new SuggestDraftEditsCommand(http.User.Subject(), workspaceId, gameId, body.Revision,
+            var result = await mediator.Send(new SuggestDraftEditsCommand(http.User.Subject(), workspaceId, workId, body.Revision,
                 body.ReleaseRevision, body.Brief, body.Files, body.Model), ct);
             return result.Outcome switch
             {
@@ -61,34 +61,34 @@ public static class DraftEndpoints
                 _ => Problem(result.Outcome)
             };
         }).WithMetadata(new RequestSizeLimitAttribute(24 * 1024)).LimitAiRequests();
-        draft.MapGet("", async (string workspaceId, Guid gameId, HttpContext http, IMediator mediator, CancellationToken ct) =>
+        draft.MapGet("", async (string workspaceId, Guid workId, HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
-            var result = await mediator.Send(new GetDraftQuery(http.User.Subject(), workspaceId, gameId), ct);
+            var result = await mediator.Send(new GetDraftQuery(http.User.Subject(), workspaceId, workId), ct);
             if (result is null) return ApiProblems.NotFound();
             http.Response.Headers.CacheControl = "private, no-store";
             http.Response.Headers["X-Ayrport-Release-Revision"] = result.ReleaseRevision.ToString(CultureInfo.InvariantCulture);
             return result.Draft is { } found ? Results.Ok(found) : Results.NoContent();
         }).LimitEdits();
-        draft.MapPut("", async (string workspaceId, Guid gameId, SaveDraftBody body, HttpContext http, IMediator mediator,
+        draft.MapPut("", async (string workspaceId, Guid workId, SaveDraftBody body, HttpContext http, IMediator mediator,
             CancellationToken ct) =>
         {
             if (!ReadReleaseRevision(http, out var expected)) return ApiProblems.Invalid(InvalidRevision);
-            var result = await mediator.Send(new SaveDraftCommand(http.User.Subject(), workspaceId, gameId, body.Content,
+            var result = await mediator.Send(new SaveDraftCommand(http.User.Subject(), workspaceId, workId, body.Content,
                 body.ReleaseId, body.Revision, body.Files, expected), ct);
             return result.Outcome == DraftOutcome.Ok ? Results.Ok(result.Value) : Problem(result.Outcome);
         }).WithMetadata(new RequestSizeLimitAttribute(WorkDrafts.MaxBytes + 128 * 1024)).LimitDrafts();
-        draft.MapDelete("", async (string workspaceId, Guid gameId, Guid? revision, HttpContext http, IMediator mediator,
+        draft.MapDelete("", async (string workspaceId, Guid workId, Guid? revision, HttpContext http, IMediator mediator,
             CancellationToken ct) =>
         {
             if (!ReadReleaseRevision(http, out var expected)) return ApiProblems.Invalid(InvalidRevision);
-            var outcome = await mediator.Send(new DeleteDraftCommand(http.User.Subject(), workspaceId, gameId, revision,
+            var outcome = await mediator.Send(new DeleteDraftCommand(http.User.Subject(), workspaceId, workId, revision,
                 expected), ct);
             return outcome == DraftOutcome.Ok ? Results.NoContent() : Problem(outcome);
         }).LimitDrafts();
-        draft.MapPut("/files/{sha256}", async (string workspaceId, Guid gameId, string sha256, HttpContext http,
+        draft.MapPut("/files/{sha256}", async (string workspaceId, Guid workId, string sha256, HttpContext http,
             IMediator mediator, CancellationToken ct) =>
         {
-            var outcome = await mediator.Send(new SaveDraftFileCommand(http.User.Subject(), workspaceId, gameId, sha256,
+            var outcome = await mediator.Send(new SaveDraftFileCommand(http.User.Subject(), workspaceId, workId, sha256,
                 http.Request.ContentLength, http.Request.Body), ct);
             return outcome switch
             {
@@ -111,10 +111,10 @@ public static class DraftEndpoints
         return true;
     }
 
-    private static async Task<IResult> ReadFileAsync(string workspaceId, Guid gameId, string sha256, HttpContext http,
+    private static async Task<IResult> ReadFileAsync(string workspaceId, Guid workId, string sha256, HttpContext http,
         IMediator mediator, IDraftFiles files, CancellationToken ct)
     {
-        if (await mediator.Send(new ReadDraftFileQuery(http.User.Subject(), workspaceId, gameId, sha256), ct) is not { } file)
+        if (await mediator.Send(new ReadDraftFileQuery(http.User.Subject(), workspaceId, workId, sha256), ct) is not { } file)
             return ApiProblems.NotFound();
         // It is what somebody uploaded, so it is a download and never a page or a picture of this origin.
         DownloadHeaders(http.Response.Headers, "attachment");

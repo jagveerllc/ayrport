@@ -39,7 +39,7 @@ public sealed class DeliveryHealthTests
             for (var i = 0; i < 100; i++) health.Record(action, i < errors ? 503 : 200);
             health.Record(action, 409);
             health.Record(action, 404);
-            health.Record(DeliveryAction.Preview, 200);
+            health.Record(DeliveryAction.OwnerPreview, 200);
             health.CloseWindow();
         }
         Window(1);

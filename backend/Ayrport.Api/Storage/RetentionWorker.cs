@@ -70,7 +70,7 @@ public sealed class RetentionSweep(
         var standings = services.GetRequiredService<IWorkspaceStandings>();
         try
         {
-            foreach (var batch in (await repository.WorkspacesWithGamesAsync(ct)).Chunk(100))
+            foreach (var batch in (await repository.WorkspacesWithWorksAsync(ct)).Chunk(100))
             {
                 var current = await standings.GetStandingsAsync(batch, now, ct);
                 ended.AddRange(current.Where(s => s.Value.Ended).Select(s => s.Key));
@@ -90,10 +90,10 @@ public sealed class RetentionSweep(
             var due = (await repository.PublishingLostAsync(ended, ct))
                 .Where(entry => entry.Value <= lapsedCutoff).Select(entry => entry.Key).ToList();
             if (due.Count > 0)
-                lapsed = await repository.RemoveBuildsAsync(await repository.GamesWithBuildsAsync(due, ct), now, ct);
+                lapsed = await repository.RemoveBuildsAsync(await repository.WorksWithBuildsAsync(due, ct), now, ct);
         }
-        var hidden = Cutoff(RetentionCategory.HiddenGames) is { } hiddenCutoff
-            ? await repository.RemoveHiddenBuildsAsync(await repository.HiddenGamesDueAsync(hiddenCutoff, ct),
+        var hidden = Cutoff(RetentionCategory.HiddenWorks) is { } hiddenCutoff
+            ? await repository.RemoveHiddenBuildsAsync(await repository.HiddenWorksDueAsync(hiddenCutoff, ct),
                 now, ct)
             : 0;
         var inactive = Cutoff(RetentionCategory.InactiveReleases) is { } inactiveCutoff
@@ -102,7 +102,7 @@ public sealed class RetentionSweep(
         var expiredUploads = 0;
         var expiredImages = 0;
         // Part IDs expire independently of the deployment's policy on recorded uploads.
-        if (storage.Value.Mode == StorageMode.Gcs && services.GetService<GcsGameStorage>() is { } bucket)
+        if (storage.Value.Mode == StorageMode.Gcs && services.GetService<GcsWorkStorage>() is { } bucket)
         {
             try { await bucket.DeleteUntrackedUploadsAsync(db, now.AddHours(-2), ct, partsOnly: true); }
             catch (Exception error) when (error is not OperationCanceledException)
@@ -117,7 +117,7 @@ public sealed class RetentionSweep(
             foreach (var uploadId in expired)
                 await DeleteUploadFilesAsync(services, db, repository, uploadId, now, ct);
             expiredImages = await repository.ExpireMediaUploadsAsync(uploadCutoff, now, ct);
-            if (storage.Value.Mode == StorageMode.Gcs && services.GetService<GcsGameStorage>() is { } gcs)
+            if (storage.Value.Mode == StorageMode.Gcs && services.GetService<GcsWorkStorage>() is { } gcs)
             {
                 try { await gcs.DeleteUntrackedUploadsAsync(db, uploadCutoff, ct); }
                 catch (Exception error) when (error is not OperationCanceledException)
@@ -140,7 +140,7 @@ public sealed class RetentionSweep(
                 deleted = new(deleted.Releases + sweep.Releases, deleted.Files + sweep.Files,
                     deleted.Bytes + sweep.Bytes);
             }
-        if (services.GetService<GameMediaCleanup>() is { } mediaCleanup)
+        if (services.GetService<WorkMediaCleanup>() is { } mediaCleanup)
             for (var round = 0; round < 100; round++)
             {
                 var purged = await mediaCleanup.SweepAsync(db, ct);
@@ -151,7 +151,7 @@ public sealed class RetentionSweep(
         var pass = new RetentionPass(true, standingsChecked, lapsed, hidden, inactive, expiredUploads, expiredImages, deleted.Releases, deleted.Files, deleted.Bytes, images);
         logger.LogInformation(
             "Retention pass in {ElapsedMs} ms: standings checked {StandingsChecked}; marked releases: " +
-            "{LapsedReleases} of lapsed workspaces, {HiddenReleases} of hidden games, {InactiveReleases} inactive; " +
+            "{LapsedReleases} of lapsed workspaces, {HiddenReleases} of hidden works, {InactiveReleases} inactive; " +
             "expired {ExpiredUploads} uploads and {ExpiredImages} image uploads; deleted {DeletedReleases} releases " +
             "({DeletedFiles} files, {DeletedBytes} bytes) and {DeletedImages} images",
             watch.ElapsedMilliseconds, pass.StandingsChecked, pass.LapsedReleases, pass.HiddenReleases,
@@ -178,8 +178,8 @@ public sealed class RetentionSweep(
             if (storage.Value.Mode == StorageMode.Gcs)
             {
                 var gcs = services.GetRequiredService<IProcessingStorage>();
-                await gcs.DeleteAsync(gcs.UploadBucket, GcsGameStorage.SourceKey(uploadId), ct);
-                await gcs.DeleteAsync(gcs.UploadBucket, GcsGameStorage.OutputKey(uploadId), ct);
+                await gcs.DeleteAsync(gcs.UploadBucket, GcsWorkStorage.SourceKey(uploadId), ct);
+                await gcs.DeleteAsync(gcs.UploadBucket, GcsWorkStorage.OutputKey(uploadId), ct);
             }
             else if (storage.Value.Mode == StorageMode.Local && environment.IsDevelopment())
             {
@@ -189,7 +189,7 @@ public sealed class RetentionSweep(
                              paths.Encoded(uploadId) })
                     // A release directory without a release row is leftover processor output.
                     if (Directory.Exists(directory) && (directory == paths.Staging(uploadId) ||
-                            !await db.GameReleases.AnyAsync(r => r.Id == uploadId, ct)))
+                            !await db.WorkReleases.AnyAsync(r => r.Id == uploadId, ct)))
                         Directory.Delete(directory, recursive: true);
             }
             else return;

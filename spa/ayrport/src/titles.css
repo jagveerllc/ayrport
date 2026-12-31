@@ -304,7 +304,7 @@ app-made-by app-profile-picture,
   letter-spacing: -0.02em;
   line-height: 1.3;
 }
-.title-body > * > * + :is(app-game-boards, app-game-achievements):not(:empty) {
+.title-body > * > * + :is(app-work-boards, app-work-achievements):not(:empty) {
   display: block;
   margin-top: 3rem;
 }

@@ -5,13 +5,13 @@ namespace Ayrport.Application.Retention;
 /// <summary>What the retention policy can remove, each with its own period.</summary>
 public enum RetentionCategory
 {
-    /// <summary>The builds of games whose workspace's publishing right has ended.</summary>
+    /// <summary>The builds of works whose workspace's publishing right has ended.</summary>
     LapsedPublishing,
 
-    /// <summary>The builds of games a moderator hid.</summary>
-    HiddenGames,
+    /// <summary>The builds of works a moderator hid.</summary>
+    HiddenWorks,
 
-    /// <summary>Validated releases that aren't a game's active one.</summary>
+    /// <summary>Validated releases that aren't a work's active one.</summary>
     InactiveReleases,
 
     /// <summary>Package and image uploads that never finished processing.</summary>
@@ -30,14 +30,14 @@ public sealed class RetentionOptions
     public const int MaxDays = 3650;
 
     public int? LapsedPublishingDays { get; set; }
-    public int? HiddenGamesDays { get; set; }
+    public int? HiddenWorksDays { get; set; }
     public int? InactiveReleasesDays { get; set; }
     public int? OrphanedUploadsDays { get; set; }
 
     public int? Days(RetentionCategory category) => category switch
     {
         RetentionCategory.LapsedPublishing => LapsedPublishingDays,
-        RetentionCategory.HiddenGames => HiddenGamesDays,
+        RetentionCategory.HiddenWorks => HiddenWorksDays,
         RetentionCategory.InactiveReleases => InactiveReleasesDays,
         RetentionCategory.OrphanedUploads => OrphanedUploadsDays,
         _ => null

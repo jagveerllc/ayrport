@@ -65,7 +65,7 @@ public sealed partial class PackageUploadStorage(
         CancellationToken ct)
     {
         var bucket = services.GetRequiredService<IProcessingStorage>();
-        var key = part ? GcsGameStorage.PartKey(uploadId) : GcsGameStorage.SourceKey(uploadId);
+        var key = part ? GcsWorkStorage.PartKey(uploadId) : GcsWorkStorage.SourceKey(uploadId);
         await using var content = new UploadBodyStream(body, maxBytes);
         if (!await content.HasContentAsync(ct))
             return new StoredPackage(PackageStoreOutcome.Empty);
@@ -92,7 +92,7 @@ public sealed partial class PackageUploadStorage(
         if (Local)
             File.Delete(services.GetRequiredService<StoragePaths>().Upload(uploadId));
         else
-            await DeleteSourceAsync(GcsGameStorage.SourceKey(uploadId));
+            await DeleteSourceAsync(GcsWorkStorage.SourceKey(uploadId));
     }
 
     private async Task DeleteSourceAsync(string key, CancellationToken ct = default)

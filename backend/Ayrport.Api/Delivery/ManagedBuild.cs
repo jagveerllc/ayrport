@@ -27,7 +27,7 @@ internal static class ManagedBuild
 
     public static bool Enabled(IConfiguration config) => Gateway(config) != null;
 
-    public static async Task<IResult> CompileAsync(string workspaceId, Guid gameId, ArtifactTests.Start body,
+    public static async Task<IResult> CompileAsync(string workspaceId, Guid workId, ArtifactTests.Start body,
         HttpContext http, DraftAccess access, IDraftStore drafts, IDraftFiles files, IConfiguration config,
         IHttpClientFactory clients, TimeProvider clock, CancellationToken ct)
     {
@@ -36,9 +36,9 @@ internal static class ManagedBuild
         http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
         if (Gateway(config) is not { } gateway || http.User.AgentId() != null || http.User.IsKey() ||
             http.User.Subject() is not { } subject || !ArtifactTests.Allowed(http.RequestServices, workspaceId, subject) ||
-            await access.OpenAsync(workspaceId, gameId, subject, ct) is not { IsHidden: false })
+            await access.OpenAsync(workspaceId, workId, subject, ct) is not { IsHidden: false })
             return ApiProblems.NotFound();
-        var snapshot = await drafts.FindAsync(gameId, ct);
+        var snapshot = await drafts.FindAsync(workId, ct);
         if (snapshot?.Draft is not { } draft || draft.Revision != body.Revision ||
             snapshot.ReleaseRevision.ToString(CultureInfo.InvariantCulture) != body.ReleaseRevision ||
             draft.ReleaseRevision != body.ReleaseRevision) return Changed();
@@ -47,8 +47,8 @@ internal static class ManagedBuild
             return ApiProblems.Invalid("Check the recipe, entry point and source assets.");
         if (!await Slots.WaitAsync(0, ct)) return Busy();
         async Task<bool> CurrentAsync(CancellationToken token) =>
-            (await drafts.StateAsync(gameId, token)).Matches(body.Revision, snapshot.ReleaseRevision) &&
-            await access.OpenAsync(workspaceId, gameId, subject, token) is { IsHidden: false };
+            (await drafts.StateAsync(workId, token)).Matches(body.Revision, snapshot.ReleaseRevision) &&
+            await access.OpenAsync(workspaceId, workId, subject, token) is { IsHidden: false };
 
         try
         {
@@ -68,7 +68,7 @@ internal static class ManagedBuild
                     else
                     {
                         var hash = file.GetProperty("sha256").GetString()!;
-                        if (await drafts.FileAsync(gameId, hash, clock.GetUtcNow(), token)
+                        if (await drafts.FileAsync(workId, hash, clock.GetUtcNow(), token)
                             is not { Bytes: > 0 and <= WorkDrafts.MaxFileBytes } asset) return Changed();
                         var data = new byte[checked((int)asset.Bytes)];
                         using var buffer = new MemoryStream(data);

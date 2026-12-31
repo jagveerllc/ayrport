@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 
 namespace Ayrport.Api.MediaJobs;
 
-internal sealed record JobOwner(string Workspace, Guid Game, string Actor);
+internal sealed record JobOwner(string Workspace, Guid Work, string Actor);
 
 internal sealed record MediaGrant(int? StorageLimit, MediaOffer Offer);
 
@@ -24,11 +24,11 @@ internal sealed class MediaJobAccess(AyrportDbContext db, DraftAccess drafts, ID
 {
     public async Task<MediaOffers?> OfferAsync(JobOwner owner, CancellationToken ct)
     {
-        var (workspace, gameId, actor) = owner;
+        var (workspace, workId, actor) = owner;
         if (!studio.Enabled || await deleted.ContainsAsync(actor, ct) ||
-            await drafts.OpenAsync(workspace, gameId, actor, ct) is not { } game) return null;
+            await drafts.OpenAsync(workspace, workId, actor, ct) is not { } work) return null;
         if (!options.Configured || !options.Workspaces.Contains(workspace) || !founding.Allows(actor, workspace) ||
-            game.RemixCredit is not null || game.IsHidden || game.Rating.Suitability != "general" ||
+            work.RemixCredit is not null || work.IsHidden || work.Rating.Suitability != "general" ||
             !services.GetRequiredService<InstanceConfiguration>().Enabled("processing") ||
             !services.GetRequiredService<IOptions<ProcessingOptions>>().Value.PublishingAvailable ||
             !WebSettings.Read(services).Catalog.Publishable ||
@@ -40,7 +40,7 @@ internal sealed class MediaJobAccess(AyrportDbContext db, DraftAccess drafts, ID
     // dispatched. A changed script cannot authorize a stale reading to be sent or accepted.
     public async Task<bool> HasTranscriptAsync(JobOwner owner, string? digest, CancellationToken ct)
     {
-        if (digest == null || (await titles.FindAsync(owner.Game, ct))?.Draft is not { } draft ||
+        if (digest == null || (await titles.FindAsync(owner.Work, ct))?.Draft is not { } draft ||
             !ArtifactProject.Valid(draft.Content)) return false;
         foreach (var file in draft.Content.GetProperty("files").EnumerateArray())
         {
@@ -58,7 +58,7 @@ internal sealed class MediaJobAccess(AyrportDbContext db, DraftAccess drafts, ID
 
     public async Task<MediaGrant?> LockAsync(JobOwner owner, string operation, string notice, CancellationToken ct)
     {
-        if (!await titles.LockAsync(owner.Workspace, owner.Game, ct) ||
+        if (!await titles.LockAsync(owner.Workspace, owner.Work, ct) ||
             await entitlements.GetAsync(owner.Workspace, ct) is not { } grant || !grant.IsActiveAt(clock.GetUtcNow()) ||
             (await OfferAsync(owner, ct))?.For(operation) is not { Enabled: true } offer || offer.Notice != notice) return null;
         return new(grant.Limit("retained_bytes_mb"), offer);

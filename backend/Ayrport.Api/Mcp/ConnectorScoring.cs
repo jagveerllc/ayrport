@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using Ayrport.Api.Auth;
-using Ayrport.Application.GameServices;
+using Ayrport.Application.WorkServices;
 using Ayrport.Application.Publishing;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
@@ -21,7 +21,7 @@ public sealed record AchievementChange(
     [property: Description("How to earn it, up to 200 characters")] string? Description = null,
     [property: Description("Players see it only once they have it")] bool Hidden = false);
 
-/// <summary>The scoreboards and achievements of a game, which its code only names.</summary>
+/// <summary>The scoreboards and achievements of a work, which its code only names.</summary>
 public sealed partial class ConnectorTools
 {
     [McpServerTool(Name = "ayrport_edit_scoring", Title = "Set up scoreboards and achievements", ReadOnly = false, Destructive = true, OpenWorld = true)]
@@ -33,8 +33,8 @@ public sealed partial class ConnectorTools
     {
         if (boards is not { Length: > 0 } && achievements is not { Length: > 0 } && removeAchievements is not { Length: > 0 })
             throw new McpException("Send at least one board or achievement.");
-        var game = await ForChangeAsync(grant, titleId, stateToken, ct);
-        if (game.IsPublished) RequireLiveEdit(grant);
+        var work = await ForChangeAsync(grant, titleId, stateToken, ct);
+        if (work.IsPublished) RequireLiveEdit(grant);
         if ((boards ?? []).DistinctBy(board => board.Key).Count() != (boards ?? []).Length ||
             (achievements ?? []).Select(one => one.Id).Concat(removeAchievements ?? []).Distinct().Count() !=
             (achievements ?? []).Length + (removeAchievements ?? []).Length)

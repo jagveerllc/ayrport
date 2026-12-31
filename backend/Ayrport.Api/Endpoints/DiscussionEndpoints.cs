@@ -24,42 +24,42 @@ public static class DiscussionEndpoints
 
     public static void MapDiscussionEndpoints(this WebApplication app)
     {
-        // Only for people: no key, assistant or game may write here.
-        var group = app.MapGroup("/api/games/{gameId:guid}/comments");
-        group.MapGet("", (Guid gameId, int? limit, string? cursor, HttpContext http, ISender sender, CancellationToken ct) =>
-            List(http, sender, gameId, null, limit, cursor, ct)).LimitCatalog();
-        group.MapGet("/{rootId:guid}/replies", (Guid gameId, Guid rootId, int? limit, string? cursor,
+        // Only for people: no key, assistant or work may write here.
+        var group = app.MapGroup("/api/works/{workId:guid}/comments");
+        group.MapGet("", (Guid workId, int? limit, string? cursor, HttpContext http, ISender sender, CancellationToken ct) =>
+            List(http, sender, workId, null, limit, cursor, ct)).LimitCatalog();
+        group.MapGet("/{rootId:guid}/replies", (Guid workId, Guid rootId, int? limit, string? cursor,
             HttpContext http, ISender sender, CancellationToken ct) =>
-            List(http, sender, gameId, rootId, limit, cursor, ct)).LimitCatalog();
+            List(http, sender, workId, rootId, limit, cursor, ct)).LimitCatalog();
 
-        group.MapPost("", (Guid gameId, CreateBody? body, HttpContext http, ISender sender, CancellationToken ct) =>
-            Write(http, sender, gameId, new PostComment(body?.ClientRequestId, body?.Text, body?.ReplyToId, body?.Spoiler == true), ct))
+        group.MapPost("", (Guid workId, CreateBody? body, HttpContext http, ISender sender, CancellationToken ct) =>
+            Write(http, sender, workId, new PostComment(body?.ClientRequestId, body?.Text, body?.ReplyToId, body?.Spoiler == true), ct))
             .RequireAuthorization().Limit("discussion-post", 15).WithMetadata(new RequestSizeLimitAttribute(8192));
 
-        group.MapDelete("/{id:guid}", (Guid gameId, Guid id, HttpContext http, ISender sender, CancellationToken ct) =>
-            Write(http, sender, gameId, new WithdrawComment(id), ct))
+        group.MapDelete("/{id:guid}", (Guid workId, Guid id, HttpContext http, ISender sender, CancellationToken ct) =>
+            Write(http, sender, workId, new WithdrawComment(id), ct))
             .RequireAuthorization().LimitPlayerData();
-        group.MapPut("/{id:guid}/like", (Guid gameId, Guid id, HttpContext http, ISender sender, CancellationToken ct) =>
-            Write(http, sender, gameId, new LikeComment(id, true), ct))
+        group.MapPut("/{id:guid}/like", (Guid workId, Guid id, HttpContext http, ISender sender, CancellationToken ct) =>
+            Write(http, sender, workId, new LikeComment(id, true), ct))
             .RequireAuthorization().LimitLikes();
-        group.MapDelete("/{id:guid}/like", (Guid gameId, Guid id, HttpContext http, ISender sender, CancellationToken ct) =>
-            Write(http, sender, gameId, new LikeComment(id, false), ct))
+        group.MapDelete("/{id:guid}/like", (Guid workId, Guid id, HttpContext http, ISender sender, CancellationToken ct) =>
+            Write(http, sender, workId, new LikeComment(id, false), ct))
             .RequireAuthorization().LimitLikes();
-        group.MapPut("/{id:guid}/visibility", (Guid gameId, Guid id, VisibilityBody? body, HttpContext http,
-            ISender sender, CancellationToken ct) => Write(http, sender, gameId, new HideComment(id, body?.Hidden), ct))
+        group.MapPut("/{id:guid}/visibility", (Guid workId, Guid id, VisibilityBody? body, HttpContext http,
+            ISender sender, CancellationToken ct) => Write(http, sender, workId, new HideComment(id, body?.Hidden), ct))
             .RequireAuthorization().LimitPlayerData();
-        group.MapPut("/settings", (Guid gameId, SettingsBody? body, HttpContext http, ISender sender,
-            CancellationToken ct) => Write(http, sender, gameId, new EnableDiscussion(body?.Enabled), ct))
+        group.MapPut("/settings", (Guid workId, SettingsBody? body, HttpContext http, ISender sender,
+            CancellationToken ct) => Write(http, sender, workId, new EnableDiscussion(body?.Enabled), ct))
             .RequireAuthorization().LimitPlayerData();
     }
 
-    private static async Task<IResult> List(HttpContext http, ISender sender, Guid game, Guid? root, int? limit,
+    private static async Task<IResult> List(HttpContext http, ISender sender, Guid work, Guid? root, int? limit,
         string? cursor, CancellationToken ct) =>
-        Answer(await sender.Send(new ReadCommentsQuery(game, http.User.Subject(), root, cursor, limit ?? 20), ct));
+        Answer(await sender.Send(new ReadCommentsQuery(work, http.User.Subject(), root, cursor, limit ?? 20), ct));
 
-    private static async Task<IResult> Write(HttpContext http, ISender sender, Guid game, CommentAction action,
+    private static async Task<IResult> Write(HttpContext http, ISender sender, Guid work, CommentAction action,
         CancellationToken ct) =>
-        Answer(await sender.Send(new ChangeDiscussionCommand(game, http.User.Subject(), action), ct));
+        Answer(await sender.Send(new ChangeDiscussionCommand(work, http.User.Subject(), action), ct));
 
     private static IResult Answer(DiscussionResult result) => result.Outcome switch
     {

@@ -49,7 +49,7 @@ try
     // config.extraAppSettings here; it is how deployments supply nested values that are awkward as environment variables.
     config.AddJsonFile(Path.Combine(builder.Environment.ContentRootPath, "config", "appsettings.extra.json"),
         optional: true, reloadOnChange: false);
-    if (!GamePackageManifest.Compatible(config["ArtifactProtocol:Version"]))
+    if (!WorkPackageManifest.Compatible(config["ArtifactProtocol:Version"]))
         throw new InvalidOperationException("ArtifactProtocol:Version must match the installed release schema.");
 
     services.AddDatabase<AyrportDbContext>(config);
@@ -88,7 +88,7 @@ try
         .AddApiKeys<ApiKeyRules>("ayrport_pat_", AgentScopes.All)
         .AddConnections<AssistantAdmission>(instance.Instance.Name ?? "Ayrport", instance.Enabled("connectors"), AgentScopes.All);
     services.AddAyrportWorkspaces(config, instance);
-    services.AddAyrportGameDelivery(config);
+    services.AddAyrportWorkDelivery(config);
     services.AddAyrportStorage(config, builder.Environment, instance);
     services.AddAyrportMcp(config, instance);
     if (!worker)
@@ -102,9 +102,9 @@ try
     app.UseHosting();
     app.UseRouting();
     app.UseProblems();
-    // Game content hosts never reach the API, health endpoints or a service worker.
-    app.UseGameHostIsolation();
-    // A state-changing API request from another site, or from a game's origin, is refused.
+    // Work content hosts never reach the API, health endpoints or a service worker.
+    app.UseWorkHostIsolation();
+    // A state-changing API request from another site, or from a work's origin, is refused.
     app.UseCrossSiteRequestGuard();
     app.MapHealth();
     // A processing pod answers health probes only, even on the cluster network.
@@ -125,7 +125,7 @@ try
         app.MapReports();
         app.MapProfiles();
         app.MapSettings();
-        app.MapBrowserActions("game_started", "title_shared");
+        app.MapBrowserActions("work_started", "title_shared");
         app.MapAyrportMcp();
         app.MapAyrportEndpoints();
         MediaJobEndpoints.Map(app);

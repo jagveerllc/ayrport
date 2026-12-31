@@ -2,10 +2,10 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { config, signedIn } from '../../lib/browser-app.ts';
 
-function preview(gameId: string, gameletId: string, title: string, mode: 'view' | 'clip' | 'continue') {
+function preview(workId: string, previewId: string, title: string, mode: 'view' | 'clip' | 'continue') {
   return {
-    gameId, gameletId, revisionId: 'revision-' + gameletId, mode, slug: gameletId,
-    title, gameTitle: gameId, gameSlug: gameId, objective: '', durationSeconds: 20, cover: null,
+    workId, previewId, revisionId: 'revision-' + previewId, mode, slug: previewId,
+    title, workTitle: workId, workSlug: workId, objective: '', durationSeconds: 20, cover: null,
     counts: { plays: 0, likes: 3, comments: 0 }, liked: null, discussionEnabled: false,
     completed: false, achievementId: null, warmupAllowed: false,
   };
@@ -29,8 +29,8 @@ async function passesAxe(page: Page) {
 async function setup(page: Page, items: ReturnType<typeof preview>[] = cards) {
   const requests: string[] = [];
   const seen = new Set<string>();
-  // The isolated web preview signals readiness without requiring the game SDK.
-  await page.route('https://*.example.test/__gamelet*', (route) => route.fulfill({
+  // The isolated web preview signals readiness without requiring the work SDK.
+  await page.route('https://*.example.test/__preview*', (route) => route.fulfill({
     contentType: 'text/html',
     body: `<script>
       const params = new URLSearchParams(location.hash.slice(1));
@@ -48,7 +48,7 @@ async function setup(page: Page, items: ReturnType<typeof preview>[] = cards) {
     if (path === '/api/settings') return respond({ 'explore.seen': false, 'explore.mature': true });
     if (path === '/api/explore') {
       const hideSeen = url.searchParams.get('hide')?.split(',').includes('seen');
-      return respond({ items: items.filter((card) => !hideSeen || !seen.has(card.gameletId)), nextCursor: null });
+      return respond({ items: items.filter((card) => !hideSeen || !seen.has(card.previewId)), nextCursor: null });
     }
     if (path === '/api/explore/seen' && request.method() === 'DELETE') {
       seen.clear();
@@ -58,17 +58,17 @@ async function setup(page: Page, items: ReturnType<typeof preview>[] = cards) {
       seen.add(path.split('/').at(-1)!);
       return route.fulfill({ status: 204 });
     }
-    const match = /^\/api\/games\/([^/]+)\/gamelets(?:\/([^/]+)\/launch)?$/.exec(path);
+    const match = /^\/api\/works\/([^/]+)\/previews(?:\/([^/]+)\/launch)?$/.exec(path);
     if (!match) return respond([]);
-    const [, game, slot] = match;
-    if (!slot) return respond(items.filter((card) => card.gameId === game));
-    const card = items.find((item) => item.gameId === game && item.gameletId === slot);
+    const [, work, slot] = match;
+    if (!slot) return respond(items.filter((card) => card.workId === work));
+    const card = items.find((item) => item.workId === work && item.previewId === slot);
     if (!card) return route.fulfill({ status: 404 });
     expect(request.postDataJSON()).toEqual({ revisionId: card.revisionId, preview: false });
     const contentOrigin = `https://frame-${slot}.example.test`;
     return respond({
-      launchId: 'test-' + slot, entry: 'project', mode: card.mode, slug: card.slug, releaseId: 'release-' + game,
-      contentOrigin, embedUrl: contentOrigin + '/__gamelet#ticket=test', bridgeNonce: 'test_nonce_0123456789',
+      launchId: 'test-' + slot, entry: 'project', mode: card.mode, slug: card.slug, releaseId: 'release-' + work,
+      contentOrigin, embedUrl: contentOrigin + '/__preview#ticket=test', bridgeNonce: 'test_nonce_0123456789',
       expiresAt: new Date(Date.now() + 60000).toISOString(), canSave: false,
     });
   });
@@ -82,7 +82,7 @@ test('approved previews link to open, purchase and revision-bound continuation p
   await page.goto('/explore');
   const next = page.getByTestId('explore-next');
   const link = page.getByTestId('full-title');
-  const frame = page.getByTestId('gamelet-frame');
+  const frame = page.getByTestId('preview-frame');
   await expect(frame).toHaveAttribute('title', 'At dusk');
   await expect(page.getByTestId('explore-pause')).toBeEnabled();
   await expect(link).toHaveAttribute('href', '/artifacts/harbor/open');
@@ -95,10 +95,10 @@ test('approved previews link to open, purchase and revision-bound continuation p
   await expect(frame).toHaveAttribute('title', 'Low water');
   await expect(link).toHaveText('Continue');
   await expect(link).toHaveAttribute('href', '/artifacts/tides/open?slot=chapter&revision=revision-chapter');
-  await expect(page).toHaveURL('/explore?game=tides&gamelet=chapter');
+  await expect(page).toHaveURL('/explore?work=tides&preview=chapter');
   await page.reload();
   await expect(frame).toHaveAttribute('title', 'Low water');
-  expect(requests).toContain('/api/games/tides/gamelets');
+  expect(requests).toContain('/api/works/tides/previews');
 });
 
 test('a visitor picks the order of the feed and lets mature themes in', async ({ page }) => {
@@ -113,7 +113,7 @@ test('a visitor picks the order of the feed and lets mature themes in', async ({
   await page.getByRole('switch', { name: 'Mature themes' }).tap();
   await expect(page.getByRole('switch', { name: 'What you’ve already seen' })).toHaveCount(0);
   await page.goto('/explore');
-  await expect(page.getByTestId('gamelet-frame')).toHaveAttribute('title', 'At dusk');
+  await expect(page.getByTestId('preview-frame')).toHaveAttribute('title', 'At dusk');
   expect(requests).toContain('/api/explore?limit=8&sort=experimental&includeMature=true');
 });
 
@@ -131,7 +131,7 @@ test('a feed without seen previews ends and starts over on request', async ({ pa
   await expect(page.getByRole('link', { name: 'Change what Explore shows' })).toBeVisible();
   await passesAxe(page);
   await page.getByRole('button', { name: 'Start over' }).tap();
-  await expect(page.getByTestId('gamelet-frame')).toHaveAttribute('title', 'At dusk');
+  await expect(page.getByTestId('preview-frame')).toHaveAttribute('title', 'At dusk');
   expect(requests).toContain('/api/explore/seen');
 });
 
@@ -148,12 +148,12 @@ test('skipping the last advisory marks the preview seen without launching it', a
 });
 
 test('a mature title reveals its previews only after acknowledgement', async ({ page }) => {
-  const second = { ...notice, gameletId: 'second', revisionId: 'revision-second', slug: 'second' };
+  const second = { ...notice, previewId: 'second', revisionId: 'revision-second', slug: 'second' };
   const { requests } = await setup(page, [notice, cards[0], second]);
-  await page.route('**/api/games/wake/gamelets', (route) => route.fulfill({ json: [
+  await page.route('**/api/works/wake/previews', (route) => route.fulfill({ json: [
     preview('wake', 'first', 'At the river', 'view'), preview('wake', 'second', 'The last guest', 'view'),
   ] }));
-  await page.route('**/api/games/wake/acknowledge', (route) => {
+  await page.route('**/api/works/wake/acknowledge', (route) => {
     expect(route.request().postDataJSON()).toEqual({ contentNotes: 'Grief and violence' });
     return route.fulfill({ status: 204 });
   });
@@ -161,20 +161,20 @@ test('a mature title reveals its previews only after acknowledgement', async ({ 
   await expect(page.getByText('Grief and violence')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Before you open' })).toBeVisible();
   await passesAxe(page);
-  for (const control of ['gamelet-frame', 'full-title', 'explore-like', 'explore-share', 'explore-sound', 'explore-pause'])
+  for (const control of ['preview-frame', 'full-title', 'explore-like', 'explore-share', 'explore-sound', 'explore-pause'])
     await expect(page.getByTestId(control)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Report this artifact' })).toBeVisible();
   await expect(page).toHaveURL('/explore');
   expect(requests.some((url) => url.includes('/launch'))).toBe(false);
 
   await page.getByRole('button', { name: 'Skip' }).tap();
-  await expect(page.getByTestId('gamelet-frame')).toHaveAttribute('title', 'At dusk');
+  await expect(page.getByTestId('preview-frame')).toHaveAttribute('title', 'At dusk');
   await page.getByTestId('explore-prev').tap();
   await page.getByRole('button', { name: 'Show this artifact' }).tap();
-  await expect(page.getByTestId('gamelet-frame')).toHaveAttribute('title', 'At the river');
-  await expect(page).toHaveURL('/explore?game=wake&gamelet=first');
+  await expect(page.getByTestId('preview-frame')).toHaveAttribute('title', 'At the river');
+  await expect(page).toHaveURL('/explore?work=wake&preview=first');
   await page.getByTestId('explore-next').tap();
-  await expect(page.getByTestId('gamelet-frame')).toHaveAttribute('title', 'At dusk');
+  await expect(page.getByTestId('preview-frame')).toHaveAttribute('title', 'At dusk');
   await page.getByTestId('explore-next').tap();
-  await expect(page.getByTestId('gamelet-frame')).toHaveAttribute('title', 'The last guest');
+  await expect(page.getByTestId('preview-frame')).toHaveAttribute('title', 'The last guest');
 });

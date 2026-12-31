@@ -5,7 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTestApp, StubAuthProvider } from '@jagveerllc/platform/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideTestInstance } from '@/core/instance.testing';
-import { stubObjectUrls, stubPictures } from '../games/media.testing';
+import { stubObjectUrls, stubPictures } from '../works/media.testing';
 import { CollectionEditorPage } from './collection-editor.page';
 import { testCard, testCollection, testItems, testWork } from './collections.testing';
 

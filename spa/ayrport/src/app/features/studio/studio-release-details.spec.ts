@@ -2,11 +2,11 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { StudioReleaseDetailsComponent, type GameRelease } from './studio-release-details';
+import { StudioReleaseDetailsComponent, type WorkRelease } from './studio-release-details';
 
-const base = '/api/workspaces/ws_1/games/g-1';
+const base = '/api/workspaces/ws_1/works/g-1';
 
-function release(overrides: Partial<GameRelease> = {}): GameRelease {
+function release(overrides: Partial<WorkRelease> = {}): WorkRelease {
   return {
     id: 'rel-1',
     createdAt: '2026-11-01T00:00:00Z',
@@ -20,7 +20,7 @@ function release(overrides: Partial<GameRelease> = {}): GameRelease {
 describe('StudioReleaseDetailsComponent', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
-  function render(value: GameRelease, canEdit = true) {
+  function render(value: WorkRelease, canEdit = true) {
     TestBed.configureTestingModule({
       imports: [StudioReleaseDetailsComponent],
       providers: [provideHttpClient(), provideHttpClientTesting()],
@@ -29,7 +29,7 @@ describe('StudioReleaseDetailsComponent', () => {
     fixture.componentRef.setInput('base', base);
     fixture.componentRef.setInput('release', value);
     fixture.componentRef.setInput('canEdit', canEdit);
-    const saved: GameRelease[] = [];
+    const saved: WorkRelease[] = [];
     fixture.componentInstance.saved.subscribe((item) => saved.push(item));
     fixture.detectChanges();
     return {
@@ -95,7 +95,7 @@ describe('StudioReleaseDetailsComponent', () => {
     http
       .expectOne(`${base}/releases/rel-1`)
       .flush(
-        { code: 'game-suspended', detail: 'This title is on a moderation hold.' },
+        { code: 'work-suspended', detail: 'This title is on a moderation hold.' },
         { status: 409, statusText: 'Conflict' }
       );
     await fixture.whenStable();

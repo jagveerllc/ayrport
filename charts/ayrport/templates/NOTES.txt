@@ -1,7 +1,7 @@
 {{ include "ayrport.notes" . }}
 
 Publishing: {{ if eq .Values.config.processing.mode "job" }}on (storage {{ .Values.config.storage.mode }}, processor Jobs in namespace {{ .Values.processor.serviceAccount.namespace }}){{ else }}off (config.processing.mode=disabled){{ end }}
-Game delivery: {{ if .Values.gameContent.enabled }}{{ include "ayrport.gameContent.source" . }}, framed only by {{ include "ayrport.gameContent.appOrigin" . }}{{ else }}off (gameContent.enabled=false){{ end }}
+Game delivery: {{ if .Values.workContent.enabled }}{{ include "ayrport.workContent.source" . }}, framed only by {{ include "ayrport.workContent.appOrigin" . }}{{ else }}off (workContent.enabled=false){{ end }}
 {{- if and (or .Values.ingress.enabled .Values.httpRoute.enabled) (not .Values.config.forwardedHeaders.knownNetworks) }}
 
 WARNING: config.forwardedHeaders.knownNetworks is empty, so the API sees your
@@ -9,10 +9,10 @@ proxy's address on every request, and everyone who isn't signed in shares one
 allowance: 30 game starts a minute for all of them together. List the proxy's
 addresses there.
 {{- end }}
-{{- if and .Values.gameContent.enabled (not (or .Values.ingress.enabled .Values.httpRoute.enabled)) }}
+{{- if and .Values.workContent.enabled (not (or .Values.ingress.enabled .Values.httpRoute.enabled)) }}
 
-WARNING: gameContent is enabled without an Ingress or HTTPRoute. Route
-*.{{ .Values.gameContent.rootDomain }} to the Service {{ include "ayrport.componentName" (list . "backend") }} yourself,
+WARNING: workContent is enabled without an Ingress or HTTPRoute. Route
+*.{{ .Values.workContent.rootDomain }} to the Service {{ include "ayrport.componentName" (list . "backend") }} yourself,
 with wildcard DNS and a wildcard TLS certificate.
 {{- end }}
 {{- if and (eq .Values.config.processing.mode "job") (eq .Values.config.storage.mode "gcs") }}

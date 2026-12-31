@@ -37,8 +37,8 @@ function render(artifactStudioEnabled = true, customization: TestInstance['custo
     http,
     navigate,
     settle,
-    request: () => http.expectOne({ method: 'POST', url: '/api/workspaces/ws_1/games' }),
-    title: element.querySelector<HTMLInputElement>('#game-title')!,
+    request: () => http.expectOne({ method: 'POST', url: '/api/workspaces/ws_1/works' }),
+    title: element.querySelector<HTMLInputElement>('#work-title')!,
     click: async (name: string) => {
       [...element.querySelectorAll('button')].find((b) => b.textContent.includes(name))!.click();
       fixture.detectChanges();
@@ -62,7 +62,7 @@ describe('Studio creation', () => {
 
   it('creates one editable, independent project and retries the same title after an error', async () => {
     const { click, fill, request, settle, navigate } = render();
-    await fill('#game-title', 'Night walk');
+    await fill('#work-title', 'Night walk');
     await click('Create draft');
     const first = request();
     const key = first.request.headers.get('Idempotency-Key');
@@ -79,7 +79,7 @@ describe('Studio creation', () => {
     expect(again.request.headers.get('Idempotency-Key')).toBe(key);
     again.flush({ id: 'new' });
     await settle();
-    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'games', 'new', 'edit']);
+    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'works', 'new', 'edit']);
   });
 
   it('keeps even the first line of an idea off the wire and out of the title', async () => {
@@ -87,7 +87,7 @@ describe('Studio creation', () => {
     await click('My idea');
     await fill('#local-idea', 'A night flight. Private notes');
     expect(title.value).toBe('');
-    await fill('#game-title', 'Clouds');
+    await fill('#work-title', 'Clouds');
     await click('Create draft');
     const post = request();
     expect(post.request.body).toEqual({
@@ -97,7 +97,7 @@ describe('Studio creation', () => {
     post.flush({ id: 'p' });
     await settle();
     const [path, extras] = navigate.mock.calls[0];
-    expect(path).toEqual(['/w', 'arcade', 'games', 'p', 'edit']);
+    expect(path).toEqual(['/w', 'arcade', 'works', 'p', 'edit']);
     expect(extras?.state).toBeUndefined();
     const info = extras!.info as StudioStart;
     expect(info.takeBrief('other', 'p')).toBe('');
@@ -120,19 +120,19 @@ describe('Studio creation', () => {
     expect(post.request.body.initialDraft.starter).toBe('the-last-ferry@1');
     post.flush({ id: 'ferry' });
     await settle();
-    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'games', 'ferry', 'edit']);
+    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'works', 'ferry', 'edit']);
   });
 
   it('keeps external publishing available without exposing authoring tools', async () => {
     const { element, fill, click, request, settle, navigate } = render(false, withoutAuthoring);
     expect(element.textContent).not.toMatch(/The Last Ferry|Start blank|My idea/);
-    await fill('#game-title', 'Paper sky');
+    await fill('#work-title', 'Paper sky');
     await click('Create draft');
     const post = request();
     expect(post.request.body).toEqual({ title: 'Paper sky' });
     post.flush({ id: 'external' });
     await settle();
-    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'games', 'external']);
+    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'works', 'external']);
   });
 
   it('brings the ZIP to the new title without uploading it or storing it in history', async () => {
@@ -154,8 +154,8 @@ describe('Studio creation', () => {
     expect(extras?.state).toBeUndefined();
     const info = extras!.info as StudioStart;
     const author = TestBed.inject(AuthService).userId();
-    expect(info.takeZip(author, '/games/other')).toBeNull();
-    expect(info.takeZip(author, '/games/new')).toBe(zip);
-    expect(info.takeZip(author, '/games/new')).toBeNull();
+    expect(info.takeZip(author, '/works/other')).toBeNull();
+    expect(info.takeZip(author, '/works/new')).toBe(zip);
+    expect(info.takeZip(author, '/works/new')).toBeNull();
   });
 });

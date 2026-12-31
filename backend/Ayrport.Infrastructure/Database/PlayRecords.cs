@@ -1,9 +1,9 @@
 namespace Ayrport.Infrastructure.Database;
 
-/// <summary>One UTC day of a game's plays (<c>Ayrport.Application.Plays.IPlayRecorder</c>).</summary>
-public sealed class GamePlayDayRecord
+/// <summary>One UTC day of a work's plays (<c>Ayrport.Application.Plays.IPlayRecorder</c>).</summary>
+public sealed class WorkPlayDayRecord
 {
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
     public DateOnly Day { get; set; }
     public int Plays { get; set; }
     public int SignedInPlays { get; set; }
@@ -11,21 +11,21 @@ public sealed class GamePlayDayRecord
 }
 
 /// <summary>
-/// A signed-in player who played a game on a day, by a SHA-256 of their subject: counts each player once per day and
+/// A signed-in player who played a work on a day, by a SHA-256 of their subject: counts each player once per day and
 /// over the studio's window. Pruned after <c>PlayStats.PlayerDays</c> days and erased with the player's data.
 /// </summary>
-public sealed class GameDayPlayerRecord
+public sealed class WorkDayPlayerRecord
 {
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
     public DateOnly Day { get; set; }
     public required string SubjectHash { get; set; }
 }
 
-/// <summary>A game a signed-in player played: their "Recently played". Erased with the player's data.</summary>
-public sealed class PlayerRecentGameRecord
+/// <summary>A work a signed-in player played: their "Recently played". Erased with the player's data.</summary>
+public sealed class PlayerRecentWorkRecord
 {
     public required string Subject { get; set; }
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
     public DateTimeOffset LastPlayedAt { get; set; }
     public int Plays { get; set; }
 }
@@ -34,10 +34,10 @@ public sealed class PlayerRecentGameRecord
 /// One play, by its launch, and what the player page reported about it (<c>ReportPlayCommand</c>). It doesn't say who
 /// played. Pruned with the day's players.
 /// </summary>
-public sealed class GamePlayRecord
+public sealed class WorkPlayRecord
 {
     public Guid LaunchId { get; set; }
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
 
     /// <summary>The build. It may be deleted since.</summary>
     public Guid ReleaseId { get; set; }
@@ -52,9 +52,9 @@ public sealed class GamePlayRecord
 }
 
 /// <summary>In how many plays of a UTC day a build's script failed at a place. Pruned with the plays.</summary>
-public sealed class GameErrorRecord
+public sealed class WorkErrorRecord
 {
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
     public Guid ReleaseId { get; set; }
     public DateOnly Day { get; set; }
     public required string Type { get; set; }
@@ -64,10 +64,10 @@ public sealed class GameErrorRecord
     public int Plays { get; set; }
 }
 
-/// <summary>A signed-in player's like of a game: one per player and game. Erased with the player's data.</summary>
-public sealed class GameLikeRecord
+/// <summary>A signed-in player's like of a work: one per player and work. Erased with the player's data.</summary>
+public sealed class WorkLikeRecord
 {
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
     public required string Subject { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }

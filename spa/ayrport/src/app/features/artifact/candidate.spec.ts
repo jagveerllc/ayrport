@@ -7,7 +7,7 @@ import { sha256 } from '@/shared/utils/sha256';
 import { ArtifactCandidate, buildStatic } from './candidate';
 import type { ArtifactProject } from './project';
 
-const base = '/api/workspaces/editor/games/title';
+const base = '/api/workspaces/editor/works/title';
 const id = '12345678-1234-1234-1234-567890abcdef';
 const session = () => ({
   id,

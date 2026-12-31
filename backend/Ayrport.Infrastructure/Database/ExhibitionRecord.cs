@@ -28,7 +28,7 @@ public sealed class ExhibitionRecord
 public sealed class BookmarkRecord
 {
     public required string Owner { get; init; }
-    public Guid GameId { get; init; }
+    public Guid WorkId { get; init; }
     public DateTimeOffset SavedAt { get; init; }
 }
 

@@ -35,14 +35,14 @@ public static class PackageRejections
     /// <summary>Not a ZIP archive the processor can read (another format, or damaged).</summary>
     public const string NotZip = "package-not-zip";
 
-    /// <summary>More than <see cref="GamePackageInspector.MaxArchiveBytes"/> of ZIP.</summary>
+    /// <summary>More than <see cref="WorkPackageInspector.MaxArchiveBytes"/> of ZIP.</summary>
     public const string TooLarge = "package-too-large";
 
-    /// <summary>More than <see cref="GamePackageInspector.MaxExpandedBytes"/> once expanded.</summary>
+    /// <summary>More than <see cref="WorkPackageInspector.MaxExpandedBytes"/> once expanded.</summary>
     public const string ExpandsTooLarge = "package-expands-too-large";
 
-    /// <summary>More than <see cref="GamePackageInspector.MaxFiles"/> files or
-    /// <see cref="GamePackageInspector.MaxEntries"/> entries.</summary>
+    /// <summary>More than <see cref="WorkPackageInspector.MaxFiles"/> files or
+    /// <see cref="WorkPackageInspector.MaxEntries"/> entries.</summary>
     public const string TooManyFiles = "package-too-many-files";
 
     /// <summary>A path or name that not every browser, file system and page can use (<see cref="PackagePath.Refusal"/>).</summary>
@@ -68,7 +68,7 @@ public static class PackageRejections
 
     /// <summary>
     /// A file at a path Ayrport keeps for itself: one the processor writes (<c>release-inventory.json</c>) or one a
-    /// game host answers itself (<see cref="GamePackageInspector.ReservedPath"/>).
+    /// work host answers itself (<see cref="WorkPackageInspector.ReservedPath"/>).
     /// </summary>
     public const string ReservedName = "package-reserved-name";
 
@@ -88,7 +88,7 @@ public static class PackageRejections
     public const string UploadExpired = "upload-expired";
 
     /// <summary>The title was deleted while its upload waited (trusted side).</summary>
-    public const string GameRetired = "game-retired";
+    public const string WorkRetired = "work-retired";
 
     private static readonly HashSet<string> Known =
     [
@@ -122,7 +122,7 @@ public static class PackageRejections
         RetainedQuotaExceeded => "The workspace's storage is full. Delete versions you no longer need, then upload again.",
         PublishingEnded => "The workspace's plan ended or your role changed before the upload was checked, so it couldn't be saved. Once you can publish here, upload it again.",
         UploadExpired => "The upload waited too long to be checked. Upload it again.",
-        GameRetired => "This title was deleted. Create a new one to upload this build.",
+        WorkRetired => "This title was deleted. Create a new one to upload this build.",
         _ => "The package didn't pass Ayrport's checks. Check that it is a web export with index.html at the top, and upload it again."
     };
 

@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 /** The server describes the exact subset without sending the editable source. */
 export interface Offer {
   grantId: string | null;
-  sourceGameId: string;
+  sourceWorkId: string;
   releaseId: string;
   title: string;
   slug: string;
@@ -25,7 +25,7 @@ export interface Offer {
     <div>
       <a
         class="link inline-flex min-h-11 items-center"
-        [routerLink]="['/artifacts', item.sourceGameId]"
+        [routerLink]="['/artifacts', item.sourceWorkId]"
         target="_blank"
         rel="noopener"
         i18n

@@ -8,7 +8,7 @@ public sealed record DiscussionCount(int Comments, bool Enabled);
 
 public interface IDiscussionStats
 {
-    Task<IReadOnlyDictionary<Guid, DiscussionCount>> GetAsync(IReadOnlyCollection<Guid> gameIds, string? viewer,
+    Task<IReadOnlyDictionary<Guid, DiscussionCount>> GetAsync(IReadOnlyCollection<Guid> workIds, string? viewer,
         CancellationToken ct);
 }
 
@@ -20,7 +20,7 @@ public sealed record CommentView(Guid Id, Guid? RootId, Guid? ReplyToId, Profile
     bool Mine, DateTimeOffset CreatedAt, string? Text, string State, int ReplyCount, int Likes, bool? Liked, bool Spoiler = false,
     bool CanDelete = false, bool Hidden = false)
 {
-    public CommentView NextTo(GameAudience audience) =>
+    public CommentView NextTo(WorkAudience audience) =>
         this with { Author = Author?.NextTo(audience), ReplyTo = ReplyTo?.NextTo(audience) };
 }
 

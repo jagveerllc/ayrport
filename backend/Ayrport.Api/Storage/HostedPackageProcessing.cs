@@ -31,11 +31,11 @@ public sealed class HostedPackageProcessing(
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
         var committer = ReleaseCommitter.For(scope.ServiceProvider, clock, logger);
-        var upload = await db.GameUploads.AsNoTracking().SingleOrDefaultAsync(u => u.Id == uploadId &&
-            (u.Status == GameUploadStatus.Pending || u.Status == GameUploadStatus.Processing), ct);
+        var upload = await db.WorkUploads.AsNoTracking().SingleOrDefaultAsync(u => u.Id == uploadId &&
+            (u.Status == WorkUploadStatus.Pending || u.Status == WorkUploadStatus.Processing), ct);
         if (upload is null) return true;
-        if (upload.Status == GameUploadStatus.Pending && !await UploadTransitions.StartAsync(db, upload.Id,
-                GameUploadStatus.Pending, upload.StartedAt, clock.GetUtcNow(), ct))
+        if (upload.Status == WorkUploadStatus.Pending && !await UploadTransitions.StartAsync(db, upload.Id,
+                WorkUploadStatus.Pending, upload.StartedAt, clock.GetUtcNow(), ct))
             return true;
         try { return await AttemptAsync(db, committer, upload, ct); }
         catch (Exception error) when (!ct.IsCancellationRequested &&
@@ -48,16 +48,16 @@ public sealed class HostedPackageProcessing(
         }
     }
 
-    private async Task<bool> AttemptAsync(AyrportDbContext db, ReleaseCommitter committer, GameUploadRecord upload,
+    private async Task<bool> AttemptAsync(AyrportDbContext db, ReleaseCommitter committer, WorkUploadRecord upload,
         CancellationToken ct)
     {
         var state = await jobs.GetAsync(upload.Id, ct);
         if (state == ProcessorJobState.Missing)
         {
             var source = await storage.SignReadAsync(storage.UploadBucket,
-                GcsGameStorage.SourceKey(upload.Id), TimeSpan.FromMinutes(30), ct);
+                GcsWorkStorage.SourceKey(upload.Id), TimeSpan.FromMinutes(30), ct);
             var output = await storage.SignWriteAsync(storage.UploadBucket,
-                GcsGameStorage.OutputKey(upload.Id), TimeSpan.FromMinutes(30), ct);
+                GcsWorkStorage.OutputKey(upload.Id), TimeSpan.FromMinutes(30), ct);
             // Waiting for a place isn't processing time.
             if (await jobs.CreateAsync(upload.Id, source, output, ct)) return true;
             await UploadTransitions.RequeueAsync(db, upload.Id, ct);
@@ -82,7 +82,7 @@ public sealed class HostedPackageProcessing(
                     FileShare.None, 64 * 1024, FileOptions.Asynchronous),
                 600L * 1024 * 1024))
                 await storage.DownloadAsync(storage.UploadBucket,
-                    GcsGameStorage.OutputKey(upload.Id), output, ct);
+                    GcsWorkStorage.OutputKey(upload.Id), output, ct);
             await HostedArtifactExtractor.ExtractAsync(tarPath, scratch, ct);
             var package = await ProcessedOutputVerifier.VerifyAsync(scratch,
                 upload.ArchiveSha256, ct);
@@ -96,7 +96,7 @@ public sealed class HostedPackageProcessing(
             ct = lease.Token;
             // Record ownership before any copies. A crash must leave the prefixes discoverable even
             // when retirement or retention ends this upload before its next processing attempt.
-            if (await db.GameUploads.Where(u => u.Id == upload.Id && u.Status == GameUploadStatus.Processing)
+            if (await db.WorkUploads.Where(u => u.Id == upload.Id && u.Status == WorkUploadStatus.Processing)
                     .ExecuteUpdateAsync(s => s.SetProperty(u => u.ReleaseCopiesPending, true), ct) != 1)
                 return true;
             await Parallel.ForEachAsync(package.Files,
@@ -108,7 +108,7 @@ public sealed class HostedPackageProcessing(
                     if (!ContentTypes.TryGetContentType(file.Path, out var contentType))
                         contentType = "application/octet-stream";
                     await storage.UploadAsync(storage.ReleaseBucket,
-                        GcsGameStorage.ReleaseKey(upload.Id, file.Path), input, contentType, token);
+                        GcsWorkStorage.ReleaseKey(upload.Id, file.Path), input, contentType, token);
                 });
             // Brotli copies of the verified files (ReleaseEncodings), beside them in the release bucket.
             var brotli = await ReleaseEncodings.EncodeAsync(scratch, package.Files, scratch + ".encoding",
@@ -126,10 +126,10 @@ public sealed class HostedPackageProcessing(
             // CommitAsync checks the upload status atomically. An expired upload follows the
             // refusal path below so its copies, processor job and temporary objects are removed.
             await committer.CommitAsync(upload, package, brotli, $"releases/{upload.Id:N}", rights, ct);
-            await db.GameUploads.Where(u => u.Id == upload.Id)
+            await db.WorkUploads.Where(u => u.Id == upload.Id)
                 .ExecuteUpdateAsync(s => s.SetProperty(u => u.ReleaseCopiesPending, false), ct);
             await commit.CommitAsync(ct);
-            logger.LogInformation("Validated hosted upload {UploadId} for game {GameId}", upload.Id, upload.GameId);
+            logger.LogInformation("Validated hosted upload {UploadId} for work {WorkId}", upload.Id, upload.WorkId);
         }
         catch (Exception error)
         {
@@ -169,9 +169,9 @@ public sealed class HostedPackageProcessing(
             var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
             abandoned = await AbandonedCopies(db).OrderBy(u => u.FinishedAt).Take(50)
                 .Select(u => u.Id).ToListAsync(ct);
-            due = await db.GameUploads.AsNoTracking()
+            due = await db.WorkUploads.AsNoTracking()
                 .Where(u => u.ArtifactsDeletedAt == null && u.FinishedAt != null && u.FinishedAt < cutoff &&
-                    (u.Status == GameUploadStatus.Ready || u.Status == GameUploadStatus.Failed))
+                    (u.Status == WorkUploadStatus.Ready || u.Status == WorkUploadStatus.Failed))
                 .OrderBy(u => u.FinishedAt).Take(50).Select(u => u.Id).ToListAsync(ct);
         }
         foreach (var id in abandoned)
@@ -188,9 +188,9 @@ public sealed class HostedPackageProcessing(
 
     // Failed is terminal. Never remove a prefix with a committed release, even if a stale
     // marker survives a rolling upgrade. The caller rechecks after acquiring the lease.
-    private static IQueryable<GameUploadRecord> AbandonedCopies(AyrportDbContext db) =>
-        db.GameUploads.Where(u => u.ReleaseCopiesPending && u.Status == GameUploadStatus.Failed &&
-            u.ReleaseId == null && !db.GameReleases.Any(r => r.Id == u.Id));
+    private static IQueryable<WorkUploadRecord> AbandonedCopies(AyrportDbContext db) =>
+        db.WorkUploads.Where(u => u.ReleaseCopiesPending && u.Status == WorkUploadStatus.Failed &&
+            u.ReleaseId == null && !db.WorkReleases.Any(r => r.Id == u.Id));
 
     private async Task RecoverCopiesAsync(Guid uploadId, CancellationToken ct)
     {
@@ -223,10 +223,10 @@ public sealed class HostedPackageProcessing(
     {
         try
         {
-            await storage.DeleteAsync(storage.UploadBucket, GcsGameStorage.SourceKey(uploadId), ct);
-            await storage.DeleteAsync(storage.UploadBucket, GcsGameStorage.OutputKey(uploadId), ct);
+            await storage.DeleteAsync(storage.UploadBucket, GcsWorkStorage.SourceKey(uploadId), ct);
+            await storage.DeleteAsync(storage.UploadBucket, GcsWorkStorage.OutputKey(uploadId), ct);
             using var scope = scopes.CreateScope();
-            await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().GameUploads
+            await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().WorkUploads
                 .Where(u => u.Id == uploadId && u.ArtifactsDeletedAt == null)
                 .ExecuteUpdateAsync(set => set.SetProperty(u => u.ArtifactsDeletedAt, clock.GetUtcNow()), ct);
             return true;

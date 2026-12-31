@@ -14,17 +14,17 @@ using Microsoft.Extensions.DependencyInjection;
 using Ayrport.Application.Common;
 using Ayrport.Api.Startup;
 using Ayrport.Domain.Access;
-using Ayrport.Application.GameServices;
+using Ayrport.Application.WorkServices;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
 
 namespace Ayrport.Tests.Api;
 
 /// <summary>
-/// A ticket redemption on a game's origin and a game-services WebSocket handshake carry no token, so their routes'
+/// A ticket redemption on a work's origin and a work-services WebSocket handshake carry no token, so their routes'
 /// policies can only count an address. Once the launch or the socket ticket names the player, each counts for that
 /// player (30 a minute), so everyone behind one proxy or NAT keeps their own allowance; an anonymous launch counts
-/// for its address. Game file requests count per launch on the route and, once the session names the launch, for its
+/// for its address. Work file requests count per launch on the route and, once the session names the launch, for its
 /// player across all their launches.
 /// </summary>
 public sealed class SubjectRateLimitPostgresTests
@@ -77,9 +77,9 @@ public sealed class SubjectRateLimitPostgresTests
     }
 
     [PostgresFact]
-    public async Task Game_file_requests_count_for_the_launchs_player_across_all_their_launches()
+    public async Task Work_file_requests_count_for_the_launchs_player_across_all_their_launches()
     {
-        // A small allowance that doesn't refill while the test runs; the real one is pinned in GameFileRateLimitTests.
+        // A small allowance that doesn't refill while the test runs; the real one is pinned in WorkFileRateLimitTests.
         const int burst = 4;
         await using var fixture = await Fixture.CreateAsync(new SubjectRateLimits(burst, 1, TimeSpan.FromHours(1)));
         var ada = await fixture.SessionsAsync("ada", 2);
@@ -106,7 +106,7 @@ public sealed class SubjectRateLimitPostgresTests
     {
         public required WebApplicationFactory<Program> Factory { get; init; }
         public required HttpClient Client { get; init; }
-        public required Guid Game { get; init; }
+        public required Guid Work { get; init; }
         public required Guid Release { get; init; }
         public required string Workspace { get; init; }
 
@@ -129,9 +129,9 @@ public sealed class SubjectRateLimitPostgresTests
                     {
                         ["ConnectionStrings:Database"] = connection, ["Database:Migrate"] = "skip",
                         ["Processing:Mode"] = "disabled",
-                        ["GameDelivery:RootDomain"] = "games.localhost",
-                        ["GameDelivery:Enabled"] = "true", ["GameDelivery:Scheme"] = "http",
-                        ["GameDelivery:AppOrigin"] = "http://localhost"
+                        ["WorkDelivery:RootDomain"] = "games.localhost",
+                        ["WorkDelivery:Enabled"] = "true", ["WorkDelivery:Scheme"] = "http",
+                        ["WorkDelivery:AppOrigin"] = "http://localhost"
                     }));
                 builder.UseTestAccounts(accounts);
                 builder.UseTestSubject(null);
@@ -142,17 +142,17 @@ public sealed class SubjectRateLimitPostgresTests
                         services.AddSingleton(limits);
                 });
             });
-            Guid game;
+            Guid work;
             await using (var scope = factory.Services.CreateAsyncScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
-                game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
+                work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
             }
-            var release = await Db(factory, db => db.Games.Where(g => g.Id == game)
+            var release = await Db(factory, db => db.Works.Where(g => g.Id == work)
                 .Select(g => g.ActiveReleaseId!.Value).SingleAsync());
             return new Fixture
             {
-                Factory = factory, Client = factory.CreateClient(), Game = game, Release = release,
+                Factory = factory, Client = factory.CreateClient(), Work = work, Release = release,
                 Workspace = workspace
             };
         }
@@ -166,7 +166,7 @@ public sealed class SubjectRateLimitPostgresTests
 
         private Task<T> Db<T>(Func<AyrportDbContext, Task<T>> action) => Db(Factory, action);
 
-        /// <summary>Unredeemed launches of the game for <paramref name="subject"/> (null: anonymous).</summary>
+        /// <summary>Unredeemed launches of the work for <paramref name="subject"/> (null: anonymous).</summary>
         public Task<List<(Guid Launch, string Ticket)>> LaunchesAsync(string? subject, int count) => Db(async db =>
         {
             var launches = new List<(Guid, string)>();
@@ -174,9 +174,9 @@ public sealed class SubjectRateLimitPostgresTests
             {
                 var ticket = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
                 var id = Guid.NewGuid();
-                db.GameLaunches.Add(new GameLaunchRecord
+                db.WorkLaunches.Add(new WorkLaunchRecord
                 {
-                    Id = id, GameId = Game, ReleaseId = Release, Subject = subject, TicketHash = Sha256(ticket),
+                    Id = id, WorkId = Work, ReleaseId = Release, Subject = subject, TicketHash = Sha256(ticket),
                     TicketExpiresAt = DateTimeOffset.UtcNow.AddMinutes(2)
                 });
                 launches.Add((id, ticket));
@@ -185,7 +185,7 @@ public sealed class SubjectRateLimitPostgresTests
             return launches;
         });
 
-        /// <summary>Redeemed launches of the game for <paramref name="subject"/> (null: anonymous), with their sessions.</summary>
+        /// <summary>Redeemed launches of the work for <paramref name="subject"/> (null: anonymous), with their sessions.</summary>
         public Task<List<(Guid Launch, string Session)>> SessionsAsync(string? subject, int count) => Db(async db =>
         {
             var sessions = new List<(Guid, string)>();
@@ -193,9 +193,9 @@ public sealed class SubjectRateLimitPostgresTests
             {
                 var session = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
                 var id = Guid.NewGuid();
-                db.GameLaunches.Add(new GameLaunchRecord
+                db.WorkLaunches.Add(new WorkLaunchRecord
                 {
-                    Id = id, GameId = Game, ReleaseId = Release, Subject = subject,
+                    Id = id, WorkId = Work, ReleaseId = Release, Subject = subject,
                     TicketHash = Sha256(Guid.NewGuid().ToString()), TicketExpiresAt = DateTimeOffset.UtcNow,
                     RedeemedAt = DateTimeOffset.UtcNow, SessionHash = Sha256(session),
                     SessionExpiresAt = DateTimeOffset.UtcNow.AddHours(2)
@@ -206,20 +206,20 @@ public sealed class SubjectRateLimitPostgresTests
             return sessions;
         });
 
-        /// <summary>A game file request on the launch's origin with its session cookie, from <paramref name="address"/>.</summary>
+        /// <summary>A work file request on the launch's origin with its session cookie, from <paramref name="address"/>.</summary>
         public async Task<HttpStatusCode> FileAsync((Guid Launch, string Session) session, string address,
             HttpMethod? method = null)
         {
             using var request = new HttpRequestMessage(method ?? HttpMethod.Head, "/index.html");
             request.Headers.Host = $"g-l{session.Launch:N}.games.localhost";
-            request.Headers.Add("Cookie", "ayrport-game=" + session.Session);
+            request.Headers.Add("Cookie", "ayrport-work=" + session.Session);
             request.Headers.Add("X-Forwarded-For", address);
             using var response = await Client.SendAsync(request);
             return response.StatusCode;
         }
 
-        public Task<GameLaunchRecord> LaunchAsync(Guid id) =>
-            Db(db => db.GameLaunches.AsNoTracking().SingleAsync(l => l.Id == id));
+        public Task<WorkLaunchRecord> LaunchAsync(Guid id) =>
+            Db(db => db.WorkLaunches.AsNoTracking().SingleAsync(l => l.Id == id));
 
         public async Task<HttpStatusCode> RedeemAsync(Guid launch, string ticket, string address)
         {
@@ -236,12 +236,12 @@ public sealed class SubjectRateLimitPostgresTests
         /// <summary>A room nobody has joined, so an accepted handshake ends right after it uses its ticket.</summary>
         public Task<Guid> RoomAsync() => Db(async db =>
         {
-            var room = new GameRoomRecord
+            var room = new WorkRoomRecord
             {
-                Id = Guid.NewGuid(), GameId = Game, Creator = "nobody",
+                Id = Guid.NewGuid(), WorkId = Work, Creator = "nobody",
                 ExpiresAt = DateTimeOffset.UtcNow.AddHours(1)
             };
-            db.GameRooms.Add(room);
+            db.WorkRooms.Add(room);
             await db.SaveChangesAsync();
             return room.Id;
         });
@@ -252,9 +252,9 @@ public sealed class SubjectRateLimitPostgresTests
             for (var i = 0; i < count; i++)
             {
                 var ticket = SecretTokens.Create("");
-                db.GameSocketTickets.Add(new GameSocketTicketRecord
+                db.WorkSocketTickets.Add(new WorkSocketTicketRecord
                 {
-                    Hash = SecretTokens.Hash(ticket), GameId = Game, RoomId = room, Subject = subject,
+                    Hash = SecretTokens.Hash(ticket), WorkId = Work, RoomId = room, Subject = subject,
                     ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(2)
                 });
                 tickets.Add(ticket);
@@ -264,7 +264,7 @@ public sealed class SubjectRateLimitPostgresTests
         });
 
         public Task<bool> TicketExistsAsync(string ticket) => Db(db =>
-            db.GameSocketTickets.AnyAsync(t => t.Hash == SecretTokens.Hash(ticket)));
+            db.WorkSocketTickets.AnyAsync(t => t.Hash == SecretTokens.Hash(ticket)));
 
         /// <summary>Opens a socket and sends the ticket: the server's close status and reason, if any.</summary>
         public async Task<string?> ConnectAsync(Guid room, string ticket)
@@ -273,7 +273,7 @@ public sealed class SubjectRateLimitPostgresTests
             var client = Factory.Server.CreateWebSocketClient();
             client.ConfigureRequest = request => request.Headers["Origin"] = "http://localhost";
             using var socket = await client.ConnectAsync(
-                new Uri($"ws://localhost/api/games/{Game}/rooms/{room}/socket"), deadline.Token);
+                new Uri($"ws://localhost/api/works/{Work}/rooms/{room}/socket"), deadline.Token);
             await socket.SendAsync(Encoding.UTF8.GetBytes(ticket), WebSocketMessageType.Text, true, deadline.Token);
             try
             {
@@ -293,7 +293,7 @@ public sealed class SubjectRateLimitPostgresTests
 
         public async ValueTask DisposeAsync()
         {
-            await Db(db => db.Games.Where(g => g.Id == Game).ExecuteDeleteAsync());
+            await Db(db => db.Works.Where(g => g.Id == Work).ExecuteDeleteAsync());
             Client.Dispose();
             await Factory.DisposeAsync();
         }

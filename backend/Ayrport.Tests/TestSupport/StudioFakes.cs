@@ -6,7 +6,7 @@ using Ayrport.Domain.Access;
 
 namespace Ayrport.Tests.TestSupport;
 
-public sealed class EditableGame(string workspaceId, GameAudience audience = GameAudience.Private) : IEditableGame
+public sealed class EditableWork(string workspaceId, WorkAudience audience = WorkAudience.Private) : IEditableWork
 {
     public string? RemixCredit { get; init; }
     public bool HasRemixGrant { get; init; }
@@ -18,7 +18,7 @@ public sealed class EditableGame(string workspaceId, GameAudience audience = Gam
     public string Slug { get; init; } = "a-game";
     public string Title { get; set; } = "A game";
     public string Description { get; set; } = "About a game.";
-    public GameAudience Audience { get; set; } = audience;
+    public WorkAudience Audience { get; set; } = audience;
     public string? CreatorProduct { get; set; }
     public bool CreatorSale { get; set; }
     public bool CreatorTips { get; set; }
@@ -33,7 +33,7 @@ public sealed class EditableGame(string workspaceId, GameAudience audience = Gam
     public string[] InputDevices { get; set; } = [];
     public string[] Tags { get; set; } = [];
     public bool MobileFriendly { get; set; }
-    public string DisplayMode { get; set; } = GameDisplayModes.Wide;
+    public string DisplayMode { get; set; } = WorkDisplayModes.Wide;
     public DateTimeOffset? FirstPublishedAt { get; set; }
 
     public DateTimeOffset? PublishedAt { get; set; }
@@ -43,18 +43,18 @@ public sealed class EditableGame(string workspaceId, GameAudience audience = Gam
 }
 
 /// <summary>
-/// <see cref="IGameLiveDetails"/> for handler tests: puts a game's current revision live (in <see cref="Games"/>, when
-/// it has the game) and records each call.
+/// <see cref="IWorkLiveDetails"/> for handler tests: puts a work's current revision live (in <see cref="Works"/>, when
+/// it has the work) and records each call.
 /// </summary>
-public sealed class FakeLiveDetails(FakeStudioGames? games = null) : IGameLiveDetails
+public sealed class FakeLiveDetails(FakeStudioWorks? works = null) : IWorkLiveDetails
 {
     public List<Guid> WentLive { get; } = [];
 
-    public Task GoLiveAsync(Guid gameId, CancellationToken ct = default)
+    public Task GoLiveAsync(Guid workId, CancellationToken ct = default)
     {
-        WentLive.Add(gameId);
-        if (games?.Games.GetValueOrDefault(gameId) is { } game)
-            game.LiveMetadataRevision = game.MetadataRevision;
+        WentLive.Add(workId);
+        if (works?.Works.GetValueOrDefault(workId) is { } work)
+            work.LiveMetadataRevision = work.MetadataRevision;
         return Task.CompletedTask;
     }
 }
@@ -80,11 +80,11 @@ public sealed class FakeWorkspaceDirectory : IWorkspaceDirectory
         Task.FromResult<IReadOnlyList<WorkspaceView>>([.. workspaces.Values]);
 }
 
-public sealed class EditableRelease(Guid gameId, bool validated = true) : IEditableRelease
+public sealed class EditableRelease(Guid workId, bool validated = true) : IEditableRelease
 {
     public string? ArtifactJson { get; init; } = Ayrport.Application.Works.ArtifactOutput.DefaultManifest;
     public Guid Id { get; init; } = Guid.NewGuid();
-    public Guid GameId { get; } = gameId;
+    public Guid WorkId { get; } = workId;
     public string Sha256 { get; init; } = new('a', 64);
     public DateTimeOffset CreatedAt { get; init; }
     public bool IsValidated { get; set; } = validated;
@@ -93,23 +93,23 @@ public sealed class EditableRelease(Guid gameId, bool validated = true) : IEdita
     public string? Notes { get; set; }
 }
 
-public sealed class FakeStudioGames : IStudioGameStore
+public sealed class FakeStudioWorks : IStudioWorkStore
 {
-    public Dictionary<Guid, EditableGame> Games { get; } = new();
+    public Dictionary<Guid, EditableWork> Works { get; } = new();
     public int Published { get; set; }
     public List<string> QuotaLocks { get; } = [];
     public List<bool> Finds { get; } = [];
 
-    public EditableGame Add(EditableGame game)
+    public EditableWork Add(EditableWork work)
     {
-        Games[game.Id] = game;
-        return game;
+        Works[work.Id] = work;
+        return work;
     }
 
-    public Task<IEditableGame?> FindAsync(Guid gameId, bool edit, CancellationToken ct = default)
+    public Task<IEditableWork?> FindAsync(Guid workId, bool edit, CancellationToken ct = default)
     {
         Finds.Add(edit);
-        return Task.FromResult<IEditableGame?>(Games.GetValueOrDefault(gameId));
+        return Task.FromResult<IEditableWork?>(Works.GetValueOrDefault(workId));
     }
 
     public Task<int> CountPublishedUnderQuotaLockAsync(string workspaceId, CancellationToken ct = default)
@@ -118,7 +118,7 @@ public sealed class FakeStudioGames : IStudioGameStore
         return Task.FromResult(Published);
     }
 
-    public void Touch(IEditableGame game, DateTimeOffset now) => game.UpdatedAt = now;
+    public void Touch(IEditableWork work, DateTimeOffset now) => work.UpdatedAt = now;
 }
 
 /// <summary>Counts saves and transactions; answers each save (and commit) with the next queued result.</summary>
@@ -165,26 +165,26 @@ public sealed class FakeUnitOfWork : IUnitOfWork
     }
 }
 
-public sealed class FakeReleases : IGameReleaseStore
+public sealed class FakeReleases : IWorkReleaseStore
 {
     public List<EditableRelease> Releases { get; } = [];
-    public List<(Guid Game, Guid Release)> Claims { get; } = [];
+    public List<(Guid Work, Guid Release)> Claims { get; } = [];
     public List<(Guid Release, DateTimeOffset At)> Deactivations { get; } = [];
 
     /// <summary>The next claims find the release removed.</summary>
     public bool ClaimsFail { get; set; }
-    public Task<bool> BindApprovedPreviewsAsync(Guid gameId, Guid releaseId, DateTimeOffset now, CancellationToken ct) =>
+    public Task<bool> BindApprovedPreviewsAsync(Guid workId, Guid releaseId, DateTimeOffset now, CancellationToken ct) =>
         Task.FromResult(!ClaimsFail);
     public Dictionary<Guid, long> Sizes { get; } = new();
 
-    public Task<IEditableRelease?> FindReleaseAsync(Guid gameId, Guid releaseId, bool validatedOnly, bool edit,
+    public Task<IEditableRelease?> FindReleaseAsync(Guid workId, Guid releaseId, bool validatedOnly, bool edit,
         CancellationToken ct = default) =>
         Task.FromResult<IEditableRelease?>(Releases.SingleOrDefault(r =>
-            r.Id == releaseId && r.GameId == gameId && (!validatedOnly || r.IsValidated)));
+            r.Id == releaseId && r.WorkId == workId && (!validatedOnly || r.IsValidated)));
 
-    public Task<IReadOnlyList<IEditableRelease>> ListValidatedReleasesAsync(Guid gameId,
+    public Task<IReadOnlyList<IEditableRelease>> ListValidatedReleasesAsync(Guid workId,
         CancellationToken ct = default, int offset = 0, int limit = int.MaxValue) =>
-        Task.FromResult<IReadOnlyList<IEditableRelease>>(Releases.Where(r => r.GameId == gameId && r.IsValidated)
+        Task.FromResult<IReadOnlyList<IEditableRelease>>(Releases.Where(r => r.WorkId == workId && r.IsValidated)
             .OrderByDescending(r => r.CreatedAt).ThenBy(r => r.Id).Skip(offset).Take(limit).ToList());
 
     public Task<IReadOnlyDictionary<Guid, long>> ReleaseSizesAsync(IReadOnlyCollection<Guid> releaseIds,
@@ -192,9 +192,9 @@ public sealed class FakeReleases : IGameReleaseStore
         Task.FromResult<IReadOnlyDictionary<Guid, long>>(Sizes.Where(s => releaseIds.Contains(s.Key))
             .ToDictionary(s => s.Key, s => s.Value));
 
-    public Task<bool> ClaimReleaseAsync(Guid gameId, Guid releaseId, CancellationToken ct = default)
+    public Task<bool> ClaimReleaseAsync(Guid workId, Guid releaseId, CancellationToken ct = default)
     {
-        Claims.Add((gameId, releaseId));
+        Claims.Add((workId, releaseId));
         return Task.FromResult(!ClaimsFail);
     }
 

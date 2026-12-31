@@ -226,7 +226,7 @@ export async function upload(options, io = {}) {
   if (key.status === 401)
     throw new AyrportError('Ayrport does not know this API key. It was revoked, has expired or is incomplete.', 401);
   if (key.status !== 200 || !key.json?.workspaceId) throw refused(key, 'API key refused');
-  const game = `${options.origin}/api/workspaces/${encodeURIComponent(key.json.workspaceId)}/games/${options.game}`;
+  const game = `${options.origin}/api/workspaces/${encodeURIComponent(key.json.workspaceId)}/works/${options.game}`;
 
   log(`Uploading ${options.file} (${formatBytes(bytes.byteLength)})…`);
   const query = options.version ? `?version=${encodeURIComponent(options.version)}` : '';

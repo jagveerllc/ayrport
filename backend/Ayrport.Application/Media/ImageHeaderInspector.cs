@@ -30,9 +30,9 @@ public static class ImageHeaderInspector
 
     public static ImageHeader Inspect(ReadOnlySpan<byte> data, MediaProfile? profile = null)
     {
-        if (data.Length > GameMediaLimits.MaxBytes)
+        if (data.Length > WorkMediaLimits.MaxBytes)
             throw new MediaRejectedException(MediaRejectedException.TooLarge,
-                $"Graphics can be at most {GameMediaLimits.MaxBytes / (1024 * 1024)} MiB.");
+                $"Graphics can be at most {WorkMediaLimits.MaxBytes / (1024 * 1024)} MiB.");
         var header = data.StartsWith(PngSignature) ? Png(data)
             : data.Length >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF ? Jpeg(data)
             : data.Length >= 12 && data[..4].SequenceEqual("RIFF"u8) && data[8..12].SequenceEqual("WEBP"u8)
@@ -46,20 +46,20 @@ public static class ImageHeaderInspector
     /// <summary>The dimension rules: sides, total pixels and the profile's minimum.</summary>
     public static void CheckDimensions(int width, int height, MediaProfile? profile)
     {
-        if (width < 1 || height < 1 || width > GameMediaLimits.MaxSide || height > GameMediaLimits.MaxSide ||
-            (long)width * height > GameMediaLimits.MaxPixels)
+        if (width < 1 || height < 1 || width > WorkMediaLimits.MaxSide || height > WorkMediaLimits.MaxSide ||
+            (long)width * height > WorkMediaLimits.MaxPixels)
             throw new MediaRejectedException(MediaRejectedException.Dimensions,
-                $"Graphics can be at most {GameMediaLimits.MaxSide} pixels on a side and " +
-                $"{GameMediaLimits.MaxPixels / 1_000_000} million pixels in all.");
+                $"Graphics can be at most {WorkMediaLimits.MaxSide} pixels on a side and " +
+                $"{WorkMediaLimits.MaxPixels / 1_000_000} million pixels in all.");
         var (shortSide, longSide) = (Math.Min(width, height), Math.Max(width, height));
-        if (profile == MediaProfile.Logo && shortSide < GameMediaLimits.MinLogoSide)
+        if (profile == MediaProfile.Logo && shortSide < WorkMediaLimits.MinLogoSide)
             throw new MediaRejectedException(MediaRejectedException.Dimensions,
-                $"A logo must be at least {GameMediaLimits.MinLogoSide} × {GameMediaLimits.MinLogoSide} pixels.");
+                $"A logo must be at least {WorkMediaLimits.MinLogoSide} × {WorkMediaLimits.MinLogoSide} pixels.");
         if (profile == MediaProfile.Gallery &&
-            (longSide < GameMediaLimits.MinGalleryLongSide || shortSide < GameMediaLimits.MinGalleryShortSide))
+            (longSide < WorkMediaLimits.MinGalleryLongSide || shortSide < WorkMediaLimits.MinGalleryShortSide))
             throw new MediaRejectedException(MediaRejectedException.Dimensions,
-                $"A gallery picture must be at least {GameMediaLimits.MinGalleryLongSide} × " +
-                $"{GameMediaLimits.MinGalleryShortSide} pixels.");
+                $"A gallery picture must be at least {WorkMediaLimits.MinGalleryLongSide} × " +
+                $"{WorkMediaLimits.MinGalleryShortSide} pixels.");
     }
 
     private static ImageHeader Png(ReadOnlySpan<byte> data)

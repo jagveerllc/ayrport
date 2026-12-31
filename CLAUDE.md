@@ -22,7 +22,7 @@ backend/              .NET 10 solution
   Ayrport.Format/        Reads .ayr files as the format's specification says, for the upload API and the isolated check
   Ayrport.Processor/     The package and media processor: a child process (development) or a Kubernetes Job
   Ayrport.Tests/         xUnit; database tests need AYRPORT_TEST_POSTGRES
-spa/ayrport/         Angular SPA: core/ (auth, config, the player and game-services bridges), features/, layouts/, shared/
+spa/ayrport/         Angular SPA: core/ (auth, config, the player and work-services bridges), features/, layouts/, shared/
 sdk/                  javascript/ (ayrport.v2.js), godot/ (the add-on), upload/ (pipeline and desktop uploads)
 examples/             artifacts/ (small titles), web-game, cloud-save-demo (Godot), web and Godot starters
 test/e2e/             Playwright scenarios against the Compose stack; test/load/ measures the catalog
@@ -56,7 +56,7 @@ scenarios on every push to `main`: run them before one that changes behaviour, a
   every check and never cached as a grant. Two feeds take games offline when a right is lost and erase deleted people.
 - **Publishing**: an upload is stored, processed in isolation (`HostedProcessingWorker` creates one Job with two signed
   URLs), and verified again by trusted code before it commits an immutable release. Media and audio take the same path.
-- **Delivery**: a launch returns a one-use, 60-second ticket for `g-l<launch id>.<GameDelivery:RootDomain>`, exchanged
+- **Delivery**: a launch returns a one-use, 60-second ticket for `g-l<launch id>.<WorkDelivery:RootDomain>`, exchanged
   there for a host-only cookie. Every file request rechecks access.
 - **Settings the SPA needs** come from `GET /api/config` at startup; it has none at build time.
 - API keys reach only the routes that opt in (`AllowKeys`). A new MCP tool or

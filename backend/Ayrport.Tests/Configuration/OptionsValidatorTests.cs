@@ -22,14 +22,14 @@ public sealed class OptionsValidatorTests
         Assert.True(new RetentionOptionsValidator().Validate(null, new RetentionOptions()).Succeeded);
         Assert.True(new RetentionOptionsValidator().Validate(null, new RetentionOptions
         {
-            LapsedPublishingDays = 1, HiddenGamesDays = 3650, InactiveReleasesDays = 30,
+            LapsedPublishingDays = 1, HiddenWorksDays = 3650, InactiveReleasesDays = 30,
             OrphanedUploadsDays = 7
         }).Succeeded);
     }
 
     [Theory]
     [InlineData(RetentionCategory.LapsedPublishing, 0)]
-    [InlineData(RetentionCategory.HiddenGames, -1)]
+    [InlineData(RetentionCategory.HiddenWorks, -1)]
     [InlineData(RetentionCategory.InactiveReleases, 3651)]
     [InlineData(RetentionCategory.OrphanedUploads, 100000)]
     public void Retention_refuses_a_period_outside_1_to_3650_days(RetentionCategory category, int days)
@@ -43,35 +43,35 @@ public sealed class OptionsValidatorTests
         Assert.Contains($"Retention:{category}Days", Assert.Single(result.Failures!));
     }
 
-    // ---- GameDelivery ----
+    // ---- WorkDelivery ----
 
     [Fact]
-    public void GameDelivery_needs_nothing_when_disabled_and_accepts_https_origins()
+    public void WorkDelivery_needs_nothing_when_disabled_and_accepts_https_origins()
     {
-        Assert.True(new GameDeliveryOptionsValidator(Production).Validate(null, new GameDeliveryOptions()).Succeeded);
-        Assert.True(new GameDeliveryOptionsValidator(Production).Validate(null, Delivery()).Succeeded);
+        Assert.True(new WorkDeliveryOptionsValidator(Production).Validate(null, new WorkDeliveryOptions()).Succeeded);
+        Assert.True(new WorkDeliveryOptionsValidator(Production).Validate(null, Delivery()).Succeeded);
 
         var local = Delivery("games.ayrport.localhost", "http", "http://app.ayrport.localhost:4200");
         local.Port = 5084;
-        Assert.True(new GameDeliveryOptionsValidator(Development).Validate(null, local).Succeeded);
+        Assert.True(new WorkDeliveryOptionsValidator(Development).Validate(null, local).Succeeded);
         Assert.Equal("http://g-l" + Guid.Empty.ToString("N") + ".games.ayrport.localhost:5084",
-            new GameDeliverySettings(Options.Create(local)).Origin(Guid.Empty));
+            new WorkDeliverySettings(Options.Create(local)).Origin(Guid.Empty));
     }
 
     [Theory]
-    [InlineData("Production", "", "https", "https://app.example.com", "GameDelivery:RootDomain")]
-    [InlineData("Production", "games.example.com/x", "https", "https://app.example.com", "GameDelivery:RootDomain")]
-    [InlineData("Production", "127.0.0.1", "https", "https://app.example.com", "GameDelivery:RootDomain")]
-    [InlineData("Production", "games.example.com", "http", "https://app.example.com", "GameDelivery:Scheme")]
-    [InlineData("Production", "games.example.com", "https", "http://app.example.com", "GameDelivery:AppOrigin")]
-    [InlineData("Production", "games.example.com", "https", "https://app.example.com/studio", "GameDelivery:AppOrigin")]
-    [InlineData("Production", "games.example.com", "https", "", "GameDelivery:AppOrigin")]
-    [InlineData("Development", "example.com", "https", "https://app.example.com", "GameDelivery:AppOrigin must not be")]
-    [InlineData("Production", "app.example.com", "https", "https://app.example.com", "GameDelivery:AppOrigin must not be")]
-    public void GameDelivery_refuses_an_unsafe_origin_setup(
+    [InlineData("Production", "", "https", "https://app.example.com", "WorkDelivery:RootDomain")]
+    [InlineData("Production", "games.example.com/x", "https", "https://app.example.com", "WorkDelivery:RootDomain")]
+    [InlineData("Production", "127.0.0.1", "https", "https://app.example.com", "WorkDelivery:RootDomain")]
+    [InlineData("Production", "games.example.com", "http", "https://app.example.com", "WorkDelivery:Scheme")]
+    [InlineData("Production", "games.example.com", "https", "http://app.example.com", "WorkDelivery:AppOrigin")]
+    [InlineData("Production", "games.example.com", "https", "https://app.example.com/studio", "WorkDelivery:AppOrigin")]
+    [InlineData("Production", "games.example.com", "https", "", "WorkDelivery:AppOrigin")]
+    [InlineData("Development", "example.com", "https", "https://app.example.com", "WorkDelivery:AppOrigin must not be")]
+    [InlineData("Production", "app.example.com", "https", "https://app.example.com", "WorkDelivery:AppOrigin must not be")]
+    public void WorkDelivery_refuses_an_unsafe_origin_setup(
         string environment, string root, string scheme, string appOrigin, string message)
     {
-        var result = new GameDeliveryOptionsValidator(new TestHostEnvironment(environment))
+        var result = new WorkDeliveryOptionsValidator(new TestHostEnvironment(environment))
             .Validate(null, Delivery(root, scheme, appOrigin));
 
         Assert.True(result.Failed);
@@ -79,17 +79,17 @@ public sealed class OptionsValidatorTests
     }
 
     [Fact]
-    public void GameDelivery_refuses_a_port_out_of_range()
+    public void WorkDelivery_refuses_a_port_out_of_range()
     {
         var options = Delivery();
         options.Port = 70000;
-        Assert.Contains("GameDelivery:Port", new GameDeliveryOptionsValidator(Production).Validate(null, options).FailureMessage);
+        Assert.Contains("WorkDelivery:Port", new WorkDeliveryOptionsValidator(Production).Validate(null, options).FailureMessage);
     }
 
     [Fact]
     public void Shared_libraries_are_opt_in_and_each_version_has_a_distinct_name_and_digest()
     {
-        var validator = new GameDeliveryOptionsValidator(Production);
+        var validator = new WorkDeliveryOptionsValidator(Production);
         var options = Delivery();
         Assert.Empty(options.SharedLibraries);
         options.SharedLibraries =
@@ -102,8 +102,8 @@ public sealed class OptionsValidatorTests
         options.SharedLibraries[2].Name = "engine 1";
         options.SharedLibraries[2].Sha256 = options.SharedLibraries[1].Sha256;
         var invalid = validator.Validate(null, options);
-        Assert.Contains("GameDelivery:SharedLibraries:2:Name", invalid.FailureMessage);
-        Assert.Contains("GameDelivery:SharedLibraries:2:Sha256", invalid.FailureMessage);
+        Assert.Contains("WorkDelivery:SharedLibraries:2:Name", invalid.FailureMessage);
+        Assert.Contains("WorkDelivery:SharedLibraries:2:Sha256", invalid.FailureMessage);
     }
 
     [Theory]
@@ -116,8 +116,8 @@ public sealed class OptionsValidatorTests
     {
         var options = Delivery();
         options.SharedLibraries = [new() { Name = name, Kind = kind, Sha256 = new string(digit, length) }];
-        var result = new GameDeliveryOptionsValidator(Production).Validate(null, options);
-        Assert.Contains($"GameDelivery:SharedLibraries:0:{field}", result.FailureMessage);
+        var result = new WorkDeliveryOptionsValidator(Production).Validate(null, options);
+        Assert.Contains($"WorkDelivery:SharedLibraries:0:{field}", result.FailureMessage);
     }
 
     // ---- Storage and Processing ----
@@ -218,7 +218,7 @@ public sealed class OptionsValidatorTests
         Assert.Contains("Operator:Subjects:1", result.FailureMessage);
     }
 
-    private static GameDeliveryOptions Delivery(
+    private static WorkDeliveryOptions Delivery(
         string root = "games.example.com", string scheme = "https", string appOrigin = "https://app.example.com") =>
         new() { Enabled = true, RootDomain = root, Scheme = scheme, AppOrigin = appOrigin };
 

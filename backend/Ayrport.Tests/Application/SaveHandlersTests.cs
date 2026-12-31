@@ -9,27 +9,27 @@ namespace Ayrport.Tests.Application;
 
 /// <summary>
 /// Cloud saves and the player's own saves (D5): the slot, data, size and request-key checks in the routes' order, the
-/// game's access, ETag preconditions, request-key replays, the slot limit and the operator's data deletion.
+/// work's access, ETag preconditions, request-key replays, the slot limit and the operator's data deletion.
 /// </summary>
 public sealed class SaveHandlersTests
 {
     private const string Workspace = "ws_studio";
     private static readonly DateTimeOffset Now = new(2026, 11, 25, 12, 0, 0, TimeSpan.Zero);
-    private static readonly GameSnapshot Playable =
-        new(Guid.NewGuid(), Workspace, GameAudience.Public, true, true, false);
-    private static readonly GameSnapshot Hidden =
-        new(Guid.NewGuid(), Workspace, GameAudience.Private, false, true, false);
+    private static readonly WorkSnapshot Playable =
+        new(Guid.NewGuid(), Workspace, WorkAudience.Public, true, true, false);
+    private static readonly WorkSnapshot Hidden =
+        new(Guid.NewGuid(), Workspace, WorkAudience.Private, false, true, false);
 
     private readonly FakeSaves saves = new();
-    private readonly GameReadService access = new(new FakeGames().With(Playable).With(Hidden), new FakeGrants(),
+    private readonly WorkReadService access = new(new FakeWorks().With(Playable).With(Hidden), new FakeGrants(),
         new FakeEntitlements().With(new PublishingEntitlement(Workspace, true, Now.AddDays(1))), new FakeMemberships(),
         new FakeMakers(), new FixedClock(Now));
 
-    private PutGameSaveCommandHandler Put() => new(access, saves, new FixedClock(Now));
+    private PutWorkSaveCommandHandler Put() => new(access, saves, new FixedClock(Now));
 
-    private static PutGameSaveCommand Write(string slot = "slot1", string? data = "{\"level\":1}",
-        string? key = null, string ifMatch = "", string ifNoneMatch = "*", Guid? gameId = null) =>
-        new("player", gameId ?? Playable.Id, false, slot, data, key, ifMatch, ifNoneMatch);
+    private static PutWorkSaveCommand Write(string slot = "slot1", string? data = "{\"level\":1}",
+        string? key = null, string ifMatch = "", string ifNoneMatch = "*", Guid? workId = null) =>
+        new("player", workId ?? Playable.Id, false, slot, data, key, ifMatch, ifNoneMatch);
 
     [Fact]
     public void Etags_name_revisions_exactly()
@@ -45,7 +45,7 @@ public sealed class SaveHandlersTests
     [Fact]
     public void A_write_checks_the_slot_then_the_data_then_its_size_then_the_request_key()
     {
-        var validator = new PutGameSaveCommandValidator();
+        var validator = new PutWorkSaveCommandValidator();
         var slot = "Invalid save slot.";
         var noData = "Save data is required.";
         var tooLarge = "Save data exceeds 1 MiB.";
@@ -70,24 +70,24 @@ public sealed class SaveHandlersTests
         var created = await Put().Handle(Write(key: " k1 "), CancellationToken.None);
 
         var write = Assert.Single(saves.Writes);
-        Assert.Equal(GameSaveOutcome.Ok, created.Outcome);
+        Assert.Equal(WorkSaveOutcome.Ok, created.Outcome);
         Assert.Equal(new SaveSummaryView("slot1", SaveRevisions.Etag(write.Revision), Now), created.Value);
         Assert.Equal((null, 10, "k1", "*"), (write.ExpectedRevision, write.MaxSlots, write.RequestKey, write.Precondition));
         Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("{\"level\":1}"u8)),
             write.DataSha256);
 
-        Assert.Equal(GameSaveOutcome.PreconditionRequired, (await Put().Handle(Write(ifNoneMatch: ""),
+        Assert.Equal(WorkSaveOutcome.PreconditionRequired, (await Put().Handle(Write(ifNoneMatch: ""),
             CancellationToken.None)).Outcome);
-        Assert.Equal(GameSaveOutcome.PreconditionRequired, (await Put().Handle(Write(ifNoneMatch: "\"abc\""),
+        Assert.Equal(WorkSaveOutcome.PreconditionRequired, (await Put().Handle(Write(ifNoneMatch: "\"abc\""),
             CancellationToken.None)).Outcome);
         saves.Answer = SaveWriteOutcome.SlotLimit;
-        Assert.Equal(GameSaveOutcome.SlotLimit, (await Put().Handle(Write(), CancellationToken.None)).Outcome);
+        Assert.Equal(WorkSaveOutcome.SlotLimit, (await Put().Handle(Write(), CancellationToken.None)).Outcome);
         saves.Answer = SaveWriteOutcome.PlayerLimit;
-        Assert.Equal(GameSaveOutcome.PlayerLimit, (await Put().Handle(Write(), CancellationToken.None)).Outcome);
+        Assert.Equal(WorkSaveOutcome.PlayerLimit, (await Put().Handle(Write(), CancellationToken.None)).Outcome);
         saves.Answer = SaveWriteOutcome.RevisionChanged;
-        Assert.Equal(GameSaveOutcome.RevisionChanged, (await Put().Handle(Write(), CancellationToken.None)).Outcome);
+        Assert.Equal(WorkSaveOutcome.RevisionChanged, (await Put().Handle(Write(), CancellationToken.None)).Outcome);
         saves.Answer = SaveWriteOutcome.WriteConflict;
-        Assert.Equal(GameSaveOutcome.WriteConflict, (await Put().Handle(Write(), CancellationToken.None)).Outcome);
+        Assert.Equal(WorkSaveOutcome.WriteConflict, (await Put().Handle(Write(), CancellationToken.None)).Outcome);
     }
 
     [Fact]
@@ -97,11 +97,11 @@ public sealed class SaveHandlersTests
         var changed = await Put().Handle(Write(ifMatch: SaveRevisions.Etag(current), ifNoneMatch: "*"),
             CancellationToken.None);
 
-        Assert.Equal(GameSaveOutcome.Ok, changed.Outcome);
+        Assert.Equal(WorkSaveOutcome.Ok, changed.Outcome);
         var write = Assert.Single(saves.Writes);
         Assert.Equal((current, SaveRevisions.Etag(current)), (write.ExpectedRevision, write.Precondition));
 
-        Assert.Equal(GameSaveOutcome.RevisionChanged, (await Put().Handle(Write(ifMatch: "\"bogus\""),
+        Assert.Equal(WorkSaveOutcome.RevisionChanged, (await Put().Handle(Write(ifMatch: "\"bogus\""),
             CancellationToken.None)).Outcome);
         Assert.Single(saves.Writes);
     }
@@ -117,11 +117,11 @@ public sealed class SaveHandlersTests
         Assert.Equal(new SaveSummaryView("slot1", SaveRevisions.Etag(revision), Now.AddMinutes(-1)), replay.Value);
         Assert.Empty(saves.Writes);
 
-        Assert.Equal(GameSaveOutcome.KeyReused, (await Put().Handle(Write(key: "k1", data: "{\"level\":2}"),
+        Assert.Equal(WorkSaveOutcome.KeyReused, (await Put().Handle(Write(key: "k1", data: "{\"level\":2}"),
             CancellationToken.None)).Outcome);
-        Assert.Equal(GameSaveOutcome.KeyReused, (await Put().Handle(Write(slot: "slot2", key: "k1"),
+        Assert.Equal(WorkSaveOutcome.KeyReused, (await Put().Handle(Write(slot: "slot2", key: "k1"),
             CancellationToken.None)).Outcome);
-        Assert.Equal(GameSaveOutcome.KeyReused, (await Put().Handle(Write(key: "k1", ifMatch: SaveRevisions.Etag(revision)),
+        Assert.Equal(WorkSaveOutcome.KeyReused, (await Put().Handle(Write(key: "k1", ifMatch: SaveRevisions.Etag(revision)),
             CancellationToken.None)).Outcome);
         // Without a key nothing is looked up.
         await Put().Handle(Write(), CancellationToken.None);
@@ -134,11 +134,11 @@ public sealed class SaveHandlersTests
         var revision = Guid.NewGuid();
         var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("{\"level\":1}"u8));
         saves.Mutation = new SaveMutation("slot1", hash, "*", revision, Now);
-        Assert.Equal(GameSaveOutcome.RevisionChanged, (await Put().Handle(
+        Assert.Equal(WorkSaveOutcome.RevisionChanged, (await Put().Handle(
             Write(key: "k1", ifMatch: "*", ifNoneMatch: ""), CancellationToken.None)).Outcome);
         var tag = SaveRevisions.Etag(revision);
         saves.Mutation = saves.Mutation with { Precondition = tag };
-        Assert.Equal(GameSaveOutcome.PreconditionRequired, (await Put().Handle(
+        Assert.Equal(WorkSaveOutcome.PreconditionRequired, (await Put().Handle(
             Write(key: "k1", ifNoneMatch: tag), CancellationToken.None)).Outcome);
         Assert.Empty(saves.Writes);
     }
@@ -162,19 +162,19 @@ public sealed class SaveHandlersTests
     }
 
     [Fact]
-    public async Task Saves_follow_the_games_access_and_need_a_signed_in_player()
+    public async Task Saves_follow_the_works_access_and_need_a_signed_in_player()
     {
-        Assert.Equal(GameSaveOutcome.NotFound, (await Put().Handle(Write(gameId: Hidden.Id), CancellationToken.None)).Outcome);
-        Assert.Equal(GameSaveOutcome.SignInRequired, (await Put().Handle(Write() with { Subject = null },
+        Assert.Equal(WorkSaveOutcome.NotFound, (await Put().Handle(Write(workId: Hidden.Id), CancellationToken.None)).Outcome);
+        Assert.Equal(WorkSaveOutcome.SignInRequired, (await Put().Handle(Write() with { Subject = null },
             CancellationToken.None)).Outcome);
-        var list = new ListGameSavesQueryHandler(access, saves);
-        Assert.Equal(GameSaveOutcome.NotFound, (await list.Handle(new ListGameSavesQuery("player", Hidden.Id, false),
+        var list = new ListWorkSavesQueryHandler(access, saves);
+        Assert.Equal(WorkSaveOutcome.NotFound, (await list.Handle(new ListWorkSavesQuery("player", Hidden.Id, false),
             CancellationToken.None)).Outcome);
-        var get = new GetGameSaveQueryHandler(access, saves);
-        Assert.Equal(GameSaveOutcome.SignInRequired, (await get.Handle(new GetGameSaveQuery(null, Playable.Id, false,
+        var get = new GetWorkSaveQueryHandler(access, saves);
+        Assert.Equal(WorkSaveOutcome.SignInRequired, (await get.Handle(new GetWorkSaveQuery(null, Playable.Id, false,
             "slot1"), CancellationToken.None)).Outcome);
-        var delete = new DeleteGameSaveCommandHandler(access, saves);
-        Assert.Equal(GameSaveOutcome.NotFound, await delete.Handle(new DeleteGameSaveCommand("player", Hidden.Id,
+        var delete = new DeleteWorkSaveCommandHandler(access, saves);
+        Assert.Equal(WorkSaveOutcome.NotFound, await delete.Handle(new DeleteWorkSaveCommand("player", Hidden.Id,
             false, "slot1", "\"0123456789abcdef0123456789abcdef\""), CancellationToken.None));
         Assert.Empty(saves.Writes);
         Assert.Empty(saves.Deletes);
@@ -183,19 +183,19 @@ public sealed class SaveHandlersTests
     [Fact]
     public async Task Saves_keep_working_once_the_workspace_has_spent_its_delivery_allowance()
     {
-        // The cap gates delivery only (the catalog, the page, the launch and game files): a player mid-session
+        // The cap gates delivery only (the catalog, the page, the launch and work files): a player mid-session
         // still saves (SP-B-01).
-        var spent = new GameReadService(new FakeGames().With(Playable), new FakeGrants(),
+        var spent = new WorkReadService(new FakeWorks().With(Playable), new FakeGrants(),
             new FakeEntitlements().With(new PublishingEntitlement(Workspace, true, Now.AddDays(1),
                 Limits: new Dictionary<string, int?> { ["monthly_delivery_mb"] = 1 })), new FakeMemberships(),
             new FakeMakers(), new FixedClock(Now), new SpentDelivery());
         Assert.Equal(AccessDecision.DownloadLimit, (await spent.ReadToPlayAsync(Playable.Id, "player")).Decision);
 
-        var put = await new PutGameSaveCommandHandler(spent, saves, new FixedClock(Now)).Handle(Write(),
+        var put = await new PutWorkSaveCommandHandler(spent, saves, new FixedClock(Now)).Handle(Write(),
             CancellationToken.None);
-        Assert.Equal(GameSaveOutcome.Ok, put.Outcome);
-        Assert.Equal(GameSaveOutcome.Ok, (await new ListGameSavesQueryHandler(spent, saves).Handle(
-            new ListGameSavesQuery("player", Playable.Id, false), CancellationToken.None)).Outcome);
+        Assert.Equal(WorkSaveOutcome.Ok, put.Outcome);
+        Assert.Equal(WorkSaveOutcome.Ok, (await new ListWorkSavesQueryHandler(spent, saves).Handle(
+            new ListWorkSavesQuery("player", Playable.Id, false), CancellationToken.None)).Outcome);
     }
 
     [Fact]
@@ -203,22 +203,22 @@ public sealed class SaveHandlersTests
     {
         var revision = Guid.NewGuid();
         saves.Slots["slot1"] = new StoredSave("slot1", revision, Now, "{\"level\":3}");
-        var get = new GetGameSaveQueryHandler(access, saves);
-        var read = await get.Handle(new GetGameSaveQuery("player", Playable.Id, false, "slot1"), CancellationToken.None);
+        var get = new GetWorkSaveQueryHandler(access, saves);
+        var read = await get.Handle(new GetWorkSaveQuery("player", Playable.Id, false, "slot1"), CancellationToken.None);
         Assert.Equal((SaveRevisions.Etag(revision), 3), (read.Value!.Revision, read.Value.Data.GetProperty("level").GetInt32()));
-        Assert.Equal(GameSaveOutcome.SaveNotFound, (await get.Handle(new GetGameSaveQuery("player", Playable.Id, false,
+        Assert.Equal(WorkSaveOutcome.SaveNotFound, (await get.Handle(new GetWorkSaveQuery("player", Playable.Id, false,
             "slot2"), CancellationToken.None)).Outcome);
 
-        var list = await new ListGameSavesQueryHandler(access, saves).Handle(
-            new ListGameSavesQuery("player", Playable.Id, false), CancellationToken.None);
+        var list = await new ListWorkSavesQueryHandler(access, saves).Handle(
+            new ListWorkSavesQuery("player", Playable.Id, false), CancellationToken.None);
         Assert.Equal([new SaveSummaryView("slot1", SaveRevisions.Etag(revision), Now)], list.Value);
 
-        var delete = new DeleteGameSaveCommandHandler(access, saves);
-        Assert.Equal(GameSaveOutcome.PreconditionRequired, await delete.Handle(new DeleteGameSaveCommand("player",
+        var delete = new DeleteWorkSaveCommandHandler(access, saves);
+        Assert.Equal(WorkSaveOutcome.PreconditionRequired, await delete.Handle(new DeleteWorkSaveCommand("player",
             Playable.Id, false, "slot1", ""), CancellationToken.None));
-        Assert.Equal(GameSaveOutcome.RevisionChanged, await delete.Handle(new DeleteGameSaveCommand("player",
+        Assert.Equal(WorkSaveOutcome.RevisionChanged, await delete.Handle(new DeleteWorkSaveCommand("player",
             Playable.Id, false, "slot1", SaveRevisions.Etag(Guid.NewGuid())), CancellationToken.None));
-        Assert.Equal(GameSaveOutcome.Ok, await delete.Handle(new DeleteGameSaveCommand("player", Playable.Id, false,
+        Assert.Equal(WorkSaveOutcome.Ok, await delete.Handle(new DeleteWorkSaveCommand("player", Playable.Id, false,
             "slot1", SaveRevisions.Etag(revision)), CancellationToken.None));
     }
 
@@ -226,16 +226,16 @@ public sealed class SaveHandlersTests
     public void Reads_and_deletes_of_a_slot_check_the_slot_first()
     {
         var problem = "Invalid save slot.";
-        Assert.Equal(problem, Validators.MessageOf(new GetGameSaveQueryValidator(),
-            new GetGameSaveQuery(null, Hidden.Id, false, "bad!slot")));
-        Assert.Equal(problem, Validators.MessageOf(new DeleteGameSaveCommandValidator(),
-            new DeleteGameSaveCommand(null, Hidden.Id, false, "bad!slot", "")));
-        Assert.Null(Validators.MessageOf(new GetGameSaveQueryValidator(),
-            new GetGameSaveQuery(null, Hidden.Id, false, "Slot_1-a")));
+        Assert.Equal(problem, Validators.MessageOf(new GetWorkSaveQueryValidator(),
+            new GetWorkSaveQuery(null, Hidden.Id, false, "bad!slot")));
+        Assert.Equal(problem, Validators.MessageOf(new DeleteWorkSaveCommandValidator(),
+            new DeleteWorkSaveCommand(null, Hidden.Id, false, "bad!slot", "")));
+        Assert.Null(Validators.MessageOf(new GetWorkSaveQueryValidator(),
+            new GetWorkSaveQuery(null, Hidden.Id, false, "Slot_1-a")));
     }
 
     [Fact]
-    public async Task The_players_own_saves_need_no_access_to_their_games()
+    public async Task The_players_own_saves_need_no_access_to_their_works()
     {
         var revision = Guid.NewGuid();
         saves.Slots["slot1"] = new StoredSave("slot1", revision, Now, "{}");
@@ -247,23 +247,23 @@ public sealed class SaveHandlersTests
         Assert.Null(await new ListMySavesQueryHandler(saves).Handle(new ListMySavesQuery(null), CancellationToken.None));
 
         var get = new GetMySaveQueryHandler(saves);
-        Assert.Equal(GameSaveOutcome.Ok, (await get.Handle(new GetMySaveQuery("player", Hidden.Id, "slot1"),
+        Assert.Equal(WorkSaveOutcome.Ok, (await get.Handle(new GetMySaveQuery("player", Hidden.Id, "slot1"),
             CancellationToken.None)).Outcome);
-        Assert.Equal(GameSaveOutcome.SaveNotFound, (await get.Handle(new GetMySaveQuery("player", Hidden.Id, "other"),
+        Assert.Equal(WorkSaveOutcome.SaveNotFound, (await get.Handle(new GetMySaveQuery("player", Hidden.Id, "other"),
             CancellationToken.None)).Outcome);
-        Assert.Equal(GameSaveOutcome.SignInRequired, (await get.Handle(new GetMySaveQuery(null, Hidden.Id, "slot1"),
+        Assert.Equal(WorkSaveOutcome.SignInRequired, (await get.Handle(new GetMySaveQuery(null, Hidden.Id, "slot1"),
             CancellationToken.None)).Outcome);
 
         var delete = new DeleteMySaveCommandHandler(saves);
-        Assert.Equal(GameSaveOutcome.PreconditionRequired, await delete.Handle(new DeleteMySaveCommand("player",
+        Assert.Equal(WorkSaveOutcome.PreconditionRequired, await delete.Handle(new DeleteMySaveCommand("player",
             Hidden.Id, "slot1", "*"), CancellationToken.None));
-        Assert.Equal(GameSaveOutcome.Ok, await delete.Handle(new DeleteMySaveCommand("player", Hidden.Id, "slot1",
+        Assert.Equal(WorkSaveOutcome.Ok, await delete.Handle(new DeleteMySaveCommand("player", Hidden.Id, "slot1",
             SaveRevisions.Etag(revision)), CancellationToken.None));
-        Assert.Equal(GameSaveOutcome.SignInRequired, await delete.Handle(new DeleteMySaveCommand(null, Hidden.Id,
+        Assert.Equal(WorkSaveOutcome.SignInRequired, await delete.Handle(new DeleteMySaveCommand(null, Hidden.Id,
             "slot1", SaveRevisions.Etag(revision)), CancellationToken.None));
     }
 
-    private sealed class FakeSaves : IGameSaveStore
+    private sealed class FakeSaves : IWorkSaveStore
     {
         public Dictionary<string, StoredSave> Slots { get; } = new();
         public SaveMutation? Mutation { get; set; }
@@ -275,13 +275,13 @@ public sealed class SaveHandlersTests
         public List<MySaveRow> Mine { get; } = [];
         public int Take { get; private set; }
 
-        public Task<IReadOnlyList<StoredSave>> ListAsync(Guid gameId, string subject, CancellationToken ct = default) =>
+        public Task<IReadOnlyList<StoredSave>> ListAsync(Guid workId, string subject, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<StoredSave>>(Slots.Values.OrderBy(s => s.Slot, StringComparer.Ordinal).ToList());
 
-        public Task<StoredSave?> GetAsync(Guid gameId, string subject, string slot, CancellationToken ct = default) =>
+        public Task<StoredSave?> GetAsync(Guid workId, string subject, string slot, CancellationToken ct = default) =>
             Task.FromResult(Slots.GetValueOrDefault(slot));
 
-        public Task<bool> DeleteAsync(Guid gameId, string subject, string slot, Guid revision,
+        public Task<bool> DeleteAsync(Guid workId, string subject, string slot, Guid revision,
             CancellationToken ct = default)
         {
             Deletes.Add((slot, revision));
@@ -289,7 +289,7 @@ public sealed class SaveHandlersTests
                 Slots.Remove(slot));
         }
 
-        public Task<SaveMutation?> FindMutationAsync(Guid gameId, string subject, string requestKey,
+        public Task<SaveMutation?> FindMutationAsync(Guid workId, string subject, string requestKey,
             CancellationToken ct = default)
         {
             KeyLookups.Add(requestKey);

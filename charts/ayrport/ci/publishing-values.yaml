@@ -23,7 +23,7 @@ config:
     subjects: [5d1f6a3c-8b8e-4c2f-9a57-3f0c2e9b7a01]
   retention:
     lapsedPublishingDays: 90
-    hiddenGamesDays: 365
+    hiddenWorksDays: 365
     inactiveReleasesDays: 180
 processingWorker:
   enabled: true
@@ -37,7 +37,7 @@ processor:
   serviceAccount:
     namespace: ayrport-process
     name: ayrport-processor
-gameContent:
+workContent:
   enabled: true
   rootDomain: games.example.net
   parentRefs:

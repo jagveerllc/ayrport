@@ -5,7 +5,7 @@ using MediatR;
 
 namespace Ayrport.Api.Endpoints;
 
-/// <summary>Game jams: operators run them, editors enter games, and signed-in people vote.</summary>
+/// <summary>Work jams: operators run them, editors enter works, and signed-in people vote.</summary>
 public static class JamEndpoints
 {
     private sealed record JamBody(string? Title, string? Theme, string? Description, DateTimeOffset? StartsAt,
@@ -32,25 +32,25 @@ public static class JamEndpoints
                 .RequireAuthorization().LimitEdits();
         }
 
-        jams.MapPut("/{id:guid}/entries/{gameId:guid}", async (Guid id, Guid gameId, HttpContext http, ISender sender,
-            CancellationToken ct) => Answer(await sender.Send(new EnterJamCommand(http.User.Subject(), id, gameId), ct)))
+        jams.MapPut("/{id:guid}/entries/{workId:guid}", async (Guid id, Guid workId, HttpContext http, ISender sender,
+            CancellationToken ct) => Answer(await sender.Send(new EnterJamCommand(http.User.Subject(), id, workId), ct)))
             .RequireAuthorization().LimitEdits();
-        jams.MapDelete("/{id:guid}/entries/{gameId:guid}", async (Guid id, Guid gameId, HttpContext http, ISender sender,
-            CancellationToken ct) => Answer(await sender.Send(new LeaveJamCommand(http.User.Subject(), id, gameId), ct)))
+        jams.MapDelete("/{id:guid}/entries/{workId:guid}", async (Guid id, Guid workId, HttpContext http, ISender sender,
+            CancellationToken ct) => Answer(await sender.Send(new LeaveJamCommand(http.User.Subject(), id, workId), ct)))
             .RequireAuthorization().LimitEdits();
 
-        app.MapPut("/api/jams/{id:guid}/votes/{gameId:guid}", (Guid id, Guid gameId, HttpContext http, ISender sender,
-            CancellationToken ct) => VoteAsync(id, gameId, true, http, sender, ct)).RequireAuthorization().LimitLikes();
-        app.MapDelete("/api/jams/{id:guid}/votes/{gameId:guid}", (Guid id, Guid gameId, HttpContext http, ISender sender,
-            CancellationToken ct) => VoteAsync(id, gameId, false, http, sender, ct)).RequireAuthorization().LimitLikes();
+        app.MapPut("/api/jams/{id:guid}/votes/{workId:guid}", (Guid id, Guid workId, HttpContext http, ISender sender,
+            CancellationToken ct) => VoteAsync(id, workId, true, http, sender, ct)).RequireAuthorization().LimitLikes();
+        app.MapDelete("/api/jams/{id:guid}/votes/{workId:guid}", (Guid id, Guid workId, HttpContext http, ISender sender,
+            CancellationToken ct) => VoteAsync(id, workId, false, http, sender, ct)).RequireAuthorization().LimitLikes();
     }
 
     private static SaveJamCommand Save(HttpContext http, Guid? id, JamBody body) => new(http.User.Subject(), id, body.Title,
         body.Theme, body.Description, body.StartsAt, body.EndsAt, body.VotingEndsAt);
 
-    private static async Task<IResult> VoteAsync(Guid id, Guid gameId, bool vote, HttpContext http, ISender sender,
+    private static async Task<IResult> VoteAsync(Guid id, Guid workId, bool vote, HttpContext http, ISender sender,
         CancellationToken ct) => http.User.Subject() is { } subject
-            ? Answer(await sender.Send(new VoteInJamCommand(subject, id, gameId, vote), ct))
+            ? Answer(await sender.Send(new VoteInJamCommand(subject, id, workId, vote), ct))
             : ApiProblems.SignInRequired();
 
     private static IResult Answer(JamOutcome outcome) => outcome switch

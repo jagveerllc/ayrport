@@ -4,29 +4,29 @@ using Ayrport.Domain.Access;
 
 namespace Ayrport.Application.Retention;
 
-/// <summary>A validated release that isn't its game's active one.</summary>
+/// <summary>A validated release that isn't its work's active one.</summary>
 public sealed record InactiveRelease(Guid Id, DateTimeOffset? InactiveSince);
 
 /// <summary>What the studio's retention notice is computed from.</summary>
-public sealed record GameRetentionFacts(
+public sealed record WorkRetentionFacts(
     string WorkspaceId, bool HasBuilds, DateTimeOffset? HiddenAt,
     DateTimeOffset? PublishingLostAt, IReadOnlyList<InactiveRelease> InactiveReleases,
     IReadOnlyDictionary<RetentionCategory, DateTimeOffset> PolicySince);
 
 /// <summary>A validated release's files, for the editors' package download.</summary>
-public sealed record ReleasePackageFiles(Guid ReleaseId, string GameSlug, IReadOnlyList<PackageFile> Files);
+public sealed record ReleasePackageFiles(Guid ReleaseId, string WorkSlug, IReadOnlyList<PackageFile> Files);
 
 /// <summary>The retention policy's reads for the studio.</summary>
 public interface IRetentionStore
 {
-    /// <summary>The facts for a game that isn't retired, or null.</summary>
-    Task<GameRetentionFacts?> GetGameAsync(Guid gameId, CancellationToken ct = default);
+    /// <summary>The facts for a work that isn't retired, or null.</summary>
+    Task<WorkRetentionFacts?> GetWorkAsync(Guid workId, CancellationToken ct = default);
 
-    /// <summary>A validated release of a game that isn't retired, with its files, or null.</summary>
-    Task<ReleasePackageFiles?> GetPackageAsync(Guid gameId, Guid releaseId, CancellationToken ct = default);
+    /// <summary>A validated release of a work that isn't retired, with its files, or null.</summary>
+    Task<ReleasePackageFiles?> GetPackageAsync(Guid workId, Guid releaseId, CancellationToken ct = default);
 
-    /// <summary>The owning workspace of a game that isn't retired, or null.</summary>
-    Task<string?> WorkspaceOfAsync(Guid gameId, CancellationToken ct = default);
+    /// <summary>The owning workspace of a work that isn't retired, or null.</summary>
+    Task<string?> WorkspaceOfAsync(Guid workId, CancellationToken ct = default);
 }
 
 /// <summary>Whether a workspace may publish now, as Accounts says.</summary>

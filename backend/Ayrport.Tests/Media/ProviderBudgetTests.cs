@@ -1,7 +1,7 @@
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
 using Microsoft.Extensions.Logging.Abstractions;
-using static Ayrport.Tests.Media.GameMediaApi;
+using static Ayrport.Tests.Media.WorkMediaApi;
 
 namespace Ayrport.Tests.Media;
 

@@ -4,7 +4,7 @@ using Jagveer.Platform.Contracts.Problems;
 namespace Ayrport.Api.Storage;
 
 /// <summary>
-/// Dispatches credentialless processor Jobs, verifies their output and commits releases and game media
+/// Dispatches credentialless processor Jobs, verifies their output and commits releases and work media
 /// (<see cref="HostedPackageProcessing"/>, <see cref="HostedMediaProcessing"/>). They share the places that the processor namespace's quota has for Jobs, in the order of <see cref="ProcessingTurns"/>.
 /// </summary>
 public sealed class HostedProcessingWorker(

@@ -11,18 +11,18 @@ namespace Ayrport.Api.Endpoints;
 /// <summary>
 /// The studio's side of the retention policy: the notice of what will be removed and when, and the
 /// package download that is the editors' export. Both have the studio's access (Owners, Admins and Members of the
-/// game's workspace, no publishing right needed) and live under <c>/api</c>, which game origins never reach.
+/// work's workspace, no publishing right needed) and live under <c>/api</c>, which work origins never reach.
 /// </summary>
 public static class RetentionEndpoints
 {
     public static void MapRetentionEndpoints(this WebApplication app)
     {
-        var studio = app.MapGroup("/api/workspaces/{workspaceId}/games/{gameId:guid}").RequireAuthorization();
+        var studio = app.MapGroup("/api/workspaces/{workspaceId}/works/{workId:guid}").RequireAuthorization();
 
-        studio.MapGet("/retention", async (string workspaceId, Guid gameId, HttpContext http, IMediator mediator,
+        studio.MapGet("/retention", async (string workspaceId, Guid workId, HttpContext http, IMediator mediator,
             CancellationToken ct) =>
         {
-            var result = await mediator.Send(new GetGameRetentionQuery(http.User.Subject(), workspaceId, gameId), ct);
+            var result = await mediator.Send(new GetWorkRetentionQuery(http.User.Subject(), workspaceId, workId), ct);
             if (result.Outcome != RetentionOutcome.Ok)
                 return ApiProblems.NotFound();
             return Results.Ok(result.Value);
@@ -36,10 +36,10 @@ public static class RetentionEndpoints
     /// uploaded again. Untrusted bytes on the app's origin, so only ever an attachment: <c>nosniff</c>, a sandbox CSP
     /// and no caching.
     /// </summary>
-    private static async Task DownloadAsync(string workspaceId, Guid gameId, Guid releaseId, HttpContext http,
+    private static async Task DownloadAsync(string workspaceId, Guid workId, Guid releaseId, HttpContext http,
         IMediator mediator, ReleaseStorage releases, ILoggerFactory loggers, CancellationToken ct)
     {
-        var result = await mediator.Send(new GetReleasePackageQuery(http.User.Subject(), workspaceId, gameId,
+        var result = await mediator.Send(new GetReleasePackageQuery(http.User.Subject(), workspaceId, workId,
             releaseId), ct);
         if (result.Outcome != RetentionOutcome.Ok)
         {
@@ -66,7 +66,7 @@ public static class RetentionEndpoints
         headers.ContentSecurityPolicy = "sandbox; default-src 'none'";
         headers["Cross-Origin-Resource-Policy"] = "same-origin";
         headers.ContentDisposition =
-            $"attachment; filename=\"{package.GameSlug}-{releaseId.ToString("N")[..12]}.zip\"";
+            $"attachment; filename=\"{package.WorkSlug}-{releaseId.ToString("N")[..12]}.zip\"";
         http.Response.ContentType = "application/zip";
         var body = new DeferredSyncWriteStream(http.Response.Body);
         try

@@ -10,16 +10,16 @@ namespace Ayrport.Api.Delivery;
 public static class DeliveryServiceCollectionExtensions
 {
     /// <summary>
-    /// Game delivery (<c>GameDelivery:*</c>): per-launch content origins, launches and the download meter behind the
-    /// delivery handlers, launch cleanup, and a startup warning when game
+    /// Work delivery (<c>WorkDelivery:*</c>): per-launch content origins, launches and the download meter behind the
+    /// delivery handlers, launch cleanup, and a startup warning when work
     /// origins share the app's site.
     /// </summary>
-    public static IServiceCollection AddAyrportGameDelivery(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddAyrportWorkDelivery(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddOptions<GameDeliveryOptions>()
-            .Bind(configuration.GetSection(GameDeliveryOptions.SectionName)).ValidateOnStart();
-        services.AddSingleton<IValidateOptions<GameDeliveryOptions>, GameDeliveryOptionsValidator>();
-        services.AddSingleton<GameDeliverySettings>();
+        services.AddOptions<WorkDeliveryOptions>()
+            .Bind(configuration.GetSection(WorkDeliveryOptions.SectionName)).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<WorkDeliveryOptions>, WorkDeliveryOptionsValidator>();
+        services.AddSingleton<WorkDeliverySettings>();
         services.AddSingleton<SharedLibraryStore>();
         services.AddSingleton<DeliveryHealth>();
         services.TryAddSingleton<VisitorShares>();
@@ -27,13 +27,13 @@ public static class DeliveryServiceCollectionExtensions
         services.AddScoped<ReleaseFiles>();
         services.AddScoped<WorkspaceDownloads>();
         services.AddScoped<IDeliveryMeter, VisitorDownloads>();
-        services.AddScoped<IGameDeliveryConfig, GameDeliveryConfig>();
+        services.AddScoped<IWorkDeliveryConfig, WorkDeliveryConfig>();
         services.AddScoped<ILaunchStore, LaunchStore>();
         if (ProcessingOptions.IsWorker(configuration)) return services;
         services.AddDownloads();
         services.AddHostedService(provider => provider.GetRequiredService<DeliveryHealth>());
         services.AddHostedService<ExpiredDataWorker>();
-        services.AddHostedService<GameOriginSiteWarning>();
+        services.AddHostedService<WorkOriginSiteWarning>();
         return services;
     }
 }

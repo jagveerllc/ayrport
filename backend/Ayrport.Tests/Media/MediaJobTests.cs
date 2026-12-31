@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-using static Ayrport.Tests.Media.GameMediaApi;
+using static Ayrport.Tests.Media.WorkMediaApi;
 
 namespace Ayrport.Tests.Media;
 
@@ -110,8 +110,8 @@ public sealed partial class MediaJobTests
         api.Accounts.Join(api.WorkspaceId, Owner, WorkspaceRole.Owner);
         (await test.Client.PostAsync($"{test.Url}/{id}/accept", null)).EnsureSuccessStatusCode();
         Assert.Equal("accepted", await test.StateAsync(id));
-        Assert.False((await api.GameAsync(test.Game)).IsPublished);
-        Assert.False(await api.DbAsync(db => db.GameMedia.AnyAsync()));
+        Assert.False((await api.WorkAsync(test.Work)).IsPublished);
+        Assert.False(await api.DbAsync(db => db.WorkMedia.AnyAsync()));
         await api.DbAsync(db => MediaJob.SweepAsync(db, DateTimeOffset.UtcNow.AddHours(25), default));
         Assert.Equal(0, await test.BytesAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await test.Client.GetAsync($"{test.Url}/{id}/result")).StatusCode);
@@ -241,10 +241,10 @@ public sealed partial class MediaJobTests
             j.Prompt != null || j.Source != null || j.Mask != null || j.Candidate != null)));
     }
 
-    private sealed class Scenario(GameMediaApi api, Guid game) : IMediaGateway, IAsyncDisposable
+    private sealed class Scenario(WorkMediaApi api, Guid work) : IMediaGateway, IAsyncDisposable
     {
-        public Guid Game => game;
-        public string Url => $"/api/workspaces/{api.WorkspaceId}/games/{game}/media-jobs";
+        public Guid Work => work;
+        public string Url => $"/api/workspaces/{api.WorkspaceId}/works/{work}/media-jobs";
         public AyrportApiFactory Server { get; private set; } = null!;
         public WebApplicationFactory<Program> Host { get; private set; } = null!;
         public HttpClient Client { get; private set; } = null!;
@@ -253,10 +253,10 @@ public sealed partial class MediaJobTests
         public Func<MediaOrder, Task<MediaReceipt>> Answer = order => Task.FromResult(Ok(order));
         public static MediaReceipt Ok(MediaOrder order) => new(order.Id, order.Model, true, 25, TestImages.Png(320, 180), Licensed: true);
 
-        public static async Task<Scenario> OpenAsync(GameMediaApi api, string costLimit = "1000", string concurrency = "1",
+        public static async Task<Scenario> OpenAsync(WorkMediaApi api, string costLimit = "1000", string concurrency = "1",
             bool clips = false)
         {
-            var test = new Scenario(api, await api.CreateGameAsync(GameAudience.Team, published: false));
+            var test = new Scenario(api, await api.CreateWorkAsync(WorkAudience.Team, published: false));
             const string prefix = "StudioMedia:Jobs:";
             var config = new Dictionary<string, string?>
             {
@@ -301,7 +301,7 @@ public sealed partial class MediaJobTests
         public async Task SaveScriptAsync(string text)
         {
             var content = new { kit = "artifact-v1", recipe = "static-v1", files = new[] { new { path = "voice.txt", text } } };
-            using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/workspaces/{api.WorkspaceId}/games/{game}/draft")
+            using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/workspaces/{api.WorkspaceId}/works/{work}/draft")
             {
                 Content = JsonContent.Create(new { content, revision, files = Array.Empty<string>() })
             };

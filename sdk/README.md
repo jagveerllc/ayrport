@@ -62,7 +62,7 @@ allow the desktop client to read and upload builds. The helper requests `ayrport
 finishes. Never paste a token or sign-in callback into chat. If you interrupt the upload,
 check Creator studio before trying again and remove any remaining grant where you signed in.
 
-The helper waits for validation and prints one JSON line with `gameId`, `uploadId`,
+The helper waits for validation and prints one JSON line with `workId`, `uploadId`,
 `releaseId` and a `Ready` status. The build isn't active yet, also when it is the title's first. Ask your connected
 assistant to preview the new release, then activate and publish it when you are ready. Publishing and activation
 need a separate permission.
@@ -76,7 +76,7 @@ and nothing else.
 
 1. On your **API keys** page in Ayrport, make a key with Read and Write for the workspace that owns the game. Add
    Publish if the pipeline should use `--activate`. Store the key as the secret `AYRPORT_API_KEY` in the pipeline.
-2. Take the game's ID from the last part of its studio address (`/w/<workspace>/games/<game ID>`).
+2. Take the game's ID from the last part of its studio address (`/w/<workspace>/works/<game ID>`).
 3. From the Ayrport repository root, run the script after the build. Adjust the ZIP and notes paths for your project.
 
 ```sh

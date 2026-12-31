@@ -9,21 +9,21 @@ import type { MySave } from '@/api/types';
 import { PlayerDataApi } from './player-data-api';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
-/** One game's saves, most recently saved game first. */
-interface SavedGame {
-  gameId: string;
-  gameTitle: string;
+/** One work's saves, most recently saved work first. */
+interface SavedWork {
+  workId: string;
+  workTitle: string;
   saves: MySave[];
   updatedAt: string;
 }
 
 /** What the confirmation dialog is about to delete. */
 type PendingDelete =
-  { kind: 'slot'; save: MySave } | { kind: 'game'; game: SavedGame } | { kind: 'all' };
+  { kind: 'slot'; save: MySave } | { kind: 'work'; work: SavedWork } | { kind: 'all' };
 
 /**
- * `/me/saves`: the signed-in player's cloud saves, grouped by game. Each slot, each game's saves, or
- * all of them can be downloaded as JSON or deleted, also after a game went offline, was hidden or retired: saves
+ * `/me/saves`: the signed-in player's cloud saves, grouped by work. Each slot, each work's saves, or
+ * all of them can be downloaded as JSON or deleted, also after a work went offline, was hidden or retired: saves
  * belong to the player. Deleting everything else Ayrport keeps about them is on `/me/data`.
  */
 @Component({
@@ -46,7 +46,7 @@ type PendingDelete =
       } @else {
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h2 class="section-title" i18n>Saved progress</h2>
-          @if (games().length > 0) {
+          @if (works().length > 0) {
             <div class="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -74,7 +74,7 @@ type PendingDelete =
             </div>
           }
         </div>
-        @if (games().length === 0) {
+        @if (works().length === 0) {
           <div class="panel empty-state mt-6" data-testid="no-saves">
             <p class="empty-title" i18n>No cloud saves yet</p>
             <p class="empty-text" i18n>Your progress appears here when an artifact saves it.</p>
@@ -87,14 +87,14 @@ type PendingDelete =
             </p>
           }
           <div class="mt-6 space-y-5">
-            @for (game of games(); track game.gameId) {
-              <article class="card" [attr.aria-labelledby]="'game-' + game.gameId">
+            @for (work of works(); track work.workId) {
+              <article class="card" [attr.aria-labelledby]="'work-' + work.workId">
                 <div class="flex flex-wrap items-start justify-between gap-4">
                   <div class="min-w-0">
-                    <h3 class="card-title" [id]="'game-' + game.gameId">{{ game.gameTitle }}</h3>
+                    <h3 class="card-title" [id]="'work-' + work.workId">{{ work.workTitle }}</h3>
                     <p class="mt-1 text-sm text-fg-3">
                       <ng-container i18n
-                        >Last saved {{ game.updatedAt | regionDate: 'dateTime' }}</ng-container
+                        >Last saved {{ work.updatedAt | regionDate: 'dateTime' }}</ng-container
                       >
                     </p>
                   </div>
@@ -102,11 +102,11 @@ type PendingDelete =
                     <button
                       type="button"
                       class="btn btn-sm btn-ghost"
-                      (click)="download(game)"
+                      (click)="download(work)"
                       [disabled]="busy()"
-                      [attr.aria-label]="labels.download(game.gameTitle)"
+                      [attr.aria-label]="labels.download(work.workTitle)"
                     >
-                      @if (downloading() === game.gameId) {
+                      @if (downloading() === work.workId) {
                         <ng-container i18n>Preparing…</ng-container>
                       } @else {
                         <ng-container i18n>Download</ng-container>
@@ -115,9 +115,9 @@ type PendingDelete =
                     <button
                       type="button"
                       class="btn btn-sm btn-ghost text-danger-fg"
-                      (click)="pending.set({ kind: 'game', game })"
+                      (click)="pending.set({ kind: 'work', work })"
                       [disabled]="busy()"
-                      [attr.aria-label]="labels.remove(game.gameTitle)"
+                      [attr.aria-label]="labels.remove(work.workTitle)"
                       i18n
                     >
                       Delete all
@@ -126,9 +126,9 @@ type PendingDelete =
                 </div>
                 <ul
                   class="mt-4 divide-y divide-line"
-                  [attr.aria-labelledby]="'game-' + game.gameId"
+                  [attr.aria-labelledby]="'work-' + work.workId"
                 >
-                  @for (save of game.saves; track save.slot) {
+                  @for (save of work.saves; track save.slot) {
                     <li class="flex flex-wrap items-center justify-between gap-3 py-3">
                       <p class="text-sm text-fg-2" i18n>
                         Slot <span class="font-mono text-fg">{{ save.slot }}</span> · Updated
@@ -140,7 +140,7 @@ type PendingDelete =
                           class="text-sm font-medium text-accent-fg"
                           (click)="downloadSlot(save)"
                           [disabled]="busy()"
-                          [attr.aria-label]="labels.downloadSlot(save.slot, game.gameTitle)"
+                          [attr.aria-label]="labels.downloadSlot(save.slot, work.workTitle)"
                         >
                           @if (downloading() === key(save)) {
                             <ng-container i18n>Preparing…</ng-container>
@@ -153,7 +153,7 @@ type PendingDelete =
                           class="text-sm font-medium text-danger-fg"
                           (click)="pending.set({ kind: 'slot', save })"
                           [disabled]="busy()"
-                          [attr.aria-label]="labels.removeSlot(save.slot, game.gameTitle)"
+                          [attr.aria-label]="labels.removeSlot(save.slot, work.workTitle)"
                           [attr.data-testid]="'delete-' + key(save)"
                           i18n
                         >
@@ -216,7 +216,7 @@ export class MySavesPage implements OnInit {
   protected readonly saves = signal<MySave[]>([]);
   /** The list has as many slots as the server sends, so there may be older ones. */
   protected readonly cut = signal(false);
-  /** `all`, a game id, or null: which download is being prepared. */
+  /** `all`, a work id, or null: which download is being prepared. */
   protected readonly downloading = signal<string | null>(null);
   protected readonly pending = signal<PendingDelete | null>(null);
   protected readonly deleting = signal(false);
@@ -224,26 +224,26 @@ export class MySavesPage implements OnInit {
   protected readonly conflicts = signal<Record<string, boolean>>({});
   protected readonly busy = computed(() => this.deleting() || this.downloading() !== null);
 
-  /** The saves grouped by game, the most recently saved game first; slots by name. */
-  protected readonly games = computed<SavedGame[]>(() => {
-    const byGame = new Map<string, SavedGame>();
+  /** The saves grouped by work, the most recently saved work first; slots by name. */
+  protected readonly works = computed<SavedWork[]>(() => {
+    const byWork = new Map<string, SavedWork>();
     for (const save of this.saves()) {
-      const game = byGame.get(save.gameId);
-      if (!game) {
-        byGame.set(save.gameId, {
-          gameId: save.gameId,
-          gameTitle: save.gameTitle,
+      const work = byWork.get(save.workId);
+      if (!work) {
+        byWork.set(save.workId, {
+          workId: save.workId,
+          workTitle: save.workTitle,
           saves: [save],
           updatedAt: save.updatedAt,
         });
       } else {
-        game.saves.push(save);
-        if (save.updatedAt > game.updatedAt) game.updatedAt = save.updatedAt;
+        work.saves.push(save);
+        if (save.updatedAt > work.updatedAt) work.updatedAt = save.updatedAt;
       }
     }
-    const games = [...byGame.values()];
-    for (const game of games) game.saves.sort((a, b) => a.slot.localeCompare(b.slot));
-    return games.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const works = [...byWork.values()];
+    for (const work of works) work.saves.sort((a, b) => a.slot.localeCompare(b.slot));
+    return works.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   });
 
   ngOnInit(): void {
@@ -251,7 +251,7 @@ export class MySavesPage implements OnInit {
   }
 
   protected key(save: MySave): string {
-    return `${save.gameId}:${save.slot}`;
+    return `${save.workId}:${save.slot}`;
   }
 
   protected reload(): void {
@@ -273,20 +273,20 @@ export class MySavesPage implements OnInit {
     }
   }
 
-  /** Downloads every save, or one game's, as JSON. */
-  protected async download(game?: SavedGame): Promise<void> {
+  /** Downloads every save, or one work's, as JSON. */
+  protected async download(work?: SavedWork): Promise<void> {
     if (this.busy()) return;
-    this.downloading.set(game?.gameId ?? 'all');
+    this.downloading.set(work?.workId ?? 'all');
     try {
-      const blob = await firstValueFrom(this.api.export(game?.gameId));
+      const blob = await firstValueFrom(this.api.export(work?.workId));
       this.saveFile(
         blob,
-        game ? `ayrport-saves-${game.gameId.replace(/-/g, '')}.json` : 'ayrport-saves.json'
+        work ? `ayrport-saves-${work.workId.replace(/-/g, '')}.json` : 'ayrport-saves.json'
       );
     } catch {
       this.toast.error(
-        game
-          ? $localize`The saves for ${game.gameTitle}:gameTitle: could not be downloaded. Please try again.`
+        work
+          ? $localize`The saves for ${work.workTitle}:gameTitle: could not be downloaded. Please try again.`
           : $localize`Your saves could not be downloaded. Please try again.`
       );
     } finally {
@@ -294,15 +294,15 @@ export class MySavesPage implements OnInit {
     }
   }
 
-  /** Reads one slot (`GET /api/me/saves/{gameId}/{slot}`) and downloads it as JSON, with what it belongs to. */
+  /** Reads one slot (`GET /api/me/saves/{workId}/{slot}`) and downloads it as JSON, with what it belongs to. */
   protected async downloadSlot(save: MySave): Promise<void> {
     if (this.busy()) return;
     this.downloading.set(this.key(save));
     try {
       const stored = await firstValueFrom(this.api.read(save));
       const file = {
-        gameId: save.gameId,
-        gameTitle: save.gameTitle,
+        workId: save.workId,
+        workTitle: save.workTitle,
         slot: save.slot,
         revision: stored.revision,
         updatedAt: stored.updatedAt,
@@ -310,11 +310,11 @@ export class MySavesPage implements OnInit {
       };
       this.saveFile(
         new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }),
-        `ayrport-save-${save.gameId.replace(/-/g, '')}-${save.slot}.json`
+        `ayrport-save-${save.workId.replace(/-/g, '')}-${save.slot}.json`
       );
     } catch {
       this.toast.error(
-        $localize`Slot ${save.slot}:slot: of ${save.gameTitle}:gameTitle: could not be downloaded. Please try again.`
+        $localize`Slot ${save.slot}:slot: of ${save.workTitle}:gameTitle: could not be downloaded. Please try again.`
       );
     } finally {
       this.downloading.set(null);
@@ -338,8 +338,8 @@ export class MySavesPage implements OnInit {
     switch (target.kind) {
       case 'slot':
         return $localize`Delete this save?`;
-      case 'game':
-        return $localize`Delete every save for ${target.game.gameTitle}:gameTitle:?`;
+      case 'work':
+        return $localize`Delete every save for ${target.work.workTitle}:gameTitle:?`;
       case 'all':
         return $localize`Delete all your saves?`;
     }
@@ -348,8 +348,8 @@ export class MySavesPage implements OnInit {
   protected dialogMessage(target: PendingDelete): string {
     switch (target.kind) {
       case 'slot':
-        return $localize`Slot ${target.save.slot}:slot: of ${target.save.gameTitle}:gameTitle: will be deleted permanently.`;
-      case 'game':
+        return $localize`Slot ${target.save.slot}:slot: of ${target.save.workTitle}:gameTitle: will be deleted permanently.`;
+      case 'work':
         return this.withOlder(
           $localize`They will be deleted permanently. Download them first if you might want them back.`
         );
@@ -376,8 +376,8 @@ export class MySavesPage implements OnInit {
     const request: Observable<void> =
       target.kind === 'slot'
         ? this.api.deleteSlot(target.save)
-        : target.kind === 'game'
-          ? this.api.deleteGame(target.game.gameId)
+        : target.kind === 'work'
+          ? this.api.deleteWork(target.work.workId)
           : this.api.deleteAll();
     try {
       await firstValueFrom(request);
@@ -385,16 +385,16 @@ export class MySavesPage implements OnInit {
         saves.filter((save) =>
           target.kind === 'slot'
             ? this.key(save) !== this.key(target.save)
-            : target.kind === 'game'
-              ? save.gameId !== target.game.gameId
+            : target.kind === 'work'
+              ? save.workId !== target.work.workId
               : false
         )
       );
       this.toast.success(
         target.kind === 'slot'
-          ? $localize`Deleted slot ${target.save.slot}:slot: of ${target.save.gameTitle}:gameTitle:.`
-          : target.kind === 'game'
-            ? $localize`Deleted every save for ${target.game.gameTitle}:gameTitle:.`
+          ? $localize`Deleted slot ${target.save.slot}:slot: of ${target.save.workTitle}:gameTitle:.`
+          : target.kind === 'work'
+            ? $localize`Deleted every save for ${target.work.workTitle}:gameTitle:.`
             : $localize`Deleted all your saves.`
       );
     } catch (error) {

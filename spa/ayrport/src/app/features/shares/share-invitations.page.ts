@@ -17,7 +17,7 @@ const TOKEN_KEY = 'ayrport.share.';
  * accept or decline, and what they accepted. It is also where a share link lands, `/shares/:invitationId#token=…`:
  * the token is in the fragment, so it never reaches a server log; the page keeps it in this tab's session storage,
  * takes it out of the address bar, and asks signed-out visitors to sign in before they answer. Accepting needs the
- * link and that verified address; the person then plays the game with their own account.
+ * link and that verified address; the person then plays the work with their own account.
  */
 @Component({
   selector: 'app-share-invitations-page',
@@ -103,7 +103,7 @@ const TOKEN_KEY = 'ayrport.share.';
                   <div class="min-w-0">
                     <p class="text-sm text-fg" i18n>
                       An invitation to
-                      <span class="font-semibold">{{ invitation.gameTitle }}</span>
+                      <span class="font-semibold">{{ invitation.workTitle }}</span>
                     </p>
                     <p class="text-xs text-fg-3">
                       @if (invitation.invitedBy) {
@@ -187,12 +187,12 @@ const TOKEN_KEY = 'ayrport.share.';
           @if (shared().length) {
             <h2 class="section-title mb-3" i18n>Yours to open</h2>
             <ul class="card-flush" data-testid="shared-titles">
-              @for (title of shared(); track title.gameId) {
+              @for (title of shared(); track title.workId) {
                 <li class="list-row flex-wrap">
                   <a
                     class="min-w-0 truncate text-sm font-semibold text-fg hover:text-accent-fg"
                     [routerLink]="path(title)"
-                    >{{ title.gameTitle }}</a
+                    >{{ title.workTitle }}</a
                   >
                   <span class="text-xs text-fg-3">
                     @if (title.sharedBy) {
@@ -279,12 +279,12 @@ export class ShareInvitationsPage implements OnInit {
     }
   }
 
-  path(title: Pick<SharedTitle, 'gameId'>): string {
-    return workPath({ id: title.gameId });
+  path(title: Pick<SharedTitle, 'workId'>): string {
+    return workPath({ id: title.workId });
   }
 
   accept(invitation: ReceivedShareInvitation): void {
-    this.respondAccept(invitation.id, this.tokenFor(invitation), invitation.gameTitle);
+    this.respondAccept(invitation.id, this.tokenFor(invitation), invitation.workTitle);
   }
 
   /** The link's invitation isn't in the list: let the server say why. */
@@ -302,7 +302,7 @@ export class ShareInvitationsPage implements OnInit {
         this.forget(invitation.id);
         this.invitations.update((list) => list.filter((i) => i.id !== invitation.id));
         this.busy.set(false);
-        this.toast.success($localize`You declined ${invitation.gameTitle}:gameTitle:.`);
+        this.toast.success($localize`You declined ${invitation.workTitle}:gameTitle:.`);
       },
       error: () => {
         this.busy.set(false);
@@ -322,7 +322,7 @@ export class ShareInvitationsPage implements OnInit {
         );
         this.busy.set(false);
         this.toast.success(
-          $localize`You asked for a new invitation to ${invitation.gameTitle}:title:.`
+          $localize`You asked for a new invitation to ${invitation.workTitle}:title:.`
         );
       },
       error: () => {
@@ -336,16 +336,16 @@ export class ShareInvitationsPage implements OnInit {
     return invitation.status === 'Expired';
   }
 
-  protected askLabel({ gameTitle }: ReceivedShareInvitation): string {
-    return $localize`Ask for a new invitation to ${gameTitle}:title:`;
+  protected askLabel({ workTitle }: ReceivedShareInvitation): string {
+    return $localize`Ask for a new invitation to ${workTitle}:title:`;
   }
 
-  protected acceptLabel({ gameTitle }: ReceivedShareInvitation): string {
-    return $localize`Accept the invitation to ${gameTitle}:title:`;
+  protected acceptLabel({ workTitle }: ReceivedShareInvitation): string {
+    return $localize`Accept the invitation to ${workTitle}:title:`;
   }
 
-  protected declineLabel({ gameTitle }: ReceivedShareInvitation): string {
-    return $localize`Decline the invitation to ${gameTitle}:title:`;
+  protected declineLabel({ workTitle }: ReceivedShareInvitation): string {
+    return $localize`Decline the invitation to ${workTitle}:title:`;
   }
 
   tokenFor(invitation: ReceivedShareInvitation): string | null {

@@ -5,36 +5,36 @@ namespace Ayrport.Tests.TestSupport;
 /// <summary>One live challenge plus the player activity a workspace retirement or player erasure reaches.</summary>
 internal static class PublicationActivity
 {
-    public static async Task SeedAsync(AyrportDbContext db, Guid game, string player, DateTimeOffset now)
+    public static async Task SeedAsync(AyrportDbContext db, Guid work, string player, DateTimeOffset now)
     {
-        var slot = new GameletRecord
+        var slot = new PreviewRecord
         {
-            Id = Guid.NewGuid(), GameId = game, Slot = 1, Slug = "five", StateToken = Guid.NewGuid(), CreatedAt = now
+            Id = Guid.NewGuid(), WorkId = work, Slot = 1, Slug = "five", StateToken = Guid.NewGuid(), CreatedAt = now
         };
-        db.Gamelets.Add(slot);
-        var revision = new GameletRevisionRecord
+        db.Previews.Add(slot);
+        var revision = new PreviewRevisionRecord
         {
-            Id = Guid.NewGuid(), GameletId = slot.Id, Title = "Five", Objective = "Tap five stars",
+            Id = Guid.NewGuid(), PreviewId = slot.Id, Title = "Five", Objective = "Tap five stars",
             DurationSeconds = 10, Sha256 = new string('a', 64), CreatedAt = now
         };
-        db.GameletRevisions.Add(revision);
-        db.GameletLaunches.Add(new GameletLaunchRecord
+        db.PreviewRevisions.Add(revision);
+        db.PreviewLaunches.Add(new PreviewLaunchRecord
         {
-            Id = Guid.NewGuid(), GameId = game, GameletId = slot.Id, RevisionId = revision.Id,
+            Id = Guid.NewGuid(), WorkId = work, PreviewId = slot.Id, RevisionId = revision.Id,
             Subject = player, TicketHash = new string('b', 64), IssuedAt = now, ExpiresAt = now.AddMinutes(30)
         });
-        db.GameletCompletions.Add(new GameletCompletionRecord
+        db.PreviewCompletions.Add(new PreviewCompletionRecord
         {
-            GameId = game, GameletId = slot.Id, RevisionId = revision.Id, Subject = player, CompletedAt = now
+            WorkId = work, PreviewId = slot.Id, RevisionId = revision.Id, Subject = player, CompletedAt = now
         });
-        db.Set<DiscussionSetting>().Add(new DiscussionSetting { GameId = game, Enabled = true });
+        db.Set<DiscussionSetting>().Add(new DiscussionSetting { WorkId = work, Enabled = true });
         var comment = Guid.NewGuid();
-        db.Set<GameComment>().Add(new GameComment
+        db.Set<WorkComment>().Add(new WorkComment
         {
-            GameId = game, Id = comment, AuthorSubject = player, Body = player,
+            WorkId = work, Id = comment, AuthorSubject = player, Body = player,
             CreatedAt = now, State = "visible", ClientRequestId = Guid.NewGuid()
         });
-        db.Set<CommentLike>().Add(new CommentLike { GameId = game, CommentId = comment, Subject = player });
+        db.Set<CommentLike>().Add(new CommentLike { WorkId = work, CommentId = comment, Subject = player });
         await db.SaveChangesAsync();
         slot.ActiveRevisionId = revision.Id;
         await db.SaveChangesAsync();

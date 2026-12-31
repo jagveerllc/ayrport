@@ -10,10 +10,10 @@ public static class CrossSiteRequestGuard
 {
     /// <summary>
     /// Refuses a state-changing <c>/api</c> request that a browser marks as coming from another site, or from another
-    /// origin on this site, unless that origin is the app's (<c>App:PublicUrl</c>, <c>GameDelivery:AppOrigin</c>).
+    /// origin on this site, unless that origin is the app's (<c>App:PublicUrl</c>, <c>WorkDelivery:AppOrigin</c>).
     /// The app's bearer token never travels with such a request, but a form
     /// post or a POST without a body reaches the server without a CORS question, so this keeps other pages and
-    /// games (same-site with the app) from starting anonymous launches from their visitors' browsers. Same-origin
+    /// works (same-site with the app) from starting anonymous launches from their visitors' browsers. Same-origin
     /// requests and requests without <c>Sec-Fetch-Site</c> (other HTTP clients) pass, and so does a route that says itself
     /// which origins may call it.
     /// </summary>
@@ -36,7 +36,7 @@ public static class CrossSiteRequestGuard
             if (!HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method) &&
                 !HttpMethods.IsOptions(request.Method) && !HttpMethods.IsTrace(request.Method) &&
                 request.Path.StartsWithSegments("/api") && context.GetEndpoint()?.Metadata.GetMetadata<ICorsMetadata>() is null &&
-                // The website passes on what a person chose there. The origins of games can't.
+                // The website passes on what a person chose there. The origins of works can't.
                 !context.IsWebsiteChoice() &&
                 IsRefused(request, trusted.Value))
             {
@@ -64,7 +64,7 @@ public static class CrossSiteRequestGuard
     private static HashSet<string> TrustedOrigins(IServiceProvider services)
     {
         var origins = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { services.GetRequiredService<AppInstance>().PublicUrl };
-        if (services.GetRequiredService<GameDeliverySettings>().AppOrigin is { Length: > 0 } appOrigin) origins.Add(appOrigin);
+        if (services.GetRequiredService<WorkDeliverySettings>().AppOrigin is { Length: > 0 } appOrigin) origins.Add(appOrigin);
         return origins;
     }
 }

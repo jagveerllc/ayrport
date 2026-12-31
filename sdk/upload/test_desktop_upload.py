@@ -31,7 +31,7 @@ OAUTH = ISSUER + "/api/oauth/"
 GAME = "c62c3042-a8f4-47fa-8d7b-06b86cf62541"
 UPLOAD = "1c7f10cb-1db1-4bd6-ae4b-a8399eae144c"
 RELEASE = "4023d20f-4dc8-4e7c-ad32-c0d30de2dd5e"
-UPLOAD_URL = f"{APP}/mcp/games/{GAME}/uploads"
+UPLOAD_URL = f"{APP}/mcp/works/{GAME}/uploads"
 CODE = "C" * 43
 TOKEN = "jgmcp_" + "T" * 43
 
@@ -324,13 +324,13 @@ class DesktopUploadTests(unittest.TestCase):
                 self.assertEqual(package.read("index.html"), b"original")
             if self.scenario == "lost reply":
                 raise OSError("connection lost")
-            value = dict(id=UPLOAD, status="Pending", gameId=GAME)
+            value = dict(id=UPLOAD, status="Pending", workId=GAME)
         elif url == UPLOAD_URL + "/" + UPLOAD:
-            value = dict(id=UPLOAD, status="Ready", gameId=GAME, releaseId=RELEASE)
+            value = dict(id=UPLOAD, status="Ready", workId=GAME, releaseId=RELEASE)
             if self.scenario == "invalid build":
                 value.update(status="Failed", errorCode="package-invalid-manifest", detail="Correct the manifest.")
             if self.scenario == "unexpected game":
-                value.update(gameId=RELEASE)
+                value.update(workId=RELEASE)
         elif url == OAUTH + "revoke":
             self.assertEqual(parse_qs(data.decode()), {"client_id": ["desktop"], "token": [TOKEN]})
             value = None
@@ -353,7 +353,7 @@ class DesktopUploadTests(unittest.TestCase):
     def test_upload_polls_only_the_returned_id_and_revokes_the_grant(self):
         self.execute("success")
         self.assertEqual(self.calls[-2:], [UPLOAD_URL + "/" + UPLOAD, OAUTH + "revoke"])
-        self.assertEqual(json.loads(self.out.getvalue()), dict(gameId=GAME, uploadId=UPLOAD, releaseId=RELEASE,
+        self.assertEqual(json.loads(self.out.getvalue()), dict(workId=GAME, uploadId=UPLOAD, releaseId=RELEASE,
                                                                 status="Ready"))
         for secret in (TOKEN, CODE):
             self.assertNotIn(secret, self.out.getvalue() + self.err.getvalue())

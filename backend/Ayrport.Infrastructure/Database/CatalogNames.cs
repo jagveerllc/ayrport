@@ -24,19 +24,19 @@ internal static class CatalogNames
         ["touch"] = "touch phone mobile"
     };
 
-    public static string Of(GameRecord game) => string.Join('\n',
-        new[] { game.Title, "artifact artifacts" }
-            .Concat(game.Tags)
-            .Concat(game.InputDevices.Select(key => Words.GetValueOrDefault(key, key)))
+    public static string Of(WorkRecord work) => string.Join('\n',
+        new[] { work.Title, "artifact artifacts" }
+            .Concat(work.Tags)
+            .Concat(work.InputDevices.Select(key => Words.GetValueOrDefault(key, key)))
             .Where(name => !string.IsNullOrWhiteSpace(name)));
 
     /// <summary>Both catalogs require an active, validated artifact before ranking, paging or resolving links.</summary>
-    public static IQueryable<GameRecord> PublishedArtifacts(this IQueryable<GameRecord> games,
-        IQueryable<GameReleaseRecord> releases) => games.Where(g => g.IsPublished && g.HiddenAt == null && g.RetiredAt == null && releases.Any(r =>
-                r.GameId == g.Id && r.Id == g.ActiveReleaseId && r.IsValidated && r.ArtifactJson != null));
+    public static IQueryable<WorkRecord> PublishedArtifacts(this IQueryable<WorkRecord> works,
+        IQueryable<WorkReleaseRecord> releases) => works.Where(g => g.IsPublished && g.HiddenAt == null && g.RetiredAt == null && releases.Any(r =>
+                r.WorkId == g.Id && r.Id == g.ActiveReleaseId && r.IsValidated && r.ArtifactJson != null));
 
     /// <summary>Category matches use JSONB containment, so the active profile's category index is usable.</summary>
-    public static IQueryable<GameReleaseRecord> InCategory(this IQueryable<GameReleaseRecord> releases, string category)
+    public static IQueryable<WorkReleaseRecord> InCategory(this IQueryable<WorkReleaseRecord> releases, string category)
     {
         var filter = JsonSerializer.Serialize(new { categories = new[] { category } });
         return releases.Where(r => r.IsValidated && r.ArtifactJson != null && EF.Functions.JsonContains(r.ArtifactJson, filter));
@@ -45,8 +45,8 @@ internal static class CatalogNames
     /// <summary>The titles that have every word, or with <paramref name="close"/> a name close to it.</summary>
     /// <param name="makers">Whom the viewer sees.</param>
     /// <param name="releases">Only categories of active releases can match a search word.</param>
-    public static IQueryable<GameRecord> Named(this IQueryable<GameRecord> games, IReadOnlyList<string> words,
-        bool close, CatalogLabels offered, IQueryable<Profile> makers, IQueryable<GameReleaseRecord> releases)
+    public static IQueryable<WorkRecord> Named(this IQueryable<WorkRecord> works, IReadOnlyList<string> words,
+        bool close, CatalogLabels offered, IQueryable<Profile> makers, IQueryable<WorkReleaseRecord> releases)
     {
         foreach (var word in words)
         {
@@ -58,22 +58,22 @@ internal static class CatalogNames
                 : releases.InCategory(key);
             var labels = offered.Named(word, close);
             var pattern = Containing(word);
-            games = close && word.Length >= MinCloseLength
-                ? games.Where(g => EF.Functions.ILike(g.LiveNames, pattern, "\\") ||
+            works = close && word.Length >= MinCloseLength
+                ? works.Where(g => EF.Functions.ILike(g.LiveNames, pattern, "\\") ||
                     EF.Functions.TrigramsWordSimilarity(word, g.LiveNames) >= Close ||
-                    category.Any(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId) ||
+                    category.Any(r => r.WorkId == g.Id && r.Id == g.ActiveReleaseId) ||
                     g.LiveLabels.Any(label => labels.Contains(label)) ||
                     makers.Any(p => p.Id == g.WorkspaceId && (EF.Functions.ILike("@" + p.Handle, pattern, "\\") ||
                         EF.Functions.ILike(p.Name!, pattern, "\\") ||
                         EF.Functions.TrigramsWordSimilarity(word, p.Handle + " " + p.Name) >= Close)))
-                : games.Where(g => EF.Functions.ILike(g.LiveNames, pattern, "\\") ||
+                : works.Where(g => EF.Functions.ILike(g.LiveNames, pattern, "\\") ||
                     EF.Functions.ILike(g.LiveDescription, pattern, "\\") ||
-                    category.Any(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId) ||
+                    category.Any(r => r.WorkId == g.Id && r.Id == g.ActiveReleaseId) ||
                     g.LiveLabels.Any(label => labels.Contains(label)) ||
                     makers.Any(p => p.Id == g.WorkspaceId && (EF.Functions.ILike("@" + p.Handle, pattern, "\\") ||
                         EF.Functions.ILike(p.Name!, pattern, "\\"))));
         }
-        return games;
+        return works;
     }
 
     /// <summary>The <c>ILIKE</c> pattern, with <c>\</c> as its escape, for a text that contains this word.</summary>
@@ -81,12 +81,12 @@ internal static class CatalogNames
         "%" + word.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
 
     /// <summary>The titles that every one of <paramref name="filters"/> lets through.</summary>
-    public static IQueryable<GameRecord> Labelled(this IQueryable<GameRecord> games, IEnumerable<LabelFilter> filters)
+    public static IQueryable<WorkRecord> Labelled(this IQueryable<WorkRecord> works, IEnumerable<LabelFilter> filters)
     {
         foreach (var (labels, without) in filters)
-            games = without
-                ? games.Where(g => !g.LiveLabels.Any(label => labels.Contains(label)))
-                : games.Where(g => g.LiveLabels.Any(label => labels.Contains(label)));
-        return games;
+            works = without
+                ? works.Where(g => !g.LiveLabels.Any(label => labels.Contains(label)))
+                : works.Where(g => g.LiveLabels.Any(label => labels.Contains(label)));
+        return works;
     }
 }

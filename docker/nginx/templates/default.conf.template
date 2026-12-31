@@ -6,7 +6,7 @@ map $http_upgrade $ayrport_connection_upgrade {
 # Ayrport frontend server.
 #
 # The nginx image entrypoint renders this template into /etc/nginx/conf.d/ at
-# startup. Only API_UPSTREAM, PAGE_HEAD_UPSTREAM, CSP_*, GAME_DELIVERY_ROOT_DOMAIN and
+# startup. Only API_UPSTREAM, PAGE_HEAD_UPSTREAM, CSP_*, WORK_DELIVERY_ROOT_DOMAIN and
 # NGINX_LOCAL_RESOLVERS are substituted (see NGINX_ENVSUBST_FILTER in the
 # Dockerfile); every other $name below is an nginx variable.
 
@@ -31,7 +31,6 @@ map $request_uri $former_page {
     "~^/(?:graphics|images)(?:[/?]|$)" /artifacts?category=illustration;
     "~^/music(?:[/?]|$)"               /artifacts?category=music;
     "~^/explore/?\?(?:.*&)?story=."    /artifacts?category=story;
-    "~^/explore/?\?(?:.*&)?work=."     /artifacts;
     default                            "";
 }
 
@@ -44,7 +43,7 @@ map "${PAGE_HEAD_UPSTREAM}" $page_head_upstream {
 }
 map $request_uri $page_head {
     "~^/artifacts/(?<page_title>[0-9a-f-]{36})(?:/open)?/?(?:\?.*)?$" titles/$page_title;
-    "~^/explore/?\?(?:.*&)?game=(?<page_start>[0-9a-f-]{36})(?:&.*)?$" titles/$page_start;
+    "~^/explore/?\?(?:.*&)?work=(?<page_start>[0-9a-f-]{36})(?:&.*)?$" titles/$page_start;
     "~^/collections/(?<page_list>[0-9a-f-]{36})/?(?:\?.*)?$" collections/$page_list;
     "~^/u/(?<page_profile>[A-Za-z0-9_-]{1,64})/?(?:\?.*)?$" profiles/$page_profile;
     "~^/jams/(?<page_jam>[0-9a-f-]{36})/?(?:\?.*)?$" jams/$page_jam;
@@ -78,7 +77,7 @@ map $ayrport_forwarded_proto $ayrport_socket_scheme {
 # inline scripts. style-src needs 'unsafe-inline' because Angular injects
 # component styles at runtime. Fonts are the app's own (/fonts/).
 map "" $ayrport_csp {
-    default "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' ${CSP_SCRIPT_SRC}; style-src 'self' 'unsafe-inline'; font-src 'self'; media-src 'self' blob:; img-src 'self' data: blob: ${CSP_IMG_SRC}; connect-src 'self' $ayrport_socket_scheme://$http_host ${CSP_CONNECT_SRC} ${CSP_GAME_SRC}; frame-src 'self' ${CSP_FRAME_SRC} ${CSP_GAME_SRC}; worker-src 'self' blob:; manifest-src 'self'";
+    default "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' ${CSP_SCRIPT_SRC}; style-src 'self' 'unsafe-inline'; font-src 'self'; media-src 'self' blob:; img-src 'self' data: blob: ${CSP_IMG_SRC}; connect-src 'self' $ayrport_socket_scheme://$http_host ${CSP_CONNECT_SRC} ${CSP_WORK_SRC}; frame-src 'self' ${CSP_FRAME_SRC} ${CSP_WORK_SRC}; worker-src 'self' blob:; manifest-src 'self'";
 }
 
 # Game launch, private test and shared library origins when nginx is the only
@@ -87,11 +86,11 @@ map "" $ayrport_csp {
 # there. The app's own headers (its CSP, X-Frame-Options) must not be added:
 # the backend sets the game content's CSP and frame ancestors itself. In
 # Kubernetes the Ingress or HTTPRoute routes the wildcard host straight to the
-# backend and GAME_DELIVERY_ROOT_DOMAIN stays empty, so this pattern matches
+# backend and WORK_DELIVERY_ROOT_DOMAIN stays empty, so this pattern matches
 # no host.
 server {
     listen 8080;
-    server_name "~^(?:g-l[0-9a-f]{32}|t-[0-9a-f]{32}|shared)\.\Q${GAME_DELIVERY_ROOT_DOMAIN}\E$";
+    server_name "~^(?:g-l[0-9a-f]{32}|t-[0-9a-f]{32}|shared)\.\Q${WORK_DELIVERY_ROOT_DOMAIN}\E$";
 
     server_tokens off;
     access_log /var/log/nginx/access.log requests;
@@ -155,7 +154,7 @@ server {
     # recording's 97 MiB for the API's 96; every other API route stays at
     # 16 MiB except for 64 MiB draft and 32 MiB workspace files. Regex locations are ordered before static-file rules so API
     # paths cannot be mistaken for hashed assets.
-    location ~ ^/(?:api/workspaces/[^/]+|mcp)/games/[0-9a-fA-F-]+/uploads/?$ {
+    location ~ ^/(?:api/workspaces/[^/]+|mcp)/works/[0-9a-fA-F-]+/uploads/?$ {
         proxy_request_buffering off;
         client_max_body_size 257m;
         include /etc/nginx/snippets/api-proxy.conf;
@@ -167,12 +166,12 @@ server {
         include /etc/nginx/snippets/api-proxy.conf;
     }
     # A picture of up to 16 MiB in a form.
-    location ~ ^/api/(?:workspaces/[^/]+/games/[0-9a-fA-F-]+/media|collections/[0-9a-fA-F-]+/cover)/?$ {
+    location ~ ^/api/(?:workspaces/[^/]+/works/[0-9a-fA-F-]+/media|collections/[0-9a-fA-F-]+/cover)/?$ {
         client_max_body_size 17m;
         include /etc/nginx/snippets/api-proxy.conf;
     }
     # Single-threaded Web exports include the complete engine binary.
-    location ~ "^/api/workspaces/[^/]+/games/[0-9a-fA-F-]+/draft/files/[0-9a-f]{64}/?$" {
+    location ~ "^/api/workspaces/[^/]+/works/[0-9a-fA-F-]+/draft/files/[0-9a-f]{64}/?$" {
         proxy_request_buffering off;
         client_max_body_size 64m;
         include /etc/nginx/snippets/api-proxy.conf;

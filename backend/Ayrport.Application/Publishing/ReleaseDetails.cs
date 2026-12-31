@@ -55,14 +55,14 @@ public static class ReleaseDetails
 }
 
 /// <summary>
-/// <c>PATCH /api/workspaces/{workspaceId}/games/{gameId}/releases/{releaseId}</c>: an editor of a workspace that may
+/// <c>PATCH /api/workspaces/{workspaceId}/works/{workId}/releases/{releaseId}</c>: an editor of a workspace that may
 /// publish sets a validated release's version label or notes (null leaves a field unchanged and empty clears it).
 /// Changes to the active release are immediately visible. The releases of a title that a moderator hid don't change.
 /// </summary>
-public sealed record UpdateReleaseDetailsCommand(string? Subject, string WorkspaceId, Guid GameId, Guid ReleaseId,
+public sealed record UpdateReleaseDetailsCommand(string? Subject, string WorkspaceId, Guid WorkId, Guid ReleaseId,
     string? Version, string? Notes,
-    GameExpectation? Expected = null, bool DraftOnly = false, string? StateToken = null)
-    : IRequest<StudioResult<GameReleaseView>>;
+    WorkExpectation? Expected = null, bool DraftOnly = false, string? StateToken = null)
+    : IRequest<StudioResult<WorkReleaseView>>;
 
 public sealed class UpdateReleaseDetailsCommandValidator : AbstractValidator<UpdateReleaseDetailsCommand>
 {
@@ -82,29 +82,29 @@ public sealed class UpdateReleaseDetailsCommandValidator : AbstractValidator<Upd
 }
 
 public sealed class UpdateReleaseDetailsCommandHandler(
-    IStudioGameStore store, IGameReleaseStore releases, IWorkspaceMemberships memberships,
+    IStudioWorkStore store, IWorkReleaseStore releases, IWorkspaceMemberships memberships,
     IWorkspaceEntitlements entitlements, IUnitOfWork unitOfWork, TimeProvider clock)
-    : IRequestHandler<UpdateReleaseDetailsCommand, StudioResult<GameReleaseView>>
+    : IRequestHandler<UpdateReleaseDetailsCommand, StudioResult<WorkReleaseView>>
 {
-    public async Task<StudioResult<GameReleaseView>> Handle(UpdateReleaseDetailsCommand request,
+    public async Task<StudioResult<WorkReleaseView>> Handle(UpdateReleaseDetailsCommand request,
         CancellationToken cancellationToken)
     {
-        var game = await store.FindAsync(request.GameId, edit: true, cancellationToken);
-        if (game is not { } || game.WorkspaceId != request.WorkspaceId)
+        var work = await store.FindAsync(request.WorkId, edit: true, cancellationToken);
+        if (work is not { } || work.WorkspaceId != request.WorkspaceId)
             return StudioOutcome.NotFound;
-        if (request.Expected is { } expected && !expected.Matches(game))
+        if (request.Expected is { } expected && !expected.Matches(work))
             return StudioOutcome.Conflict;
-        var decision = await StudioAccess.CanPublishAsync(memberships, entitlements, clock, game.WorkspaceId,
+        var decision = await StudioAccess.CanPublishAsync(memberships, entitlements, clock, work.WorkspaceId,
             request.Subject, cancellationToken);
         if (decision != AccessDecision.Allowed)
             return StudioAccess.Refusal(decision);
-        if (request.StateToken is { } token && token != GameExpectation.From(game).Token(game.Id))
+        if (request.StateToken is { } token && token != WorkExpectation.From(work).Token(work.Id))
             return StudioOutcome.Conflict;
-        if (request.DraftOnly && game.IsPublished && game.ActiveReleaseId == request.ReleaseId)
-            return StudioOutcome.PublishedGameEditForbidden;
-        if (game.IsHidden)
+        if (request.DraftOnly && work.IsPublished && work.ActiveReleaseId == request.ReleaseId)
+            return StudioOutcome.PublishedWorkEditForbidden;
+        if (work.IsHidden)
             return StudioOutcome.Hidden;
-        var release = await releases.FindReleaseAsync(request.GameId, request.ReleaseId, validatedOnly: true,
+        var release = await releases.FindReleaseAsync(request.WorkId, request.ReleaseId, validatedOnly: true,
             edit: true, cancellationToken);
         if (release is null)
             return StudioOutcome.ReleaseNotFound;
@@ -115,11 +115,11 @@ public sealed class UpdateReleaseDetailsCommandHandler(
         {
             release.Version = version;
             release.Notes = notes;
-            store.Touch(game, clock.GetUtcNow());
+            store.Touch(work, clock.GetUtcNow());
             if (!(await unitOfWork.SaveAsync(SaveConflict.Concurrency, cancellationToken)).IsSaved)
                 return StudioOutcome.Conflict;
         }
-        return StudioResult<GameReleaseView>.Ok(
+        return StudioResult<WorkReleaseView>.Ok(
             (await ReleaseViews.ListAsync([release], releases, cancellationToken))[0]);
     }
 }

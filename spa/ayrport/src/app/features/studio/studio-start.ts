@@ -2,13 +2,13 @@
 export class StudioStart {
   constructor(
     private readonly author: string | null | undefined,
-    private readonly game: string,
+    private readonly work: string,
     private brief: string,
     private zip: File | null
   ) {}
 
-  takeBrief(author: string | null | undefined, game: string | null): string {
-    if (!author || author !== this.author || game !== this.game) return '';
+  takeBrief(author: string | null | undefined, work: string | null): string {
+    if (!author || author !== this.author || work !== this.work) return '';
     const text = this.brief;
     this.brief = '';
     return text;
@@ -18,7 +18,7 @@ export class StudioStart {
     if (
       !author ||
       author !== this.author ||
-      !base.endsWith('/games/' + encodeURIComponent(this.game))
+      !base.endsWith('/works/' + encodeURIComponent(this.work))
     )
       return null;
     const file = this.zip;

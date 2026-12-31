@@ -26,34 +26,34 @@ public sealed class FeaturedTitlesPostgresTests
         var workspace = people.Accounts.Team("works", "editor");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var game = await CatalogArtifact.SeedAsync(db, workspace, "Evening");
+        var work = await CatalogArtifact.SeedAsync(db, workspace, "Evening");
         var story = await CatalogArtifact.SeedAsync(db, workspace, "Harbour", read: true);
         await CatalogArtifact.SeedAsync(db, workspace, "Not chosen");
-        await PlayableGames.PictureAsync(db, game);
-        await PlayableGames.PictureAsync(db, story);
+        await PlayableWorks.PictureAsync(db, work);
+        await PlayableWorks.PictureAsync(db, story);
 
-        Assert.False(await FeaturedAsync(chooser, $"/api/games/{game}"));
+        Assert.False(await FeaturedAsync(chooser, $"/api/works/{work}"));
         foreach (var other in new[] { editor, guest })
         {
-            Assert.Null(await FeaturedAsync(other, $"/api/games/{game}"));
-            var refused = (await other.PutAsync($"/api/games/{game}/featured", null)).StatusCode;
+            Assert.Null(await FeaturedAsync(other, $"/api/works/{work}"));
+            var refused = (await other.PutAsync($"/api/works/{work}/featured", null)).StatusCode;
             Assert.Equal(other == editor ? HttpStatusCode.NotFound : HttpStatusCode.Unauthorized, refused);
         }
-        foreach (var id in new[] { game, story })
-            Assert.Equal(HttpStatusCode.NoContent, (await chooser.PutAsync($"/api/games/{id}/featured", null)).StatusCode);
-        Assert.True(await FeaturedAsync(chooser, $"/api/games/{game}"));
-        Assert.True(await FeaturedAsync(chooser, $"/api/games/{story}"));
-        Assert.Equal([game], await ListAsync(guest, "game"));
+        foreach (var id in new[] { work, story })
+            Assert.Equal(HttpStatusCode.NoContent, (await chooser.PutAsync($"/api/works/{id}/featured", null)).StatusCode);
+        Assert.True(await FeaturedAsync(chooser, $"/api/works/{work}"));
+        Assert.True(await FeaturedAsync(chooser, $"/api/works/{story}"));
+        Assert.Equal([work], await ListAsync(guest, "game"));
         Assert.Equal([story], await ListAsync(guest, "story"));
 
         // A hidden title is in no list, and comes back chosen.
-        await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
+        await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
         Assert.Empty(await ListAsync(guest, "game"));
         Assert.Equal([story], await ListAsync(guest, "story"));
-        await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, (DateTimeOffset?)null));
-        Assert.Equal([game], await ListAsync(guest, "game"));
+        await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, (DateTimeOffset?)null));
+        Assert.Equal([work], await ListAsync(guest, "game"));
 
-        Assert.Equal(HttpStatusCode.NoContent, (await chooser.DeleteAsync($"/api/games/{game}/featured")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await chooser.DeleteAsync($"/api/works/{work}/featured")).StatusCode);
         Assert.Empty(await ListAsync(guest, "game"));
     }
 
@@ -65,30 +65,30 @@ public sealed class FeaturedTitlesPostgresTests
         var workspace = people.Accounts.Team("works", "editor", (Operator, WorkspaceRole.Member));
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var bare = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
-        var team = await PlayableGames.SeedAsync(db, workspace, GameAudience.Team);
-        var unlisted = await PlayableGames.SeedAsync(db, workspace, GameAudience.Unlisted);
-        var mature = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public,
+        var bare = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
+        var team = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Team);
+        var unlisted = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Unlisted);
+        var mature = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public,
             rating: new(ContentRating.Mature, "Family bereavement"));
-        foreach (var id in new[] { team, unlisted, mature }) await PlayableGames.PictureAsync(db, id);
+        foreach (var id in new[] { team, unlisted, mature }) await PlayableWorks.PictureAsync(db, id);
 
         foreach (var id in new[] { bare, team, unlisted, mature })
         {
-            using var refused = await chooser.PutAsync($"/api/games/{id}/featured", null);
+            using var refused = await chooser.PutAsync($"/api/works/{id}/featured", null);
             Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
             var problem = await refused.Content.ReadFromJsonAsync<JsonElement>();
             Assert.Equal("not-featurable", problem.GetProperty("code").GetString());
         }
         Assert.Equal(HttpStatusCode.NotFound,
-            (await chooser.PutAsync($"/api/games/{Guid.NewGuid()}/featured", null)).StatusCode);
-        Assert.False(await db.Games.AnyAsync(g => g.IsFeatured));
+            (await chooser.PutAsync($"/api/works/{Guid.NewGuid()}/featured", null)).StatusCode);
+        Assert.False(await db.Works.AnyAsync(g => g.IsFeatured));
     }
 
     private static async Task<bool?> FeaturedAsync(HttpClient client, string path) =>
-        (await client.GetFromJsonAsync<GameCardView>(path))!.Featured;
+        (await client.GetFromJsonAsync<WorkView>(path))!.Featured;
 
     private static async Task<IEnumerable<Guid>> ListAsync(HttpClient client, string category) =>
-        (await client.GetFromJsonAsync<ListPage<GameCardView>>($"/api/games?featured=true&category={category}"))!.Items.Select(card => card.Id);
+        (await client.GetFromJsonAsync<ListPage<WorkView>>($"/api/works?featured=true&category={category}"))!.Items.Select(card => card.Id);
 
     private static Task<TeamPeople> StartAsync() =>
         TeamPeople.CreateAsync((connection, subject, claims) => new AyrportApiFactory(new()

@@ -7,8 +7,8 @@ import { trackUnsavedChanges } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { DraftAutosave, type DraftSnapshot } from '../studio/draft-autosave';
-import type { StudioGame } from '../studio/studio-game';
-import type { GameRelease } from '../studio/studio-release-details';
+import type { StudioWork } from '../studio/studio-work';
+import type { WorkRelease } from '../studio/studio-release-details';
 import { ArtifactCandidate } from './candidate';
 import {
   type ArtifactProject,
@@ -48,16 +48,16 @@ export class ProjectSession {
   private readonly auth = inject(AuthService);
   readonly author = this.auth.userId();
   readonly workspace = this.workspaces.current();
-  readonly id = this.route.snapshot.paramMap.get('gameId') ?? '';
+  readonly id = this.route.snapshot.paramMap.get('workId') ?? '';
   readonly base =
     '/api/workspaces/' +
     encodeURIComponent(this.workspace?.id ?? '') +
-    '/games/' +
+    '/works/' +
     encodeURIComponent(this.id);
-  readonly manage = ['/w', this.workspace?.slug, 'games', this.id];
-  readonly title = signal<StudioGame | null>(null);
+  readonly manage = ['/w', this.workspace?.slug, 'works', this.id];
+  readonly title = signal<StudioWork | null>(null);
   readonly project = signal<ArtifactProject | null>(null);
-  readonly versions = signal<GameRelease[]>([]);
+  readonly versions = signal<WorkRelease[]>([]);
   readonly comparison = signal<Comparison | null>(null);
   readonly expired = signal(false);
   private baseVersion: string | null = null;
@@ -109,7 +109,7 @@ export class ProjectSession {
       this.auth.userId() === this.author &&
       this.workspaces.current()?.id === this.workspace?.id &&
       this.workspaces.canEdit() &&
-      this.route.snapshot.paramMap.get('gameId') === this.id
+      this.route.snapshot.paramMap.get('workId') === this.id
     );
   }
   private check() {
@@ -119,7 +119,7 @@ export class ProjectSession {
 
   async open() {
     this.check();
-    const title = await firstValueFrom(this.http.get<StudioGame>(this.base, inlineErrors()));
+    const title = await firstValueFrom(this.http.get<StudioWork>(this.base, inlineErrors()));
     if (title.isHidden) throw new Error('This project is unavailable.');
     const stored = await this.draft.open();
     const link = this.route.snapshot.queryParamMap;
@@ -220,12 +220,12 @@ export class ProjectSession {
   }
   async history() {
     const versions = await firstValueFrom(
-      this.http.get<GameRelease[]>(this.base + '/releases', inlineErrors())
+      this.http.get<WorkRelease[]>(this.base + '/releases', inlineErrors())
     );
     this.check();
     this.versions.set(versions);
   }
-  async restore(version: GameRelease) {
+  async restore(version: WorkRelease) {
     const source = await firstValueFrom(
       this.http.get<Source>(
         this.base + '/releases/' + encodeURIComponent(version.id) + '/source',

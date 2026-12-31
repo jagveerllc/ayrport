@@ -15,7 +15,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using static Ayrport.Tests.Media.GameMediaApi;
+using static Ayrport.Tests.Media.WorkMediaApi;
 
 namespace Ayrport.Tests.Publishing;
 
@@ -127,8 +127,8 @@ public sealed class DraftAssistantTests
     public async Task An_editor_asks_and_the_workspace_pays()
     {
         await using var api = await StartAsync(projects: true);
-        var game = await api.CreateGameAsync(GameAudience.Team, published: false);
-        var path = $"/api/workspaces/{api.WorkspaceId}/games/{game}/draft";
+        var work = await api.CreateWorkAsync(WorkAudience.Team, published: false);
+        var path = $"/api/workspaces/{api.WorkspaceId}/works/{work}/draft";
         var url = path + "/assistant";
 
         // Without a model there is nothing to ask.

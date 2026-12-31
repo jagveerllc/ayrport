@@ -1,12 +1,12 @@
 import { type Labels, labelKeys, titleLabels } from '@/core/labels';
-import { INPUT_DEVICES, DISPLAY_MODES, chosenOf } from '@/features/games/game-card';
-import { audienceOf, type StudioGame } from './studio-game';
+import { INPUT_DEVICES, DISPLAY_MODES, chosenOf } from '@/features/works/work-view';
+import { audienceOf, type StudioWork } from './studio-work';
 import { priceCents, priceText } from './studio-sale';
 
 /** The listing details a publisher edits. Tags and the price are the text of their box, labels as an address has them. */
 export type ListingForm = Required<
   Pick<
-    StudioGame,
+    StudioWork,
     | 'title'
     | 'description'
     | 'audience'
@@ -23,30 +23,30 @@ export type ListingForm = Required<
 > & { tags: string; labels: readonly string[]; price: string };
 
 /** `labels` are those that this instance has for the kind of title. */
-export function listingForm(game: StudioGame | null, labels: Labels): ListingForm {
+export function listingForm(work: StudioWork | null, labels: Labels): ListingForm {
   return {
-    title: game?.title ?? '',
-    description: game?.description ?? '',
-    audience: game ? audienceOf(game) : 'Public',
-    paid: game?.paid ?? false,
-    price: priceText(game?.price),
-    labels: labels.chosen(labelKeys(game?.labels)),
-    controls: game?.controls ?? '',
-    inputDevices: chosenOf(INPUT_DEVICES, game?.inputDevices).map((option) => option.key),
-    mobileFriendly: game?.mobileFriendly ?? false,
-    displayMode: DISPLAY_MODES.find((mode) => mode.key === game?.displayMode)?.key ?? 'wide',
-    suitability: game?.suitability ?? 'general',
-    contentNotes: game?.contentNotes ?? '',
-    supportUrl: game?.supportUrl ?? '',
-    color: game?.color ?? '',
-    tags: (game?.tags ?? []).join(', '),
+    title: work?.title ?? '',
+    description: work?.description ?? '',
+    audience: work ? audienceOf(work) : 'Public',
+    paid: work?.paid ?? false,
+    price: priceText(work?.price),
+    labels: labels.chosen(labelKeys(work?.labels)),
+    controls: work?.controls ?? '',
+    inputDevices: chosenOf(INPUT_DEVICES, work?.inputDevices).map((option) => option.key),
+    mobileFriendly: work?.mobileFriendly ?? false,
+    displayMode: DISPLAY_MODES.find((mode) => mode.key === work?.displayMode)?.key ?? 'wide',
+    suitability: work?.suitability ?? 'general',
+    contentNotes: work?.contentNotes ?? '',
+    supportUrl: work?.supportUrl ?? '',
+    color: work?.color ?? '',
+    tags: (work?.tags ?? []).join(', '),
   };
 }
 
 /** The fields of the form that differ from `base`. */
 export function listingEdits(
   form: ListingForm,
-  base: StudioGame,
+  base: StudioWork,
   labels: Labels
 ): Partial<ListingForm> {
   const before = listingForm(base, labels);
@@ -58,7 +58,7 @@ export function listingEdits(
 }
 
 /** What saving the form sends. The price is only there when it changed: just an owner can change it. */
-export function listingBody({ paid, price, ...form }: ListingForm, base: StudioGame) {
+export function listingBody({ paid, price, ...form }: ListingForm, base: StudioWork) {
   return {
     ...form,
     ...((paid !== !!base.paid || price.trim() !== priceText(base.price)) && {

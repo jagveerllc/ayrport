@@ -9,8 +9,8 @@ import { ShareInvitationsPage } from './share-invitations.page';
 
 const invitation: ReceivedShareInvitation = {
   id: 'share-1',
-  gameId: 'g-1',
-  gameTitle: 'Rocket Run',
+  workId: 'g-1',
+  workTitle: 'Rocket Run',
   email: 'ada@example.com',
   status: 'Pending',
   invitedBy: 'Grace',
@@ -134,7 +134,7 @@ describe('ShareInvitationsPage', () => {
       url: '/api/share-invitations/share-1/accept',
     });
     expect(request.request.body).toEqual({ token: 'secret-token' });
-    request.flush({ gameId: 'g-1', expiresAt: null });
+    request.flush({ workId: 'g-1', expiresAt: null });
     await settle();
 
     expect(success).toHaveBeenCalledWith('You can now open Rocket Run.');
@@ -148,7 +148,7 @@ describe('ShareInvitationsPage', () => {
     await lists([{ ...invitation }]);
     element.querySelector<HTMLButtonElement>('[data-testid="accept"]')!.click();
     await settle();
-    http.expectOne('/api/share-invitations/share-1/accept').flush({ gameId: 's', expiresAt: null });
+    http.expectOne('/api/share-invitations/share-1/accept').flush({ workId: 's', expiresAt: null });
     await settle();
     expect(opened).toHaveBeenCalledWith('/artifacts/s');
   });
@@ -206,12 +206,12 @@ describe('ShareInvitationsPage', () => {
       [],
       [
         {
-          gameId: 'g-1',
-          gameTitle: 'Rocket Run',
+          workId: 'g-1',
+          workTitle: 'Rocket Run',
           sharedBy: 'Grace',
           expiresAt: '2027-01-15T12:00:00Z',
         },
-        { gameId: 'p-1', gameTitle: 'Tide', sharedBy: null, expiresAt: null },
+        { workId: 'p-1', workTitle: 'Tide', sharedBy: null, expiresAt: null },
       ]
     );
 

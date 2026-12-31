@@ -21,7 +21,7 @@ namespace Ayrport.Tests.Access;
 public sealed class PlayerApiPostgresTests
 {
     [PostgresFact]
-    public async Task Launch_is_one_use_and_game_host_and_saves_recheck_live_access()
+    public async Task Launch_is_one_use_and_work_host_and_saves_recheck_live_access()
     {
         var connection = PostgresFactAttribute.ServerConnectionString;
         await using (var migration = new AyrportDbContext(
@@ -29,7 +29,7 @@ public sealed class PlayerApiPostgresTests
             await migration.Database.MigrateAsync();
 
         var scratch = Path.Combine(Path.GetTempPath(), "ayrport-player-test-" + Guid.NewGuid().ToString("N"));
-        var gameId = Guid.NewGuid();
+        var workId = Guid.NewGuid();
         var releaseId = Guid.NewGuid();
         var accounts = new TestAccounts();
         var workspaceId = accounts.Personal("creator");
@@ -52,11 +52,11 @@ public sealed class PlayerApiPostgresTests
                     ["Storage:Mode"] = "local",
                     ["Storage:Root"] = scratch,
                     ["Processing:Mode"] = "disabled",
-                    ["GameDelivery:RootDomain"] = "games.localhost",
-                    ["GameDelivery:Enabled"] = "true",
-                    ["GameDelivery:Scheme"] = "http",
-                    ["GameDelivery:Port"] = "80",
-                    ["GameDelivery:AppOrigin"] = "http://localhost"
+                    ["WorkDelivery:RootDomain"] = "games.localhost",
+                    ["WorkDelivery:Enabled"] = "true",
+                    ["WorkDelivery:Scheme"] = "http",
+                    ["WorkDelivery:Port"] = "80",
+                    ["WorkDelivery:AppOrigin"] = "http://localhost"
                 }));
             builder.ConfigureServices(services => services.AddSingleton<Ayrport.Api.Storage.StoragePaths>());
         });
@@ -73,19 +73,19 @@ public sealed class PlayerApiPostgresTests
             db.Database.GetDbConnection().Database);
         var now = DateTimeOffset.UtcNow;
         await db.KnowAsync(workspaceId);
-        db.Games.Add(new GameRecord
+        db.Works.Add(new WorkRecord
         {
-            Id = gameId, WorkspaceId = workspaceId,
-            Slug = "player-" + gameId.ToString("N"),
+            Id = workId, WorkspaceId = workspaceId,
+            Slug = "player-" + workId.ToString("N"),
             Title = "Player API test", Description = "Test",
-            Audience = GameAudience.Public, IsPublished = true,
+            Audience = WorkAudience.Public, IsPublished = true,
             ActiveReleaseId = releaseId, MetadataRevision = 1,
             CreatedAt = now, UpdatedAt = now
         });
         var archiveSha = new string('a', 64);
-        db.GameReleases.Add(new GameReleaseRecord
+        db.WorkReleases.Add(new WorkReleaseRecord
         {
-            Id = releaseId, GameId = gameId, Sha256 = archiveSha,
+            Id = releaseId, WorkId = workId, Sha256 = archiveSha,
             StorageKey = "releases/" + releaseId.ToString("N"),
             ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
             IsValidated = true, CreatedAt = now, ValidatedAt = now
@@ -100,20 +100,20 @@ public sealed class PlayerApiPostgresTests
 
         try
         {
-            var legacyHost = $"g-{gameId:N}.games.localhost";
-            var noCookie = await GameGetAsync(client, legacyHost, "/index.html");
+            var legacyHost = $"g-{workId:N}.games.localhost";
+            var noCookie = await WorkGetAsync(client, legacyHost, "/index.html");
             Assert.Equal(HttpStatusCode.NotFound, noCookie.StatusCode);
 
-            var launch = await client.PostAsync($"/api/games/{gameId}/launch", null);
+            var launch = await client.PostAsync($"/api/works/{workId}/launch", null);
             Assert.True(launch.StatusCode == HttpStatusCode.OK,
                 await launch.Content.ReadAsStringAsync());
             using var launchBody = JsonDocument.Parse(await launch.Content.ReadAsStringAsync());
             var embed = launchBody.RootElement.GetProperty("embedUrl").GetString()!;
-            var gameHost = new Uri(embed).Host;
-            Assert.StartsWith("g-l", gameHost);
-            Assert.NotEqual(legacyHost, gameHost);
-            Assert.StartsWith($"http://{gameHost}:80/__launch#ticket=", embed);
-            var startingPage = await GameGetAsync(client, gameHost, "/__launch");
+            var workHost = new Uri(embed).Host;
+            Assert.StartsWith("g-l", workHost);
+            Assert.NotEqual(legacyHost, workHost);
+            Assert.StartsWith($"http://{workHost}:80/__launch#ticket=", embed);
+            var startingPage = await WorkGetAsync(client, workHost, "/__launch");
             Assert.Equal(HttpStatusCode.OK, startingPage.StatusCode);
             var startingHtml = await startingPage.Content.ReadAsStringAsync();
             Assert.Contains("<meta name=\"color-scheme\" content=\"dark\">", startingHtml);
@@ -126,16 +126,16 @@ public sealed class PlayerApiPostgresTests
             Assert.Contains($"<script nonce=\"{scriptNonce}\">", startingHtml);
             Assert.Equal("?1", startingPage.Headers.GetValues("Origin-Agent-Cluster").Single());
             var ticket = embed.Split("#ticket=", 2)[1];
-            var redeem = await RedeemAsync(client, gameHost, ticket);
+            var redeem = await RedeemAsync(client, workHost, ticket);
             Assert.Equal(HttpStatusCode.NoContent, redeem.StatusCode);
             var cookie = redeem.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
-            Assert.StartsWith("ayrport-game=", cookie);
-            Assert.Equal(HttpStatusCode.NotFound, (await RedeemAsync(client, gameHost, ticket)).StatusCode);
+            Assert.StartsWith("ayrport-work=", cookie);
+            Assert.Equal(HttpStatusCode.NotFound, (await RedeemAsync(client, workHost, ticket)).StatusCode);
 
             var otherHost = $"g-l{Guid.NewGuid():N}.games.localhost";
             Assert.Equal(HttpStatusCode.NotFound,
-                (await GameGetAsync(client, otherHost, "/index.html", cookie)).StatusCode);
-            var asset = await GameGetAsync(client, gameHost, "/index.html", cookie);
+                (await WorkGetAsync(client, otherHost, "/index.html", cookie)).StatusCode);
+            var asset = await WorkGetAsync(client, workHost, "/index.html", cookie);
             Assert.Equal(HttpStatusCode.OK, asset.StatusCode);
             Assert.Equal(file, await asset.Content.ReadAsStringAsync());
             Assert.Contains("frame-ancestors http://localhost", asset.Headers.GetValues("Content-Security-Policy").Single());
@@ -144,7 +144,7 @@ public sealed class PlayerApiPostgresTests
             var delivered = await SentAsync();
             Assert.Equal(Encoding.UTF8.GetByteCount(file), delivered);
             var head = new HttpRequestMessage(HttpMethod.Head, "/index.html");
-            head.Headers.Host = gameHost;
+            head.Headers.Host = workHost;
             head.Headers.TryAddWithoutValidation("Cookie", cookie);
             Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(head)).StatusCode);
             Assert.Equal(delivered, await SentAsync());
@@ -153,21 +153,21 @@ public sealed class PlayerApiPostgresTests
             foreach (var header in new[] { ("Service-Worker", "script"), ("Sec-Fetch-Dest", "serviceworker") })
             {
                 var worker = new HttpRequestMessage(HttpMethod.Get, "/index.html");
-                worker.Headers.Host = gameHost;
+                worker.Headers.Host = workHost;
                 worker.Headers.Add("Cookie", cookie);
                 worker.Headers.Add(header.Item1, header.Item2);
                 Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(worker)).StatusCode);
             }
-            foreach (var host in new[] { gameHost, legacyHost })
+            foreach (var host in new[] { workHost, legacyHost })
                 foreach (var path in new[] { "/api/config", "/robots.txt", "/sitemap.xml" })
-                    Assert.Equal(HttpStatusCode.NotFound, (await GameGetAsync(client, host, path, cookie)).StatusCode);
+                    Assert.Equal(HttpStatusCode.NotFound, (await WorkGetAsync(client, host, path, cookie)).StatusCode);
 
             // If-Range must be resolved before metering, for both stale tags and dates.
             var expectedUsage = delivered;
             foreach (var validator in new[] { "Wed, 21 Oct 2015 07:28:00 GMT", "\"stale\"", "W/" + asset.Headers.ETag!.Tag })
             {
                 var staleRange = new HttpRequestMessage(HttpMethod.Get, "/index.html");
-                staleRange.Headers.Host = gameHost;
+                staleRange.Headers.Host = workHost;
                 staleRange.Headers.Add("Cookie", cookie);
                 staleRange.Headers.Add("Range", "bytes=0-0");
                 staleRange.Headers.Add("If-Range", validator);
@@ -178,7 +178,7 @@ public sealed class PlayerApiPostgresTests
                 Assert.Equal(expectedUsage, await SentAsync());
             }
             var matchingRange = new HttpRequestMessage(HttpMethod.Get, "/index.html");
-            matchingRange.Headers.Host = gameHost;
+            matchingRange.Headers.Host = workHost;
             matchingRange.Headers.Add("Cookie", cookie);
             matchingRange.Headers.Add("Range", "bytes=0-0");
             matchingRange.Headers.Add("If-Range", asset.Headers.ETag!.Tag);
@@ -187,7 +187,7 @@ public sealed class PlayerApiPostgresTests
             Assert.Equal(file[..1], await partial.Content.ReadAsStringAsync());
             Assert.Equal(expectedUsage + 1, await SentAsync());
 
-            var create = new HttpRequestMessage(HttpMethod.Put, $"/api/games/{gameId}/saves/main")
+            var create = new HttpRequestMessage(HttpMethod.Put, $"/api/works/{workId}/saves/main")
             {
                 Content = JsonContent.Create(new { data = new { level = 1 }, requestKey = "create-main" })
             };
@@ -196,7 +196,7 @@ public sealed class PlayerApiPostgresTests
             Assert.Equal(HttpStatusCode.OK, created.StatusCode);
             var revision = created.Headers.ETag!.Tag;
 
-            var createReplay = new HttpRequestMessage(HttpMethod.Put, $"/api/games/{gameId}/saves/main")
+            var createReplay = new HttpRequestMessage(HttpMethod.Put, $"/api/works/{workId}/saves/main")
             {
                 Content = JsonContent.Create(new { data = new { level = 1 }, requestKey = "create-main" })
             };
@@ -205,7 +205,7 @@ public sealed class PlayerApiPostgresTests
             Assert.Equal(HttpStatusCode.OK, replayedCreate.StatusCode);
             Assert.Equal(revision, replayedCreate.Headers.ETag!.Tag);
 
-            var reusedCreateKey = new HttpRequestMessage(HttpMethod.Put, $"/api/games/{gameId}/saves/main")
+            var reusedCreateKey = new HttpRequestMessage(HttpMethod.Put, $"/api/works/{workId}/saves/main")
             {
                 Content = JsonContent.Create(new { data = new { level = 99 }, requestKey = "create-main" })
             };
@@ -213,19 +213,19 @@ public sealed class PlayerApiPostgresTests
             Assert.Equal(HttpStatusCode.Conflict,
                 (await client.SendAsync(reusedCreateKey)).StatusCode);
 
-            var saves = await client.GetAsync($"/api/games/{gameId}/saves");
+            var saves = await client.GetAsync($"/api/works/{workId}/saves");
             Assert.Equal(HttpStatusCode.OK, saves.StatusCode);
             using var savesBody = JsonDocument.Parse(await saves.Content.ReadAsStringAsync());
             Assert.Single(savesBody.RootElement.EnumerateArray());
             Assert.Equal("main", savesBody.RootElement[0].GetProperty("slot").GetString());
 
-            var save = await client.GetAsync($"/api/games/{gameId}/saves/main");
+            var save = await client.GetAsync($"/api/works/{workId}/saves/main");
             Assert.Equal(HttpStatusCode.OK, save.StatusCode);
             Assert.Equal(revision, save.Headers.ETag!.Tag);
             using var saveBody = JsonDocument.Parse(await save.Content.ReadAsStringAsync());
             Assert.Equal(1, saveBody.RootElement.GetProperty("data").GetProperty("level").GetInt32());
 
-            var update = new HttpRequestMessage(HttpMethod.Put, $"/api/games/{gameId}/saves/main")
+            var update = new HttpRequestMessage(HttpMethod.Put, $"/api/works/{workId}/saves/main")
             {
                 Content = JsonContent.Create(new { data = new { level = 2 }, requestKey = "update-main" })
             };
@@ -234,7 +234,7 @@ public sealed class PlayerApiPostgresTests
             Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
             Assert.NotEqual(revision, updated.Headers.ETag!.Tag);
 
-            var updateReplay = new HttpRequestMessage(HttpMethod.Put, $"/api/games/{gameId}/saves/main")
+            var updateReplay = new HttpRequestMessage(HttpMethod.Put, $"/api/works/{workId}/saves/main")
             {
                 Content = JsonContent.Create(new { data = new { level = 2 }, requestKey = "update-main" })
             };
@@ -243,23 +243,23 @@ public sealed class PlayerApiPostgresTests
             Assert.Equal(HttpStatusCode.OK, replayedUpdate.StatusCode);
             Assert.Equal(updated.Headers.ETag!.Tag, replayedUpdate.Headers.ETag!.Tag);
 
-            var stale = new HttpRequestMessage(HttpMethod.Put, $"/api/games/{gameId}/saves/main")
+            var stale = new HttpRequestMessage(HttpMethod.Put, $"/api/works/{workId}/saves/main")
             {
                 Content = JsonContent.Create(new { data = new { level = 3 } })
             };
             stale.Headers.TryAddWithoutValidation("If-Match", revision);
             Assert.Equal(HttpStatusCode.PreconditionFailed, (await client.SendAsync(stale)).StatusCode);
 
-            var staleDelete = new HttpRequestMessage(HttpMethod.Delete, $"/api/games/{gameId}/saves/main");
+            var staleDelete = new HttpRequestMessage(HttpMethod.Delete, $"/api/works/{workId}/saves/main");
             staleDelete.Headers.TryAddWithoutValidation("If-Match", revision);
             Assert.Equal(HttpStatusCode.PreconditionFailed,
                 (await client.SendAsync(staleDelete)).StatusCode);
 
             accounts.Publish(workspaceId, DateTimeOffset.UtcNow.AddSeconds(-1));
             Assert.Equal(HttpStatusCode.NotFound,
-                (await GameGetAsync(client, gameHost, "/index.html", cookie)).StatusCode);
+                (await WorkGetAsync(client, workHost, "/index.html", cookie)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound,
-                (await client.GetAsync($"/api/games/{gameId}/saves/main")).StatusCode);
+                (await client.GetAsync($"/api/works/{workId}/saves/main")).StatusCode);
 
             var offlineList = await client.GetAsync("/api/me/saves");
             Assert.Equal(HttpStatusCode.OK, offlineList.StatusCode);
@@ -267,10 +267,10 @@ public sealed class PlayerApiPostgresTests
             {
                 var rows = offlineListBody.RootElement.EnumerateArray().ToArray();
                 Assert.Single(rows);
-                Assert.Equal(gameId, rows[0].GetProperty("gameId").GetGuid());
+                Assert.Equal(workId, rows[0].GetProperty("workId").GetGuid());
                 Assert.Equal("main", rows[0].GetProperty("slot").GetString());
             }
-            var offlineSave = await client.GetAsync($"/api/me/saves/{gameId}/main");
+            var offlineSave = await client.GetAsync($"/api/me/saves/{workId}/main");
             Assert.Equal(HttpStatusCode.OK, offlineSave.StatusCode);
             Assert.Equal(updated.Headers.ETag!.Tag, offlineSave.Headers.ETag!.Tag);
             using (var offlineSaveBody = JsonDocument.Parse(await offlineSave.Content.ReadAsStringAsync()))
@@ -284,16 +284,16 @@ public sealed class PlayerApiPostgresTests
             {
                 var rows = exportBody.RootElement.GetProperty("saves").EnumerateArray().ToArray();
                 Assert.Single(rows);
-                Assert.Equal(gameId, rows[0].GetProperty("gameId").GetGuid());
+                Assert.Equal(workId, rows[0].GetProperty("workId").GetGuid());
                 Assert.Equal(2, rows[0].GetProperty("data").GetProperty("level").GetInt32());
             }
             var staleAccountDelete = new HttpRequestMessage(HttpMethod.Delete,
-                $"/api/me/saves/{gameId}/main");
+                $"/api/me/saves/{workId}/main");
             staleAccountDelete.Headers.TryAddWithoutValidation("If-Match", revision);
             Assert.Equal(HttpStatusCode.PreconditionFailed,
                 (await client.SendAsync(staleAccountDelete)).StatusCode);
             var accountDelete = new HttpRequestMessage(HttpMethod.Delete,
-                $"/api/me/saves/{gameId}/main");
+                $"/api/me/saves/{workId}/main");
             accountDelete.Headers.TryAddWithoutValidation("If-Match", updated.Headers.ETag!.Tag);
             Assert.Equal(HttpStatusCode.NoContent,
                 (await client.SendAsync(accountDelete)).StatusCode);
@@ -304,14 +304,14 @@ public sealed class PlayerApiPostgresTests
         finally
         {
             db.ChangeTracker.Clear();
-            await db.Games.Where(g => g.Id == gameId).ExecuteDeleteAsync();
+            await db.Works.Where(g => g.Id == workId).ExecuteDeleteAsync();
             await db.Downloads.Where(u => u.WorkspaceId == workspaceId)
                 .ExecuteDeleteAsync();
             Directory.Delete(scratch, recursive: true);
         }
     }
 
-    private static Task<HttpResponseMessage> GameGetAsync(HttpClient client, string host,
+    private static Task<HttpResponseMessage> WorkGetAsync(HttpClient client, string host,
         string path, string? cookie = null)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, path);

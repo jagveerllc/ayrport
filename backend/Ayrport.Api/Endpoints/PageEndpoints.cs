@@ -16,7 +16,7 @@ namespace Ayrport.Api.Endpoints;
 public static class PageEndpoints
 {
     /// <summary>
-    /// Every page of the app but those that start a game, which cost their creator traffic, and a person's own.
+    /// Every page of the app but those that start a work, which cost their creator traffic, and a person's own.
     /// </summary>
     private const string Robots =
         """

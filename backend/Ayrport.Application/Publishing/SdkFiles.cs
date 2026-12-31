@@ -3,7 +3,7 @@ using System.Collections.Frozen;
 namespace Ayrport.Application.Publishing;
 
 /// <summary>
-/// The SDK's files as Ayrport has published them, by SHA-256. Every game that uses the SDK has the same ones, so they are no part of
+/// The SDK's files as Ayrport has published them, by SHA-256. Every work that uses the SDK has the same ones, so they are no part of
 /// what its maker sells. A file's name says nothing: anybody can call a file of their own like that.
 /// </summary>
 public static class SdkFiles

@@ -65,7 +65,7 @@ describe('routes', () => {
     expect(await visit({ customization: { features: { publicAccess: false } } })).toBeInstanceOf(
       UrlTree
     );
-    for (const path of ['explore', 'artifacts', 'artifacts/:gameId/open'])
+    for (const path of ['explore', 'artifacts', 'artifacts/:workId/open'])
       expect(catalog.children!.map((route) => route.path)).toContain(path);
   });
 
@@ -98,7 +98,7 @@ describe('routes', () => {
   });
 
   it('separates public discovery from private delivery', () => {
-    for (const path of ['artifacts', 'artifacts/:gameId', 'artifacts/:gameId/open']) {
+    for (const path of ['artifacts', 'artifacts/:workId', 'artifacts/:workId/open']) {
       expect(matches(path, { titles: false })).toBe(false);
       expect(matches(path, { titles: false, catalog: { readable: true } })).toBe(
         path !== 'artifacts'
@@ -124,7 +124,6 @@ describe('routes', () => {
     ['/images/a-1', '/artifacts?category=illustration'],
     ['/music/m-1', '/artifacts?category=music'],
     ['/explore?story=s-1&scene=2', '/artifacts?category=story'],
-    ['/explore?work=w-1', '/artifacts'],
     ['/?tag=new#top', '/artifacts?tag=new#top'],
   ])('leads the old address %s to the list', async (from, to) => {
     @Component({ template: '' })
@@ -180,18 +179,18 @@ describe('routes', () => {
 /** The pages of an instance that lists titles, or doesn't. */
 function listing(discoverable: boolean) {
   const catalog = { readable: false, publishable: false, labels: [], discoverable };
-  return pages({ catalog, gameLibraries: [] });
+  return pages({ catalog, workLibraries: [] });
 }
 
 it('keeps a project mounted only for the same workspace and title', () => {
   TestBed.configureTestingModule({ providers: [provideRouter([])] });
   const reuse = TestBed.inject(KeptPages);
-  const routeConfig = { path: 'games/:gameId/edit', data: { project: true } };
-  const page = (gameId: string, slug = 'personal') =>
+  const routeConfig = { path: 'works/:workId/edit', data: { project: true } };
+  const page = (workId: string, slug = 'personal') =>
     ({
       routeConfig,
-      params: { gameId, slug },
-      paramMap: { keys: ['gameId', 'slug'] },
+      params: { workId, slug },
+      paramMap: { keys: ['workId', 'slug'] },
     }) as unknown as ActivatedRouteSnapshot;
   expect(reuse.shouldReuseRoute(page('one'), page('one'))).toBe(true);
   expect(reuse.shouldReuseRoute(page('one'), page('two'))).toBe(false);

@@ -15,8 +15,8 @@ internal static class CatalogArtifact
     public static async Task<Guid> SeedAsync(AyrportDbContext db, string workspace, string title,
         bool read = false, ContentRating? rating = null)
     {
-        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: title, rating: rating);
-        var release = db.GameReleases.Local.Single(r => r.GameId == id);
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: title, rating: rating);
+        var release = db.WorkReleases.Local.Single(r => r.WorkId == id);
         release.ArtifactJson = read
             ? """{"schemaVersion":3,"runtime":"web","entrypoint":"index.html","action":"read","categories":["story"]}"""
             : """{"schemaVersion":3,"runtime":"web","entrypoint":"index.html","action":"play","categories":["game"]}""";
@@ -38,28 +38,28 @@ public sealed class PublicPagesPostgresTests
         var workspace = people.Accounts.Team("works", "curator");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var game = await CatalogArtifact.SeedAsync(db, workspace, "Waves & <Wind>");
+        var work = await CatalogArtifact.SeedAsync(db, workspace, "Waves & <Wind>");
         var story = await CatalogArtifact.SeedAsync(db, workspace, "Harbour", read: true);
         var mature = await CatalogArtifact.SeedAsync(db, workspace, "Night", read: true, rating: Mature);
-        var team = await PlayableGames.SeedAsync(db, workspace, GameAudience.Team, title: "Ours");
-        var cover = await PlayableGames.PictureAsync(db, game);
+        var team = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Team, title: "Ours");
+        var cover = await PlayableWorks.PictureAsync(db, work);
 
-        using var answer = await guest.GetAsync($"/api/pages/titles/{game}");
+        using var answer = await guest.GetAsync($"/api/pages/titles/{work}");
         var head = await answer.Content.ReadAsStringAsync();
         Assert.Equal("text/html", answer.Content.Headers.ContentType?.MediaType);
         Assert.Contains("<title>Waves &amp; &lt;Wind&gt; · Ayrport</title>", head);
-        Assert.Contains($"<link rel=\"canonical\" href=\"{App}/artifacts/{game}\">", head);
+        Assert.Contains($"<link rel=\"canonical\" href=\"{App}/artifacts/{work}\">", head);
         Assert.Contains("<meta property=\"og:description\" content=\"A test game.\">", head);
-        Assert.Contains($"<meta property=\"og:image\" content=\"{App}/api/games/{game}/media/{cover}/w640\">", head);
+        Assert.Contains($"<meta property=\"og:image\" content=\"{App}/api/works/{work}/media/{cover}/w640\">", head);
         Assert.Contains("<meta property=\"og:image:alt\" content=\"A boat\">", head);
         Assert.DoesNotContain("noindex", head);
         Assert.Contains("application/ld+json", head);
         Assert.Contains("VideoGame", head);
-        var preview = await guest.GetStringAsync($"/api/pages/titles/{game}/preview");
+        var preview = await guest.GetStringAsync($"/api/pages/titles/{work}/preview");
         Assert.Contains("<h1 dir=\"auto\">Waves &amp; &lt;Wind&gt;</h1>", preview);
         Assert.DoesNotContain("Ours", preview);
 
-        await db.Games.Where(g => g.Id == story).ExecuteUpdateAsync(s => s.SetProperty(g => g.FirstPublishedAt, g => g.CreatedAt));
+        await db.Works.Where(g => g.Id == story).ExecuteUpdateAsync(s => s.SetProperty(g => g.FirstPublishedAt, g => g.CreatedAt));
         var written = await guest.GetStringAsync($"/api/pages/titles/{story}");
         Assert.Contains($"{App}/artifacts/{story}", written);
         Assert.Contains("<meta property=\"og:type\" content=\"article\">", written);
@@ -75,9 +75,9 @@ public sealed class PublicPagesPostgresTests
 
         // Play pauses when the month's traffic is used, and the page stays.
         people.Accounts.Publish(workspace, limits: new() { ["monthly_delivery_mb"] = 0 });
-        Assert.Contains("Waves", await guest.GetStringAsync($"/api/pages/titles/{game}"));
-        await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/pages/titles/{game}")).StatusCode);
+        Assert.Contains("Waves", await guest.GetStringAsync($"/api/pages/titles/{work}"));
+        await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/pages/titles/{work}")).StatusCode);
     }
 
     [PostgresFact]
@@ -88,18 +88,18 @@ public sealed class PublicPagesPostgresTests
         var workspace = people.Accounts.Team("works", "curator");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var game = await CatalogArtifact.SeedAsync(db, workspace, "Waves & <Wind>");
+        var work = await CatalogArtifact.SeedAsync(db, workspace, "Waves & <Wind>");
         var story = await CatalogArtifact.SeedAsync(db, workspace, "Harbour", read: true);
         var mature = await CatalogArtifact.SeedAsync(db, workspace, "Night", read: true, rating: Mature);
-        var team = await PlayableGames.SeedAsync(db, workspace, GameAudience.Team, title: "Ours");
-        var cover = await PlayableGames.PictureAsync(db, game);
+        var team = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Team, title: "Ours");
+        var cover = await PlayableWorks.PictureAsync(db, work);
 
-        using var answer = await guest.GetAsync($"/api/pages/titles/{game}/card");
+        using var answer = await guest.GetAsync($"/api/pages/titles/{work}/card");
         var card = await answer.Content.ReadAsStringAsync();
         Assert.Equal("text/html", answer.Content.Headers.ContentType?.MediaType);
         Assert.Contains("<h1 dir=\"auto\">Waves &amp; &lt;Wind&gt;</h1>", card);
-        Assert.Contains($"<img src=\"/api/games/{game}/media/{cover}/w640\" alt=\"A boat\">", card);
-        Assert.Contains($"<a href=\"{App}/artifacts/{game}\" target=\"_blank\" rel=\"noopener\">Play on Ayrport</a>", card);
+        Assert.Contains($"<img src=\"/api/works/{work}/media/{cover}/w640\" alt=\"A boat\">", card);
+        Assert.Contains($"<a href=\"{App}/artifacts/{work}\" target=\"_blank\" rel=\"noopener\">Play on Ayrport</a>", card);
         var policy = answer.Headers.GetValues("Content-Security-Policy").Single();
         Assert.Contains("default-src 'none'; img-src 'self';", policy);
         Assert.EndsWith("frame-ancestors *", policy);
@@ -127,24 +127,24 @@ public sealed class PublicPagesPostgresTests
         var workspace = people.Accounts.Team("works", "curator");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Unlisted, title: "Playtest");
+        var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Unlisted, title: "Playtest");
 
-        Assert.Contains("Playtest", await guest.GetStringAsync($"/api/games/{game}"));
-        (await friend.PostAsJsonAsync($"/api/games/{game}/comments", new { text = "The jump is late", clientRequestId = Guid.NewGuid() }))
+        Assert.Contains("Playtest", await guest.GetStringAsync($"/api/works/{work}"));
+        (await friend.PostAsJsonAsync($"/api/works/{work}/comments", new { text = "The jump is late", clientRequestId = Guid.NewGuid() }))
             .EnsureSuccessStatusCode();
-        Assert.Contains("The jump is late", await guest.GetStringAsync($"/api/games/{game}/comments"));
-        var head = await guest.GetStringAsync($"/api/pages/titles/{game}");
+        Assert.Contains("The jump is late", await guest.GetStringAsync($"/api/works/{work}/comments"));
+        var head = await guest.GetStringAsync($"/api/pages/titles/{work}");
         Assert.Contains("<title>Playtest · Ayrport</title>", head);
         Assert.Contains("<meta name=\"robots\" content=\"noindex\">", head);
         Assert.DoesNotContain("application/ld+json", head);
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/pages/titles/{game}/preview")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/pages/titles/{work}/preview")).StatusCode);
 
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/pages/titles/{game}/card")).StatusCode);
-        foreach (var list in new[] { "/api/games", "/sitemap.xml" })
-            Assert.DoesNotContain(game.ToString(), await guest.GetStringAsync(list));
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/pages/titles/{work}/card")).StatusCode);
+        foreach (var list in new[] { "/api/works", "/sitemap.xml" })
+            Assert.DoesNotContain(work.ToString(), await guest.GetStringAsync(list));
 
         await db.HideAsync(workspace);
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/games/{game}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/works/{work}")).StatusCode);
     }
 
     [PostgresFact]
@@ -159,7 +159,7 @@ public sealed class PublicPagesPostgresTests
         await db.KnowAsync(quiet, handle: "quiet-works");
         await db.Set<Profile>().Where(p => p.Id == workspace).ExecuteUpdateAsync(set => set
             .SetProperty(p => p.Bio, "Games about the sea").SetProperty(p => p.OldHandles, ["tide"]).SetProperty(p => p.Picture, "p-1"));
-        await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
+        await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
 
         foreach (var handle in new[] { "tide-works", "Tide" })
         {
@@ -184,20 +184,20 @@ public sealed class PublicPagesPostgresTests
         var (workspace, lapsed) = (people.Accounts.Team("works", "curator"), people.Accounts.Team("lapsed", "curator"));
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Waves");
-        var other = await PlayableGames.SeedAsync(db, lapsed, GameAudience.Public);
-        var secret = await PlayableGames.SeedAsync(db, workspace, GameAudience.Private);
-        var mature = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, rating: Mature);
+        var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Waves");
+        var other = await PlayableWorks.SeedAsync(db, lapsed, WorkAudience.Public);
+        var secret = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Private);
+        var mature = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, rating: Mature);
         var shelves = new Dictionary<string, Guid>();
         foreach (var visibility in new[] { "public", "unlisted", "private" })
         {
             shelves[visibility] = Guid.NewGuid();
             (await owner.PutAsJsonAsync($"/api/collections/{shelves[visibility]}",
-                new { title = "Quiet games", revision = 0, visibility, items = new[] { new { id = game } } })).EnsureSuccessStatusCode();
+                new { title = "Quiet games", revision = 0, visibility, items = new[] { new { id = work } } })).EnsureSuccessStatusCode();
         }
 
         var sitemap = await guest.GetStringAsync("/sitemap.xml");
-        Assert.Contains($"<loc>{App}/artifacts/{game}</loc>", sitemap);
+        Assert.Contains($"<loc>{App}/artifacts/{work}</loc>", sitemap);
         Assert.Contains($"<loc>{App}/collections/{shelves["public"]}</loc>", sitemap);
         foreach (var id in new[] { other, secret, mature, shelves["unlisted"], shelves["private"] })
             Assert.DoesNotContain(id.ToString(), sitemap);
@@ -223,12 +223,12 @@ public sealed class PublicPagesPostgresTests
         var workspace = people.Accounts.Team("works", "curator");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
+        var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
 
         Assert.Equal("User-agent: *\nDisallow: /\n", await guest.GetStringAsync("/robots.txt"));
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync("/sitemap.xml")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/pages/titles/{game}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/pages/titles/{game}/card")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/pages/titles/{work}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/pages/titles/{work}/card")).StatusCode);
     }
 
     private static Task<TeamPeople> StartAsync(Dictionary<string, string?>? settings = null) =>

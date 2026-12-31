@@ -16,7 +16,7 @@ internal static class ArtifactTestFiles
         !request.Headers.ContainsKey("Service-Worker") &&
         request.Headers["Sec-Fetch-Dest"].ToString() is not ("serviceworker" or "worker" or "sharedworker") &&
         !path.StartsWith("__", StringComparison.Ordinal) &&
-        GamePackageInspector.ReservedPath([path]) is null;
+        WorkPackageInspector.ReservedPath([path]) is null;
 
     internal static bool Current(DraftSnapshot? snapshot, Guid revision, long releaseRevision) =>
         snapshot?.Draft is { } draft && snapshot.ReleaseRevision == releaseRevision && draft.Revision == revision &&
@@ -24,7 +24,7 @@ internal static class ArtifactTestFiles
         ArtifactOutput.Ready(draft.Content) &&
         ArtifactProject.MatchesFiles(draft.Content, draft.Files);
 
-    public static async Task ServeAsync(HttpContext http, GameDeliverySettings delivery, ArtifactTestRecord run,
+    public static async Task ServeAsync(HttpContext http, WorkDeliverySettings delivery, ArtifactTestRecord run,
         CancellationToken ct)
     {
         LaunchPages.Protect(http);
@@ -38,11 +38,11 @@ internal static class ArtifactTestFiles
 
         response.StatusCode = StatusCodes.Status404NotFound;
         if (http.Request.Path.Value is not { Length: > 0 } raw || raw[0] != '/') return;
-        var path = raw == "/" ? GamePackageManifest.EntryPoint : raw[1..];
+        var path = raw == "/" ? WorkPackageManifest.EntryPoint : raw[1..];
         if (!MayRead(http.Request, path)) return;
 
         var drafts = http.RequestServices.GetRequiredService<IDraftStore>();
-        var snapshot = await drafts.FindAsync(run.GameId, ct);
+        var snapshot = await drafts.FindAsync(run.WorkId, ct);
         if (!Current(snapshot, run.Revision, run.ReleaseRevision)) return;
         var source = ArtifactOutput.Files(snapshot!.Draft!.Content)
             .FirstOrDefault(entry => entry.Path == path).File;
@@ -53,7 +53,7 @@ internal static class ArtifactTestFiles
         var blobs = http.RequestServices.GetRequiredService<IDraftFiles>();
         if (source.ValueKind == JsonValueKind.Undefined)
         {
-            if (path != GamePackageManifest.FileName) return;
+            if (path != WorkPackageManifest.FileName) return;
             text = Encoding.UTF8.GetBytes(ArtifactOutput.DefaultManifest);
         }
         else if (!source.TryGetProperty("sha256", out var digest))
@@ -62,7 +62,7 @@ internal static class ArtifactTestFiles
         {
             hash = digest.GetString()!;
             var now = http.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow();
-            file = blobs.Enabled ? await drafts.FileAsync(run.GameId, hash, now, ct) : null;
+            file = blobs.Enabled ? await drafts.FileAsync(run.WorkId, hash, now, ct) : null;
             if (file is null) return;
         }
 

@@ -8,20 +8,20 @@ namespace Ayrport.Application.Access;
 /// </summary>
 public interface INoticeConfirmations
 {
-    bool Confirmed(Guid gameId, string notice, string? subject);
-    void Confirm(Guid gameId, string notice, string? subject);
+    bool Confirmed(Guid workId, string notice, string? subject);
+    void Confirm(Guid workId, string notice, string? subject);
 }
 
-/// <summary><c>POST /api/games/{gameId}/acknowledge</c>: false unless these are the title's content notes now.</summary>
+/// <summary><c>POST /api/works/{workId}/acknowledge</c>: false unless these are the title's content notes now.</summary>
 public sealed record ConfirmNoticeCommand(Guid Id, string? Subject, string? Notes) : IRequest<bool>;
 
-public sealed class ConfirmNoticeCommandHandler(GameReadService access, INoticeConfirmations confirmations)
+public sealed class ConfirmNoticeCommandHandler(WorkReadService access, INoticeConfirmations confirmations)
     : IRequestHandler<ConfirmNoticeCommand, bool>
 {
     public async Task<bool> Handle(ConfirmNoticeCommand command, CancellationToken ct)
     {
         var read = await access.ReadNoticeAsync(command.Id, command.Subject, ct);
-        if (read.Game?.Rating is not { } rating || command.Notes != rating.Notes || rating.NoticeVersion() is not { } notice)
+        if (read.Work?.Rating is not { } rating || command.Notes != rating.Notes || rating.NoticeVersion() is not { } notice)
             return false;
         confirmations.Confirm(command.Id, notice, command.Subject);
         return true;

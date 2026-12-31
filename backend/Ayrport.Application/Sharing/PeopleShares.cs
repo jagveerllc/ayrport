@@ -10,7 +10,7 @@ using Jagveer.Platform.Runtime.SignIn;
 namespace Ayrport.Application.Sharing;
 
 /// <summary>
-/// A named person's play grant, as the game's editors list it. <see cref="Id"/> is opaque; editors
+/// A named person's play grant, as the work's editors list it. <see cref="Id"/> is opaque; editors
 /// revoke by it. It never names the account, so nobody learns whom an address belongs to.
 /// </summary>
 public sealed record PersonShareView(Guid Id, string Email, DateTimeOffset? ExpiresAt);
@@ -18,7 +18,7 @@ public sealed record PersonShareView(Guid Id, string Email, DateTimeOffset? Expi
 public enum InvitationStatus { Pending, Accepted, Declined, Revoked, Expired }
 
 /// <summary>
-/// An invitation to play a game, as its editors list it: a pending one, or an expired one whose addressee asked for a
+/// An invitation to play a work, as its editors list it: a pending one, or an expired one whose addressee asked for a
 /// new one at <see cref="AskedAt"/>. The token is never shown again.
 /// </summary>
 public sealed record ShareInvitationView(Guid Id, string Email, InvitationStatus Status, string? InvitedBy,
@@ -36,26 +36,26 @@ public sealed record CreatedShareInvitationView(Guid Id, string Email, Invitatio
 /// A share invitation addressed to the signed-in person's verified email: pending, or expired. For an expired one
 /// <see cref="AskedAt"/> is when they asked for a new one.
 /// </summary>
-public sealed record ReceivedShareInvitationView(Guid Id, Guid GameId, string GameTitle, string Email,
+public sealed record ReceivedShareInvitationView(Guid Id, Guid WorkId, string WorkTitle, string Email,
     InvitationStatus Status, string? InvitedBy, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt,
     DateTimeOffset? AccessExpiresAt, DateTimeOffset? AskedAt);
 
-/// <summary>What accepting gave the person: play access to the game, until <see cref="ExpiresAt"/> when set.</summary>
-public sealed record AcceptedShareView(Guid GameId, DateTimeOffset? ExpiresAt);
+/// <summary>What accepting gave the person: play access to the work, until <see cref="ExpiresAt"/> when set.</summary>
+public sealed record AcceptedShareView(Guid WorkId, DateTimeOffset? ExpiresAt);
 
 /// <summary>A named person's play grant, bound to their subject. <see cref="Email"/> is a label only.</summary>
-public sealed record PersonGrant(Guid Id, Guid GameId, string Subject, string Email, DateTimeOffset? ExpiresAt)
+public sealed record PersonGrant(Guid Id, Guid WorkId, string Subject, string Email, DateTimeOffset? ExpiresAt)
 {
     public bool IsActiveAt(DateTimeOffset now) => ExpiresAt is null || ExpiresAt > now;
 }
 
 /// <summary>
-/// An invitation to play one game, addressed to an email address (lowercased). Accepting it needs its token and a
+/// An invitation to play one work, addressed to an email address (lowercased). Accepting it needs its token and a
 /// verified email that matches; it then grants play until <see cref="AccessExpiresAt"/>. Only the SHA-256 of the
 /// token is stored.
 /// </summary>
 public sealed record ShareInvitation(
-    Guid Id, Guid GameId, string Email, InvitationStatus Status, string TokenHash, DateTimeOffset? AccessExpiresAt,
+    Guid Id, Guid WorkId, string Email, InvitationStatus Status, string TokenHash, DateTimeOffset? AccessExpiresAt,
     string InvitedBySubject, string? InvitedByName, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt,
     DateTimeOffset? RespondedAt, DateTimeOffset? AskedAt = null)
 {
@@ -127,35 +127,35 @@ public static class ShareInvitationTokens
         $"{publicUrl.TrimEnd('/')}/shares/{invitationId}#token={token}";
 }
 
-/// <summary>A share invitation with its game's title, as its recipient lists it.</summary>
-public sealed record AddressedShareInvitation(ShareInvitation Invitation, string GameTitle);
+/// <summary>A share invitation with its work's title, as its recipient lists it.</summary>
+public sealed record AddressedShareInvitation(ShareInvitation Invitation, string WorkTitle);
 
 /// <summary>
 /// A title a person may open because someone shared it with them. <see cref="SharedBy"/> is the name on the invitation
 /// they accepted; null when it is gone or had none. <see cref="ExpiresAt"/> is when their access ends, if it does.
 /// </summary>
-public sealed record SharedTitleView(Guid GameId, string GameTitle, string? SharedBy,
+public sealed record SharedTitleView(Guid WorkId, string WorkTitle, string? SharedBy,
     DateTimeOffset? ExpiresAt);
 
 /// <summary>
-/// People shares and share invitations in PostgreSQL. Changes to one game's shares go through <see cref="LockAsync"/>,
-/// which holds the game's row lock, so the share limit and an invitation's single use hold under concurrent requests.
+/// People shares and share invitations in PostgreSQL. Changes to one work's shares go through <see cref="LockAsync"/>,
+/// which holds the work's row lock, so the share limit and an invitation's single use hold under concurrent requests.
 /// </summary>
-public interface IGameShareRepository
+public interface IWorkShareRepository
 {
-    Task<IReadOnlyList<PersonGrant>> ListGrantsAsync(Guid gameId, CancellationToken ct = default);
+    Task<IReadOnlyList<PersonGrant>> ListGrantsAsync(Guid workId, CancellationToken ct = default);
 
-    /// <summary>The game's live pending invitations, and expired ones whose addressee asked for a new one.</summary>
-    Task<IReadOnlyList<ShareInvitation>> ListOpenAsync(Guid gameId, DateTimeOffset now,
+    /// <summary>The work's live pending invitations, and expired ones whose addressee asked for a new one.</summary>
+    Task<IReadOnlyList<ShareInvitation>> ListOpenAsync(Guid workId, DateTimeOffset now,
         CancellationToken ct = default);
 
     Task<ShareInvitation?> FindInvitationAsync(Guid invitationId, CancellationToken ct = default);
 
-    /// <summary>Removes one of the game's people shares by its id; a no-op when it is gone already.</summary>
-    Task DeleteGrantAsync(Guid gameId, Guid shareId, CancellationToken ct = default);
+    /// <summary>Removes one of the work's people shares by its id; a no-op when it is gone already.</summary>
+    Task DeleteGrantAsync(Guid workId, Guid shareId, CancellationToken ct = default);
 
     /// <summary>
-    /// Unanswered invitations to <paramref name="email"/> that end after <paramref name="endAfter"/>, for games that
+    /// Unanswered invitations to <paramref name="email"/> that end after <paramref name="endAfter"/>, for works that
     /// aren't retired.
     /// </summary>
     Task<IReadOnlyList<AddressedShareInvitation>> ListAddressedToAsync(string email, DateTimeOffset endAfter,
@@ -169,26 +169,26 @@ public interface IGameShareRepository
         CancellationToken ct = default);
 
     /// <summary>
-    /// Locks the game's row in a transaction. Null when the game doesn't exist or is retired. Changes apply on
-    /// <see cref="IGameShareChange.CommitAsync"/>; disposing without committing rolls back.
+    /// Locks the work's row in a transaction. Null when the work doesn't exist or is retired. Changes apply on
+    /// <see cref="IWorkShareChange.CommitAsync"/>; disposing without committing rolls back.
     /// </summary>
-    Task<IGameShareChange?> LockAsync(Guid gameId, CancellationToken ct = default);
+    Task<IWorkShareChange?> LockAsync(Guid workId, CancellationToken ct = default);
 }
 
-/// <summary>One locked change to a game's people shares and share invitations.</summary>
-public interface IGameShareChange : IAsyncDisposable
+/// <summary>One locked change to a work's people shares and share invitations.</summary>
+public interface IWorkShareChange : IAsyncDisposable
 {
     string Title { get; }
 
-    /// <summary>Active grants plus live pending invitations: what counts toward the game's share limit.</summary>
+    /// <summary>Active grants plus live pending invitations: what counts toward the work's share limit.</summary>
     Task<int> CountActiveAsync(DateTimeOffset now, CancellationToken ct = default);
 
     Task<PersonGrant?> GrantAsync(string subject, CancellationToken ct = default);
 
-    /// <summary>The invitation as stored now, read under the lock; null when it isn't this game's.</summary>
+    /// <summary>The invitation as stored now, read under the lock; null when it isn't this work's.</summary>
     Task<ShareInvitation?> InvitationAsync(Guid invitationId, CancellationToken ct = default);
 
-    /// <summary>Pending invitations to <paramref name="email"/> for this game, expired ones included.</summary>
+    /// <summary>Pending invitations to <paramref name="email"/> for this work, expired ones included.</summary>
     Task<IReadOnlyList<ShareInvitation>> PendingForAsync(string email, CancellationToken ct = default);
 
     /// <summary>Adds the grant, or for an existing one sets its expiry and label.</summary>
@@ -211,10 +211,10 @@ public interface IGameShareChange : IAsyncDisposable
     Task CommitAsync(CancellationToken ct = default);
 }
 
-/// <summary>Limits on sharing one game with named people.</summary>
+/// <summary>Limits on sharing one work with named people.</summary>
 public static class ShareLimits
 {
-    /// <summary>Active grants plus live pending invitations per game.</summary>
+    /// <summary>Active grants plus live pending invitations per work.</summary>
     public const int MaxActive = 100;
 }
 
@@ -262,17 +262,17 @@ public static class ShareProblems
 }
 
 /// <summary>
-/// Who may manage a game's shares: a member of its workspace who isn't a Viewer. Creating access also needs the
+/// Who may manage a work's shares: a member of its workspace who isn't a Viewer. Creating access also needs the
 /// workspace's publishing right; taking access away never does.
 /// </summary>
 internal static class ShareEditors
 {
-    public static async Task<ShareOutcome> CheckAsync(IGameRepository games, IWorkspaceMemberships memberships,
-        IWorkspaceEntitlements? entitlements, TimeProvider clock, string subject, string workspaceId, Guid gameId,
+    public static async Task<ShareOutcome> CheckAsync(IWorkRepository works, IWorkspaceMemberships memberships,
+        IWorkspaceEntitlements? entitlements, TimeProvider clock, string subject, string workspaceId, Guid workId,
         CancellationToken ct)
     {
-        var game = await games.GetAsync(gameId, ct);
-        if (game is null || game.Access.WorkspaceId != workspaceId)
+        var work = await works.GetAsync(workId, ct);
+        if (work is null || work.Access.WorkspaceId != workspaceId)
             return ShareOutcome.NotFound;
         if (entitlements is null)
             return await StudioAccess.IsEditorAsync(memberships, workspaceId, subject, ct)

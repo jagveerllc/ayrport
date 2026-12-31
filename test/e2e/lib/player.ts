@@ -1,38 +1,38 @@
-// The player page (`/artifacts/:id/open`) and the sample game inside its frame (examples/web-game: the rocket and the
+// The player page (`/artifacts/:id/open`) and the sample work inside its frame (examples/web-game: the rocket and the
 // Ayrport services panel, which talks to the app only through the SDK's postMessage bridge).
 import { expect, type Frame, type FrameLocator, type Page } from '@playwright/test';
-import { APP, GAME_ROOT } from './env.ts';
+import { APP, WORK_ROOT } from './env.ts';
 import { spend } from './pace.ts';
 
-// The frame's title is the game's own, so the test id finds it.
-export const GAME_FRAME = 'iframe[data-testid="game-frame"]';
+// The frame's title is the work's own, so the test id finds it.
+export const WORK_FRAME = 'iframe[data-testid="work-frame"]';
 
-/** The game's frame on the player page. */
-export const gameFrame = (page: Page): FrameLocator => page.frameLocator(GAME_FRAME);
+/** The work's frame on the player page. */
+export const workFrame = (page: Page): FrameLocator => page.frameLocator(WORK_FRAME);
 
-/** The frame's live Frame object (for its URL and origin), once the game document is in it. */
-export function gameFrameOf(page: Page): Frame {
-  const frame = page.frames().find((f) => new URL(f.url() || 'about:blank').hostname.endsWith(`.${GAME_ROOT}`));
+/** The frame's live Frame object (for its URL and origin), once the work document is in it. */
+export function workFrameOf(page: Page): Frame {
+  const frame = page.frames().find((f) => new URL(f.url() || 'about:blank').hostname.endsWith(`.${WORK_ROOT}`));
   if (!frame) throw new Error('the game frame is not on a game origin');
   return frame;
 }
 
-/** Opens the player for the game, or its `link`, and waits until the sample's rocket is in its frame. */
-export async function play(page: Page, gameId: string, options: { preview?: boolean; link?: string } = {}): Promise<FrameLocator> {
+/** Opens the player for the work, or its `link`, and waits until the sample's rocket is in its frame. */
+export async function play(page: Page, workId: string, options: { preview?: boolean; link?: string } = {}): Promise<FrameLocator> {
   // The launch and the bootstrap's /__session both count against the launch rate limit.
   await spend('launch', 2);
-  await page.goto(options.link ?? `${APP}/artifacts/${gameId}/open${options.preview ? '?preview=true' : ''}`);
-  const frame = gameFrame(page);
+  await page.goto(options.link ?? `${APP}/artifacts/${workId}/open${options.preview ? '?preview=true' : ''}`);
+  const frame = workFrame(page);
   await expect(frame.locator('#rocket')).toBeVisible({ timeout: 30_000 });
   return frame;
 }
 
-/** Opens the player and expects the page to refuse the game. */
-export async function expectUnplayable(page: Page, gameId: string, options: { preview?: boolean } = {}): Promise<void> {
+/** Opens the player and expects the page to refuse the work. */
+export async function expectUnplayable(page: Page, workId: string, options: { preview?: boolean } = {}): Promise<void> {
   await spend('launch', 1);
-  await page.goto(`${APP}/artifacts/${gameId}/open${options.preview ? '?preview=true' : ''}`);
+  await page.goto(`${APP}/artifacts/${workId}/open${options.preview ? '?preview=true' : ''}`);
   await expect(page.getByRole('heading', { name: 'This title is unavailable' })).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator(GAME_FRAME)).toBeHidden();
+  await expect(page.locator(WORK_FRAME)).toBeHidden();
 }
 
 /** Catches the rocket `times` times and checks the counter. The rocket is there before the script that counts. */

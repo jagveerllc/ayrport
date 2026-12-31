@@ -51,10 +51,10 @@ import { formatNumber } from '@jagveerllc/platform/i18n';
           </div>
         </div>
       } @else {
-        @if (games) {
+        @if (works) {
           <app-player-name-card class="mb-6 block" />
         }
-        @if (games) {
+        @if (works) {
           <section class="card mb-6">
             <h2 class="section-title" i18n>Your saves</h2>
             <p class="mt-2 text-sm text-fg-2" i18n>
@@ -69,7 +69,7 @@ import { formatNumber } from '@jagveerllc/platform/i18n';
           <h2 id="delete-data-title" class="section-title" i18n>Delete my {{ appName }} data</h2>
           <p class="mt-2 text-sm text-fg-2" i18n>This deletes, at once and for good:</p>
           <ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-fg-2">
-            @if (games) {
+            @if (works) {
               <li i18n>
                 your cloud saves, game preferences, scores and achievements, your likes, and the
                 games you recently played
@@ -78,7 +78,7 @@ import { formatNumber } from '@jagveerllc/platform/i18n';
             <li i18n>your comments, bookmarks and collections, and the API keys you made</li>
             <li i18n>your player name and notification read history</li>
             <li i18n>your jam votes and completed Explore challenges</li>
-            @if (games) {
+            @if (works) {
               <li i18n>your place and your messages in game rooms</li>
             }
             <li i18n>titles shared with you, and invitations sent to you</li>
@@ -158,7 +158,7 @@ export class MyDataPage {
   protected readonly workspaces = inject(WorkspaceService);
   private readonly api = inject(PlayerDataApi);
   private readonly instance = inject(Instance);
-  protected readonly games = this.instance.opens;
+  protected readonly works = this.instance.opens;
   private readonly toast = inject(ToastService);
 
   protected readonly appName = inject(APP_CONFIG).app.name;

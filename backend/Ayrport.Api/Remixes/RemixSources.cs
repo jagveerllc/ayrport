@@ -23,7 +23,7 @@ public sealed record RemixSource(RemixGrant Grant, string Title, string Content)
 /// <summary>One eligibility decision for preview, discovery, grant, review and the copy transaction.</summary>
 public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptions> options, IServiceProvider services,
     IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements, IWorkspaceDeliveryUsage usage,
-    IMakers makers, FoundingCatalogOptions founding, IGameDeliveryConfig delivery, TimeProvider clock,
+    IMakers makers, FoundingCatalogOptions founding, IWorkDeliveryConfig delivery, TimeProvider clock,
     IHttpContextAccessor http, Purchases? purchases = null)
 {
     private const int PageSize = 24;
@@ -35,7 +35,7 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
         owner.WorkspaceId == workspaceId && owner.Subject == subject;
 
     /// <summary>Re-read after locking. Withdrawal, publication, moderation, retirement and pricing all change or
-    /// lock this Games row. The caller holds it until the new draft and its acceptance commit together.</summary>
+    /// lock this Works row. The caller holds it until the new draft and its acceptance commit together.</summary>
     public async Task<RemixSource?> ReadAsync(Guid grantId, bool forUpdate, CancellationToken ct)
     {
         if (forUpdate)
@@ -43,8 +43,8 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
             if (db.Database.CurrentTransaction is null)
                 throw new InvalidOperationException("A remix copy requires a transaction.");
             await db.Database.ExecuteSqlAsync($"""
-                SELECT 1 FROM "Games" WHERE "Id" = (
-                    SELECT "SourceGameId" FROM "RemixGrants" WHERE "Id" = {grantId} AND "WithdrawnAt" IS NULL
+                SELECT 1 FROM "Works" WHERE "Id" = (
+                    SELECT "SourceWorkId" FROM "RemixGrants" WHERE "Id" = {grantId} AND "WithdrawnAt" IS NULL
                 ) FOR UPDATE
                 """, ct);
             // Account erasure withdraws all of an owner's grants without changing the team titles.
@@ -67,37 +67,37 @@ public sealed class RemixSources(AyrportDbContext db, IOptionsMonitor<RemixOptio
     internal async Task<RemixOffer?> OfferAsync(Guid grantId, CancellationToken ct) =>
         (await SelectAsync(ct, grantId: grantId)).Items.SingleOrDefault()?.Offer;
 
-    internal async Task<Selection?> PreviewAsync(string workspaceId, Guid gameId, CancellationToken ct) =>
-        (await SelectAsync(ct, workspaceId: workspaceId, gameId: gameId)).Items.SingleOrDefault();
+    internal async Task<Selection?> PreviewAsync(string workspaceId, Guid workId, CancellationToken ct) =>
+        (await SelectAsync(ct, workspaceId: workspaceId, workId: workId)).Items.SingleOrDefault();
 
     private async Task<ListPage<Selection>> SelectAsync(CancellationToken ct, Guid? grantId = null,
-        string? workspaceId = null, Guid? gameId = null, WorkCursor? cursor = null)
+        string? workspaceId = null, Guid? workId = null, WorkCursor? cursor = null)
     {
         if (!options.CurrentValue.Enabled) return new([], null);
         var settings = WebSettings.Read(services);
-        var games = settings.Catalog is { Discoverable: true, Publishable: true } && settings.ProjectsEnabled && delivery.Enabled && delivery.CanServeFiles;
+        var works = settings.Catalog is { Discoverable: true, Publishable: true } && settings.ProjectsEnabled && delivery.Enabled && delivery.CanServeFiles;
         var through = cursor?.At;
         var rows = await (
-            from game in db.Games.AsNoTracking()
-            join release in db.GameReleases on game.ActiveReleaseId equals release.Id
-            join grant in db.RemixGrants.Where(x => x.WithdrawnAt == null) on game.Id equals grant.SourceGameId into grants
+            from work in db.Works.AsNoTracking()
+            join release in db.WorkReleases on work.ActiveReleaseId equals release.Id
+            join grant in db.RemixGrants.Where(x => x.WithdrawnAt == null) on work.Id equals grant.SourceWorkId into grants
             from grant in grants.DefaultIfEmpty()
             join source in db.ProjectSources on release.Id equals source.ReleaseId into projects
             from source in projects.DefaultIfEmpty()
-            where (workspaceId == null ? grant != null : game.WorkspaceId == workspaceId && game.Id == gameId)
+            where (workspaceId == null ? grant != null : work.WorkspaceId == workspaceId && work.Id == workId)
                 && (grantId == null || grant.Id == grantId)
                 && (through == null || grant.CreatedAt <= through)
-                && (grant == null || grant.ReleaseId == release.Id && grant.WorkspaceId == game.WorkspaceId &&
+                && (grant == null || grant.ReleaseId == release.Id && grant.WorkspaceId == work.WorkspaceId &&
                     !db.DeletedAccounts.Any(a => a.Subject == grant.Grantor))
-                && game.IsPublished && game.Audience == GameAudience.Public && game.LiveSuitability == ContentRating.General
-                && game.RetiredAt == null && game.HiddenAt == null && !game.CreatorSale && !game.CreatorTips && game.CreatorPrice == 0
-                && !db.RemixCopies.Any(c => c.GameId == game.Id)
-                && release.IsValidated && release.InactiveSince == null && release.GameId == game.Id
-                && (games && release.ArtifactJson != null && source != null &&
+                && work.IsPublished && work.Audience == WorkAudience.Public && work.LiveSuitability == ContentRating.General
+                && work.RetiredAt == null && work.HiddenAt == null && !work.CreatorSale && !work.CreatorTips && work.CreatorPrice == 0
+                && !db.RemixCopies.Any(c => c.WorkId == work.Id)
+                && release.IsValidated && release.InactiveSince == null && release.WorkId == work.Id
+                && (works && release.ArtifactJson != null && source != null &&
                     !db.ProjectSourceFiles.Any(f => f.SourceId == source.Id) &&
                     db.ReleaseFiles.Any(f => f.ReleaseId == release.Id && f.Path == "index.html" && f.Bytes > 0))
-            orderby grant.CreatedAt descending, game.Id
-            select new { game.Id, game.WorkspaceId, game.Slug, game.LiveTitle, release, grant, source,
+            orderby grant.CreatedAt descending, work.Id
+            select new { work.Id, work.WorkspaceId, work.Slug, work.LiveTitle, release, grant, source,
                 files = db.ReleaseFiles.Where(file => file.ReleaseId == release.Id)
                     .Select(file => new ProcessedFile(file.Path, file.Bytes, file.Sha256)).ToArray() })
             .AsNoTracking().Skip((cursor?.Page ?? 0) * PageSize).Take(PageSize + 1).ToListAsync(ct);

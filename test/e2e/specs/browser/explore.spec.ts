@@ -2,11 +2,11 @@ import { expect, test, type Page } from '@playwright/test';
 import { config, signedIn } from '../../lib/browser-app.ts';
 
 const cards = ['Firefly', 'Night flight', 'Go for gold'].map((title, i) => ({
-  gameId: 'orbit',
+  workId: 'orbit',
   mode: 'challenge',
   entry:'project',
-  gameTitle: 'Orbit',
-  gameletId: String(i),
+  workTitle: 'Orbit',
+  previewId: String(i),
   revisionId: 'revision-' + i,
   title,
   objective: 'Collect the blue sparks before the lights go out.',
@@ -44,7 +44,7 @@ const bootstrap = `<script>
     });
   } else start();
 </script>`;
-const gamelet = `
+const preview = `
   <style>body{display:flex;align-items:center;justify-content:center;background:#114251;color:white;margin:0;touch-action:none}button{padding:10px}</style>
   <body>
   <button onclick="emit('completed',{outcome:'won'});emit('next')">Win</button>
@@ -100,7 +100,7 @@ const gamelet = `
   </script>
 `;
 
-const fixtures=[...cards,{...cards[0],gameletId:'3',title:'Orbit again',revisionId:'revision-3'}];
+const fixtures=[...cards,{...cards[0],previewId:'3',title:'Orbit again',revisionId:'revision-3'}];
 async function device(page:Page,connection:Record<string,unknown>={},memory=8){
   await page.addInitScript(([settings,deviceMemory])=>{
     Object.defineProperty(navigator,'connection',{value:Object.assign(new EventTarget(),settings)});
@@ -108,11 +108,11 @@ async function device(page:Page,connection:Record<string,unknown>={},memory=8){
     Object.defineProperty(navigator,'hardwareConcurrency',{value:8});
   },[connection,memory] as const);
 }
-// A ready game can still be behind a slide. Wait for actual gameplay hit testing
+// A ready work can still be behind a slide. Wait for actual gameplay hit testing
 // before sending touches into the cross-origin document.
-async function waitForGameInput(page: Page) {
+async function waitForWorkInput(page: Page) {
   await expect(page.locator('html')).not.toHaveAttribute('data-explore-slide');
-  await expect.poll(() => page.getByTestId('gamelet-frame').evaluate(element => {
+  await expect.poll(() => page.getByTestId('preview-frame').evaluate(element => {
     const { x, y, width, height } = element.getBoundingClientRect();
     return document.elementFromPoint(x + width / 2, y + height / 2) === element;
   })).toBe(true);
@@ -149,13 +149,13 @@ test.beforeEach(async ({ page }) => {
   await page.route('https://*.example.test/**', route=>{
     const path=new URL(route.request().url()).pathname;
     if(path==='/index.pck')return route.fulfill({contentType:'application/octet-stream',body:'asset'});
-    return route.fulfill({contentType:'text/html',body:path==='/game.html'?gamelet:bootstrap});
+    return route.fulfill({contentType:'text/html',body:path==='/game.html'?preview:bootstrap});
   });
   await page.route('**/api/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/config') return route.fulfill({ json: config() });
     if (path === '/api/explore') return route.fulfill({ json: { items: cards, nextCursor: null } });
-    if (path === '/api/games/orbit/gamelets') return route.fulfill({ json: cards });
+    if (path === '/api/works/orbit/previews') return route.fulfill({ json: cards });
     if (path.endsWith('/launch')) {
       const id = path.split('/').at(-2);
       expect(route.request().postDataJSON()).toEqual({ revisionId: 'revision-' + id, preview: false });
@@ -163,12 +163,12 @@ test.beforeEach(async ({ page }) => {
         launchId: 'test-' + id, mode: 'challenge',
         entry:'project', packageBytes:5,expiresAt:new Date(Date.now()+60000).toISOString(),
         contentOrigin: 'https://frame-'+id+'.example.test',
-        embedUrl: 'https://frame-'+id+'.example.test/__gamelet#ticket=test',
+        embedUrl: 'https://frame-'+id+'.example.test/__preview#ticket=test',
         bridgeNonce: 'test_nonce_0123456789',
         canSave: false,
       } });
     }
-    if (path === '/api/games/orbit/comments') return route.fulfill({ json: {
+    if (path === '/api/works/orbit/comments') return route.fulfill({ json: {
       items: [], nextCursor: null, comments: 0, enabled: true, canManage: false,
     } });
     return route.fulfill({ json: [] });
@@ -181,7 +181,7 @@ test('a free gamelet on a paid title plays without offering a locked Like action
     nextCursor: null,
   } }));
   await page.goto('/explore');
-  await expect(page.getByTestId('gamelet-frame')).toHaveAttribute('title', 'Firefly');
+  await expect(page.getByTestId('preview-frame')).toHaveAttribute('title', 'Firefly');
   await expect(page.getByTestId('full-title')).toHaveAttribute('href', '/artifacts/orbit');
   await expect(page.getByTestId('explore-like')).toHaveCount(0);
 });
@@ -194,7 +194,7 @@ test('a guest autoplays, comments, advances on a win and swipes from the control
     if (request.url().endsWith('/complete')) saves.push(request.url());
   });
   await page.goto('/explore');
-  const frame = page.getByTestId('gamelet-frame');
+  const frame = page.getByTestId('preview-frame');
   const body = frame.contentFrame().locator('body');
   await expect(frame).toHaveCount(1);
   await expect(body).toHaveAttribute('data-play', 'playing');
@@ -212,13 +212,13 @@ test('a guest autoplays, comments, advances on a win and swipes from the control
   await frame.contentFrame().getByRole('button', { name: 'Win' }).tap();
   await expect(frame).toHaveAttribute('title','Night flight');
   await expect(page.getByText(/^Won in [\d.]+s$/)).toBeVisible();
-  // The time it took goes with the link: the game that was won, not the one that follows.
+  // The time it took goes with the link: the work that was won, not the one that follows.
   await shareSheet(page);
   await page.getByTestId('challenge-friend').tap();
   expect(await shared(page)).toEqual({
     title: 'Firefly · Orbit',
     text: expect.stringMatching(/^I won “Firefly” in [\d.]+ seconds\. Can you beat that\?$/),
-    url: expect.stringMatching(/\/explore\?game=orbit&gamelet=0&beat=[\d.]+$/),
+    url: expect.stringMatching(/\/explore\?work=orbit&preview=0&beat=[\d.]+$/),
   });
   await page.getByTestId('explore-prev').tap();
   await expect(frame).toHaveAttribute('title','Firefly');
@@ -237,7 +237,7 @@ test('a guest autoplays, comments, advances on a win and swipes from the control
   await page.getByTestId('explore-prev').tap();
   await expect(frame).toHaveAttribute('title', 'Night flight');
   await expect(body).toHaveAttribute('data-play', 'playing');
-  await expect(page).toHaveURL(/game=orbit&gamelet=1$/);
+  await expect(page).toHaveURL(/work=orbit&preview=1$/);
   expect(page.url()).not.toContain('ticket');
   await page.reload();
   await expect(frame).toHaveAttribute('title', 'Night flight');
@@ -246,15 +246,15 @@ test('a guest autoplays, comments, advances on a win and swipes from the control
 
 test('a guest reports a title: signing in comes back to it, and a copyright notice needs no account', async ({ page }) => {
   await page.goto('/explore');
-  await expect(page.getByTestId('gamelet-frame')).toHaveAttribute('title', 'Firefly');
+  await expect(page.getByTestId('preview-frame')).toHaveAttribute('title', 'Firefly');
   await page.getByTestId('explore-comments').tap();
   await page.getByRole('button', { name: 'Report this artifact' }).tap();
   const report = page.getByRole('dialog', { name: 'Report this artifact' });
   await expect(report.getByRole('button', { name: 'Sign in to report' })).toBeFocused();
   await expect(report.getByRole('link', { name: 'Write the email' })).toHaveAttribute(
     'href', /^mailto:help@example\.test\?subject=Copyright%20notice&body=.*title%20orbit/);
-  // Signing in returns to the page's address, so that names the game.
-  await expect(page).toHaveURL(/\/explore\?game=orbit&gamelet=0$/);
+  // Signing in returns to the page's address, so that names the work.
+  await expect(page).toHaveURL(/\/explore\?work=orbit&preview=0$/);
   await page.keyboard.press('Escape');
   await expect(report).toBeHidden();
   await expect(page.getByRole('dialog', { name: 'Comments on Orbit' })).toBeVisible();
@@ -264,7 +264,7 @@ test('controls stay in view outside gameplay on phone, landscape and desktop', a
   await page.route('**/api/explore?limit=8', route =>
     route.fulfill({ json: { items: [], nextCursor: 'more' } }));
   await page.goto('/explore');
-  const frame = page.getByTestId('gamelet-frame');
+  const frame = page.getByTestId('preview-frame');
   await expect(frame).toBeVisible();
   for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [844, 390], [1024, 768], [1280, 800]]) {
     await page.setViewportSize({ width, height });
@@ -306,7 +306,7 @@ test('controls stay in view outside gameplay on phone, landscape and desktop', a
 test('a game waits while the menu is open', async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 });
   await page.goto('/explore');
-  const body = page.getByTestId('gamelet-frame').contentFrame().locator('body');
+  const body = page.getByTestId('preview-frame').contentFrame().locator('body');
   await expect(body).toHaveAttribute('data-play', 'playing');
   await page.getByTestId('app-menu').tap();
   await expect(body).toHaveAttribute('data-play', 'paused');
@@ -331,14 +331,14 @@ test('home opens the catalog without executing a game, and the bar below leads t
   await expect(tabs.getByRole('link', { name: 'Discover' })).toHaveAttribute('aria-current', 'page');
   await expect(header.getByTestId('sign-in')).toBeVisible();
   await tabs.getByRole('link', { name: 'Explore' }).tap();
-  await expect(page).toHaveURL(/\/explore(\?game=orbit&gamelet=0)?$/);
-  await expect(page.getByTestId('gamelet-frame')).toBeVisible();
+  await expect(page).toHaveURL(/\/explore(\?work=orbit&preview=0)?$/);
+  await expect(page.getByTestId('preview-frame')).toBeVisible();
   await tabs.getByRole('link', { name: 'Discover' }).tap();
   await expect(page).toHaveURL('/artifacts');
   await expect(page.getByRole('searchbox')).toBeVisible();
-  await expect(page.getByTestId('gamelet-frame')).toHaveCount(0);
+  await expect(page.getByTestId('preview-frame')).toHaveCount(0);
   await page.goBack();
-  await expect(page.getByTestId('gamelet-frame')).toBeVisible();
+  await expect(page.getByTestId('preview-frame')).toBeVisible();
   // On its side a phone keeps the bar on top, whose menu has the same pages.
   await page.setViewportSize({ width: 844, height: 390 });
   await expect(tabs).toBeHidden();
@@ -371,24 +371,24 @@ for (const pending of ['none', 'feed', 'package']) {
     await expect(page.getByRole('searchbox')).toBeVisible();
     await warm;
     if (pending !== 'feed') {
-      const isolated = page.getByTestId('gamelet-preload');
+      const isolated = page.getByTestId('preview-preload');
       await expect(isolated).toHaveCount(1);
       // Rendered, or its process would hardly run, but neither seen nor within reach.
       await expect(isolated).toHaveCSS('opacity', '0');
       expect(await isolated.evaluate(frame => !!frame.closest('[inert]'))).toBe(true);
       await expect(isolated).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin');
     }
-    await expect(page.getByTestId('gamelet-frame')).toHaveCount(0);
+    await expect(page.getByTestId('preview-frame')).toHaveCount(0);
     expect(assets).not.toContain('/game.html');
     expect(assets.some(url => url.endsWith('/complete'))).toBe(false);
     await page.getByRole('link', { name: 'Explore' }).tap();
     await expect(page).toHaveURL(/\/explore/);
     unblock();
-    const frame = page.getByTestId('gamelet-frame');
+    const frame = page.getByTestId('preview-frame');
     await expect(frame).toHaveAttribute('title', 'Night flight');
     await expect(frame.contentFrame().locator('body')).toHaveAttribute('data-play', 'playing');
     expect(feeds).toBe(1);
-    expect(assets.filter(url => url.endsWith('/gamelets/1/launch'))).toHaveLength(1);
+    expect(assets.filter(url => url.endsWith('/previews/1/launch'))).toHaveLength(1);
     expect(assets.filter(url => url === '/game.html')).toHaveLength(1);
     expect(assets.filter(url => url === '/index.pck')).toHaveLength(1);
     await page.getByTestId('explore-next').tap();
@@ -406,7 +406,7 @@ test('without state-preserving moves home fetches only the shuffle, then launche
   await first;
   expect(requests.some(path => path.endsWith('/launch'))).toBe(false);
   await page.getByRole('link', { name: 'Explore' }).tap();
-  await expect(page.getByTestId('gamelet-frame').contentFrame().locator('body')).toHaveAttribute('data-play', 'playing');
+  await expect(page.getByTestId('preview-frame').contentFrame().locator('body')).toHaveAttribute('data-play', 'playing');
   expect(requests.filter(path => path === '/api/explore')).toHaveLength(1);
 });
 
@@ -427,14 +427,14 @@ test('a game like follows the viewer between its gamelets without relaunching th
   page.on('request', request => {
     if (request.url().endsWith('/game.html')) launches++;
   });
-  await page.route('**/api/games/orbit/like', route => {
+  await page.route('**/api/works/orbit/like', route => {
     const method = route.request().method();
     writes.push(method);
     const liked = method === 'PUT';
     return route.fulfill({ json: { liked, likes: liked ? 13 : 12 } });
   });
   await page.goto('/explore');
-  const frame = page.getByTestId('gamelet-frame');
+  const frame = page.getByTestId('preview-frame');
   await expect(frame).toBeVisible();
   const like = page.getByTestId('explore-like');
   await like.tap();
@@ -465,13 +465,13 @@ test('a game like follows the viewer between its gamelets without relaunching th
 test('a deliberate swipe on the game advances once, unlocks audio and supports back across a shuffle',async({page})=>{
   await device(page,{saveData:true});
   await page.goto('/explore');
-  const frame=page.getByTestId('gamelet-frame');
+  const frame=page.getByTestId('preview-frame');
   const body=frame.contentFrame().locator('body');
   const sound=page.getByTestId('explore-sound');
   await expect(body).toHaveAttribute('data-audio','blocked');
   await expect(body).toHaveAttribute('data-delegated','true');
   await expect(page.getByText('Tap game for sound')).toBeVisible();
-  await waitForGameInput(page);
+  await waitForWorkInput(page);
   await page.touchscreen.tap(100,200);
   await expect(body).toHaveAttribute('data-audio','playing');
   await expect(sound).toHaveAccessibleName('Mute');
@@ -483,7 +483,7 @@ test('a deliberate swipe on the game advances once, unlocks audio and supports b
   await swipe(page,-152);
   await expect(frame).toHaveAttribute('title','Night flight');
   await expect(body).toHaveAttribute('data-audio','blocked');
-  await waitForGameInput(page);
+  await waitForWorkInput(page);
   await page.touchscreen.tap(100,200);
   await expect(body).toHaveAttribute('data-audio','playing');
   await sound.tap();
@@ -495,10 +495,10 @@ test('a deliberate swipe on the game advances once, unlocks audio and supports b
   await expect(sound).toHaveAccessibleName('Turn sound on');
   await body.getByRole('button',{name:'Lose'}).tap();
   await expect(frame).toHaveAttribute('title','Night flight');
-  await waitForGameInput(page);
+  await waitForWorkInput(page);
   await body.getByRole('button',{name:'Time'}).tap();
   await expect(frame).toHaveAttribute('title','Go for gold');
-  await waitForGameInput(page);
+  await waitForWorkInput(page);
   await body.getByRole('button',{name:'Win'}).tap();
   await expect(frame).toHaveAttribute('title','Firefly');
   await page.getByTestId('explore-prev').tap();
@@ -514,7 +514,7 @@ test('isolated web previews launch only when their card is visible', async ({ pa
   }));
   const launches: string[] = [];
   await page.route('**/api/explore?*', route => route.fulfill({ json: { items: previews, nextCursor: null } }));
-  await page.route('**/api/games/orbit/gamelets/*/launch', route => {
+  await page.route('**/api/works/orbit/previews/*/launch', route => {
     const id = new URL(route.request().url()).pathname.split('/').at(-2)!;
     const card = previews[Number(id)];
     expect(route.request().postDataJSON()).toEqual({ revisionId: card.revisionId, preview: false });
@@ -522,21 +522,21 @@ test('isolated web previews launch only when their card is visible', async ({ pa
     const contentOrigin = `https://frame-${id}.example.test`;
     return route.fulfill({ json: {
       launchId: 'launch-' + id, entry: 'project', mode: card.mode, slug: card.slug, releaseId: 'orbit-release',
-      contentOrigin, embedUrl: contentOrigin + '/__gamelet#ticket=test', bridgeNonce: 'test_nonce_0123456789',
+      contentOrigin, embedUrl: contentOrigin + '/__preview#ticket=test', bridgeNonce: 'test_nonce_0123456789',
       expiresAt: new Date(Date.now() + 60000).toISOString(), canSave: false,
     } });
   });
-  await page.route('https://*.example.test/__gamelet*', route => route.fulfill({
+  await page.route('https://*.example.test/__preview*', route => route.fulfill({
     contentType: 'text/html', body: `<script>${envelope} emit('ready', { audio: false });</script>`,
   }));
   await page.goto('/explore');
-  const frame = page.getByTestId('gamelet-frame');
+  const frame = page.getByTestId('preview-frame');
   await expect(frame).toHaveAttribute('title', 'Firefly');
   await expect(frame).toHaveAttribute('allow', "autoplay 'none'");
   await expect(page.getByTestId('explore-pause')).toBeEnabled();
   // Let the feed's delayed warmup run before checking for speculative launches.
   await page.waitForTimeout(500);
-  await expect(page.getByTestId('gamelet-preload')).toHaveCount(0);
+  await expect(page.getByTestId('preview-preload')).toHaveCount(0);
   expect(launches).toEqual(['0']);
   await page.getByTestId('explore-next').tap();
   await expect(frame).toHaveAttribute('title', 'Night flight');
@@ -564,15 +564,15 @@ for(const [name,settings,memory,count] of [
     });
     await page.route('**/api/explore?*',route=>route.fulfill({json:{items:fixtures,nextCursor:null}}));
     await page.goto('/explore');
-    const frame=page.getByTestId('gamelet-frame');
+    const frame=page.getByTestId('preview-frame');
     await expect(frame).toBeVisible();
     await page.waitForTimeout(500);
     await expect.poll(()=>packages.length).toBe(1+count);
     expect(documents).toHaveLength(ahead?2:1);
-    const preloads=page.getByTestId('gamelet-preload');
+    const preloads=page.getByTestId('preview-preload');
     await expect(preloads).toHaveCount(count);
     if(ahead){
-      // The next game waits at its first picture, out of sight. The one after it is only a package.
+      // The next work waits at its first picture, out of sight. The one after it is only a package.
       await expect(preloads.first()).toBeHidden();
       await expect(preloads.first().contentFrame().locator('body')).toHaveAttribute('data-play','paused');
     }
@@ -581,7 +581,7 @@ for(const [name,settings,memory,count] of [
     await expect(frame).toHaveAttribute('title','Night flight');
     await expect(frame.contentFrame().locator('body')).toHaveAttribute('data-play','playing');
     expect(packages.filter(url=>url.includes('frame-1.'))).toHaveLength(1);
-    expect(launches.filter(url=>url.includes('gamelets/1/'))).toHaveLength(1);
+    expect(launches.filter(url=>url.includes('previews/1/'))).toHaveLength(1);
     expect(documents.filter(url=>url.includes('frame-1.'))).toHaveLength(1);
     await expect(frame).toHaveCount(1);
   });
@@ -590,7 +590,7 @@ for(const [name,settings,memory,count] of [
 test('the only eligible challenge stays playable and can restart',async({page})=>{
   await page.route('**/api/explore?*',route=>route.fulfill({json:{items:[cards[0]],nextCursor:null}}));
   await page.goto('/explore');
-  const frame=page.getByTestId('gamelet-frame');
+  const frame=page.getByTestId('preview-frame');
   const body=frame.contentFrame().locator('body');
   await expect(body).toHaveAttribute('data-play','playing');
   await expect(frame).toBeVisible();
@@ -617,8 +617,8 @@ test('activation can overtake an in-flight package and skipping during load canc
     await gate;
     await route.fulfill({body:'asset',contentType:'application/octet-stream'});
   });
-  const gameDocuments:string[]=[];
-  page.on('request',req=>{if(req.url().endsWith('/game.html'))gameDocuments.push(req.url())});
+  const workDocuments:string[]=[];
+  page.on('request',req=>{if(req.url().endsWith('/game.html'))workDocuments.push(req.url())});
   const started=page.waitForRequest('https://frame-1.example.test/index.pck');
   await page.goto('/explore');
   await started;
@@ -626,12 +626,12 @@ test('activation can overtake an in-flight package and skipping during load canc
   await page.getByTestId('explore-next').tap();
   await expect(page.getByRole('heading',{name:'Night flight'})).toBeVisible();
   await swipe(page,-175);
-  const frame=page.getByTestId('gamelet-frame');
+  const frame=page.getByTestId('preview-frame');
   await expect(frame).toHaveAttribute('title','Go for gold');
   await hold.evaluate(node => { node.parentNode?.removeChild(node); });
   release();
   await expect(frame.contentFrame().locator('body')).toHaveAttribute('data-play','playing');
-  expect(gameDocuments).toEqual(['https://frame-0.example.test/game.html','https://frame-2.example.test/game.html']);
+  expect(workDocuments).toEqual(['https://frame-0.example.test/game.html','https://frame-2.example.test/game.html']);
   await page.getByTestId('explore-prev').press('Enter');
   await expect(frame).toHaveAttribute('title','Night flight');
   await expect(frame).toBeVisible();
@@ -640,9 +640,9 @@ test('activation can overtake an in-flight package and skipping during load canc
 test('skipping the reward keeps its signed-in win acknowledgment on the previous card',async({page})=>{
   await signedIn(page);
   await device(page,{saveData:true});
-  await page.route('**/api/games/orbit/gamelets/0/launch',route=>route.fulfill({json:{
+  await page.route('**/api/works/orbit/previews/0/launch',route=>route.fulfill({json:{
     launchId:'winning',entry:'project',mode:'challenge',packageBytes:5,canSave:true,
-    contentOrigin:'https://frame-0.example.test',embedUrl:'https://frame-0.example.test/__gamelet#ticket=test',
+    contentOrigin:'https://frame-0.example.test',embedUrl:'https://frame-0.example.test/__preview#ticket=test',
     bridgeNonce:'test_nonce_0123456789',
   }}));
   const writes:unknown[]=[];
@@ -651,10 +651,10 @@ test('skipping the reward keeps its signed-in win acknowledgment on the previous
   await page.route('**/launches/winning/complete',async route=>{
     writes.push(route.request().postDataJSON());
     await gate;
-    await route.fulfill({json:{gameId:'orbit',gameletId:'0',completed:true,firstWin:true,achievementId:'pilot'}});
+    await route.fulfill({json:{workId:'orbit',previewId:'0',completed:true,firstWin:true,achievementId:'pilot'}});
   });
   await page.goto('/explore');
-  const frame=page.getByTestId('gamelet-frame');
+  const frame=page.getByTestId('preview-frame');
   const body = frame.contentFrame().locator('body');
   await expect(body).toHaveAttribute('data-play', 'playing');
   await body.evaluate(() => window.dispatchEvent(new Event('reward')));
@@ -673,7 +673,7 @@ test('skipping the reward keeps its signed-in win acknowledgment on the previous
 
 test('a game can show its own reward before automatic advance without repeating it on the next card', async ({ page }) => {
   await page.goto('/explore');
-  const frame = page.getByTestId('gamelet-frame');
+  const frame = page.getByTestId('preview-frame');
   const body = frame.contentFrame().locator('body');
   await expect(body).toHaveAttribute('data-play', 'playing');
   await body.evaluate(() => window.dispatchEvent(new Event('reward')));
@@ -685,8 +685,8 @@ test('a game can show its own reward before automatic advance without repeating 
 });
 
 test('a friend’s time waits for an answer: lose, try again, win and send it back', async ({ page }) => {
-  await page.goto('/explore?game=orbit&gamelet=1&beat=599');
-  const frame = page.getByTestId('gamelet-frame');
+  await page.goto('/explore?work=orbit&preview=1&beat=599');
+  const frame = page.getByTestId('preview-frame');
   const body = frame.contentFrame().locator('body');
   const result = page.getByTestId('round-result');
   await expect(frame).toHaveAttribute('title', 'Night flight');
@@ -700,7 +700,7 @@ test('a friend’s time waits for an answer: lose, try again, win and send it ba
   await result.getByRole('button', { name: 'Try again' }).tap();
   await expect(body).toHaveAttribute('data-restarted', 'yes');
   await expect(result).toHaveCount(0);
-  // The game asks for the next one with its win. The result stays until the player goes on.
+  // The work asks for the next one with its win. The result stays until the player goes on.
   await body.getByRole('button', { name: 'Win' }).tap();
   await expect(result).toContainText(/You won in [\d.]+ seconds/);
   await expect(result).toContainText('That beats 599 seconds.');
@@ -708,7 +708,7 @@ test('a friend’s time waits for an answer: lose, try again, win and send it ba
   await shareSheet(page);
   await result.getByRole('button', { name: 'Challenge a friend' }).tap();
   expect(await shared(page)).toMatchObject({
-    url: expect.stringMatching(/\/explore\?game=orbit&gamelet=1&beat=[\d.]+$/),
+    url: expect.stringMatching(/\/explore\?work=orbit&preview=1&beat=[\d.]+$/),
   });
   await result.getByRole('button', { name: 'Next' }).tap();
   await expect(frame).not.toHaveAttribute('title', 'Night flight');
@@ -727,7 +727,7 @@ test('today’s challenge starts from the catalog and its days in a row are kept
   await expect(panel).toContainText('Today’s challenge, 4 days in a row');
   await panel.tap();
   await expect(page).toHaveURL('/explore?daily=1');
-  const frame = page.getByTestId('gamelet-frame');
+  const frame = page.getByTestId('preview-frame');
   const body = frame.contentFrame().locator('body');
   await expect(frame).toHaveAttribute('title', 'Go for gold');
   await expect(body).toHaveAttribute('data-play', 'playing');
@@ -740,7 +740,7 @@ test('today’s challenge starts from the catalog and its days in a row are kept
 test('swipes slide the outgoing and incoming cards in opposite travel directions on back', async ({ page }) => {
   await device(page, { saveData: true });
   await page.goto('/explore');
-  const frame = page.getByTestId('gamelet-frame');
+  const frame = page.getByTestId('preview-frame');
   await expect(frame).toBeVisible();
   for (const direction of [1, -1]) {
     const hold = await holdSlide(page);
@@ -765,7 +765,7 @@ test('reduced motion skips the slide, including when auto-advancing', async ({ p
     document.startViewTransition = () => { throw new Error('unexpected motion'); };
   });
   await page.goto('/explore');
-  const frame = page.getByTestId('gamelet-frame');
+  const frame = page.getByTestId('preview-frame');
   await frame.contentFrame().getByRole('button', { name: 'Win' }).tap();
   await expect(frame).toHaveAttribute('title', 'Night flight');
   await page.getByTestId('explore-prev').tap();
@@ -775,9 +775,9 @@ test('reduced motion skips the slide, including when auto-advancing', async ({ p
 test('poster fallback never runs a second game or blocks rapid navigation', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(document, 'startViewTransition', { value: undefined }));
   await page.goto('/explore');
-  const frame = page.getByTestId('gamelet-frame');
+  const frame = page.getByTestId('preview-frame');
   await expect(frame).toBeVisible();
-  // At once: a key that comes just as the next game takes the keyboard focus can reach neither of them.
+  // At once: a key that comes just as the next work takes the keyboard focus can reach neither of them.
   await page.getByTestId('explore-next').evaluate((next: HTMLElement) => {
     next.click();
     next.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true }));

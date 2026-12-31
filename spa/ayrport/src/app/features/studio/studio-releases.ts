@@ -15,8 +15,8 @@ import { errorMessage, inlineErrors, problemCode } from '@jagveerllc/platform/ht
 import { LoadErrorComponent, ToastService } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
-import { type GameRetention, type StudioGame, WORDS, previewOf, sameListing } from './studio-game';
-import { StudioReleaseDetailsComponent, type GameRelease } from './studio-release-details';
+import { type WorkRetention, type StudioWork, WORDS, previewOf, sameListing } from './studio-work';
+import { StudioReleaseDetailsComponent, type WorkRelease } from './studio-release-details';
 import { StudioSale } from './studio-sale';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 
@@ -78,9 +78,9 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                     } @else {
                       <strong>{{ release.createdAt | regionDate: 'dateTime' }}</strong>
                     }
-                    @if (game().isPublished && game().activeReleaseId === release.id) {
+                    @if (work().isPublished && work().activeReleaseId === release.id) {
                       <span class="text-success-fg"> · Live</span>
-                    } @else if (!game().isPublished && selectedId() === release.id) {
+                    } @else if (!work().isPublished && selectedId() === release.id) {
                       <span class="text-success-fg"> · Goes live when you publish</span>
                     }
                   </span>
@@ -99,7 +99,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                       <code>previews/{{ preview.slug }}/</code>
                     </p>
                   }
-                  @if (game().paid) {
+                  @if (work().paid) {
                     <p class="mt-2">
                       Check that the previews together leave the paid work private. Review the
                       actual files, lengths and rights before submitting this version.
@@ -116,11 +116,11 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
               @if (releaseRemoval(release.id); as removeAt) {
                 <p class="mt-2 text-xs text-fg-2" data-testid="release-removal">
                   Kept until {{ removeAt | regionDate }}, or for good once you
-                  {{ game().isPublished ? 'publish' : 'choose' }} it.
+                  {{ work().isPublished ? 'publish' : 'choose' }} it.
                 </p>
               }
               <div class="mt-3 flex flex-wrap gap-4">
-                @if (!game().remixCredit) {
+                @if (!work().remixCredit) {
                   <button
                     type="button"
                     class="text-xs font-medium text-accent-fg"
@@ -132,7 +132,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                   </button>
                 }
                 @if (canPreview()) {
-                  @let preview = previewOf(game(), release.id);
+                  @let preview = previewOf(work(), release.id);
                   <a
                     class="text-xs font-medium text-accent-fg"
                     data-testid="release-preview"
@@ -141,7 +141,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                     >Private preview</a
                   >
                 }
-                @if (game().activeReleaseId !== release.id) {
+                @if (work().activeReleaseId !== release.id) {
                   <button
                     type="button"
                     class="text-xs font-medium text-danger-fg"
@@ -211,14 +211,14 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 })
 export class StudioReleasesComponent implements OnInit, OnDestroy {
   readonly base = input.required<string>();
-  readonly game = input.required<StudioGame>();
+  readonly work = input.required<StudioWork>();
   readonly sampleIssue = input('');
   readonly canPublish = input.required<boolean>();
   readonly canWrite = input.required<boolean>();
   readonly canPreview = input.required<boolean>();
   /** The release the page's address names, selected once the list is read. */
   readonly linkedRelease = input<string | null>(null);
-  readonly refreshGame = input.required<() => Promise<StudioGame | null>>();
+  readonly refreshWork = input.required<() => Promise<StudioWork | null>>();
 
   private readonly http = inject(HttpClient);
   private readonly document = inject(DOCUMENT);
@@ -234,7 +234,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   });
   /** An earlier version is chosen in place of the live one. The page offers the newest one on top. */
   protected readonly replaces = computed(() => {
-    const { isPublished, activeReleaseId } = this.game();
+    const { isPublished, activeReleaseId } = this.work();
     const selected = this.selectedId();
     return (
       isPublished &&
@@ -246,7 +246,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   });
   protected readonly words = WORDS;
   protected readonly previewOf = previewOf;
-  readonly releases = signal<GameRelease[]>([]);
+  readonly releases = signal<WorkRelease[]>([]);
   readonly loading = signal(true);
   readonly error = signal('');
   readonly selectedId = signal<string | null>(null);
@@ -255,10 +255,10 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   /** The publication card stays visible even when the Versions tab is closed. */
   readonly publicationError = signal('');
   protected readonly actionError = signal('');
-  protected readonly confirmDelete = signal<GameRelease | null>(null);
+  protected readonly confirmDelete = signal<WorkRelease | null>(null);
   protected readonly deletingId = signal<string | null>(null);
   protected readonly downloadingId = signal<string | null>(null);
-  readonly retention = signal<GameRetention | null>(null);
+  readonly retention = signal<WorkRetention | null>(null);
   /** The version that is selected: what publishing puts live. */
   readonly target = computed(() =>
     this.releases().find((release) => release.id === this.selectedId())
@@ -283,7 +283,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   /** Read the title before its releases, so that the active badge and the selection follow it. */
   async refreshAll(selectId?: string | null): Promise<boolean> {
     try {
-      if (!(await this.refreshGame()())) return false;
+      if (!(await this.refreshWork()())) return false;
       await this.load(selectId);
       return true;
     } catch (error) {
@@ -293,14 +293,14 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   }
 
   /** A release's version or notes were saved: show them in its place. */
-  protected async releaseSaved(saved: GameRelease): Promise<void> {
+  protected async releaseSaved(saved: WorkRelease): Promise<void> {
     this.releases.update((list) =>
       list.map((release) => (release.id === saved.id ? saved : release))
     );
     this.toast.success('Version details saved.');
-    // Editing the notes also advances the game's state token.
+    // Editing the notes also advances the work's state token.
     try {
-      await this.refreshGame()();
+      await this.refreshWork()();
     } catch {
       this.error.set('Version details saved. Refresh before you change anything else.');
     }
@@ -308,7 +308,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
 
   /** This version can't go live before a review approves it. */
   awaitsReview(id: string | null): boolean {
-    const { paid, activeReleaseId, isPublished } = this.game();
+    const { paid, activeReleaseId, isPublished } = this.work();
     const approved = this.sale.offer()?.approved;
     if (!paid || !id || id === activeReleaseId || id === approved) return false;
     return (
@@ -329,7 +329,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
     this.error.set('');
     try {
       const releases = await firstValueFrom(
-        this.http.get<GameRelease[]>(`${this.base()}/releases`, inlineErrors())
+        this.http.get<WorkRelease[]>(`${this.base()}/releases`, inlineErrors())
       );
       if (this.destroyed || request !== this.read) return;
       this.releases.set(releases);
@@ -340,7 +340,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
       this.missing.set(!!this.linked && !match);
       if (match) this.linked = null;
       // The shortcut on a live title offers its newest version until another is chosen.
-      const preferred = this.game().isPublished ? releases[0]?.id : this.game().activeReleaseId;
+      const preferred = this.work().isPublished ? releases[0]?.id : this.work().activeReleaseId;
       this.selectedId.set(
         this.missing() ? null : (match?.id ?? preferred ?? releases[0]?.id ?? null)
       );
@@ -355,7 +355,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   private async loadRetention(request: number): Promise<void> {
     try {
       const retention = await firstValueFrom(
-        this.http.get<GameRetention>(`${this.base()}/retention`, inlineErrors())
+        this.http.get<WorkRetention>(`${this.base()}/retention`, inlineErrors())
       );
       if (!this.destroyed && request === this.read) this.retention.set(retention);
     } catch {
@@ -370,8 +370,8 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   }
 
   /** Downloads a release's files as a ZIP: the package as it was accepted, which can be uploaded again. */
-  protected async downloadRelease(release: GameRelease): Promise<void> {
-    if (this.game().remixCredit || this.downloadingId() !== null) return;
+  protected async downloadRelease(release: WorkRelease): Promise<void> {
+    if (this.work().remixCredit || this.downloadingId() !== null) return;
     this.downloadingId.set(release.id);
     try {
       const blob = await firstValueFrom(
@@ -385,7 +385,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
       const url = view.URL.createObjectURL(blob);
       const link = this.document.createElement('a');
       link.href = url;
-      link.download = `${this.game().slug}-${release.id.replace(/-/g, '').slice(0, 12)}.zip`;
+      link.download = `${this.work().slug}-${release.id.replace(/-/g, '').slice(0, 12)}.zip`;
       this.document.body.appendChild(link);
       link.click();
       link.remove();
@@ -402,8 +402,8 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
     this.selectRelease(id);
     void this.publishSelected();
   }
-  async publishSelected(game = this.game()): Promise<void> {
-    if (await this.activate(game)) this.toast.success('This version is live.');
+  async publishSelected(work = this.work()): Promise<void> {
+    if (await this.activate(work)) this.toast.success('This version is live.');
   }
 
   conflict(): null {
@@ -415,7 +415,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
 
   async publicationFailed(error: unknown): Promise<void> {
     const code = problemCode(error);
-    if (code === 'game-conflict' || code === 'publication-conflict') {
+    if (code === 'work-conflict' || code === 'publication-conflict') {
       this.conflict();
       await this.refreshAll();
     } else {
@@ -424,7 +424,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   }
 
   /** Makes the selected version the one that a published title shows. Null when that failed. */
-  async activate(reviewed: StudioGame): Promise<StudioGame | null> {
+  async activate(reviewed: StudioWork): Promise<StudioWork | null> {
     const releaseId = this.selectedId();
     if (!releaseId || !this.canWrite() || !this.canPublish() || this.busy()) return null;
     const { stateToken } = reviewed;
@@ -435,20 +435,20 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
       await firstValueFrom(
         this.http.put(`${this.base()}/active-release`, { releaseId, stateToken }, inlineErrors())
       );
-      const game = await this.refreshGame()();
-      if (!game) return this.conflict();
+      const work = await this.refreshWork()();
+      if (!work) return this.conflict();
       await this.load();
       // Activation copies the reviewed listing live. Never publish a different editor's changes.
       if (
         this.error() ||
         this.loading() ||
         this.target()?.id !== releaseId ||
-        game.activeReleaseId !== releaseId ||
-        game.liveMetadataRevision !== reviewed.metadataRevision ||
-        !sameListing(reviewed, game)
+        work.activeReleaseId !== releaseId ||
+        work.liveMetadataRevision !== reviewed.metadataRevision ||
+        !sameListing(reviewed, work)
       )
         return this.conflict();
-      return game;
+      return work;
     } catch (error) {
       await this.publicationFailed(error);
       return null;
@@ -457,9 +457,9 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
     }
   }
 
-  protected async deleteRelease(release: GameRelease): Promise<void> {
+  protected async deleteRelease(release: WorkRelease): Promise<void> {
     if (
-      this.game().activeReleaseId === release.id ||
+      this.work().activeReleaseId === release.id ||
       this.confirmDelete()?.id !== release.id ||
       this.deletingId()
     )
@@ -475,7 +475,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
       );
       this.releases.update((releases) => releases.filter((entry) => entry.id !== release.id));
       if (this.selectedId() === release.id)
-        this.selectedId.set(this.game().activeReleaseId ?? this.releases()[0]?.id ?? null);
+        this.selectedId.set(this.work().activeReleaseId ?? this.releases()[0]?.id ?? null);
       this.confirmDelete.set(null);
       this.toast.success('Version deleted. Your storage updates in a few minutes.');
     } catch (error) {

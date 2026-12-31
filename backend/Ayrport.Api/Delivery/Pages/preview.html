@@ -1,0 +1,78 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark"><title>Starting preview</title></head>
+<body><script nonce="__NONCE__">
+(async () => {
+  const params = new URLSearchParams(location.hash.slice(1));
+  history.replaceState(null, '', location.pathname);
+  const origin = params.get('ayrport_origin');
+  const nonce = params.get('ayrport_nonce');
+  const ticket = params.get('ticket');
+  if (!ticket || !nonce || origin !== __APP_ORIGIN__) return;
+  try {
+    const r = await fetch('/__preview/session', {
+      method:'POST', credentials:'same-origin',
+      headers:{'Content-Type':'application/json'}, body:JSON.stringify({ticket})
+    });
+    if (!r.ok) throw Error();
+    const slug = r.headers.get('X-Ayrport-Preview');
+    if (!slug) {
+      // Only a challenge talks to the app. Any other preview is a page of its own, which the app shows at once.
+      parent.postMessage({type:'ayrport.gamelet.v1',event:'ready',nonce,payload:{audio:false}}, origin);
+      return location.replace('/index.html');
+    }
+    const bridge = new URLSearchParams({ayrport_gamelet:slug, ayrport_origin:origin, ayrport_nonce:nonce});
+    if (params.get('ayrport_prefetch') === '1') {
+      const size = Number(r.headers.get('X-Ayrport-Package-Bytes'));
+      const bytes = await warm(size);
+      const activate = new Promise(resolve => {
+        function listen(e) {
+          const m = e.data;
+          if (e.source !== parent || e.origin !== origin || m?.type !== 'ayrport.gamelet.v1' ||
+              m.nonce !== nonce || m.event !== 'activate') return;
+          removeEventListener('message', listen);
+          resolve();
+        }
+        addEventListener('message', listen);
+      });
+      if (bytes) bridge.set('ayrport_package', '1');
+      parent.postMessage({type:'ayrport.gamelet.v1', event:'warmed', nonce, payload:{bytes} },
+          origin, bytes ? [bytes] : []);
+      await activate;
+    }
+    // This navigation rechecks the exact revision and pinned release. Only now, on its card
+    // or ahead of it, may untrusted code run, request the transferred bytes and report a win.
+    location.replace('/index.html#' + bridge);
+  } catch {
+    window.parent.postMessage({type:'ayrport.gamelet.v1',event:'error',nonce,payload:{} }, origin);
+  }
+})();
+
+// Do not read a page of the work, execute code, populate a persistent cache or grant
+// progress while warming. Charge the ordinary release route for the bytes it serves.
+async function warm(size) {
+  if (!Number.isSafeInteger(size) || size < 1 || size > 20 * 1024 * 1024) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const r = await fetch('/index.pck', {credentials:'same-origin', redirect:'error',
+        signal:controller.signal, cache:'no-store', priority:'low'});
+    if (r.status !== 200 || !r.body) return null;
+    const reader = r.body.getReader();
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) return offset === size ? bytes.buffer : null;
+      if (offset + value.length > size) return null;
+      bytes.set(value, offset);
+      offset += value.length;
+    }
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
+}
+</script></body></html>

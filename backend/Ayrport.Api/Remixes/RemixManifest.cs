@@ -8,7 +8,7 @@ using Ayrport.Infrastructure.Database;
 namespace Ayrport.Api.Remixes;
 
 /// <summary>Public metadata only. An offer never includes the editable document or an account identifier.</summary>
-public sealed record RemixOffer(Guid? GrantId, Guid SourceGameId, Guid ReleaseId, string Title,
+public sealed record RemixOffer(Guid? GrantId, Guid SourceWorkId, Guid ReleaseId, string Title,
     string Slug, string Credit, string TermsVersion, string Terms, string[] Components, string Digest);
 
 /// <summary>Build the same, bounded draft at approval and acceptance. Never open a ZIP, attachment or working draft.</summary>
@@ -25,19 +25,19 @@ internal sealed record RemixManifest(string Content, string[] Components)
 
     private static string Sha256(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
-    internal string Digest(GameReleaseRecord release) =>
+    internal string Digest(WorkReleaseRecord release) =>
         Sha256(JsonSerializer.Serialize(new
         {
-            release.GameId, release.Id, release.Sha256, Components, ContentSha256 = Sha256(Content), Version, Terms
+            release.WorkId, release.Id, release.Sha256, Components, ContentSha256 = Sha256(Content), Version, Terms
         }));
 
-    internal static RemixManifest? From(GameReleaseRecord release, ProjectSourceRecord? project,
+    internal static RemixManifest? From(WorkReleaseRecord release, ProjectSourceRecord? project,
         ProcessedFile[] files)
     {
         // Only a fully public text project may be offered. No build-only files, draft attachments,
         // hidden sources, or generated outputs can become part of a remix.
         if (release.ArtifactJson is null || project is null ||
-            project.Id != release.Id || project.GameId != release.GameId || project.ReleaseId != release.Id ||
+            project.Id != release.Id || project.WorkId != release.WorkId || project.ReleaseId != release.Id ||
             project.ExpiresAt != null || project.Compiler != "static-v1/full" ||
             project.InputSha256 != Sha256(project.Content) || project.OutputSha256 != release.Sha256 ||
             !WorkDrafts.IsSha256(release.Sha256) || !ArtifactOutput.Matches(project.Compiler, project.Content, files))

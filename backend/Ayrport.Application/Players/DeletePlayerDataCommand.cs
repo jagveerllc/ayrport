@@ -29,12 +29,12 @@ public interface IPlayerDataEraser
 ///. Null when the confirmation isn't their email address or subject.
 /// <list type="bullet">
 /// <item>Deleted: their saves and save requests, preferences, scores, play grants, share invitations addressed to
-/// them, their launches and socket tickets, and their presence and messages in game rooms (a room they created stays
+/// them, their launches and socket tickets, and their presence and messages in work rooms (a room they created stays
 /// for the others, without a creator).</item>
 /// <item>Kept without them: invitations they sent (no inviter name). Opaque subjects recorded as the actor on a
 /// workspace's content stay.</item>
 /// </list>
-/// Their account, workspaces and games stay, and so does a moderator's decision to hide them. Deleting the account in
+/// Their account, workspaces and works stay, and so does a moderator's decision to hide them. Deleting the account in
 /// Accounts removes those too (<c>AccountEraser</c>).
 /// </summary>
 public sealed record DeletePlayerDataCommand(string Subject, string? VerifiedEmail, string? AccountEmail,
@@ -74,9 +74,9 @@ public sealed class DeletePlayerDataCommandHandler(IPlayerDataEraser eraser,
     }
 }
 
-/// <summary>A game's pseudonymous id for one player, as game services show it (scores, rooms).</summary>
-public static class GamePlayerIds
+/// <summary>A work's pseudonymous id for one player, as work services show it (scores, rooms).</summary>
+public static class WorkPlayerIds
 {
-    public static string For(Guid gameId, string subject) => Convert.ToHexStringLower(
-        SHA256.HashData(Encoding.UTF8.GetBytes(gameId.ToString("N") + ":" + subject)))[..32];
+    public static string For(Guid workId, string subject) => Convert.ToHexStringLower(
+        SHA256.HashData(Encoding.UTF8.GetBytes(workId.ToString("N") + ":" + subject)))[..32];
 }

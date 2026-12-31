@@ -90,12 +90,12 @@ public sealed class ReportFlowTests
         await using var db = people.Db();
         var workspace = people.Accounts.Team("works", "editor");
         people.Accounts.Publish(workspace);
-        var title = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Reported title");
-        var second = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Unrelated title");
+        var title = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Reported title");
+        var second = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Unrelated title");
         using var server = new HttpMessageInvoker(people.Host(null!).Server.CreateHandler());
         lookup.Product = server;
         using var player = people.As("reader-" + title, "reader@example.test");
-        var path = $"/api/games/{title}";
+        var path = $"/api/works/{title}";
         Assert.Equal(HttpStatusCode.OK, (await player.GetAsync(path)).StatusCode);
         player.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
         for (var i = 0; i < 2; i++)
@@ -136,7 +136,7 @@ public sealed class ReportFlowTests
             Assert.Equal("acknowledged", view!.ItemDecision!.Status);
             Assert.Equal(hidden, view.ItemDecision.Hidden);
             Assert.Equal(hidden ? HttpStatusCode.NotFound : HttpStatusCode.OK, (await player.GetAsync(path)).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await player.GetAsync($"/api/games/{second}")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await player.GetAsync($"/api/works/{second}")).StatusCode);
         }
         async Task Overturn(Guid id, int revision)
         {

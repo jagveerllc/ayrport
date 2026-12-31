@@ -10,27 +10,27 @@ namespace Ayrport.Infrastructure.Database;
 /// </summary>
 internal static class ApprovedPreviews
 {
-    internal static async Task<bool> ApplyAsync(AyrportDbContext db, Guid gameId, Guid releaseId,
+    internal static async Task<bool> ApplyAsync(AyrportDbContext db, Guid workId, Guid releaseId,
         DateTimeOffset now, CancellationToken ct)
     {
         if (db.Database.CurrentTransaction is null) throw new InvalidOperationException("Activation requires a transaction.");
-        var json = await (from g in db.Games.AsNoTracking()
-            join r in db.GameReleases on g.ActiveReleaseId equals r.Id
-            where g.Id == gameId && g.CreatorSale && g.HiddenAt == null && g.RetiredAt == null &&
-                  r.GameId == gameId && r.Id == releaseId && r.IsValidated
+        var json = await (from g in db.Works.AsNoTracking()
+            join r in db.WorkReleases on g.ActiveReleaseId equals r.Id
+            where g.Id == workId && g.CreatorSale && g.HiddenAt == null && g.RetiredAt == null &&
+                  r.WorkId == workId && r.Id == releaseId && r.IsValidated
             select r.ArtifactJson).SingleOrDefaultAsync(ct);
         if (ArtifactProfile.Read(json) is not { } profile) return false;
-        var declarations = await db.Set<ReleaseGameletRecord>().AsNoTracking()
+        var declarations = await db.Set<ReleasePreviewRecord>().AsNoTracking()
             .Where(d => d.ReleaseId == releaseId).OrderBy(d => d.Position).ToListAsync(ct);
         if (declarations.Count != profile.Previews.Count || !declarations.Zip(profile.Previews).All(pair =>
                 pair.First.Slug == pair.Second.Slug && pair.First.Mode == pair.Second.Mode &&
                 pair.First.RouteId == pair.Second.RouteId)) return false;
 
-        var slots = await db.Gamelets.Where(s => s.GameId == gameId && (s.RetiredAt == null ||
-            db.Set<ReleaseGameletRecord>().Any(d => d.ReleaseId == releaseId && d.Slug == s.Slug)))
+        var slots = await db.Previews.Where(s => s.WorkId == workId && (s.RetiredAt == null ||
+            db.Set<ReleasePreviewRecord>().Any(d => d.ReleaseId == releaseId && d.Slug == s.Slug)))
             .ToDictionaryAsync(s => s.Slug, ct);
         if (slots.Values.Any(s => s.RetiredAt != null)) return false;
-        var remaining = new Queue<int>(Enumerable.Range(1, GameletDeclaration.MaxCount)
+        var remaining = new Queue<int>(Enumerable.Range(1, PreviewDeclaration.MaxCount)
             .Except(slots.Values.Select(s => s.Slot)));
         if (remaining.Count < declarations.Count(d => !slots.ContainsKey(d.Slug))) return false;
 
@@ -41,12 +41,12 @@ internal static class ApprovedPreviews
         }
         foreach (var declaration in declarations.Where(d => !slots.ContainsKey(d.Slug)))
         {
-            var slot = new GameletRecord
+            var slot = new PreviewRecord
             {
-                Id = Guid.NewGuid(), GameId = gameId, Slug = declaration.Slug, Slot = remaining.Dequeue(),
+                Id = Guid.NewGuid(), WorkId = workId, Slug = declaration.Slug, Slot = remaining.Dequeue(),
                 StateToken = Guid.NewGuid(), CreatedAt = now
             };
-            db.Gamelets.Add(slot);
+            db.Previews.Add(slot);
             slots.Add(slot.Slug, slot);
         }
         // A revision references its parent slot and an active slot references its revision.
@@ -54,13 +54,13 @@ internal static class ApprovedPreviews
         foreach (var declaration in declarations)
         {
             var slot = slots[declaration.Slug];
-            var revision = new GameletRevisionRecord
+            var revision = new PreviewRevisionRecord
             {
-                Id = Guid.NewGuid(), GameletId = slot.Id, ReleaseId = releaseId, Title = declaration.Title,
+                Id = Guid.NewGuid(), PreviewId = slot.Id, ReleaseId = releaseId, Title = declaration.Title,
                 Objective = declaration.Objective, DurationSeconds = declaration.DurationSeconds,
                 AchievementId = declaration.AchievementId, Sha256 = declaration.Sha256, CreatedAt = now
             };
-            db.GameletRevisions.Add(revision);
+            db.PreviewRevisions.Add(revision);
             slot.ActiveRevisionId = revision.Id;
         }
         await db.SaveChangesAsync(ct);

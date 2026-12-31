@@ -13,21 +13,21 @@ namespace Ayrport.Api.Delivery;
 /// keeps the HTTP part: the session cookie, the content headers, shared libraries, Brotli, Range, and sending exactly
 /// the bytes that were counted as downloads of the workspace.
 /// </summary>
-public sealed class ReleaseFiles(GameDeliverySettings delivery, IMediator mediator, SubjectRateLimits limits,
+public sealed class ReleaseFiles(WorkDeliverySettings delivery, IMediator mediator, SubjectRateLimits limits,
     IServiceProvider services, IOptions<StorageOptions> storageOptions)
 {
     private bool InBucket => storageOptions.Value.Mode == StorageMode.Gcs;
 
     public async Task<IResult> SendAsync(string? filePath, HttpContext http, CancellationToken ct)
     {
-        Guid? host = delivery.TryGameHost(http.Request.Host.Host, out var launchId) ? launchId : null;
+        Guid? host = delivery.TryWorkHost(http.Request.Host.Host, out var launchId) ? launchId : null;
         if (http.Request.Headers.ContainsKey("Service-Worker") || http.Request.Headers["Sec-Fetch-Dest"] == "serviceworker")
             return ApiProblems.NotFound();
-        var gamelet = http.Request.Cookies[GameletLaunchEndpoints.Cookie(delivery)];
-        var session = http.Request.Cookies[GameDeliveryEndpoints.CookieName(delivery)];
-        var found = gamelet != null
-            ? await mediator.Send(new FindProjectFileSession(host, filePath, gamelet), ct)
-            : await mediator.Send(new FindGameFileSessionQuery(host, filePath, session), ct);
+        var preview = http.Request.Cookies[PreviewLaunchEndpoints.Cookie(delivery)];
+        var session = http.Request.Cookies[WorkDeliveryEndpoints.CookieName(delivery)];
+        var found = preview != null
+            ? await mediator.Send(new FindProjectFileSession(host, filePath, preview), ct)
+            : await mediator.Send(new FindWorkFileSessionQuery(host, filePath, session), ct);
         if (found.Outcome == DeliveryOutcome.Unavailable)
             return ApiProblems.Problem(503, "delivery-unavailable",
                 "Playing is unavailable right now. Try again later.");
@@ -38,7 +38,7 @@ public sealed class ReleaseFiles(GameDeliverySettings delivery, IMediator mediat
         // all their launches, before the access recheck, which is a control-plane call with a control plane.
         if (!limits.TryRequestFile(RateLimits.Partition(launch.Subject, http)))
             return Results.StatusCode(StatusCodes.Status429TooManyRequests);
-        var granted = await mediator.Send(new GetGameFileQuery(found.Value), ct);
+        var granted = await mediator.Send(new GetWorkFileQuery(found.Value), ct);
         if (granted.Outcome == DeliveryOutcome.FileUnavailable)
             return ApiProblems.Problem(503, "file-unavailable", "This file is unavailable right now. Try again later.");
         if (granted.Outcome != DeliveryOutcome.Ok)
@@ -47,9 +47,9 @@ public sealed class ReleaseFiles(GameDeliverySettings delivery, IMediator mediat
 
         // A player's session in its last hour gets another two hours (at most twelve from its start): the same
         // token, its cookie sent again with the new expiry.
-        if (gamelet == null && await mediator.Send(new RenewGameSessionCommand(found.Value), ct) is { } renewed)
-            http.Response.Cookies.Append(GameDeliveryEndpoints.CookieName(delivery), session!,
-                GameDeliveryEndpoints.SessionCookieOptions(delivery, renewed));
+        if (preview == null && await mediator.Send(new RenewWorkSessionCommand(found.Value), ct) is { } renewed)
+            http.Response.Cookies.Append(WorkDeliveryEndpoints.CookieName(delivery), session!,
+                WorkDeliveryEndpoints.SessionCookieOptions(delivery, renewed));
         LaunchPages.Protect(http);
         http.Response.Headers.ContentSecurityPolicy = delivery.ContentPolicy;
         http.Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
@@ -68,23 +68,23 @@ public sealed class ReleaseFiles(GameDeliverySettings delivery, IMediator mediat
             http.Response.Headers.Vary = "Accept-Encoding";
         var encoded = file.BrotliBytes is not null && http.Request.Headers.Range.Count == 0 &&
             AcceptsBrotli(http.Request) &&
-            (InBucket || File.Exists(GameDeliveryConfig.LocalEncodedPath(services, file.ReleaseId, file.Path)));
+            (InBucket || File.Exists(WorkDeliveryConfig.LocalEncodedPath(services, file.ReleaseId, file.Path)));
         var (refusal, whole) = encoded ? await SendEncodedAsync(file, http, ct) : await SendStoredAsync(file, http, ct);
         if (refusal is not null) return refusal;
 
-        // The document reached the browser: a gamelet's or a player's launch has started.
+        // The document reached the browser: a preview's or a player's launch has started.
         if (whole && found.Value.Path == "index.html")
         {
-            if (gamelet != null)
+            if (preview != null)
                 await mediator.Send(new MarkProjectServed(launchId), ct);
             else if (launch is { Subject: not null, Preview: false })
-                await mediator.Send(new MarkGameServed(launchId), ct);
+                await mediator.Send(new MarkWorkServed(launchId), ct);
         }
         return Results.Empty;
     }
 
     /// <summary>A refusal, or whether the whole file was sent (never for HEAD or a range).</summary>
-    private async Task<(IResult? Refusal, bool Whole)> SendEncodedAsync(GameFileGrant file, HttpContext http,
+    private async Task<(IResult? Refusal, bool Whole)> SendEncodedAsync(WorkFileGrant file, HttpContext http,
         CancellationToken ct)
     {
         var response = http.Response;
@@ -102,17 +102,17 @@ public sealed class ReleaseFiles(GameDeliverySettings delivery, IMediator mediat
         }
         if (InBucket)
         {
-            var storage = services.GetRequiredService<GcsGameStorage>();
+            var storage = services.GetRequiredService<GcsWorkStorage>();
             await storage.DownloadAsync(storage.ReleaseBucket, ReleaseEncodings.ObjectKey(file.ReleaseId, file.Path),
                 response.Body, ct);
         }
         else
-            await response.SendFileAsync(GameDeliveryConfig.LocalEncodedPath(services, file.ReleaseId, file.Path), 0,
+            await response.SendFileAsync(WorkDeliveryConfig.LocalEncodedPath(services, file.ReleaseId, file.Path), 0,
                 bytes, ct);
         return (null, true);
     }
 
-    private async Task<(IResult? Refusal, bool Whole)> SendStoredAsync(GameFileGrant file, HttpContext http,
+    private async Task<(IResult? Refusal, bool Whole)> SendStoredAsync(WorkFileGrant file, HttpContext http,
         CancellationToken ct)
     {
         var response = http.Response;
@@ -126,18 +126,18 @@ public sealed class ReleaseFiles(GameDeliverySettings delivery, IMediator mediat
         if (head) return (null, false);
         if (InBucket)
         {
-            var storage = services.GetRequiredService<GcsGameStorage>();
-            await storage.DownloadAsync(storage.ReleaseBucket, GcsGameStorage.ReleaseKey(file.ReleaseId, file.Path),
+            var storage = services.GetRequiredService<GcsWorkStorage>();
+            await storage.DownloadAsync(storage.ReleaseBucket, GcsWorkStorage.ReleaseKey(file.ReleaseId, file.Path),
                 response.Body, ct, range?.Start, range?.End);
         }
         else
             // Send the exact slice we metered; do not let a second range evaluator
             // turn a one-byte reservation into a full-file response.
-            await response.SendFileAsync(GameDeliveryConfig.LocalPath(services, file.ReleaseId, file.Path), start, bytes, ct);
+            await response.SendFileAsync(WorkDeliveryConfig.LocalPath(services, file.ReleaseId, file.Path), start, bytes, ct);
         return (null, range is null);
     }
 
-    private static bool CanShare(HttpRequest request, GameFileGrant file, SharedLibraryOptions pin) =>
+    private static bool CanShare(HttpRequest request, WorkFileGrant file, SharedLibraryOptions pin) =>
         HttpMethods.IsGet(request.Method) && !request.Headers.ContainsKey("Range") &&
         request.Headers["Sec-Fetch-Mode"].ToString() is not ("same-origin" or "navigate") &&
         request.Headers["Sec-Fetch-Dest"].ToString() is "" or "empty" or "script" &&

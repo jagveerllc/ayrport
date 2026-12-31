@@ -22,7 +22,7 @@ import type { Workspace } from '@/api/types';
 import { Instance } from '@/core/instance';
 import { Icon } from '@/shared/components/icon';
 import { typedSearch, typingPause } from '@/shared/utils/typed-search';
-import { type Audience, type StudioTitle, studioPath, studioStatus } from './studio-game';
+import { type Audience, type StudioTitle, studioPath, studioStatus } from './studio-work';
 import { dollars } from './studio-sale';
 import { StudioPager } from './studio-pager';
 
@@ -263,7 +263,7 @@ export class StudioTitles {
 
   private readonly workspaceId = computed(() => this.workspace().id);
   protected readonly list = httpResource<Pick<Listing, 'items' | 'total'>>(() => ({
-    url: `/api/workspaces/${encodeURIComponent(this.workspaceId())}/games`,
+    url: `/api/workspaces/${encodeURIComponent(this.workspaceId())}/works`,
     params: { ...this.asked(), page: this.page(), limit: PAGE },
     ...inlineErrors(),
   }));

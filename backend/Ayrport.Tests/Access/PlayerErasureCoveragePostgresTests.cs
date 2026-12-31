@@ -14,7 +14,7 @@ namespace Ayrport.Tests.Access;
 
 /// <summary>
 /// Erasing a person (<c>POST /api/me/data/delete</c>, and an account deleted in Accounts) leaves nothing that names them: no row in any table holds their subject,
-/// its hash, their per-game player ids, an address verified as theirs or their name, except the reviewed exceptions
+/// its hash, their per-work player ids, an address verified as theirs or their name, except the reviewed exceptions
 /// below. The model guard fails when a new column that can name a person is in none of the lists, so a table added
 /// later is either erased (and seeded here) or kept on purpose.
 /// </summary>
@@ -31,14 +31,14 @@ public sealed class PlayerErasureCoveragePostgresTests
     /// <summary>Columns that name a person and are erased (deleted or cleared).</summary>
     private static readonly string[] Erased =
     [
-        "GameSaves.Subject", "GameSaveMutations.Subject", "GamePreferences.Subject", "GameScores.Subject",
-        "GameScores.PlayerId", "GamePlayGrants.Subject", "GamePlayGrants.Email", "GameLaunches.Subject",
-        "ArtifactTests.Subject", "GameSocketTickets.Subject", "GameRooms.Creator", "GameRoomPlayers.Subject", "GameRoomMessages.PlayerId",
-        "GameAchievementUnlocks.SubjectHash", "GameDayPlayers.SubjectHash", "PlayerRecentGames.Subject",
-        "GameLikes.Subject", "JamVotes.Subject", "AgentKeys.Subject", "NamedPlayers.Subject",
-        "GameletLaunches.Subject", "GameletCompletions.Subject", "SeenCards.Subject", "GameComments.AuthorSubject", "GameComments.Body",
-        "CommentLikes.Subject", "Exhibitions.Owner", "Bookmarks.Owner", "SavedCollections.Owner", "GameShareInvitations.Email", "GameShareInvitations.InvitedByName",
-        "NotificationStates.Subject", "NotificationReads.Subject", "PendingWorks.Subject", "MediaJobs.Subject", "MediaJobs.Prompt"
+        "WorkSaves.Subject", "WorkSaveMutations.Subject", "WorkPreferences.Subject", "WorkScores.Subject",
+        "WorkScores.PlayerId", "WorkPlayGrants.Subject", "WorkPlayGrants.Email", "WorkLaunches.Subject",
+        "ArtifactTests.Subject", "WorkSocketTickets.Subject", "WorkRooms.Creator", "WorkRoomPlayers.Subject", "WorkRoomMessages.PlayerId",
+        "WorkAchievementUnlocks.SubjectHash", "WorkDayPlayers.SubjectHash", "PlayerRecentWorks.Subject",
+        "WorkLikes.Subject", "JamVotes.Subject", "AgentKeys.Subject", "NamedPlayers.Subject",
+        "PreviewLaunches.Subject", "PreviewCompletions.Subject", "SeenCards.Subject", "WorkComments.AuthorSubject", "WorkComments.Body",
+        "CommentLikes.Subject", "Exhibitions.Owner", "Bookmarks.Owner", "SavedCollections.Owner", "WorkShareInvitations.Email", "WorkShareInvitations.InvitedByName",
+        "NotificationStates.Subject", "NotificationReads.Subject", "PendingVersions.Subject", "MediaJobs.Subject", "MediaJobs.Prompt"
     ];
 
     /// <summary>Columns that keep a person's subject on purpose (never a name or an address), and why.</summary>
@@ -49,13 +49,13 @@ public sealed class PlayerErasureCoveragePostgresTests
         ["RemixCopies.Recipient"] = "the private record of who accepted terms on behalf of the workspace",
         ["DeletedAccounts.Subject"] =
             "a deleted account's subject stays, so a token issued before the deletion is refused (403 account-deleted)",
-        ["GameUploads.CreatedBySubject"] =
+        ["WorkUploads.CreatedBySubject"] =
             "the workspace's upload history; the processing worker checks the uploader's right when an upload in " +
             "flight finishes. Never shown",
-        ["GameMedia.CreatedBySubject"] = "the workspace's image history. Never shown. A collection's cover goes with its files, in a minute",
-        ["GameShareInvitations.InvitedBySubject"] =
+        ["WorkMedia.CreatedBySubject"] = "the workspace's image history. Never shown. A collection's cover goes with its files, in a minute",
+        ["WorkShareInvitations.InvitedBySubject"] =
             "invitations they sent stay for their games, without their name. Never shown",
-        ["GameShareInvitations.RespondedBySubject"] =
+        ["WorkShareInvitations.RespondedBySubject"] =
             "an invitation they withdrew as an editor stays in its game's history; one they answered goes",
         ["WorkspaceAddresses.Subject"] = "the shared worker erases it, after Ayrport's eraser",
         ["PlanEnds.Subject"] = "the shared worker erases it, after Ayrport's eraser"
@@ -66,7 +66,7 @@ public sealed class PlayerErasureCoveragePostgresTests
     {
         ["WorkspaceAssets.Name"] = "a workspace asset label, removed with its workspace",
         ["AgentKeys.Name"] = "the user-supplied API key label",
-        ["GameMediaRenditions.Name"] = "a rendition's size",
+        ["WorkMediaRenditions.Name"] = "a rendition's size",
         ["Profiles.Name"] = "a copy of a public profile in Accounts, which goes when Accounts deletes the profile"
     };
 
@@ -102,11 +102,11 @@ public sealed class PlayerErasureCoveragePostgresTests
         var options = new DbContextOptionsBuilder<AyrportDbContext>().UseNpgsql(database.ConnectionString).Options;
         await using (var db = new AyrportDbContext(options))
             await db.Database.MigrateAsync();
-        var game = Guid.NewGuid();
+        var work = Guid.NewGuid();
         await using (var db = new AyrportDbContext(options))
-            await SeedAsync(db, game);
+            await SeedAsync(db, work);
 
-        string[] traces = [Person, PlayStatsStore.SubjectHash(Person), GamePlayerIds.For(game, Person),
+        string[] traces = [Person, PlayStatsStore.SubjectHash(Person), WorkPlayerIds.For(work, Person),
             Address, OldAddress, PersonName];
         await using (var db = new AyrportDbContext(options))
         {
@@ -126,21 +126,21 @@ public sealed class PlayerErasureCoveragePostgresTests
             Assert.True(unexpected.Count == 0, "Still naming the erased person: " + string.Join(", ", unexpected));
             // The pending invitation to an address only their share recorded went too, and so did the one they
             // accepted; the one they withdrew as an editor stays.
-            Assert.Equal(new[] { "someone@example.com", "withdrawn@example.com" }, await db.GameShareInvitations
+            Assert.Equal(new[] { "someone@example.com", "withdrawn@example.com" }, await db.WorkShareInvitations
                 .Where(i => i.Email != "olive@example.com").OrderBy(i => i.Email).Select(i => i.Email).ToListAsync());
             // The cover of their collection waits for the cleanup worker, and the workspace's pictures stay.
-            Assert.Equal([GameMediaKind.Cover], await db.GameMedia.Where(m => m.DeletedAt != null).Select(m => m.Kind).ToListAsync());
+            Assert.Equal([WorkMediaKind.Cover], await db.WorkMedia.Where(m => m.DeletedAt != null).Select(m => m.Kind).ToListAsync());
             // Everyone else's data stays.
             Assert.Equal(Other, (await db.Set<ExhibitionRecord>().SingleAsync()).Owner);
             Assert.Equal(Other, (await db.ArtifactTests.SingleAsync()).Subject);
-            Assert.Equal(1, await db.GameSaves.CountAsync(s => s.Subject == Other));
-            Assert.Equal(1, await db.GamePlayGrants.CountAsync(g => g.Subject == Other));
-            Assert.Equal(1, await db.GameLikes.CountAsync(l => l.Subject == Other));
-            Assert.Equal(1, await db.GameScores.CountAsync(s => s.Subject == Other));
+            Assert.Equal(1, await db.WorkSaves.CountAsync(s => s.Subject == Other));
+            Assert.Equal(1, await db.WorkPlayGrants.CountAsync(g => g.Subject == Other));
+            Assert.Equal(1, await db.WorkLikes.CountAsync(l => l.Subject == Other));
+            Assert.Equal(1, await db.WorkScores.CountAsync(s => s.Subject == Other));
             Assert.Equal(1, await db.NamedPlayers.CountAsync(n => n.Subject == Other));
-            Assert.Equal(1, await db.GameShareInvitations.CountAsync(i => i.Email == "olive@example.com"));
-            Assert.Equal(1, await db.GameRoomPlayers.CountAsync(p => p.Subject == Other));
-            Assert.Null((await db.Games.AsNoTracking().SingleAsync(g => g.Id == game)).RetiredAt);
+            Assert.Equal(1, await db.WorkShareInvitations.CountAsync(i => i.Email == "olive@example.com"));
+            Assert.Equal(1, await db.WorkRoomPlayers.CountAsync(p => p.Subject == Other));
+            Assert.Null((await db.Works.AsNoTracking().SingleAsync(g => g.Id == work)).RetiredAt);
         }
     }
 
@@ -170,106 +170,106 @@ public sealed class PlayerErasureCoveragePostgresTests
     }
 
     /// <summary>
-    /// The person and another player across a team's public game: the person's data in every erased
+    /// The person and another player across a team's public work: the person's data in every erased
     /// column, and rows that keep their subject on purpose.
     /// </summary>
-    private static async Task SeedAsync(AyrportDbContext db, Guid game)
+    private static async Task SeedAsync(AyrportDbContext db, Guid work)
     {
         var release = Guid.NewGuid();
         var room = Guid.NewGuid();
         var today = DateOnly.FromDateTime(Now.UtcDateTime);
-        db.Games.Add(new GameRecord
+        db.Works.Add(new WorkRecord
         {
-            Id = game, WorkspaceId = Team, Slug = "erasure-game", Title = "Erasure", Description = "A game",
-            Audience = GameAudience.Public, IsPublished = true, ActiveReleaseId = release, CreatedAt = Now,
+            Id = work, WorkspaceId = Team, Slug = "erasure-game", Title = "Erasure", Description = "A game",
+            Audience = WorkAudience.Public, IsPublished = true, ActiveReleaseId = release, CreatedAt = Now,
             UpdatedAt = Now
         });
         db.Set<MediaJob>().Add(new MediaJob
         {
-            Id = Guid.NewGuid(), Subject = Person, GameId = game, WorkspaceId = Team, Prompt = PersonName,
+            Id = Guid.NewGuid(), Subject = Person, WorkId = work, WorkspaceId = Team, Prompt = PersonName,
             Model = "test", Notice = "test", Operation = "image", CreatedAt = Now, ExpiresAt = Now.AddMinutes(5)
         });
-        db.Jams.Add(new JamRecord { Id = game, Title = "Jam", Theme = "Light", Description = "" });
-        db.JamEntries.Add(new JamEntryRecord { JamId = game, GameId = game, WorkspaceId = Team, EnteredAt = Now });
-        db.GameReleases.Add(new GameReleaseRecord
+        db.Jams.Add(new JamRecord { Id = work, Title = "Jam", Theme = "Light", Description = "" });
+        db.JamEntries.Add(new JamEntryRecord { JamId = work, WorkId = work, WorkspaceId = Team, EnteredAt = Now });
+        db.WorkReleases.Add(new WorkReleaseRecord
         {
-            Id = release, GameId = game, Sha256 = Hash('1'), StorageKey = "releases/erasure", IsValidated = true,
+            Id = release, WorkId = work, Sha256 = Hash('1'), StorageKey = "releases/erasure", IsValidated = true,
             CreatedAt = Now, ValidatedAt = Now
         });
-        db.GameBoards.Add(new GameBoardRecord
+        db.WorkBoards.Add(new WorkBoardRecord
         {
-            GameId = game, Board = "main", Order = "descending", Format = "integer", CreatedAt = Now, UpdatedAt = Now
+            WorkId = work, Board = "main", Order = "descending", Format = "integer", CreatedAt = Now, UpdatedAt = Now
         });
         foreach (var subject in new[] { Person, Other })
         {
             db.ArtifactTests.Add(new ArtifactTestRecord
             {
-                Id = Guid.NewGuid(), GameId = game, WorkspaceId = Team, Subject = subject,
+                Id = Guid.NewGuid(), WorkId = work, WorkspaceId = Team, Subject = subject,
                 Revision = Guid.NewGuid(), TicketHash = Hash(), SessionHash = Hash(), ExpiresAt = Now.AddMinutes(15)
             });
-            db.GameSaves.Add(new GameSaveRecord
+            db.WorkSaves.Add(new WorkSaveRecord
             {
-                GameId = game, Subject = subject, Slot = "main", DataJson = "{}", Revision = Guid.NewGuid(),
+                WorkId = work, Subject = subject, Slot = "main", DataJson = "{}", Revision = Guid.NewGuid(),
                 UpdatedAt = Now
             });
-            db.GameScores.Add(new GameScoreRecord
+            db.WorkScores.Add(new WorkScoreRecord
             {
-                GameId = game, Board = "main", Subject = subject, PlayerId = GamePlayerIds.For(game, subject),
+                WorkId = work, Board = "main", Subject = subject, PlayerId = WorkPlayerIds.For(work, subject),
                 Score = 1, UpdatedAt = Now
             });
-            db.GameLikes.Add(new GameLikeRecord { GameId = game, Subject = subject, CreatedAt = Now });
-            db.JamVotes.Add(new JamVoteRecord { JamId = game, GameId = game, Subject = subject, VotedAt = Now });
+            db.WorkLikes.Add(new WorkLikeRecord { WorkId = work, Subject = subject, CreatedAt = Now });
+            db.JamVotes.Add(new JamVoteRecord { JamId = work, WorkId = work, Subject = subject, VotedAt = Now });
             db.NamedPlayers.Add(new NamedPlayerRecord { Subject = subject });
-            db.GameRoomPlayers.Add(new GameRoomPlayerRecord { RoomId = room, Subject = subject, SeenAt = Now });
+            db.WorkRoomPlayers.Add(new WorkRoomPlayerRecord { RoomId = room, Subject = subject, SeenAt = Now });
             db.NotificationStates.Add(new NotificationStateRecord { Subject = subject, SeenAt = Now, ReadUpTo = Now });
-            db.NotificationReads.Add(new NotificationReadRecord { Subject = subject, ItemId = game, ReadAt = Now });
+            db.NotificationReads.Add(new NotificationReadRecord { Subject = subject, ItemId = work, ReadAt = Now });
         }
-        db.GamePlayGrants.AddRange(
-            new GamePlayGrantRecord { Id = Guid.NewGuid(), GameId = game, Subject = Person, Email = OldAddress },
-            new GamePlayGrantRecord
+        db.WorkPlayGrants.AddRange(
+            new WorkPlayGrantRecord { Id = Guid.NewGuid(), WorkId = work, Subject = Person, Email = OldAddress },
+            new WorkPlayGrantRecord
             {
-                Id = Guid.NewGuid(), GameId = game, Subject = Other, Email = "olive@example.com"
+                Id = Guid.NewGuid(), WorkId = work, Subject = Other, Email = "olive@example.com"
             });
-        db.GameSaveMutations.Add(new GameSaveMutationRecord
+        db.WorkSaveMutations.Add(new WorkSaveMutationRecord
         {
-            GameId = game, Subject = Person, RequestKey = "k", Slot = "main", DataSha256 = Hash('2'),
+            WorkId = work, Subject = Person, RequestKey = "k", Slot = "main", DataSha256 = Hash('2'),
             Precondition = "*", Revision = Guid.NewGuid(), UpdatedAt = Now, CreatedAt = Now
         });
-        db.GamePreferences.Add(new GamePreferencesRecord
+        db.WorkPreferences.Add(new WorkPreferencesRecord
         {
-            GameId = game, Subject = Person, DataJson = "{}", Revision = 1, UpdatedAt = Now
+            WorkId = work, Subject = Person, DataJson = "{}", Revision = 1, UpdatedAt = Now
         });
-        db.GameLaunches.Add(new GameLaunchRecord
+        db.WorkLaunches.Add(new WorkLaunchRecord
         {
-            Id = Guid.NewGuid(), GameId = game, ReleaseId = release, Subject = Person, TicketHash = Hash('3'),
+            Id = Guid.NewGuid(), WorkId = work, ReleaseId = release, Subject = Person, TicketHash = Hash('3'),
             TicketExpiresAt = Now.AddMinutes(1)
         });
-        db.PendingWorks.Add(new PendingWorkRecord { Id = Guid.NewGuid(), GameId = game, Subject = Person, PlanJson = "{}", LinkHash = Hash('5') });
-        db.GameRooms.Add(new GameRoomRecord
+        db.PendingVersions.Add(new PendingVersionRecord { Id = Guid.NewGuid(), WorkId = work, Subject = Person, PlanJson = "{}", LinkHash = Hash('5') });
+        db.WorkRooms.Add(new WorkRoomRecord
         {
-            Id = room, GameId = game, Creator = Person, ExpiresAt = Now.AddHours(2)
+            Id = room, WorkId = work, Creator = Person, ExpiresAt = Now.AddHours(2)
         });
-        db.GameRoomMessages.Add(new GameRoomMessageRecord
+        db.WorkRoomMessages.Add(new WorkRoomMessageRecord
         {
-            RoomId = room, Sequence = 1, PlayerId = GamePlayerIds.For(game, Person), RequestId = "m1", DataJson = "{}"
+            RoomId = room, Sequence = 1, PlayerId = WorkPlayerIds.For(work, Person), RequestId = "m1", DataJson = "{}"
         });
-        db.GameSocketTickets.Add(new GameSocketTicketRecord
+        db.WorkSocketTickets.Add(new WorkSocketTicketRecord
         {
-            Hash = Hash('4'), GameId = game, RoomId = room, Subject = Person, ExpiresAt = Now.AddMinutes(1)
+            Hash = Hash('4'), WorkId = work, RoomId = room, Subject = Person, ExpiresAt = Now.AddMinutes(1)
         });
-        db.GameAchievementUnlocks.Add(new GameAchievementUnlockRecord
+        db.WorkAchievementUnlocks.Add(new WorkAchievementUnlockRecord
         {
-            GameId = game, SubjectHash = PlayStatsStore.SubjectHash(Person), Achievement = "first", UnlockedAt = Now
+            WorkId = work, SubjectHash = PlayStatsStore.SubjectHash(Person), Achievement = "first", UnlockedAt = Now
         });
-        db.GameDayPlayers.Add(new GameDayPlayerRecord
+        db.WorkDayPlayers.Add(new WorkDayPlayerRecord
         {
-            GameId = game, Day = today, SubjectHash = PlayStatsStore.SubjectHash(Person)
+            WorkId = work, Day = today, SubjectHash = PlayStatsStore.SubjectHash(Person)
         });
-        db.PlayerRecentGames.Add(new PlayerRecentGameRecord
+        db.PlayerRecentWorks.Add(new PlayerRecentWorkRecord
         {
-            Subject = Person, GameId = game, LastPlayedAt = Now, Plays = 1
+            Subject = Person, WorkId = work, LastPlayedAt = Now, Plays = 1
         });
-        db.SeenCards.Add(new SeenCardRecord { Subject = Person, CardId = game, GameId = game, SeenAt = Now });
+        db.SeenCards.Add(new SeenCardRecord { Subject = Person, CardId = work, WorkId = work, SeenAt = Now });
         db.Set<ApiKey>().Add(new ApiKey
         {
             Id = Guid.NewGuid(), WorkspaceId = Team, Name = "Dashboard", Prefix = "test", Hash = Hash('7'),
@@ -279,12 +279,12 @@ public sealed class PlayerErasureCoveragePostgresTests
         db.Set<ExhibitionRecord>().Add(new ExhibitionRecord { Id = own, Owner = Person, Title = "Quiet games", UpdatedAt = Now });
         db.Set<ExhibitionRecord>().Add(new ExhibitionRecord { Id = shared, Owner = Other, Title = "Loud games", UpdatedAt = Now });
         db.Set<SavedCollectionRecord>().Add(new SavedCollectionRecord { Owner = Person, CollectionId = shared, SavedAt = Now });
-        db.GameMedia.Add(new GameMediaRecord
+        db.WorkMedia.Add(new WorkMediaRecord
         {
-            Id = Guid.NewGuid(), CollectionId = own, Kind = GameMediaKind.Cover, AltText = "", Status = GameMediaStatus.Ready,
+            Id = Guid.NewGuid(), CollectionId = own, Kind = WorkMediaKind.Cover, AltText = "", Status = WorkMediaStatus.Ready,
             SourceFormat = ImageFormat.Png, SourceSha256 = Hash('8'), CreatedBySubject = Person, CreatedAt = Now
         });
-        db.Set<BookmarkRecord>().Add(new BookmarkRecord { Owner = Person, GameId = game, SavedAt = Now });
+        db.Set<BookmarkRecord>().Add(new BookmarkRecord { Owner = Person, WorkId = work, SavedAt = Now });
         // Share invitations: pending to an address only their people share recorded (Accounts' feed has
         // none), one they accepted, one they sent as an editor and one they withdrew, and one for someone else.
         foreach (var (email, status, invitedBy, respondedBy) in new[]
@@ -295,29 +295,29 @@ public sealed class PlayerErasureCoveragePostgresTests
                      ("withdrawn@example.com", InvitationStatus.Revoked, Other, Person),
                      ("olive@example.com", InvitationStatus.Accepted, Person, Other)
                  })
-            db.GameShareInvitations.Add(new GameShareInvitationRecord
+            db.WorkShareInvitations.Add(new WorkShareInvitationRecord
             {
-                Id = Guid.NewGuid(), GameId = game, Email = email, Status = status, TokenHash = Hash(),
+                Id = Guid.NewGuid(), WorkId = work, Email = email, Status = status, TokenHash = Hash(),
                 InvitedBySubject = invitedBy, InvitedByName = invitedBy == Person ? PersonName : "Olive",
                 CreatedAt = Now, ExpiresAt = Now.AddDays(7), RespondedBySubject = respondedBy,
                 RespondedAt = respondedBy is null ? null : Now
             });
         // The workspace keeps the uploader's subject.
-        db.GameUploads.Add(new GameUploadRecord
+        db.WorkUploads.Add(new WorkUploadRecord
         {
-            Id = Guid.NewGuid(), GameId = game, WorkspaceId = Team, CreatedBySubject = Person,
-            Status = GameUploadStatus.Ready, ArchiveSha256 = Hash('6'), ArchivePath = "uploads/erasure",
+            Id = Guid.NewGuid(), WorkId = work, WorkspaceId = Team, CreatedBySubject = Person,
+            Status = WorkUploadStatus.Ready, ArchiveSha256 = Hash('6'), ArchivePath = "uploads/erasure",
             CreatedAt = Now, FinishedAt = Now, ReleaseId = release
         });
-        db.GameMedia.Add(new GameMediaRecord
+        db.WorkMedia.Add(new WorkMediaRecord
         {
-            Id = Guid.NewGuid(), GameId = game, Kind = GameMediaKind.Logo, AltText = "Logo",
-            Status = GameMediaStatus.Ready, SourceFormat = ImageFormat.Png, SourceSha256 = Hash('7'),
+            Id = Guid.NewGuid(), WorkId = work, Kind = WorkMediaKind.Logo, AltText = "Logo",
+            Status = WorkMediaStatus.Ready, SourceFormat = ImageFormat.Png, SourceSha256 = Hash('7'),
             CreatedBySubject = Person, CreatedAt = Now
         });
         db.Set<DeletedAccount>().Add(new DeletedAccount { Subject = Person, EventId = 1, DeletedAt = Now, RecordedAt = Now });
         await db.SaveChangesAsync();
-        await PublicationActivity.SeedAsync(db, game, Person, Now);
+        await PublicationActivity.SeedAsync(db, work, Person, Now);
     }
 
     private static string Hash(char c) => new(c, 64);

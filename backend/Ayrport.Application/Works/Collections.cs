@@ -40,7 +40,7 @@ public sealed record StoredCollection(Guid Id, string Owner, string Title, strin
 {
     /// <summary>Its owner, as next to a title that is as open as this.</summary>
     public ProfileSummary? ShownMaker =>
-        Visibility == CollectionVisibility.Public ? Maker : Maker?.NextTo(GameAudience.Unlisted);
+        Visibility == CollectionVisibility.Public ? Maker : Maker?.NextTo(WorkAudience.Unlisted);
 }
 
 public sealed record OwnCollection(long Revision, string Visibility, Guid? CoverId, IReadOnlyList<CollectionEntry> Entries);

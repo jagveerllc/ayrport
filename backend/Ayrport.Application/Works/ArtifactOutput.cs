@@ -37,8 +37,8 @@ public static class ArtifactOutput
 
         var files = Files(project.RootElement).ToArray();
         var expected = inventory.ToDictionary(file => file.Path, file => file.Sha256, StringComparer.Ordinal);
-        if (!files.Any(file => file.Path == GamePackageManifest.FileName) &&
-            (!expected.Remove(GamePackageManifest.FileName, out var generated) || generated != Hash(DefaultManifest)))
+        if (!files.Any(file => file.Path == WorkPackageManifest.FileName) &&
+            (!expected.Remove(WorkPackageManifest.FileName, out var generated) || generated != Hash(DefaultManifest)))
             return false;
         foreach (var (path, file) in files)
         {

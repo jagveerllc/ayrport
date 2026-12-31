@@ -3,11 +3,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
-import { formatCount, formatDuration, type GamePlayStats, type PlayDay } from './play-stats';
+import { formatCount, formatDuration, type WorkPlayStats, type PlayDay } from './play-stats';
 import { StudioPlaysComponent } from './studio-plays';
 import { StudioSale, type Offer } from './studio-sale';
 
-const url = '/api/workspaces/ws_1/games/g-1/stats';
+const url = '/api/workspaces/ws_1/works/g-1/stats';
 
 function days(count: number, plays: (i: number) => number): PlayDay[] {
   const today = Date.UTC(2026, 11, 10);
@@ -19,7 +19,7 @@ function days(count: number, plays: (i: number) => number): PlayDay[] {
   }));
 }
 
-function stats(count: number, plays: (i: number) => number): GamePlayStats {
+function stats(count: number, plays: (i: number) => number): WorkPlayStats {
   const daily = days(count, plays);
   const total = daily.reduce((sum, d) => sum + d.plays, 0);
   return {
@@ -190,7 +190,7 @@ describe('StudioPlaysComponent', () => {
       http.expectOne((r) => r.url === url && r.params.get('days') === `${days}`);
     const sales = (days: number) =>
       http.expectOne(
-        (r) => r.url === '/api/games/g-1/listing/sales' && r.params.get('days') === `${days}`
+        (r) => r.url === '/api/works/g-1/listing/sales' && r.params.get('days') === `${days}`
       );
     const section = () =>
       element.querySelector('app-studio-sales')?.textContent?.replace(/\s+/g, ' ').trim();
@@ -232,7 +232,7 @@ describe('StudioPlaysComponent', () => {
       http.expectOne((r) => r.url === url),
       stats(30, () => 2)
     );
-    const request = () => http.expectOne((r) => r.url === '/api/games/g-1/listing/sales');
+    const request = () => http.expectOne((r) => r.url === '/api/works/g-1/listing/sales');
     await flush(fixture, request(), { sales: [] });
     expect(element.querySelector('app-studio-sales')?.textContent?.trim()).toBe('');
     [...element.querySelectorAll('button')].find((b) => b.textContent?.includes('7 days'))!.click();

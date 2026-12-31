@@ -15,7 +15,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Ayrport.Tests.Access;
 
-/// <summary>Hiding a title applies to launches, unused tickets and sessions already serving game files.</summary>
+/// <summary>Hiding a title applies to launches, unused tickets and sessions already serving work files.</summary>
 public sealed class HiddenTitleDeliveryPostgresTests
 {
     private const string Html = "<html>game</html>";
@@ -28,19 +28,19 @@ public sealed class HiddenTitleDeliveryPostgresTests
         await using var fixture = await Fixture.CreateAsync();
         var host = fixture.Host(preview ? "publisher" : "player");
         using var user = Client(host);
-        var launch = $"/api/games/{fixture.GameId}/launch";
+        var launch = $"/api/works/{fixture.WorkId}/launch";
 
         var (openHost, openTicket) = await fixture.LaunchAsync(user, preview);
         var (unusedHost, unusedTicket) = await fixture.LaunchAsync(user, preview);
         var cookie = await RedeemAsync(user, openHost, openTicket);
         Assert.Equal(Html, await (await FileAsync(user, openHost, cookie)).Content.ReadAsStringAsync());
 
-        await host.Services.DecideAsync("title", fixture.GameId, hidden: true);
+        await host.Services.DecideAsync("title", fixture.WorkId, hidden: true);
         Assert.Equal(HttpStatusCode.NotFound, (await FileAsync(user, openHost, cookie)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Redeem(user, unusedHost, unusedTicket)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await user.PostAsync(launch + (preview ? "?preview=true" : ""), null)).StatusCode);
 
-        await host.Services.DecideAsync("title", fixture.GameId, hidden: false);
+        await host.Services.DecideAsync("title", fixture.WorkId, hidden: false);
         // Play and private previews are back as they were.
         await fixture.LaunchAsync(user, preview);
     }
@@ -52,18 +52,18 @@ public sealed class HiddenTitleDeliveryPostgresTests
         var release = await fixture.DeactivateAsync();
         using var editor = Client(fixture.Host("publisher"));
         using var player = Client(fixture.Host("player"));
-        var game = $"/api/games/{fixture.GameId}";
+        var work = $"/api/works/{fixture.WorkId}";
 
-        Assert.Equal(HttpStatusCode.OK, (await editor.GetAsync(game + "?preview=true")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await editor.GetAsync(work + "?preview=true")).StatusCode);
         var (host, ticket) = await fixture.LaunchAsync(editor, preview: true, release);
         var cookie = await RedeemAsync(editor, host, ticket);
         Assert.Equal(Html, await (await FileAsync(editor, host, cookie)).Content.ReadAsStringAsync());
 
         // Without a version in the link there is nothing to open, and no player has anything yet.
-        Assert.Equal(HttpStatusCode.NotFound, (await editor.PostAsync(game + "/launch?preview=true", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await player.GetAsync(game)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await editor.PostAsync(work + "/launch?preview=true", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await player.GetAsync(work)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound,
-            (await player.PostAsync($"{game}/launch?preview=true&release={release}", null)).StatusCode);
+            (await player.PostAsync($"{work}/launch?preview=true&release={release}", null)).StatusCode);
     }
 
     private static HttpClient Client(WebApplicationFactory<Program> factory) =>
@@ -98,7 +98,7 @@ public sealed class HiddenTitleDeliveryPostgresTests
         public required string Root { get; init; }
         public required string WorkspaceId { get; init; }
         public required TestAccounts Accounts { get; init; }
-        public required Guid GameId { get; init; }
+        public required Guid WorkId { get; init; }
 
         public static async Task<Fixture> CreateAsync()
         {
@@ -111,21 +111,21 @@ public sealed class HiddenTitleDeliveryPostgresTests
             var workspaceId = accounts.Personal("publisher");
             accounts.Publish(workspaceId);
             await db.KnowAsync(workspaceId);
-            var gameId = Guid.NewGuid();
+            var workId = Guid.NewGuid();
             var activeId = Guid.NewGuid();
             Directory.CreateDirectory(Path.Combine(root, "releases", activeId.ToString("N")));
             await File.WriteAllTextAsync(Path.Combine(root, "releases", activeId.ToString("N"), "index.html"), Html);
             var now = DateTimeOffset.UtcNow;
-            db.Games.Add(new GameRecord
+            db.Works.Add(new WorkRecord
             {
-                Id = gameId, WorkspaceId = workspaceId, Slug = "recheck-" + gameId.ToString("N"),
-                Title = "Hidden", Description = "Test", Audience = GameAudience.Public,
+                Id = workId, WorkspaceId = workspaceId, Slug = "recheck-" + workId.ToString("N"),
+                Title = "Hidden", Description = "Test", Audience = WorkAudience.Public,
                 IsPublished = true, ActiveReleaseId = activeId, MetadataRevision = 1, CreatedAt = now, UpdatedAt = now
             });
-            db.GameReleases.Add(new GameReleaseRecord
+            db.WorkReleases.Add(new WorkReleaseRecord
             {
                 ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
-                Id = activeId, GameId = gameId, Sha256 = new string('a', 64), StorageKey = "releases/game",
+                Id = activeId, WorkId = workId, Sha256 = new string('a', 64), StorageKey = "releases/game",
                 IsValidated = true, CreatedAt = now, ValidatedAt = now
             });
             db.ReleaseFiles.Add(new ReleaseFileRecord
@@ -136,7 +136,7 @@ public sealed class HiddenTitleDeliveryPostgresTests
             await db.SaveChangesAsync();
             return new Fixture
             {
-                Connection = connection, Root = root, Accounts = accounts, WorkspaceId = workspaceId, GameId = gameId
+                Connection = connection, Root = root, Accounts = accounts, WorkspaceId = workspaceId, WorkId = workId
             };
         }
 
@@ -149,10 +149,10 @@ public sealed class HiddenTitleDeliveryPostgresTests
                 ["Storage:Mode"] = "local",
                 ["Storage:Root"] = Root,
                 ["Processing:Mode"] = "disabled",
-                ["GameDelivery:RootDomain"] = "games.localhost",
-                ["GameDelivery:Enabled"] = "true",
-                ["GameDelivery:Scheme"] = "http",
-                ["GameDelivery:AppOrigin"] = "http://localhost"
+                ["WorkDelivery:RootDomain"] = "games.localhost",
+                ["WorkDelivery:Enabled"] = "true",
+                ["WorkDelivery:Scheme"] = "http",
+                ["WorkDelivery:AppOrigin"] = "http://localhost"
             };
             var host = new AyrportApiFactory(settings, configure: builder => builder
                 .UseTestSubject(subject)
@@ -166,17 +166,17 @@ public sealed class HiddenTitleDeliveryPostgresTests
         {
             await using var db = new AyrportDbContext(
                 new DbContextOptionsBuilder<AyrportDbContext>().UseNpgsql(Connection).Options);
-            var game = await db.Games.SingleAsync(g => g.Id == GameId);
-            var release = game.ActiveReleaseId!.Value;
-            game.ActiveReleaseId = null;
-            game.IsPublished = false;
+            var work = await db.Works.SingleAsync(g => g.Id == WorkId);
+            var release = work.ActiveReleaseId!.Value;
+            work.ActiveReleaseId = null;
+            work.IsPublished = false;
             await db.SaveChangesAsync();
             return release;
         }
 
         public async Task<(string Host, string Ticket)> LaunchAsync(HttpClient user, bool preview, Guid? release = null)
         {
-            var response = await user.PostAsync($"/api/games/{GameId}/launch" + (preview ? "?preview=true" : "") +
+            var response = await user.PostAsync($"/api/works/{WorkId}/launch" + (preview ? "?preview=true" : "") +
                 (release is { } id ? $"&release={id}" : ""), null);
             Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
             using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -190,7 +190,7 @@ public sealed class HiddenTitleDeliveryPostgresTests
                 await host.DisposeAsync();
             await using var db = new AyrportDbContext(
                 new DbContextOptionsBuilder<AyrportDbContext>().UseNpgsql(Connection).Options);
-            await db.Games.Where(g => g.Id == GameId).ExecuteDeleteAsync();
+            await db.Works.Where(g => g.Id == WorkId).ExecuteDeleteAsync();
             Directory.Delete(Root, recursive: true);
         }
     }

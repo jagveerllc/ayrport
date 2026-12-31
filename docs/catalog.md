@@ -69,7 +69,7 @@ A public collection with nothing left to open isn't listed until then, but its l
 
 ## The same from the API
 
-`GET /api/games` returns a page of visible titles. Use `category` for a single release
+`GET /api/works` returns a page of visible titles. Use `category` for a single release
 category and `label` for an [operator-defined label](labels.md#filter-by-labels). A title
 may appear in more than one category. Deduplicate by ID. Send `nextCursor` back unchanged
 as `cursor` with the same filters. A changed category or ordering starts a new request.

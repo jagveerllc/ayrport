@@ -16,8 +16,8 @@ public sealed partial class CreatorMarketPostgresTests
         var workspace = people.Accounts.Team("works", "owner");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
-        var release = db.GameReleases.Local.Single();
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
+        var release = db.WorkReleases.Local.Single();
         release.ArtifactJson = new ArtifactProfile("listen", ["music"], [], [], []).ToJson();
         await db.SaveChangesAsync();
         await SeedEntryPointAsync(db, release.Id);
@@ -29,17 +29,17 @@ public sealed partial class CreatorMarketPostgresTests
 
         // Simulate existing grants surviving a stricter sample policy. The upstream quote service
         // would still return an offer. No page, listing, or delivery check should use it.
-        var title = db.Games.Local.Single();
+        var title = db.Works.Local.Single();
         title.CreatorSale = true;
         title.CreatorProduct = "ayrport";
         title.CreatorPrice = 300;
         await db.SaveChangesAsync();
         var resource = TitleBinding.Resource(id);
         bought.Add(resource);
-        var path = $"/api/games/{id}";
+        var path = $"/api/works/{id}";
         var detail = await Read(await guest.GetAsync(path));
         Assert.Empty(detail.GetProperty("purchase").GetProperty("url").GetString()!);
-        var card = Assert.Single((await Read(await guest.GetAsync("/api/games"))).GetProperty("items").EnumerateArray());
+        var card = Assert.Single((await Read(await guest.GetAsync("/api/works"))).GetProperty("items").EnumerateArray());
         Assert.Empty(card.GetProperty("purchase").GetProperty("offers").EnumerateArray());
         Assert.Equal(HttpStatusCode.PaymentRequired, (await guest.PostAsync(path + "/launch", null)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await buyer.PostAsync(path + "/launch", null)).StatusCode);

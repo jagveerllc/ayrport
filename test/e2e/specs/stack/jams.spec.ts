@@ -1,8 +1,8 @@
-// A game jam (docs/contracts.md, "Game jams"): an operator announces it, a creator enters the game they made for it, a
+// A work jam (docs/contracts.md, "Work jams"): an operator announces it, a creator enters the work they made for it, a
 // player votes, and everyone sees the result.
 import { expect, test } from '@playwright/test';
 import { Api } from '../../lib/api.ts';
-import { publishingWorkspace, publishPublic, readyGame, unique } from '../../lib/games.ts';
+import { publishingWorkspace, publishPublic, readyWork, unique } from '../../lib/works.ts';
 import { signIn, visitor } from '../../lib/session.ts';
 
 const operator = new Api('demo');
@@ -40,14 +40,14 @@ test('a jam from its announcement to its result', async ({ browser }) => {
   expect(await (await guest.page.request.get(guest.page.url())).text()).not.toContain(texts.theme);
 
   await move(-1, 60, 120);
-  const game = await publishPublic(publisher, await readyGame(publisher, await publishingWorkspace(publisher), 'jam'));
+  const work = await publishPublic(publisher, await readyWork(publisher, await publishingWorkspace(publisher), 'jam'));
   const creator = await signIn(browser, 'publisher', { path: '/artifacts' });
   await creator.page.getByTestId('jam-banner').click();
   const enter = creator.page.getByTestId('jam-enter');
-  await enter.getByLabel('Your game').selectOption(game.title);
+  await enter.getByLabel('Your game').selectOption(work.title);
   await enter.getByRole('button', { name: 'Enter', exact: true }).click();
   await expect(creator.page.getByRole('heading', { name: '1 entry' })).toBeVisible();
-  await expect(creator.page.getByRole('heading', { name: game.title })).toBeVisible();
+  await expect(creator.page.getByRole('heading', { name: work.title })).toBeVisible();
 
   await move(-3, -1, 60);
   await creator.page.reload();

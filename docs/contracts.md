@@ -13,13 +13,13 @@ Common tasks: [make requests with an API key](#api-keys) · [find a route](#api-
 
 ## Ownership and entitlement
 
-- `GameRecord.WorkspaceId` is the sole publishing owner. Mutations read the game first and check
+- `WorkRecord.WorkspaceId` is the sole publishing owner. Mutations read the game first and check
   a path workspace ID only for consistency. Membership and entitlement are checked against that
   stored owner.
-- `GameAccess.CanPublish` needs an active, unexpired owner entitlement and a matching
+- `WorkAccess.CanPublish` needs an active, unexpired owner entitlement and a matching
   Owner/Admin/Member. Viewer cannot publish. `PaidThrough` is exclusive, so equality with current
   time is expired.
-- `GameAccess.CanPlay` requires a validated release that no moderator has hidden, active owner
+- `WorkAccess.CanPlay` requires a validated release that no moderator has hidden, active owner
   entitlement, publication where applicable, and the chosen audience. Team Viewers may play Team
   games. A named-person grant binds a stable subject. Anyone can play a published public or unlisted game,
   subject to the same checks of validation, hiding, entitlement and delivery.
@@ -43,7 +43,7 @@ Common tasks: [make requests with an API key](#api-keys) · [find a route](#api-
   is expired. An answer from Accounts is never cached as a lasting grant, and restoring a
   publishing right never republishes games by itself. The one bounded reuse of a check is a live
   game-services socket: a successful access and room check covers it for at most 5 seconds
-  (`GameRealtimeRelay.MembershipRecheck`), so a lost right, a removal or a hidden title ends it at
+  (`WorkRealtimeRelay.MembershipRecheck`), so a lost right, a removal or a hidden title ends it at
   its first event no more than 5 seconds after the change. Every HTTP request is still checked. Two lists
   of what is public may be older: visitors without an account share the first page of
   [collections](catalog.md#the-same-from-the-api) for 30 seconds, and everybody the sitemap for ten minutes. What they link to is checked
@@ -172,7 +172,7 @@ The [publishing guide](publishing.md#if-the-upload-fails) explains every code:
 - [`retained-quota-exceeded`](publishing.md#retained-quota-exceeded)
 - [`publishing-ended`](publishing.md#publishing-ended)
 - [`upload-expired`](publishing.md#upload-expired)
-- [`game-retired`](publishing.md#game-retired)
+- [`work-retired`](publishing.md#work-retired)
 
 After verification, and before the release is committed, the trusted worker makes a Brotli copy of
 each release file that could shrink: at least 1 KiB and not an already-compressed format (images,
@@ -208,8 +208,8 @@ a moderation action or the loss of publishing rights.
 
 | Route | Who | Answer |
 |---|---|---|
-| `GET /api/workspaces/{id}/games/{gameId}/retention` | Owner, Admin, Member; no publishing right needed | `{builds: {reason: 'publishing-ended' \| 'hidden', since, removeAt} \| null, releases: [{releaseId, inactiveSince, removeAt}]}`, only for periods that are set and while the game has builds; `no-store` |
-| `GET /api/workspaces/{id}/games/{gameId}/releases/{releaseId}/package` | Owner, Admin, Member; also after a lapse and while hidden; never a retired game | The release's validated files as a streamed ZIP (`application/zip`, an attachment, `nosniff`, `Content-Security-Policy: sandbox`, `private, no-store`); 10 a minute per person; 404 otherwise, 503 `package-unavailable` when storage can't be read |
+| `GET /api/workspaces/{id}/works/{workId}/retention` | Owner, Admin, Member; no publishing right needed | `{builds: {reason: 'publishing-ended' \| 'hidden', since, removeAt} \| null, releases: [{releaseId, inactiveSince, removeAt}]}`, only for periods that are set and while the game has builds; `no-store` |
+| `GET /api/workspaces/{id}/works/{workId}/releases/{releaseId}/package` | Owner, Admin, Member; also after a lapse and while hidden; never a retired game | The release's validated files as a streamed ZIP (`application/zip`, an attachment, `nosniff`, `Content-Security-Policy: sandbox`, `private, no-store`); 10 a minute per person; 404 otherwise, 503 `package-unavailable` when storage can't be read |
 
 The package is the editors' export: what the processor accepted, which can be uploaded again. Both
 routes are under `/api`, which game origins never reach. A retention pass runs hourly on one
@@ -255,7 +255,7 @@ access when offered and copied.
   as `?cursor=…` to check older offers, even when the array is empty.
   `GET /api/remixes/{grantId}` reviews a specific offer. Both routes return public
   metadata, permitted components, terms and credit.
-- At `/api/workspaces/{workspaceId}/games/{gameId}/remix`, GET as the owner to review
+- At `/api/workspaces/{workspaceId}/works/{workId}/remix`, GET as the owner to review
   the exact subset and any active offer ID. POST `releaseId`, `digest`, `termsVersion`,
   `terms`, `credit` and `rightsConfirmed: true`. On 409 `remix-changed`, review the current
   release and terms and check for an existing grant before retrying. DELETE with `?grantId={grantId}` to withdraw.
@@ -277,8 +277,8 @@ access when offered and copied.
 
 Each title has at most one editable project. The [multimedia API](artifact-api.md) describes
 capability discovery, optimistic saves, builds, private test leases, submission, activation and
-source recovery. Keep `games` in workspace endpoints. The internal key `game` applies to every
-artifact. A public category is never a permission or a separate data format.
+source recovery. The API calls every title a work, whatever it is. A public category is never a
+permission or a separate data format.
 
 Use the [project schema](../spec/artifacts/project.schema.json). Store each new binary under
 `PUT .../draft/files/{sha256}` before saving a reference. A file can be at most 64 MiB.
@@ -327,43 +327,43 @@ Only a person who may edit the title can ask, in the app. An API key gets 403 `i
 | `GET /api/config` | Anonymous: what the web page needs before it starts. `{app, signIn, account, customization, bugReports, textOnlyBugReports, supportAnswersBugReports, settings}`: the version, where to sign in, the account center's address, the instance's [name, look, links and menus](shared-settings.md), whether somebody takes bug reports, whether to omit screenshots, logs and page details, whether Support answers them, and the features, kinds and limits that are on. Nothing secret |
 | `GET /api/api-keys/current` | The [personal API key](#api-keys)'s workspace ID |
 | `GET /api/workspaces` | The caller's workspaces (`id`, `externalId`, `slug`, `name`, `kind`, `role`, `canPublish`, `paidThrough`, `entitlements`), from Accounts. `externalId` repeats `id`, and `entitlements` is always `included` with no features or limits: the pages every app shares read both |
-| `GET /api/workspaces/{id}/games[?q=&state=&audience=&page=&cursor=&limit=]` | The workspace's titles for its editors, last changed first: `{items, nextCursor, total}`, 50 to a page or up to 100 with `limit`. `total` counts those on all pages. `page` is the number of a page, from 1, and its answer has no `nextCursor`. To read all titles, follow `cursor` instead: a title that is added meanwhile moves no other to another page. `q` finds words in the title and the slug. `state` is `Draft`, `Published`, `Offline` (it [went offline with the plan](workspaces.md#publishing-rights) and can return) or `Hidden` (by a moderator), and `audience` is `Private`, `People`, `Team`, `Unlisted` or `Public` |
-| `POST /api/workspaces/{id}/games` | Create a private title with `title` and an optional `description` and `slug`. Requires publishing access |
-| `GET /api/workspaces/{id}/usage` | Editor-only counts for games, published games, `offlineGames` that went offline with the plan and can return, retained bytes, delivered bytes this UTC month, current limits, paid-through, and `hidden` while a moderator has hidden everything the workspace makes public |
-| `GET\|PUT /api/workspaces/{id}/games/{gameId}` | Studio metadata, audience, [labels](labels.md#label-a-title), the game page's details and its display setting ([below](#game-page-details)) |
+| `GET /api/workspaces/{id}/works[?q=&state=&audience=&page=&cursor=&limit=]` | The workspace's titles for its editors, last changed first: `{items, nextCursor, total}`, 50 to a page or up to 100 with `limit`. `total` counts those on all pages. `page` is the number of a page, from 1, and its answer has no `nextCursor`. To read all titles, follow `cursor` instead: a title that is added meanwhile moves no other to another page. `q` finds words in the title and the slug. `state` is `Draft`, `Published`, `Offline` (it [went offline with the plan](workspaces.md#publishing-rights) and can return) or `Hidden` (by a moderator), and `audience` is `Private`, `People`, `Team`, `Unlisted` or `Public` |
+| `POST /api/workspaces/{id}/works` | Create a private title with `title` and an optional `description` and `slug`. Requires publishing access |
+| `GET /api/workspaces/{id}/usage` | Editor-only counts for games, published games, `offlineWorks` that went offline with the plan and can return, retained bytes, delivered bytes this UTC month, current limits, paid-through, and `hidden` while a moderator has hidden everything the workspace makes public |
+| `GET\|PUT /api/workspaces/{id}/works/{workId}` | Studio metadata, audience, [labels](labels.md#label-a-title), the game page's details and its display setting ([below](#game-page-details)) |
 | `POST .../uploads[?version=]`, `GET .../uploads/{uploadId}` | Bounded ZIP upload, with an optional version label for its release, and processing status |
 | `GET/POST .../media`, `GET/PATCH/DELETE .../media/{mediaId}`, `PUT .../media/order` | [Listing logo and gallery](media.md#api) |
-| `GET /api/games/{gameId}/media/{mediaId}/{rendition}`, `GET .../media/{mediaId}/{rendition}` | WebP bytes (the access of `GET /api/games/{gameId}` for players), or [SVG](media.md#svg-graphics) for the `full` rendition of a drawing. `HEAD` returns the same headers without the bytes. |
+| `GET /api/works/{workId}/media/{mediaId}/{rendition}`, `GET .../media/{mediaId}/{rendition}` | WebP bytes (the access of `GET /api/works/{workId}` for players), or [SVG](media.md#svg-graphics) for the `full` rendition of a drawing. `HEAD` returns the same headers without the bytes. |
 | `GET .../releases`, `PATCH\|DELETE .../releases/{releaseId}`, `PUT .../active-release` | Validated releases (`{id, createdAt, sha256, bytes, version, notes}`), editing the version and notes ([workspaces.md](workspaces.md#release-versions-and-notes)), activation (409 `title-hidden` while a moderator hides the title) and inactive-release cleanup |
 | `GET .../releases/{releaseId}/package`, `GET .../retention` | A release's files as a ZIP for its editors; the retention notice ([above](#retention)) |
 | `GET .../stats[?days=30]` | The game's plays for its editors over the last 1 to 30 UTC days ([below](#plays)) |
 | `GET .../boards`, `PUT\|DELETE .../boards/{board}` | The game's scoreboards for its editors: title, order and format; make a board before the game scores on it, or delete one with its scores ([below](#scoreboards)) |
 | `GET\|PUT .../achievements` | Current achievements and player and preview unlock counts for editors ([below](#achievements)) |
 | `PUT .../publication` | [Publish the reviewed build](#publication) to the chosen audience, or unpublish. Requires an editor. Publishing also requires plan access, available quota and a title that isn't hidden |
-| `POST /api/workspaces/{id}/games/return` | Publishes again every title that [went offline with the plan](workspaces.md#publishing-rights) (`state=Offline` in the list above), until a limit refuses one. Answers `{restored, offline}` |
+| `POST /api/workspaces/{id}/works/return` | Publishes again every title that [went offline with the plan](workspaces.md#publishing-rights) (`state=Offline` in the list above), until a limit refuses one. Answers `{restored, offline}` |
 | `POST .../delete` | Owners and Admins delete the game for good, confirming with its slug as `confirm` ([workspaces.md](workspaces.md#deleting-a-game)) |
 | `GET .../people`, `DELETE .../people/{shareId}` | Named-person play grants, listed and revoked by an opaque id |
 | `GET\|POST .../people/invitations`, `DELETE .../people/invitations/{invitationId}`, `POST .../{invitationId}/renew` | Invitations to play, for an email address (emails the link and answers it, once); withdraw; make an expired one work again |
 | `GET /api/share-invitations`, `POST /api/share-invitations/{invitationId}/accept`, `.../decline`, `.../ask` | Share invitations to the caller's verified email; accept with the link's token (play access), decline, or ask for a new one after it expired |
-| `GET /api/me/shares` | The titles shared with the caller, by title: `{gameId, gameTitle, kind, sharedBy, expiresAt}` each. Only published ones |
+| `GET /api/me/shares` | The titles shared with the caller, by title: `{workId, workTitle, sharedBy, expiresAt}` each. Only published ones |
 | `POST /api/reports` | Routes a `title`, `comment` or `collection` report to Administration when configured for that kind, otherwise to Accounts. The request contains `{kind, id, category, reason?}`. `category` is `spam`, `harassment`, `unsafe`, `illegal`, `copyright`, `impersonation`, `malware` or `other`, and `other` needs a reason, which has up to 1,000 characters. 204; 404 for what the person can't see. See [moderation](workspaces.md#moderation) |
-| `GET /api/games` | Public catalog, 24 a page: `{items, nextCursor}`. Send `nextCursor` back as `cursor` for the next page, with the same filters; it is null on the last one. `sort` is one of the [catalog's orders](#catalog-order-plays-and-likes), `q` [searches](#catalog-search) in up to 100 characters, `label` keeps those with a [label](labels.md#filter-by-labels), `mobile=true` the mobile-friendly ones, and `controller=true` those played with a gamepad. `category` keeps one category, and `following=true` the titles of people and Teams that the person follows. `featured=true` keeps those [chosen for the first page](#the-first-page) |
-| `GET /api/games/{gameId}` | Authorized details with the ready `media`, `labels`, [page details](#game-page-details), `plays` and `likes` as players see them ([live details](#live-details)). Use `?preview=true` for an editor preview |
+| `GET /api/works` | Public catalog, 24 a page: `{items, nextCursor}`. Send `nextCursor` back as `cursor` for the next page, with the same filters; it is null on the last one. `sort` is one of the [catalog's orders](#catalog-order-plays-and-likes), `q` [searches](#catalog-search) in up to 100 characters, `label` keeps those with a [label](labels.md#filter-by-labels), `mobile=true` the mobile-friendly ones, and `controller=true` those played with a gamepad. `category` keeps one category, and `following=true` the titles of people and Teams that the person follows. `featured=true` keeps those [chosen for the first page](#the-first-page) |
+| `GET /api/works/{workId}` | Authorized details with the ready `media`, `labels`, [page details](#game-page-details), `plays` and `likes` as players see them ([live details](#live-details)). Use `?preview=true` for an editor preview |
 | `GET /api/workspaces/{workspaceId}/team-works` | Titles published to the team, including for viewers, the newest first: `{items, nextCursor}`. `q`, `label`, `category`, `mobile` and `controller` filter them as in the catalog |
-| `GET /api/games/{gameId}/similar` | "More like this", with the access of `GET /api/games/{gameId}`: up to 6 other catalog games sharing one of its [labels](labels.md) of the first type that it has, popular this week first, as catalog cards (`[]` for a game without labels) |
-| `PUT\|DELETE /api/games/{gameId}/featured` | When selection is local, an operator chooses a title [for the first page](#the-first-page), or takes it out (204, both idempotent, 404 for other people, 409 `not-featurable`) |
-| `PUT\|DELETE /api/games/{gameId}/like` | A signed-in player likes the game or takes the like back (both idempotent), with the access of `GET /api/games/{gameId}` (404 otherwise, 401 `sign-in-required` signed out; 30 a minute): `{liked, likes}` |
-| `GET /api/games/{gameId}/scores` | The game's published scoreboards for its page, with the access of `GET /api/games/{gameId}`: `[{board, title, order, format, decimals, players, topScore, myScore, myRank, top: [{rank, player, score, mine}]}]` by board name, boards with published scores only; `topScore` is the best by the board's order, `top` its ten best with the `player` as a [profile](#people) (null: [anonymous](#player-names); never player ids), with the caller's own best and rank (ties share a rank; null when they have no score or aren't signed in) and `mine` on their own entry; never preview scores ([below](#scoreboards)) |
-| `GET /api/games/{gameId}/achievements` | The game's achievements for its page, with the access of `GET /api/games/{gameId}`: unlock rates among recent players and the caller's own unlocks; hidden ones only once unlocked ([below](#achievements)) |
+| `GET /api/works/{workId}/similar` | "More like this", with the access of `GET /api/works/{workId}`: up to 6 other catalog games sharing one of its [labels](labels.md) of the first type that it has, popular this week first, as catalog cards (`[]` for a game without labels) |
+| `PUT\|DELETE /api/works/{workId}/featured` | When selection is local, an operator chooses a title [for the first page](#the-first-page), or takes it out (204, both idempotent, 404 for other people, 409 `not-featurable`) |
+| `PUT\|DELETE /api/works/{workId}/like` | A signed-in player likes the game or takes the like back (both idempotent), with the access of `GET /api/works/{workId}` (404 otherwise, 401 `sign-in-required` signed out; 30 a minute): `{liked, likes}` |
+| `GET /api/works/{workId}/scores` | The game's published scoreboards for its page, with the access of `GET /api/works/{workId}`: `[{board, title, order, format, decimals, players, topScore, myScore, myRank, top: [{rank, player, score, mine}]}]` by board name, boards with published scores only; `topScore` is the best by the board's order, `top` its ten best with the `player` as a [profile](#people) (null: [anonymous](#player-names); never player ids), with the caller's own best and rank (ties share a rank; null when they have no score or aren't signed in) and `mine` on their own entry; never preview scores ([below](#scoreboards)) |
+| `GET /api/works/{workId}/achievements` | The game's achievements for its page, with the access of `GET /api/works/{workId}`: unlock rates among recent players and the caller's own unlocks; hidden ones only once unlocked ([below](#achievements)) |
 | `GET\|PUT /api/me/player-name` | Whether games and scoreboards name the signed-in player ([below](#player-names)) |
-| `POST /api/games/{gameId}/launch` | One-use, 60-second fragment ticket for authorized play or publisher preview (`?preview=true`, of a chosen validated release with `&release={releaseId}`) |
-| `POST /api/games/{gameId}/launches/{launchId}/report` | What the player page says about a play: load time, time played, where the player came from, device and script errors ([below](#plays)) |
-| `GET /api/games/{gameId}/saves` | List the signed-in player's own slots for this game |
-| `GET\|PUT\|DELETE /api/games/{gameId}/saves/{slot}` | Read, save (`{data, requestKey?}`) or delete a slot via the app. Create with `If-None-Match: *`, update or delete with the current `If-Match` ETag |
-| `GET /api/me/saves`, `GET /api/me/saves/export[?gameId=]` | Signed-in player's save inventory and JSON export (every save, or one game's), independent of publisher/game access |
-| `GET\|DELETE /api/me/saves/{gameId}/{slot}` | Read or delete the player's own saved slot after access loss; delete requires its current ETag |
-| `DELETE /api/me/saves/{gameId}`, `DELETE /api/me/saves` | Delete every slot of one game, or of every game (idempotent) |
-| `GET /api/me/recent-games` | The signed-in player's recently played games they may still play ([below](#plays)) |
+| `POST /api/works/{workId}/launch` | One-use, 60-second fragment ticket for authorized play or publisher preview (`?preview=true`, of a chosen validated release with `&release={releaseId}`) |
+| `POST /api/works/{workId}/launches/{launchId}/report` | What the player page says about a play: load time, time played, where the player came from, device and script errors ([below](#plays)) |
+| `GET /api/works/{workId}/saves` | List the signed-in player's own slots for this game |
+| `GET\|PUT\|DELETE /api/works/{workId}/saves/{slot}` | Read, save (`{data, requestKey?}`) or delete a slot via the app. Create with `If-None-Match: *`, update or delete with the current `If-Match` ETag |
+| `GET /api/me/saves`, `GET /api/me/saves/export[?workId=]` | Signed-in player's save inventory and JSON export (every save, or one game's), independent of publisher/game access |
+| `GET\|DELETE /api/me/saves/{workId}/{slot}` | Read or delete the player's own saved slot after access loss; delete requires its current ETag |
+| `DELETE /api/me/saves/{workId}`, `DELETE /api/me/saves` | Delete every slot of one game, or of every game (idempotent) |
+| `GET /api/me/recent-works` | The signed-in player's recently played games they may still play ([below](#plays)) |
 | `GET /api/notifications`, `GET .../count`, `POST .../seen`, `POST .../read` | What happened that is about the caller ([below](#notifications)) |
 | `GET /api/jams`, `GET /api/jams/{id}` | Game jams, and one with its entries ([below](#game-jams)) |
 | `POST /api/me/data/delete` | Delete the caller's [player data](#player-data) after they repeat their email address or subject. |
@@ -421,9 +421,9 @@ which the page sends when it opens. `POST /api/notifications/read` with `{ids}` 
 ### Game page details
 
 For a listing edit, send the opaque `stateToken` returned by the studio's
-`GET /api/workspaces/{id}/games/{gameId}` with the title, description and audience in
+`GET /api/workspaces/{id}/works/{workId}` with the title, description and audience in
 `PUT` to the same URL. Use the version the editor saw. Missing, stale and wrong-game
-tokens return 409 `game-conflict` on an otherwise valid request, and one without a title, description
+tokens return 409 `work-conflict` on an otherwise valid request, and one without a title, description
 or audience is a 400. While a moderator hides the title, every edit is refused with 409 `title-hidden`. Preserve unsaved
 edits, read the latest listing and review the audience before retrying. A successful
 save returns the new `stateToken`.
@@ -455,7 +455,7 @@ Players see who made a title as its `maker`, a [profile](#people). The studio vi
 `displayMode`, `suitability`, `contentNotes`, `supportUrl`, `color` and `liveMetadataRevision`, the revision visible to
 players.
 
-Players' game views (`GET /api/games`, `GET /api/games/{gameId}`, `GET /api/me/recent-games`) add
+Players' game views (`GET /api/works`, `GET /api/works/{workId}`, `GET /api/me/recent-works`) add
 `labels`, `inputDevices`, `mobileFriendly`, `displayMode`, `suitability`, `contentNotes`, `color` (null for none), `maker` and
 `releasedAt` (when the active release was made); the game's own page also has `tags`, `controls`, `supportUrl` (null for none) and `release`: the
 active release's `{version, notes}` as its publisher wrote them (plain text, notes with `\n` line breaks;
@@ -463,9 +463,9 @@ null when it has neither). Edits to the active release's version or notes appear
 
 ### Mature themes
 
-`GET /api/games` leaves out titles whose `suitability` is `mature`; `includeMature=true` lists them too.
-Until someone chooses to see such a title, its card and its own page hold only its name, kind and `contentNotes`, with
-`requiresAcknowledgement: true`, and a launch answers 404. `POST /api/games/{gameId}/acknowledge` with
+`GET /api/works` leaves out titles whose `suitability` is `mature`; `includeMature=true` lists them too.
+Until someone chooses to see such a title, its card and its own page hold only its name and `contentNotes`, with
+`requiresAcknowledgement: true`, and a launch answers 404. `POST /api/works/{workId}/acknowledge` with
 `{"contentNotes":"…"}`, the exact notes, records the choice: 204 and a cookie for this browser session and this person,
 or 404 when the notes are other ones now. Changed notes ask again, also for a launch that is
 already open. The choice gives no access and is no check of someone's age.
@@ -475,9 +475,9 @@ embeds never show a mature title.
 
 ### The first page
 
-An [operator](workspaces.md#operators) chooses titles with `PUT /api/games/{gameId}/featured` and takes them out with `DELETE`. Only
+An [operator](workspaces.md#operators) chooses titles with `PUT /api/works/{workId}/featured` and takes them out with `DELETE`. Only
 a public title with a picture, without mature themes and not hidden, can be chosen (409 `not-featurable`).
-`GET /api/games?featured=true` lists the chosen ones that the catalog would show
+`GET /api/works?featured=true` lists the chosen ones that the catalog would show
 anyway. A title's own page has `featured`, `true` or `false`, for operators; it is null for everyone else.
 
 With [delegation enabled](configuration.md#delegating-featured-titles) both write routes disappear and `featured` is
@@ -552,10 +552,10 @@ its three dates: `upcoming` before `startsAt`, `open` before `endsAt`, `voting` 
   catalog's card, and only what the catalog would show now is in it. `mine` says that the caller belongs to its workspace. `votes`
   is null until the jam is over; then the entries with the most votes come first, and until then the order changes every day.
   `enterable` is what the caller can enter while the jam is open.
-- `PUT /api/jams/{id}/entries/{gameId}` enters a game in place of its workspace's earlier entry, for an editor of it. The jam has to be
+- `PUT /api/jams/{id}/entries/{workId}` enters a game in place of its workspace's earlier entry, for an editor of it. The jam has to be
   `open` (409 `jam-phase`), and the game public and added after the jam started (409 `not-enterable`). A jam takes 200 entries (409
   `jam-full`). `DELETE` takes it out at any time, with its votes, for an editor or an operator.
-- `PUT /api/jams/{id}/votes/{gameId}` votes for an entry during `voting` (409 `jam-phase`), and `DELETE` takes the vote back. Each
+- `PUT /api/jams/{id}/votes/{workId}` votes for an entry during `voting` (409 `jam-phase`), and `DELETE` takes the vote back. Each
   signed-in person has 3 votes (409 `no-votes-left`), and none for a game of their own workspaces (409 `own-entry`). Nobody sees who
   voted for what.
 - `POST /api/jams`, `PUT /api/jams/{id}` and `DELETE /api/jams/{id}` are for operators (404 for anyone else), with `{title, theme,
@@ -566,8 +566,8 @@ All of these answer 204 except the reads, `POST` (201) and an operator's `PUT` (
 
 ### Catalog search
 
-Use `GET /api/games?q=harbor` for a catalog search and
-`GET /api/games?category=illustration` to filter by a release category. A work can
+Use `GET /api/works?q=harbor` for a catalog search and
+`GET /api/works?category=illustration` to filter by a release category. A work can
 match multiple categories and appears once per result set. Changing the category or
 ordering requires a new cursor sequence. The response reflects the active release.
 See the [catalog guide](catalog.md#the-same-from-the-api) for related endpoints.
@@ -611,7 +611,7 @@ Unlisted, private and restricted titles never get this preview, even for their p
 ### Publication
 
 An editor publishing through `PUT .../publication` sends the target they reviewed
-on `GET .../games/{gameId}`. Use `metadataRevision` for `revision` and
+on `GET .../works/{workId}`. Use `metadataRevision` for `revision` and
 `liveMetadataRevision` for `liveRevision`. For example:
 
 ```json
@@ -619,7 +619,7 @@ on `GET .../games/{gameId}`. Use `metadataRevision` for `revision` and
 ```
 
 If the target is missing or stale, an otherwise valid publish returns
-409 `game-conflict`. Show the user the current build and audience before
+409 `work-conflict`. Show the user the current build and audience before
 trying again. Studio includes the reviewed `stateToken` in `expected` when publishing
 and taking a title offline. The server checks any supplied target in both directions.
 Older interactive clients may still send `{"published":false}` without a target.
@@ -666,15 +666,15 @@ and the routes below. Relative paths start at `/api/workspaces/{id}` for the sel
 
 | Scope | HTTP operations |
 |---|---|
-| `ayrport.read` | `GET /api/games` (public catalog), `GET team-works`, `GET usage`, `GET games`, `GET games/{gameId}` and its `stats`, `releases` and `uploads/{uploadId}` |
-| `ayrport.read` | Under `games/{gameId}/` use `GET media`, `GET media/{mediaId}`, `GET` or `HEAD media/{mediaId}/{rendition}`, `GET boards` and `GET achievements` |
-| `ayrport.write` | `POST games`, `PUT games/{gameId}`, `POST games/{gameId}/uploads`, `PATCH games/{gameId}/releases/{releaseId}` |
-| `ayrport.write` | [Upload a ZIP in parts](publishing.md#upload-a-zip-in-parts) with `POST games/{gameId}/upload-parts` and `POST games/{gameId}/upload-parts/complete` |
-| `ayrport.write` | Under `games/{gameId}/` use `POST media`, `PATCH` or `DELETE media/{mediaId}`, `PUT media/order`, `PUT boards/{board}` and `PUT achievements` |
-| `ayrport.read` | `GET games/{gameId}/gamelets` and `POST /api/games/{gameId}/gamelets/{gameletId}/launch` in editor preview mode |
-| `ayrport.write` | `POST games/{gameId}/gamelets` and `POST games/{gameId}/gamelets/{gameletId}/revisions` |
-| `ayrport.write` and `ayrport.publish` | `PUT games/{gameId}/gamelets/{gameletId}/publication` |
-| `ayrport.publish` | `PUT games/{gameId}/active-release` and `PUT games/{gameId}/publication` |
+| `ayrport.read` | `GET /api/works` (public catalog), `GET team-works`, `GET usage`, `GET works`, `GET works/{workId}` and its `stats`, `releases` and `uploads/{uploadId}` |
+| `ayrport.read` | Under `works/{workId}/` use `GET media`, `GET media/{mediaId}`, `GET` or `HEAD media/{mediaId}/{rendition}`, `GET boards` and `GET achievements` |
+| `ayrport.write` | `POST works`, `PUT works/{workId}`, `POST works/{workId}/uploads`, `PATCH works/{workId}/releases/{releaseId}` |
+| `ayrport.write` | [Upload a ZIP in parts](publishing.md#upload-a-zip-in-parts) with `POST works/{workId}/upload-parts` and `POST works/{workId}/upload-parts/complete` |
+| `ayrport.write` | Under `works/{workId}/` use `POST media`, `PATCH` or `DELETE media/{mediaId}`, `PUT media/order`, `PUT boards/{board}` and `PUT achievements` |
+| `ayrport.read` | `GET works/{workId}/previews` and `POST /api/works/{workId}/previews/{previewId}/launch` in editor preview mode |
+| `ayrport.write` | `POST works/{workId}/previews` and `POST works/{workId}/previews/{previewId}/revisions` |
+| `ayrport.write` and `ayrport.publish` | `PUT works/{workId}/previews/{previewId}/publication` |
+| `ayrport.publish` | `PUT works/{workId}/active-release` and `PUT works/{workId}/publication` |
 | `ayrport.read` | `GET /api/collections`, `GET /api/collections/{id}` and `GET` or `HEAD` of its cover, with a key of a Personal workspace |
 | `ayrport.write` | `PUT /api/collections/{id}`, and `PUT` or `DELETE` at its `/cover`, for a private collection, with a key of a Personal workspace. A shared one also needs `ayrport.publish` |
 
@@ -688,7 +688,7 @@ editing its active release requires both Write and Publish. That includes edits 
 published game. A key without a scope it needs gets `403 insufficient-scope`.
 Use Studio to delete boards. `PUT achievements` replaces the whole list. To preserve
 concurrent edits, read the game's `stateToken` before reading the current list, then pass it
-alongside `achievements` in the PUT body. A stale token returns 409 `game-conflict`.
+alongside `achievements` in the PUT body. A stale token returns 409 `work-conflict`.
 
 Supply the game's current
 `stateToken` for edits and activation. Include the [reviewed target](#publication) when
@@ -710,7 +710,7 @@ immediately. A title change also updates the listing's metadata revision.
 - `format`: how the integer scores read: `integer` (12,345), `time` (milliseconds: 1:23.456) or `decimal`
   (the score over 10^`decimals`: 12.34), with `decimals` 1 to 4 for `decimal` and 0 otherwise.
 
-- `GET /api/workspaces/{id}/games/{gameId}/boards` (editors: Owners, Admins and Members; anyone else 404) answers
+- `GET /api/workspaces/{id}/works/{workId}/boards` (editors: Owners, Admins and Members; anyone else 404) answers
   `[{board, title, order, format, decimals, players, previewPlayers, createdAt}]` by key.
 - `PUT .../boards/{board}` with `{title?, order, format, decimals?}` sets a board's settings, making it if it is
   new, and answers it as listed; 409 `board-limit` for a 33rd board.
@@ -742,15 +742,15 @@ private-use characters or runs of spaces); `hidden` keeps it off the game page u
 unlocks it. Editors' changes take effect immediately for previews and players. Preview
 unlocks stay separate from player unlocks.
 
-- `GET /api/workspaces/{id}/games/{gameId}/achievements` returns `{achievements}` to editors.
+- `GET /api/workspaces/{id}/works/{workId}/achievements` returns `{achievements}` to editors.
   Each entry contains `{id, name, description, hidden, players, previewPlayers}` in studio
   order, with separate counts for player and preview unlocks. Other callers get 404.
 - `PUT .../achievements {achievements: [{id, name, description?, hidden?}]}` replaces the list,
   in that order (`[]` removes them all), and answers as `GET`. A change is a new metadata
   revision. 403 `publisher-role-required` for Viewers, 402
-  `publishing-plan-required` while the workspace may not publish, 409 `game-conflict` when the
+  `publishing-plan-required` while the workspace may not publish, 409 `work-conflict` when the
   game changed meanwhile. Unlocks of a removed achievement stay, and count again if it comes back.
-- `GET /api/games/{gameId}/achievements` (the access of `GET /api/games/{gameId}`, else 404
+- `GET /api/works/{workId}/achievements` (the access of `GET /api/works/{workId}`, else 404
   `not-found`) answers `{total, unlocked, players, windowDays, hiddenLocked, achievements: [{id,
   name, description, hidden, rate, unlockedAt}]}` from the list players get. `rate` is the share
   of the game's distinct signed-in players in the last `windowDays` (30) UTC days who have
@@ -770,7 +770,7 @@ the distinct signed-in players, and for 31 days which players those were, as a S
 subject (never the subject), so a window's distinct players can be counted; after that only the
 day's numbers remain. Anonymous plays count without a player.
 
-- `GET /api/workspaces/{id}/games/{gameId}/stats[?days=n]` (editors: Owners, Admins and Members;
+- `GET /api/workspaces/{id}/works/{workId}/stats[?days=n]` (editors: Owners, Admins and Members;
   `n` from 1 to 30, default 30; anyone else 404) answers `{days, daily, plays, signedInPlays, players,
   returningPlayers, allTimePlays, loadTime, playTime, sources, devices, releases, errors}`:
   - `daily` is `[{day, plays, signedInPlays, players}]`, one entry per day oldest first, today (UTC) last, zeros included.
@@ -785,7 +785,7 @@ day's numbers remain. Anonymous plays count without a player.
 - Explore and its daily challenge include [free samples](creator-marketplace.md) from paid titles. A paid title's details, its pictures and its price
   ([`purchase`](workspaces.md#paid-titles)) are for everyone who may see the title. Unlisted artwork is private, even when the
   caller may read the title.
-- `POST /api/games/{gameId}/launches/{launchId}/report` is what the player page says about a play, when the game calls
+- `POST /api/works/{workId}/launches/{launchId}/report` is what the player page says about a play, when the game calls
   `Ayrport.game.ready()`, when the page is put away, and at the end. Its body is at most 32 KiB.
   - `source` is how the player came to the title: `here`, `explore`, `embed` (the card on another site), `link` (its address
     alone), or the host of the site that linked to it. `device` is `phone`, `tablet` or `computer`. The first of each counts.
@@ -798,9 +798,9 @@ day's numbers remain. Anonymous plays count without a player.
   answer is 204 whether it counted or not. The launch id is the one in the launch's `contentOrigin` (`g-l<launch id>.`).
   Ayrport keeps a row for each play with these facts and without who played, and deletes it after 31 days.
 
-- `GET /api/me/recent-games` answers the signed-in player's last 12 games, newest first, as
+- `GET /api/me/recent-works` answers the signed-in player's last 12 games, newest first, as
   `[{game: {id, slug, title, description, media, ...}, lastPlayedAt}]` (the catalog's card), keeping
-  only games `GET /api/games/{gameId}` would still show them. A game leaves the list 180 days
+  only games `GET /api/works/{workId}` would still show them. A game leaves the list 180 days
   after its last play.
 
 Deleting a player's data removes their recently played games and their place in the daily
@@ -808,7 +808,7 @@ players; the days' counts stay.
 
 ### Catalog order, plays and likes
 
-`GET /api/games?sort=` orders the catalog, each order newest first on a tie (by first
+`GET /api/works?sort=` orders the catalog, each order newest first on a tie (by first
 publication), then by id:
 
 - `popular` (the default): played most this week, that is the last seven UTC days with today: the
@@ -831,9 +831,9 @@ the player, keyed by their subject.
 
 - **Saves** stay listable, readable, exportable and deletable at `/api/me/saves` whatever
   happened to their games: unpublished, hidden, retired, or their publisher's right ended.
-  The export is one JSON document, `{exportedAt, saves: [{gameId, gameTitle, slot, revision,
+  The export is one JSON document, `{exportedAt, saves: [{workId, workTitle, slot, revision,
   updatedAt, data}]}`, read from the database row by row and sent once it is complete;
-  `?gameId=` narrows it to one game. Deleting a game's saves, or
+  `?workId=` narrows it to one game. Deleting a game's saves, or
   all of them, also forgets their recorded save requests, so a retried write can't replay a
   result for a save that is gone.
 - **Deleting my data** (`POST /api/me/data/delete {confirm}`, `confirm` being the caller's email
@@ -863,16 +863,16 @@ the player, keyed by their subject.
 
 ## Game host and bridge
 
-Each launch gets its own content host, `g-l<32-hex launch id>.<GameDelivery:RootDomain>`,
+Each launch gets its own content host, `g-l<32-hex launch id>.<WorkDelivery:RootDomain>`,
 so storage, service workers and Ayrport's own host-only cookies never carry over between games or
 launches. A game's script can still set a cookie with `Domain=<RootDomain>`, which every later launch
 of any game on that domain receives, unless the root domain is on the Public Suffix List
 ([self-hosting](self-hosting.md#game-delivery)). Its bootstrap
 exchanges the fragment ticket for a host-only, HttpOnly cookie at path `/` and removes the fragment
-before loading `index.html`. HTTPS uses `__Host-ayrport-game` with `Secure`, `SameSite=None` and
+before loading `index.html`. HTTPS uses `__Host-ayrport-work` with `Secure`, `SameSite=None` and
 `Partitioned`, on the app's site or not: a game domain under the app's domain becomes a site of its own
 once it is on the Public Suffix List, and browsers pick up the list at different times. On HTTP in
-Development, including default Compose, the cookie is `ayrport-game`, with the same attributes on
+Development, including default Compose, the cookie is `ayrport-work`, with the same attributes on
 `*.localhost` and `SameSite=Lax` elsewhere.
 
 The OIDC token stays on the app origin. For every protected file request, including HEAD and
@@ -943,7 +943,7 @@ of what was sent by that much for each server.
 The JS/Godot bridge uses versioned `postMessage` requests with exact origin, frame source, nonce,
 method and payload checks. The trusted parent performs save API calls with its own app-origin
 bearer. Cloud saving is opt-in: uploading a Godot export does not sync `user://` automatically.
-Saves are bounded JSON in PostgreSQL, keyed by `(gameId, subject, slot)` with 1 MiB per slot and
+Saves are bounded JSON in PostgreSQL, keyed by `(workId, subject, slot)` with 1 MiB per slot and
 10 slots per game/player. `If-None-Match: *` creates, a quoted ETag in `If-Match` overwrites or
 deletes, and stale revisions fail. Creating an occupied slot returns `412` `save-conflict` even
 when all ten slots are full, so the game can reload the slot and merge changes. An eleventh
@@ -969,7 +969,7 @@ game-side integration.
 ## Game services
 
 The bridge gives a game saves, preferences, scores, leaderboards, achievements and multiplayer
-through the trusted player host. The app-authenticated `/api/games/{gameId}/services` RPC and single-use-ticket
+through the trusted player host. The app-authenticated `/api/works/{workId}/services` RPC and single-use-ticket
 WebSocket endpoint preserve game/subject isolation. The game never receives account tokens.
 Publisher previews have their own scores, achievement unlocks and rooms. Saves and preferences follow
 the same player across previews and published releases.
@@ -983,7 +983,7 @@ checks as requests, passes progress on only while it rises and before ready, and
 `errorType`, `file`, `line` and `column` when a script fails, for the [statistics](#plays).
 
 Preferences use the `loadPreferences` and `updatePreferences` RPC methods and the
-`canPreferences` capability. A separate `GamePreferences` table keys a bounded flat
+`canPreferences` capability. A separate `WorkPreferences` table keys a bounded flat
 object by game and authenticated subject; releases and publisher preview share it
 ([limits](game-services.md#player-preferences)). The host and API recheck identity and
 access; preference keys never select a game or user. A guest's settings (`canPreferencesLocally`)
@@ -1018,15 +1018,15 @@ is drawn as in `random`.
 | `experimental` | Up to five times as much for a new title, down to about 2.5 times after 14 days, and less the higher the score |
 | `personalized` | Grows with the square of how well the title suits the person, and a little with the score. It suits them when its labels are those of titles they liked, saved, played or won, rare labels counting more, and when they follow its maker. Titles they know already get no advantage. The same as `trending` for a guest and until the titles they know and the makers they follow are three together |
 
-`PUT /api/explore/seen/{cardId}` marks a card as seen by the signed-in person (204; 90 a minute). The ID is its `gameletId`, or its
-`gameId` if that is null. The web app sends it after a second on screen, and only for people who leave out what they've seen.
+`PUT /api/explore/seen/{cardId}` marks a card as seen by the signed-in person (204; 90 a minute). The ID is its `previewId`, or its
+`workId` if that is null. The web app sends it after a second on screen, and only for people who leave out what they've seen.
 It is kept for 180 days. `DELETE /api/explore/seen` forgets all of the person's (204).
 
-A card identifies one approved release-specific preview slot. The `gameletId` identifies
+A card identifies one approved release-specific preview slot. The `previewId` identifies
 the slot and `revisionId` identifies what was approved. Resolve the launch again on each
 open. Only challenges report progress. Acknowledgement and access rules still apply.
 
-`GET /api/games/{gameId}/gamelets` lists direct preview cards for a public title. Use
+`GET /api/works/{workId}/previews` lists direct preview cards for a public title. Use
 the canonical `/artifacts/{id}` for the full title.
 
 `GET /api/explore/daily` returns `{day,challenge}`: the UTC date, and the one gamelet that everybody gets on that day, or
@@ -1044,12 +1044,12 @@ executable HTML. Use the game's own `/like` endpoint and its discussion to inter
 
 ### Gamelet publishing
 
-Relative to `/api/workspaces/{workspaceId}/games/{gameId}/gamelets`. Use the Studio session or
+Relative to `/api/workspaces/{workspaceId}/works/{workId}/previews`. Use the Studio session or
 a [personal API key](#api-keys) for that workspace. The caller must be an editor.
 
 | Operation | Request | Response |
 |---|---|---|
-| Read | GET the collection | 200 with `{limit,items,releaseId,declarations}` for the active validated release. Each item has id, gameId, slug, stateToken, activeRevisionId and revisions (newest first) |
+| Read | GET the collection | 200 with `{limit,items,releaseId,declarations}` for the active validated release. Each item has id, workId, slug, stateToken, activeRevisionId and revisions (newest first) |
 | Write | POST the collection with `{entry:"project",slug,releaseId}` | 201 with the saved item, private until enabled |
 | Write | POST `/{id}/revisions` with `{entry:"project",stateToken,releaseId}` | 201 with the updated item for the existing slug |
 | Write and Publish | PUT `/{id}/publication` with `{stateToken,revisionId}` | 200 with the updated item. An explicit null revision disables the gamelet |
@@ -1062,7 +1062,7 @@ records, of the preview's folder and of the files it [shares](gamelets.md#share-
 Recheck availability before serving, replacing or withdrawing a slot. See
 [paid activation](paid-artifacts.md#configuration-and-activation).
 
-- 409 `gamelet-limit` after 20 gamelets including drafts. 409 `gamelet-conflict` for stale state,
+- 409 `preview-limit` after 20 gamelets including drafts. 409 `preview-conflict` for stale state,
   a changed release, a conflicting slug or enabling without a published Public parent.
 
 ### Story excerpts
@@ -1072,7 +1072,7 @@ A story uses a `continue` preview. The permitted route comes from the verified d
 
 ### Playing a gamelet
 
-The Ayrport player calls `POST /api/games/{gameId}/gamelets/{gameletId}/launch` with
+The Ayrport player calls `POST /api/works/{workId}/previews/{previewId}/launch` with
 `{revisionId,preview:false}` for a public, active revision. An editor may set `preview:true`
 for a draft, including with a Read key for that workspace. The response carries `launchId`,
 `embedUrl`, `contentOrigin`, `bridgeNonce`, `expiresAt`, `canSave`, `entry`, `slug`, `releaseId` and
@@ -1123,12 +1123,12 @@ page suspends that clock and delays automatic navigation. Replaying or leaving t
 cancels the old clock. Guest play and Studio previews never record progress.
 
 For a win with `canSave:true`, the signed-in player sends `{"outcome":"won"}` to
-`POST /api/games/{gameId}/gamelets/{gameletId}/launches/{launchId}/complete`. The response
-carries `gameId`, `gameletId`, `completed`, `firstWin` and `achievementId` (only a newly granted
+`POST /api/works/{workId}/previews/{previewId}/launches/{launchId}/complete`. The response
+carries `workId`, `previewId`, `completed`, `firstWin` and `achievementId` (only a newly granted
 award, otherwise null). Only the player who received that revision can record progress while
 it remains active. Wins are client-reported. The server selects any award from the published
 revision and parent definitions. A repeat win never grants another award for that challenge.
-`GET /api/games/{gameId}/gamelets/progress` returns `{gameId,completedIds,total}` across active
+`GET /api/works/{workId}/previews/progress` returns `{workId,completedIds,total}` across active
 challenges for the signed-in player. Guests, previews and API keys cannot record wins.
 
 ### Winning a gamelet from the full game
@@ -1140,7 +1140,7 @@ slug. The host checks the frame, origin, message shape and nonce. This event has
 Explore uses the separate `ayrport.gamelet.v1` protocol above.
 
 For a signed-in player, the trusted host sends `{"outcome":"won"}` to
-`POST /api/games/{gameId}/launches/{launchId}/gamelets/{slug}/complete` using the ordinary
+`POST /api/works/{workId}/launches/{launchId}/previews/{slug}/complete` using the ordinary
 game launch ID. The response has the same fields as a win from Explore. Both entry points share
 one completion per player and gamelet, including the one-time award. The server requires the
 same player and a live, redeemed, non-preview session that was served the full, metered

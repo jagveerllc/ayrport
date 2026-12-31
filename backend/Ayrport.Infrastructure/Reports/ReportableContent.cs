@@ -19,7 +19,7 @@ namespace Ayrport.Infrastructure.Reports;
 /// A preview is reported and hidden with the title. No draft or executable is needed for that decision.
 /// </summary>
 public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory people, ICollectionStore collections,
-    GameReadService reads, IGameMediaRepository media, IGameMediaStorage storage, AppInstance app, TimeProvider clock,
+    WorkReadService reads, IWorkMediaRepository media, IWorkMediaStorage storage, AppInstance app, TimeProvider clock,
     IPlayerAdmission? admission = null) : IReportableContent
 {
     private const int MaxPictures = 4;
@@ -49,10 +49,10 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
         if (!Guid.TryParseExact(decision.ItemId, "D", out var id)) return;
         switch (decision.Kind)
         {
-            case TitleKind when await db.Games.FindAsync([id], ct) is { } title:
+            case TitleKind when await db.Works.FindAsync([id], ct) is { } title:
                 (title.HiddenAt, title.UpdatedAt) = (hiddenAt, clock.GetUtcNow());
                 break;
-            case CommentKind when await db.Set<GameComment>().SingleOrDefaultAsync(c => c.Id == id, ct) is { } comment:
+            case CommentKind when await db.Set<WorkComment>().SingleOrDefaultAsync(c => c.Id == id, ct) is { } comment:
                 comment.HiddenAt = hiddenAt;
                 break;
             case CollectionKind when await db.Set<ExhibitionRecord>().FindAsync([id], ct) is { } collection:
@@ -63,34 +63,34 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
 
     private async Task<ReportedItem?> CopyTitleAsync(Guid id, string reporter, CancellationToken ct)
     {
-        if ((await reads.ReadNoticeAsync(id, reporter, ct)).Game is not
+        if ((await reads.ReadNoticeAsync(id, reporter, ct)).Work is not
             { Artifact: not null } title) return null;
         // Retirement removes the acceptance. Keep only the source references alongside the public credit in the case.
-        var row = await db.Games.AsNoTracking().Where(g => g.Id == id && g.RetiredAt == null &&
+        var row = await db.Works.AsNoTracking().Where(g => g.Id == id && g.RetiredAt == null &&
                 g.HiddenAt == null && g.IsPublished && g.Audience == title.Access.Audience)
             .Select(g => new
             {
                 g.ActiveReleaseId, g.LiveMetadataRevision,
-                Source = db.RemixCopies.Where(c => c.GameId == g.Id)
-                    .Select(c => new { c.SourceGameId, c.ReleaseId }).SingleOrDefault()
+                Source = db.RemixCopies.Where(c => c.WorkId == g.Id)
+                    .Select(c => new { c.SourceWorkId, c.ReleaseId }).SingleOrDefault()
             }).SingleOrDefaultAsync(ct);
         if (row?.ActiveReleaseId is not { } active) return null;
-        var release = await db.GameReleases.AsNoTracking()
-            .Where(r => r.Id == active && r.GameId == id && r.IsValidated && r.ArtifactJson != null)
+        var release = await db.WorkReleases.AsNoTracking()
+            .Where(r => r.Id == active && r.WorkId == id && r.IsValidated && r.ArtifactJson != null)
             .Select(r => new { r.Version, r.Notes }).SingleOrDefaultAsync(ct);
         if (release is null) return null;
         var credit = row.Source is { } source
-            ? $"Remix of title {source.SourceGameId}, release {source.ReleaseId}.\nOriginal creator · {title.RemixCredit}"
+            ? $"Remix of title {source.SourceWorkId}, release {source.ReleaseId}.\nOriginal creator · {title.RemixCredit}"
             : null;
         // A report can precede a content notice or purchase. Capture references, live listing metadata and the
         // first pictures of its page only, never the manifest, source, playable files, a picture that isn't live,
         // or pending preview descriptions.
         var approved = (await ArtifactEvidence.ApprovedAsync(db, [active], ct))[active].ToArray();
         var pictures = await PicturesAsync(id, ct);
-        if (!await db.Games.AnyAsync(g => g.Id == id && g.ActiveReleaseId == active && g.IsPublished &&
+        if (!await db.Works.AnyAsync(g => g.Id == id && g.ActiveReleaseId == active && g.IsPublished &&
                 g.LiveMetadataRevision == row.LiveMetadataRevision && g.Audience == title.Access.Audience &&
-                g.HiddenAt == null && g.RetiredAt == null && db.GameReleases.Any(r =>
-                    r.Id == active && r.GameId == id && r.IsValidated && r.ArtifactJson != null), ct)) return null;
+                g.HiddenAt == null && g.RetiredAt == null && db.WorkReleases.Any(r =>
+                    r.Id == active && r.WorkId == id && r.IsValidated && r.ArtifactJson != null), ct)) return null;
         return new ReportedItem(TitleKind, id.ToString(),
             Version([active, row.LiveMetadataRevision, .. approved.Select(s => $"{s.Revision:D}/{s.Digest}")]),
             PageAddresses.Title(app, id))
@@ -111,12 +111,12 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
     {
         var shown = DiscussionStore.By(db, await people.SeenByAsync(reporter, ct));
         if (await shown.SingleOrDefaultAsync(c => c.Id == id, ct) is not { AuthorSubject: { } author } comment ||
-            (await reads.ReadNoticeAsync(comment.GameId, reporter, ct)).Game is not
+            (await reads.ReadNoticeAsync(comment.WorkId, reporter, ct)).Work is not
                 { Artifact: not null } title) return null;
-        var parent = await shown.Where(c => c.GameId == comment.GameId && c.Id == comment.ReplyToId)
+        var parent = await shown.Where(c => c.WorkId == comment.WorkId && c.Id == comment.ReplyToId)
             .Select(c => c.Body).SingleOrDefaultAsync(ct);
         return new ReportedItem(CommentKind, id.ToString(), "1",
-            PageAddresses.Title(app, comment.GameId))
+            PageAddresses.Title(app, comment.WorkId))
         {
             Author = new ReportedAuthor(Sub: author),
             Text = comment.Body,
@@ -142,7 +142,7 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
         if (!storage.CanRead) return [];
         var shown = (await media.ListLiveAsync([title], ct)).GetValueOrDefault(title) ?? [];
         var pictures = new List<ReportedImage>();
-        foreach (var picture in shown.Where(m => m.Status == GameMediaStatus.Ready && m.Renditions.Any(r => r.Name == "preview"))
+        foreach (var picture in shown.Where(m => m.Status == WorkMediaStatus.Ready && m.Renditions.Any(r => r.Name == "preview"))
                      .Take(MaxPictures))
             pictures.Add(await PictureAsync(picture.Id, ct));
         return pictures;

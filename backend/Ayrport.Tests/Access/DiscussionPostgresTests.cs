@@ -22,13 +22,13 @@ public sealed class DiscussionPostgresTests
                 if (clock is not null) builder.ConfigureTestServices(services => services.AddSingleton(clock));
             }));
 
-    private static async Task<(string Path, Guid Game, string Workspace)> Seed(TeamPeople people)
+    private static async Task<(string Path, Guid Work, string Workspace)> Seed(TeamPeople people)
     {
-        var workspace = await PlayableGames.PersonalAsync(people.As("publisher"));
+        var workspace = await PlayableWorks.PersonalAsync(people.As("publisher"));
         await using var db = people.Db();
         people.Accounts.Publish(workspace);
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
-        return ($"/api/games/{game}/comments", game, workspace);
+        var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
+        return ($"/api/works/{work}/comments", work, workspace);
     }
 
     private static async Task<CommentView> Post(HttpClient client, string path, string text, Guid? replyTo = null)
@@ -58,10 +58,10 @@ public sealed class DiscussionPostgresTests
     }
 
     [PostgresFact]
-    public async Task A_shared_thread_has_handles_keyset_pages_and_likes_with_no_cross_game_reads()
+    public async Task A_shared_thread_has_handles_keyset_pages_and_likes_with_no_cross_work_reads()
     {
         await using var people = await People();
-        var (path, game, workspace) = await Seed(people);
+        var (path, work, workspace) = await Seed(people);
         var alice = people.As("secret-1", "alice@example.org", name: "Private Alice");
         var bob = people.As("secret-2", "bob@example.org");
         var guest = people.Anonymous();
@@ -92,16 +92,16 @@ public sealed class DiscussionPostgresTests
         Assert.DoesNotContain("alice@example.org", await guest.GetStringAsync(thread));
         Assert.Equal(HttpStatusCode.OK, (await bob.DeleteAsync(votes)).StatusCode);
         await using var db = people.Db();
-        var other = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
-        var another = $"/api/games/{other}/comments";
+        var other = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
+        var another = $"/api/works/{other}/comments";
         Assert.Equal(HttpStatusCode.NotFound, (await bob.PutAsync(another + "/" + nested.Id + "/like", null)).StatusCode);
         await TeamPeople.AssertProblemAsync(await bob.PostAsJsonAsync(another,
             new { text = "Cross game", clientRequestId = Guid.NewGuid(), replyToId = reply.Id }),
             HttpStatusCode.NotFound, "not-found");
-        var totals = await new DiscussionStore(db, db.People(), TimeProvider.System).GetAsync([game, game, other], null, default);
-        Assert.Equal(4, totals[game].Comments);
+        var totals = await new DiscussionStore(db, db.People(), TimeProvider.System).GetAsync([work, work, other], null, default);
+        Assert.Equal(4, totals[work].Comments);
         Assert.Equal(0, totals[other].Comments);
-        await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(q => q.SetProperty(g => g.Audience, GameAudience.Team));
+        await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(q => q.SetProperty(g => g.Audience, WorkAudience.Team));
         Assert.Equal(HttpStatusCode.NotFound, (await people.As("publisher").GetAsync(path)).StatusCode);
     }
 
@@ -174,7 +174,7 @@ public sealed class DiscussionPostgresTests
         Assert.Equal(HttpStatusCode.OK, (await a.PostAsJsonAsync("/api/me/data/delete", new { confirm = "alice@example.org" })).StatusCode);
         await using var db = people.Db();
         Assert.Empty(await db.Set<CommentLike>().ToListAsync());
-        Assert.False(await db.Set<GameComment>().AnyAsync(c => c.AuthorSubject == "alice" || c.Body == "One"));
+        Assert.False(await db.Set<WorkComment>().AnyAsync(c => c.AuthorSubject == "alice" || c.Body == "One"));
         var page = (await bob.GetFromJsonAsync<CommentPage>(path))!;
         Assert.Equal(1, page.Comments);
         Assert.Equal("withdrawn", Assert.Single(page.Items).State);

@@ -6,16 +6,16 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideTestInstance } from '@/core/instance.testing';
 import { packageGuideUrl } from './package-guide';
-import { StudioBuildUploadComponent, type GameUpload } from './studio-build-upload';
+import { StudioBuildUploadComponent, type WorkUpload } from './studio-build-upload';
 
-const base = '/api/workspaces/ws_1/games/g-1';
+const base = '/api/workspaces/ws_1/works/g-1';
 const resumeKey = 'ayrport.pendingUpload.ws_1.g-1';
 const uploadId = '0f0e0d0c-0b0a-4909-8807-060504030201';
 
-function upload(overrides: Partial<GameUpload> = {}): GameUpload {
+function upload(overrides: Partial<WorkUpload> = {}): WorkUpload {
   return {
     id: uploadId,
-    gameId: 'g-1',
+    workId: 'g-1',
     status: 'Processing',
     archiveBytes: 1024,
     releaseId: null,
@@ -50,7 +50,7 @@ describe('StudioBuildUploadComponent', () => {
     fixture.componentRef.setInput('base', base);
     fixture.componentRef.setInput('resumeKey', resumeKey);
     fixture.componentRef.setInput('canPublish', canPublish);
-    const validated: GameUpload[] = [];
+    const validated: WorkUpload[] = [];
     fixture.componentInstance.validated.subscribe((value) => validated.push(value));
     fixture.detectChanges();
     return {
@@ -62,7 +62,7 @@ describe('StudioBuildUploadComponent', () => {
   }
 
   function choose(element: HTMLElement, file: File): void {
-    const input = element.querySelector<HTMLInputElement>('#game-zip')!;
+    const input = element.querySelector<HTMLInputElement>('#work-zip')!;
     Object.defineProperty(input, 'files', { value: [file] });
     input.dispatchEvent(new Event('change'));
   }
@@ -112,7 +112,7 @@ describe('StudioBuildUploadComponent', () => {
     choose(element, new File([new Uint8Array(10)], 'game.zip', { type: 'application/zip' }));
     const version = element.querySelector<HTMLInputElement>('#build-version')!;
     expect(version.maxLength).toBe(40);
-    const emptied = vi.spyOn(element.querySelector<HTMLInputElement>('#game-zip')!, 'value', 'set');
+    const emptied = vi.spyOn(element.querySelector<HTMLInputElement>('#work-zip')!, 'value', 'set');
     version.value = ' 1.2.0 beta ';
     version.dispatchEvent(new Event('input'));
     fixture.detectChanges();

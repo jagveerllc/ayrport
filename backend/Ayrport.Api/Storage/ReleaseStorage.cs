@@ -5,7 +5,7 @@ namespace Ayrport.Api.Storage;
 
 /// <summary>
 /// The validated files of a release, for the people who make it: their export, and what an assistant reads for them.
-/// Whoever asks has checked the access first. Players get files from the game's own origin only.
+/// Whoever asks has checked the access first. Players get files from the work's own origin only.
 /// </summary>
 public sealed class ReleaseStorage(IOptions<StorageOptions> storage, IServiceProvider services, IHostEnvironment environment)
 {
@@ -21,7 +21,7 @@ public sealed class ReleaseStorage(IOptions<StorageOptions> storage, IServicePro
         if (Local is not { } local)
         {
             var bucket = services.GetRequiredService<IProcessingStorage>();
-            await bucket.DownloadAsync(bucket.ReleaseBucket, GcsGameStorage.ReleaseKey(releaseId, path), destination, ct);
+            await bucket.DownloadAsync(bucket.ReleaseBucket, GcsWorkStorage.ReleaseKey(releaseId, path), destination, ct);
             return;
         }
         await using var file = new FileStream(LocalPath(local, releaseId, path), FileMode.Open, FileAccess.Read, FileShare.Read,

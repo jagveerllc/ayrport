@@ -22,9 +22,9 @@ public sealed class ConnectorProjectTests : ConnectorWorkshop
             .GetProperty("titleId").GetGuid();
         await DbAsync(db => db.Database.ExecuteSqlAsync($"""
             -- A draft can still point to a version that retention has removed.
-            UPDATE "WorkDrafts" SET "ReleaseId" = {Guid.NewGuid()} WHERE "GameId" = {titleId};
-            INSERT INTO "ReleaseRevisions" ("GameId", "Revision") VALUES ({titleId}, 1)
-            ON CONFLICT ("GameId") DO UPDATE SET "Revision" = "ReleaseRevisions"."Revision" + 1
+            UPDATE "WorkDrafts" SET "ReleaseId" = {Guid.NewGuid()} WHERE "WorkId" = {titleId};
+            INSERT INTO "ReleaseRevisions" ("WorkId", "Revision") VALUES ({titleId}, 1)
+            ON CONFLICT ("WorkId") DO UPDATE SET "Revision" = "ReleaseRevisions"."Revision" + 1
             """));
         var source = await Call("ayrport_read_project", new { titleId });
         var revision = source.GetProperty("revision").GetGuid();
@@ -98,7 +98,7 @@ public sealed class ConnectorProjectTests : ConnectorWorkshop
         Assert.NotEqual(revision, saved.GetProperty("revision").GetGuid());
         Assert.Contains("draft-conflict", await RefusalAsync(mcp, "ayrport_save_project", update));
         Assert.Contains("draft-conflict", await RefusalAsync(mcp, "ayrport_prepare_preview", preview));
-        Assert.Equal(0, await CountAsync(db => db.GameReleases));
+        Assert.Equal(0, await CountAsync(db => db.WorkReleases));
         Assert.Equal(0, await CountAsync(db => db.ArtifactTests));
         api.Scopes = "ayrport.read ayrport.write ayrport.publish";
         await RefusalAsync(mcp, "ayrport_read_project", new { titleId });

@@ -16,7 +16,7 @@ using Ayrport.Api.Startup;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Access;
 using Ayrport.Application.Delivery;
-using Ayrport.Application.Gamelets;
+using Ayrport.Application.Previews;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
@@ -27,27 +27,27 @@ namespace Ayrport.Tests.Access;
 public sealed class PublishingQuotaPostgresTests
 {
     [PostgresFact]
-    public async Task Catalog_hides_games_at_monthly_cap_and_usage_is_private_to_publishers()
+    public async Task Catalog_hides_works_at_monthly_cap_and_usage_is_private_to_publishers()
     {
         var fixture = await QuotaFixture.CreateAsync(
             new() { ["games"] = 10, ["monthly_delivery_mb"] = 1, ["retained_bytes_mb"] = 2 });
         await using (fixture)
         {
             var now = DateTimeOffset.UtcNow;
-            var gameId = Guid.NewGuid();
+            var workId = Guid.NewGuid();
             var releaseId = Guid.NewGuid();
-            AddGame(fixture.Db, gameId, releaseId, fixture.WorkspaceId, now);
-            var game = fixture.Db.Games.Local.Single(g => g.Id == gameId);
-            game.Audience = GameAudience.Public;
-            game.IsPublished = true;
-            game.MetadataRevision = 1;
-            AddRelease(fixture.Db, gameId, releaseId, 500 * 1024, now);
+            AddWork(fixture.Db, workId, releaseId, fixture.WorkspaceId, now);
+            var work = fixture.Db.Works.Local.Single(g => g.Id == workId);
+            work.Audience = WorkAudience.Public;
+            work.IsPublished = true;
+            work.MetadataRevision = 1;
+            AddRelease(fixture.Db, workId, releaseId, 500 * 1024, now);
             await fixture.Db.SaveChangesAsync();
 
-            var catalog = (await fixture.Client.GetFromJsonAsync<ListPage<GameCard>>("/api/games"))!.Items;
-            Assert.Contains(catalog!, item => item.Id == gameId);
+            var catalog = (await fixture.Client.GetFromJsonAsync<ListPage<WorkCard>>("/api/works"))!.Items;
+            Assert.Contains(catalog!, item => item.Id == workId);
             Assert.Equal(HttpStatusCode.OK,
-                (await fixture.Client.GetAsync($"/api/games/{gameId}")).StatusCode);
+                (await fixture.Client.GetAsync($"/api/works/{workId}")).StatusCode);
 
             var month = new DateOnly(now.UtcDateTime.Year, now.UtcDateTime.Month, 1);
             var downloads = TestDownloads.Of(fixture.WorkspaceId, 1024 * 1024, now);
@@ -58,8 +58,8 @@ public sealed class PublishingQuotaPostgresTests
                 $"/api/workspaces/{fixture.WorkspaceId}/usage");
             Assert.Equal(HttpStatusCode.OK, usageResponse.StatusCode);
             using var usage = JsonDocument.Parse(await usageResponse.Content.ReadAsStringAsync());
-            Assert.Equal(1, usage.RootElement.GetProperty("games").GetInt32());
-            Assert.Equal(1, usage.RootElement.GetProperty("publishedGames").GetInt32());
+            Assert.Equal(1, usage.RootElement.GetProperty("works").GetInt32());
+            Assert.Equal(1, usage.RootElement.GetProperty("publishedWorks").GetInt32());
             Assert.Equal(500 * 1024, usage.RootElement.GetProperty("retainedBytes").GetInt64());
             Assert.Equal(1024 * 1024,
                 usage.RootElement.GetProperty("deliveredBytesThisMonth").GetInt64());
@@ -74,18 +74,18 @@ public sealed class PublishingQuotaPostgresTests
             Assert.Equal(new DateTimeOffset(month.AddMonths(1), TimeOnly.MinValue, TimeSpan.Zero),
                 files.RootElement.GetProperty("downloadsResetAt").GetDateTimeOffset());
 
-            catalog = (await fixture.Client.GetFromJsonAsync<ListPage<GameCard>>("/api/games"))!.Items;
-            Assert.DoesNotContain(catalog!, item => item.Id == gameId);
+            catalog = (await fixture.Client.GetFromJsonAsync<ListPage<WorkCard>>("/api/works"))!.Items;
+            Assert.DoesNotContain(catalog!, item => item.Id == workId);
             // Its own people go on to twice the limit.
-            Assert.Equal(JsonValueKind.Null, (await fixture.Client.GetFromJsonAsync<JsonElement>($"/api/games/{gameId}"))
+            Assert.Equal(JsonValueKind.Null, (await fixture.Client.GetFromJsonAsync<JsonElement>($"/api/works/{workId}"))
                 .GetProperty("playReturnsAt").ValueKind);
             downloads.Bytes *= 2;
             await fixture.Db.SaveChangesAsync();
-            var page = await fixture.Client.GetFromJsonAsync<JsonElement>($"/api/games/{gameId}");
+            var page = await fixture.Client.GetFromJsonAsync<JsonElement>($"/api/works/{workId}");
             Assert.Equal(new DateTimeOffset(month.AddMonths(1), TimeOnly.MinValue, TimeSpan.Zero),
                 page.GetProperty("playReturnsAt").GetDateTimeOffset());
             Assert.Equal(HttpStatusCode.TooManyRequests,
-                (await fixture.Client.PostAsync($"/api/games/{gameId}/launch", null)).StatusCode);
+                (await fixture.Client.PostAsync($"/api/works/{workId}/launch", null)).StatusCode);
 
             fixture.Accounts.Join(fixture.WorkspaceId, "quota-publisher", WorkspaceRole.Viewer);
             Assert.Equal(HttpStatusCode.NotFound,
@@ -120,21 +120,21 @@ public sealed class PublishingQuotaPostgresTests
         var fixture = await QuotaFixture.CreateAsync(planMb is { } limit ? new() { ["monthly_delivery_mb"] = limit } : []);
         await using (fixture)
         {
-            var game = await PlayableGames.SeedAsync(fixture.Db, fixture.WorkspaceId, GameAudience.Public);
-            var release = fixture.Db.GameReleases.Local.Single();
+            var work = await PlayableWorks.SeedAsync(fixture.Db, fixture.WorkspaceId, WorkAudience.Public);
+            var release = fixture.Db.WorkReleases.Local.Single();
             PreviewFixtures.AddPreviews(fixture.Db, release, new("play", ["game"], [], [],
                 [new("tide", "challenge", "Tide", 15, "Follow the tide")]));
             await fixture.Db.SaveChangesAsync();
-            var studio = new GameletStudioStore(fixture.Db);
-            var created = await studio.SaveAsync(new("quota-publisher", fixture.WorkspaceId, game, GameletChange.Create,
+            var studio = new PreviewStudioStore(fixture.Db);
+            var created = await studio.SaveAsync(new("quota-publisher", fixture.WorkspaceId, work, PreviewChange.Create,
                 Draft: new("project", release.Id, "tide")), DateTimeOffset.UtcNow, default);
-            var slot = Assert.IsType<GameletView>(created.Item);
+            var slot = Assert.IsType<PreviewView>(created.Item);
             var revisionId = Assert.Single(slot.Revisions).Id;
-            var published = await studio.SaveAsync(new("quota-publisher", fixture.WorkspaceId, game, GameletChange.Publish,
+            var published = await studio.SaveAsync(new("quota-publisher", fixture.WorkspaceId, work, PreviewChange.Publish,
                 slot.Id, StateToken: slot.StateToken, RevisionId: revisionId), DateTimeOffset.UtcNow, default);
-            Assert.Equal(GameletResult.Ok, published.Result);
-            var launch = $"/api/games/{game}/launch";
-            var preview = $"/api/games/{game}/gamelets/{slot.Id}/launch";
+            Assert.Equal(PreviewResult.Ok, published.Result);
+            var launch = $"/api/works/{work}/launch";
+            var preview = $"/api/works/{work}/previews/{slot.Id}/launch";
 
             async Task AssertAsync(string? subject, HttpStatusCode status, string? code)
             {
@@ -172,27 +172,27 @@ public sealed class PublishingQuotaPostgresTests
         }
     }
 
-    private sealed record GameCard(Guid Id);
+    private sealed record WorkCard(Guid Id);
 
     [PostgresTheory]
     [InlineData(1)]
     [InlineData(200)]
     [InlineData(400)]
-    public async Task Concurrent_drafts_cannot_exceed_the_workspace_game_limit(int limit)
+    public async Task Concurrent_drafts_cannot_exceed_the_workspace_work_limit(int limit)
     {
         var fixture = await QuotaFixture.CreateAsync(new() { ["games"] = limit });
         await using (fixture)
         {
             await SeedPublishedAsync(fixture, limit - 1);
             var calls = Enumerable.Range(0, 8).Select(index => fixture.Client.PostAsJsonAsync(
-                $"/api/workspaces/{fixture.WorkspaceId}/games",
+                $"/api/workspaces/{fixture.WorkspaceId}/works",
                 new { slug = $"quota-{index}-{Guid.NewGuid():N}", title = "Quota game",
                     description = "Concurrent creation" })).ToArray();
             var results = await Task.WhenAll(calls);
             Assert.Single(results, response => response.StatusCode == HttpStatusCode.Created);
             Assert.All(results, response => Assert.Contains(response.StatusCode,
                 new[] { HttpStatusCode.Created, HttpStatusCode.PaymentRequired }));
-            Assert.Equal(limit, await fixture.Db.Games.CountAsync(g =>
+            Assert.Equal(limit, await fixture.Db.Works.CountAsync(g =>
                 g.WorkspaceId == fixture.WorkspaceId));
         }
     }
@@ -210,36 +210,36 @@ public sealed class PublishingQuotaPostgresTests
             // Simulate a workspace with two existing drafts competing for its last publication slot.
             await SeedPublishedAsync(fixture, limit - 1);
             var now = DateTimeOffset.UtcNow;
-            var gameOne = Guid.NewGuid();
-            var gameTwo = Guid.NewGuid();
+            var workOne = Guid.NewGuid();
+            var workTwo = Guid.NewGuid();
             var releaseOne = Guid.NewGuid();
             var releaseTwo = Guid.NewGuid();
-            AddGame(fixture.Db, gameOne, releaseOne, fixture.WorkspaceId, now);
-            AddGame(fixture.Db, gameTwo, releaseTwo, fixture.WorkspaceId, now);
-            AddRelease(fixture.Db, gameOne, releaseOne, 1024, now);
-            AddRelease(fixture.Db, gameTwo, releaseTwo, 1024, now);
+            AddWork(fixture.Db, workOne, releaseOne, fixture.WorkspaceId, now);
+            AddWork(fixture.Db, workTwo, releaseTwo, fixture.WorkspaceId, now);
+            AddRelease(fixture.Db, workOne, releaseOne, 1024, now);
+            AddRelease(fixture.Db, workTwo, releaseTwo, 1024, now);
             await fixture.Db.SaveChangesAsync();
 
             var responses = await Task.WhenAll(
                 fixture.Client.PutAsJsonAsync(
-                    $"/api/workspaces/{fixture.WorkspaceId}/games/{gameOne}/publication",
-                    PublicationBody.For(fixture.Db.Games.Local.Single(g => g.Id == gameOne))),
+                    $"/api/workspaces/{fixture.WorkspaceId}/works/{workOne}/publication",
+                    PublicationBody.For(fixture.Db.Works.Local.Single(g => g.Id == workOne))),
                 fixture.Client.PutAsJsonAsync(
-                    $"/api/workspaces/{fixture.WorkspaceId}/games/{gameTwo}/publication",
-                    PublicationBody.For(fixture.Db.Games.Local.Single(g => g.Id == gameTwo))));
+                    $"/api/workspaces/{fixture.WorkspaceId}/works/{workTwo}/publication",
+                    PublicationBody.For(fixture.Db.Works.Local.Single(g => g.Id == workTwo))));
             Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
             Assert.Single(responses, response => response.StatusCode == HttpStatusCode.PaymentRequired);
             // Switching a release changes no slot counts, even for a fully subscribed workspace.
-            var published = responses[0].IsSuccessStatusCode ? gameOne : gameTwo;
+            var published = responses[0].IsSuccessStatusCode ? workOne : workTwo;
             var replacement = Guid.NewGuid();
             AddRelease(fixture.Db, published, replacement, 1024, now);
             await fixture.Db.SaveChangesAsync();
             using var switched = await fixture.Client.PutAsJsonAsync(
-                $"/api/workspaces/{fixture.WorkspaceId}/games/{published}/active-release",
+                $"/api/workspaces/{fixture.WorkspaceId}/works/{published}/active-release",
                 new { releaseId = replacement });
             Assert.Equal(HttpStatusCode.OK, switched.StatusCode);
-            Assert.Equal(replacement, (await fixture.Db.Games.AsNoTracking().SingleAsync(g => g.Id == published)).ActiveReleaseId);
-            Assert.Equal(limit, await fixture.Db.Games.AsNoTracking().CountAsync(g =>
+            Assert.Equal(replacement, (await fixture.Db.Works.AsNoTracking().SingleAsync(g => g.Id == published)).ActiveReleaseId);
+            Assert.Equal(limit, await fixture.Db.Works.AsNoTracking().CountAsync(g =>
                 g.WorkspaceId == fixture.WorkspaceId && g.IsPublished));
         }
     }
@@ -251,33 +251,33 @@ public sealed class PublishingQuotaPostgresTests
         await using (fixture)
         {
             await SeedPublishedAsync(fixture, 4);
-            var games = $"/api/workspaces/{fixture.WorkspaceId}/games";
+            var works = $"/api/workspaces/{fixture.WorkspaceId}/works";
             // The publisher withdraws one. Then the plan ends, which takes the others offline.
-            var withdrawn = (await fixture.Db.Games.AsNoTracking().FirstAsync()).Id;
-            using (var response = await fixture.Client.PutAsJsonAsync($"{games}/{withdrawn}/publication", new { published = false }))
+            var withdrawn = (await fixture.Db.Works.AsNoTracking().FirstAsync()).Id;
+            using (var response = await fixture.Client.PutAsJsonAsync($"{works}/{withdrawn}/publication", new { published = false }))
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            await fixture.Db.Games.Where(g => g.IsPublished).ExecuteUpdateAsync(set => set
+            await fixture.Db.Works.Where(g => g.IsPublished).ExecuteUpdateAsync(set => set
                 .SetProperty(g => g.IsPublished, false).SetProperty(g => g.PublishedAt, DateTimeOffset.UtcNow));
 
             async Task<int> WaitingAsync()
             {
-                var offline = await fixture.Client.GetFromJsonAsync<ListPage<JsonElement>>(games + "?state=Offline");
+                var offline = await fixture.Client.GetFromJsonAsync<ListPage<JsonElement>>(works + "?state=Offline");
                 Assert.All(offline!.Items, g => Assert.True(g.GetProperty("canReturn").GetBoolean()));
                 var usage = await fixture.Client.GetFromJsonAsync<JsonElement>($"/api/workspaces/{fixture.WorkspaceId}/usage");
-                Assert.Equal(offline.Items.Count, usage.GetProperty("offlineGames").GetInt32());
+                Assert.Equal(offline.Items.Count, usage.GetProperty("offlineWorks").GetInt32());
                 return offline.Items.Count;
             }
             Assert.Equal(3, await WaitingAsync());
 
-            using (var response = await fixture.Client.PostAsync($"{games}/return", null))
+            using (var response = await fixture.Client.PostAsync($"{works}/return", null))
                 Assert.Equal("""{"restored":2,"offline":1}""", await response.Content.ReadAsStringAsync());
             Assert.Equal(1, await WaitingAsync());
-            Assert.Equal(2, await fixture.Db.Games.CountAsync(g => g.IsPublished && g.Id != withdrawn));
+            Assert.Equal(2, await fixture.Db.Works.CountAsync(g => g.IsPublished && g.Id != withdrawn));
 
-            using (var full = await fixture.Client.PostAsync($"{games}/return", null))
+            using (var full = await fixture.Client.PostAsync($"{works}/return", null))
                 Assert.Equal(HttpStatusCode.PaymentRequired, full.StatusCode);
             fixture.Accounts.Join(fixture.WorkspaceId, "quota-publisher", WorkspaceRole.Viewer);
-            using var viewer = await fixture.Client.PostAsync($"{games}/return", null);
+            using var viewer = await fixture.Client.PostAsync($"{works}/return", null);
             Assert.Equal(HttpStatusCode.NotFound, viewer.StatusCode);
         }
     }
@@ -289,7 +289,7 @@ public sealed class PublishingQuotaPostgresTests
         {
             var id = Guid.NewGuid();
             var release = Guid.NewGuid();
-            AddGame(fixture.Db, id, release, fixture.WorkspaceId, now, published: true);
+            AddWork(fixture.Db, id, release, fixture.WorkspaceId, now, published: true);
             AddRelease(fixture.Db, id, release, 1024, now);
         }
         await fixture.Db.SaveChangesAsync();
@@ -304,31 +304,31 @@ public sealed class PublishingQuotaPostgresTests
         await using (fixture)
         {
             var now = DateTimeOffset.UtcNow;
-            var gameOne = Guid.NewGuid();
-            var gameTwo = Guid.NewGuid();
+            var workOne = Guid.NewGuid();
+            var workTwo = Guid.NewGuid();
             var activeOne = Guid.NewGuid();
             var activeTwo = Guid.NewGuid();
             var inactive = Guid.NewGuid();
-            AddGame(fixture.Db, gameOne, activeOne, fixture.WorkspaceId, now);
-            AddGame(fixture.Db, gameTwo, activeTwo, fixture.WorkspaceId, now);
-            AddRelease(fixture.Db, gameOne, activeOne, 100 * 1024, now);
-            AddRelease(fixture.Db, gameTwo, activeTwo, 100 * 1024, now);
-            AddRelease(fixture.Db, gameOne, inactive, 700 * 1024, now);
+            AddWork(fixture.Db, workOne, activeOne, fixture.WorkspaceId, now);
+            AddWork(fixture.Db, workTwo, activeTwo, fixture.WorkspaceId, now);
+            AddRelease(fixture.Db, workOne, activeOne, 100 * 1024, now);
+            AddRelease(fixture.Db, workTwo, activeTwo, 100 * 1024, now);
+            AddRelease(fixture.Db, workOne, inactive, 700 * 1024, now);
             await fixture.Db.SaveChangesAsync();
             var inactiveDirectory = Path.Combine(fixture.Scratch, "releases", inactive.ToString("N"));
             Directory.CreateDirectory(inactiveDirectory);
             await File.WriteAllTextAsync(Path.Combine(inactiveDirectory, "index.html"), "old file");
 
             var publishOne = await fixture.Client.PutAsJsonAsync(
-                $"/api/workspaces/{fixture.WorkspaceId}/games/{gameOne}/publication",
-                PublicationBody.For(fixture.Db.Games.Local.Single(g => g.Id == gameOne)));
+                $"/api/workspaces/{fixture.WorkspaceId}/works/{workOne}/publication",
+                PublicationBody.For(fixture.Db.Works.Local.Single(g => g.Id == workOne)));
             Assert.Equal(HttpStatusCode.OK, publishOne.StatusCode);
             var publishTwo = await fixture.Client.PutAsJsonAsync(
-                $"/api/workspaces/{fixture.WorkspaceId}/games/{gameTwo}/publication",
-                PublicationBody.For(fixture.Db.Games.Local.Single(g => g.Id == gameTwo)));
+                $"/api/workspaces/{fixture.WorkspaceId}/works/{workTwo}/publication",
+                PublicationBody.For(fixture.Db.Works.Local.Single(g => g.Id == workTwo)));
             Assert.Equal(HttpStatusCode.PaymentRequired, publishTwo.StatusCode);
-            Assert.True((await fixture.Db.Games.AsNoTracking().SingleAsync(g => g.Id == gameOne)).IsPublished);
-            Assert.False((await fixture.Db.Games.AsNoTracking().SingleAsync(g => g.Id == gameTwo)).IsPublished);
+            Assert.True((await fixture.Db.Works.AsNoTracking().SingleAsync(g => g.Id == workOne)).IsPublished);
+            Assert.False((await fixture.Db.Works.AsNoTracking().SingleAsync(g => g.Id == workTwo)).IsPublished);
 
             await RetainedStorageQuota.EnsureFitsAsync(fixture.Db, fixture.WorkspaceId,
                 100 * 1024, 1, CancellationToken.None);
@@ -337,12 +337,12 @@ public sealed class PublishingQuotaPostgresTests
                     200 * 1024, 1, CancellationToken.None));
 
             var activeDelete = await fixture.Client.DeleteAsync(
-                $"/api/workspaces/{fixture.WorkspaceId}/games/{gameOne}/releases/{activeOne}");
+                $"/api/workspaces/{fixture.WorkspaceId}/works/{workOne}/releases/{activeOne}");
             Assert.Equal(HttpStatusCode.Conflict, activeDelete.StatusCode);
             var delete = await fixture.Client.DeleteAsync(
-                $"/api/workspaces/{fixture.WorkspaceId}/games/{gameOne}/releases/{inactive}");
+                $"/api/workspaces/{fixture.WorkspaceId}/works/{workOne}/releases/{inactive}");
             Assert.Equal(HttpStatusCode.OK, delete.StatusCode);
-            Assert.False((await fixture.Db.GameReleases.AsNoTracking().SingleAsync(r =>
+            Assert.False((await fixture.Db.WorkReleases.AsNoTracking().SingleAsync(r =>
                 r.Id == inactive)).IsValidated);
             await Assert.ThrowsAsync<RetainedQuotaExceededException>(() =>
                 RetainedStorageQuota.EnsureFitsAsync(fixture.Db, fixture.WorkspaceId,
@@ -373,34 +373,34 @@ public sealed class PublishingQuotaPostgresTests
     {
         await using var fixture = await QuotaFixture.CreateAsync();
         var now = DateTimeOffset.UtcNow;
-        var gameIds = Enumerable.Range(0, 23).Select(_ => Guid.NewGuid()).Order().ToArray();
+        var workIds = Enumerable.Range(0, 23).Select(_ => Guid.NewGuid()).Order().ToArray();
         var releases = Enumerable.Range(0, 11).Select(_ => Guid.NewGuid()).Order().ToArray();
-        foreach (var id in gameIds)
+        foreach (var id in workIds)
         {
-            var active = id == gameIds[0] ? releases[0] : Guid.NewGuid();
-            AddGame(fixture.Db, id, active, fixture.WorkspaceId, now);
+            var active = id == workIds[0] ? releases[0] : Guid.NewGuid();
+            AddWork(fixture.Db, id, active, fixture.WorkspaceId, now);
             AddRelease(fixture.Db, id, active, 2, now);
         }
         foreach (var id in releases.Skip(1))
-            AddRelease(fixture.Db, gameIds[0], id, 2, now);
+            AddRelease(fixture.Db, workIds[0], id, 2, now);
         await fixture.Db.SaveChangesAsync();
-        var drafts = new GameDraftStore(fixture.Db, new CatalogOptions(), new(() => false));
-        var store = new GameReleaseStore(fixture.Db);
-        Assert.Equal(gameIds, (await drafts.ListAsync(fixture.WorkspaceId)).Select(g => g.Id));
+        var drafts = new NewWorkStore(fixture.Db, new CatalogOptions(), new(() => false));
+        var store = new WorkReleaseStore(fixture.Db);
+        Assert.Equal(workIds, (await drafts.ListAsync(fixture.WorkspaceId)).Select(g => g.Id));
         var start = await drafts.PageAsync(fixture.WorkspaceId, new([]), null, null, 20);
         var end = await drafts.PageAsync(fixture.WorkspaceId, new([]), start.NextCursor, null, 20);
         Assert.Equal(20, start.Items.Count);
         Assert.Null(end.NextCursor);
-        Assert.Equal(gameIds, start.Items.Concat(end.Items).Select(g => g.Id));
+        Assert.Equal(workIds, start.Items.Concat(end.Items).Select(g => g.Id));
         Assert.Equal((23, 23), (start.Total, end.Total));
         var pages = new List<TitlePage>();
         for (var page = 1; page <= 4; page++)
             pages.Add(await drafts.PageAsync(fixture.WorkspaceId, new([]), null, page, 10));
         Assert.Equal([10, 10, 3, 0], pages.Select(page => page.Items.Count));
-        Assert.Equal(gameIds, pages.SelectMany(page => page.Items).Select(g => g.Id));
+        Assert.Equal(workIds, pages.SelectMany(page => page.Items).Select(g => g.Id));
         Assert.All(pages, page => Assert.Equal((23, null), (page.Total, page.NextCursor)));
-        var builds = await store.ListValidatedReleasesAsync(gameIds[0], offset: 0, limit: 9);
-        var tail = await store.ListValidatedReleasesAsync(gameIds[0], offset: 8, limit: 9);
+        var builds = await store.ListValidatedReleasesAsync(workIds[0], offset: 0, limit: 9);
+        var tail = await store.ListValidatedReleasesAsync(workIds[0], offset: 8, limit: 9);
         Assert.Equal(9, builds.Count);
         Assert.Equal(releases, builds.Take(8).Concat(tail).Select(r => r.Id));
     }
@@ -410,23 +410,23 @@ public sealed class PublishingQuotaPostgresTests
     {
         await using var fixture = await QuotaFixture.CreateAsync();
         var now = DateTimeOffset.UtcNow;
-        void Add(string title, Action<GameRecord>? change = null)
+        void Add(string title, Action<WorkRecord>? change = null)
         {
             var (id, release) = (Guid.NewGuid(), Guid.NewGuid());
-            AddGame(fixture.Db, id, release, fixture.WorkspaceId, now);
+            AddWork(fixture.Db, id, release, fixture.WorkspaceId, now);
             AddRelease(fixture.Db, id, release, 2, now);
-            var game = fixture.Db.Games.Local.Single(g => g.Id == id);
-            (game.Title, game.Slug, game.Audience) = (title, title.ToLowerInvariant().Replace(' ', '-'), GameAudience.Public);
-            change?.Invoke(game);
+            var work = fixture.Db.Works.Local.Single(g => g.Id == id);
+            (work.Title, work.Slug, work.Audience) = (title, title.ToLowerInvariant().Replace(' ', '-'), WorkAudience.Public);
+            change?.Invoke(work);
         }
         Add("Tide 100%");
         Add("Night Tide", g => { g.IsPublished = true; g.PublishedAt = now; });
         // It went offline with the plan. A private one has nowhere to return to.
         Add("Tide Mill", g => g.PublishedAt = now);
-        Add("Low Water", g => { g.PublishedAt = now; g.Audience = GameAudience.Private; g.Slug = "tide-is-low"; });
+        Add("Low Water", g => { g.PublishedAt = now; g.Audience = WorkAudience.Private; g.Slug = "tide-is-low"; });
         Add("Flood Tide", g => { g.IsPublished = true; g.HiddenAt = now; });
         await fixture.Db.SaveChangesAsync();
-        var drafts = new GameDraftStore(fixture.Db, new CatalogOptions(), new(() => false));
+        var drafts = new NewWorkStore(fixture.Db, new CatalogOptions(), new(() => false));
         async Task FindsAsync(TitleFilter filter, params string[] titles) => Assert.Equal(titles.Order(),
             (await drafts.PageAsync(fixture.WorkspaceId, filter, null, 1, null)).Items.Select(g => g.Title).Order());
 
@@ -435,40 +435,40 @@ public sealed class PublishingQuotaPostgresTests
         await FindsAsync(new(["0%"]), "Tide 100%");
         await FindsAsync(new(["_"]));
         await FindsAsync(new(["100%"]), "Tide 100%");
-        await FindsAsync(new([], Audience: GameAudience.Private), "Low Water");
+        await FindsAsync(new([], Audience: WorkAudience.Private), "Low Water");
         await FindsAsync(new([], State: TitleState.Draft), "Tide 100%", "Low Water");
         await FindsAsync(new([], State: TitleState.Published), "Night Tide");
         await FindsAsync(new([], State: TitleState.Offline), "Tide Mill");
         await FindsAsync(new([], State: TitleState.Hidden), "Flood Tide");
-        await FindsAsync(new(["tide"], TitleState.Published, GameAudience.Public), "Night Tide");
-        await FindsAsync(new(["tide"], TitleState.Published, GameAudience.Private));
+        await FindsAsync(new(["tide"], TitleState.Published, WorkAudience.Public), "Night Tide");
+        await FindsAsync(new(["tide"], TitleState.Published, WorkAudience.Private));
 
-        var games = $"/api/workspaces/{fixture.WorkspaceId}/games";
+        var works = $"/api/workspaces/{fixture.WorkspaceId}/works";
         var found = await fixture.Client.GetFromJsonAsync<JsonElement>(
-            games + "?q=tide&state=Published&audience=Public&page=1&limit=1");
+            works + "?q=tide&state=Published&audience=Public&page=1&limit=1");
         Assert.Equal("Night Tide", Assert.Single(found.GetProperty("items").EnumerateArray()).GetProperty("title").GetString());
         // The total includes every match across pages.
-        var second = await fixture.Client.GetFromJsonAsync<JsonElement>(games + "?q=tide&page=2&limit=2");
+        var second = await fixture.Client.GetFromJsonAsync<JsonElement>(works + "?q=tide&page=2&limit=2");
         Assert.Equal((2, 5), (second.GetProperty("items").GetArrayLength(), second.GetProperty("total").GetInt32()));
         foreach (var wrong in new[] { "state=Live", "audience=0", "cursor=x", "page=0", "page=x" })
-            Assert.Equal(HttpStatusCode.BadRequest, (await fixture.Client.GetAsync($"{games}?{wrong}")).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await fixture.Client.GetAsync($"{works}?{wrong}")).StatusCode);
     }
 
-    private static void AddGame(AyrportDbContext db, Guid id, Guid activeRelease,
-        string workspaceId, DateTimeOffset now, bool published = false) => db.Games.Add(new GameRecord
+    private static void AddWork(AyrportDbContext db, Guid id, Guid activeRelease,
+        string workspaceId, DateTimeOffset now, bool published = false) => db.Works.Add(new WorkRecord
         {
             Id = id, WorkspaceId = workspaceId, Slug = "quota-" + id.ToString("N"),
-            Title = "Quota game", Description = "Test", Audience = GameAudience.Team,
+            Title = "Quota game", Description = "Test", Audience = WorkAudience.Team,
             IsPublished = published, ActiveReleaseId = activeRelease,
             CreatedAt = now, UpdatedAt = now
         });
 
-    private static void AddRelease(AyrportDbContext db, Guid gameId, Guid releaseId,
+    private static void AddRelease(AyrportDbContext db, Guid workId, Guid releaseId,
         long bytes, DateTimeOffset now)
     {
-        db.GameReleases.Add(new GameReleaseRecord
+        db.WorkReleases.Add(new WorkReleaseRecord
         {
-            Id = releaseId, GameId = gameId, Sha256 = new string('a', 64),
+            Id = releaseId, WorkId = workId, Sha256 = new string('a', 64),
             StorageKey = "releases/" + releaseId.ToString("N"), IsValidated = true,
             ArtifactJson = new ArtifactProfile("play", ["game"], [], [], []).ToJson(),
             CreatedAt = now, ValidatedAt = now
@@ -514,11 +514,11 @@ public sealed class PublishingQuotaPostgresTests
                         ["Storage:Mode"] = "local",
                         ["Storage:Root"] = scratch,
                         ["Processing:Mode"] = "disabled",
-                        ["GameDelivery:Enabled"] = "true",
-                        ["GameDelivery:RootDomain"] = "games.localhost",
-                        ["GameDelivery:Scheme"] = "http",
-                        ["GameDelivery:Port"] = "80",
-                        ["GameDelivery:AppOrigin"] = "http://localhost"
+                        ["WorkDelivery:Enabled"] = "true",
+                        ["WorkDelivery:RootDomain"] = "games.localhost",
+                        ["WorkDelivery:Scheme"] = "http",
+                        ["WorkDelivery:Port"] = "80",
+                        ["WorkDelivery:AppOrigin"] = "http://localhost"
                     }));
                 builder.ConfigureServices(services => services.AddSingleton<StoragePaths>());
             });
@@ -541,7 +541,7 @@ public sealed class PublishingQuotaPostgresTests
         public async ValueTask DisposeAsync()
         {
             Db.ChangeTracker.Clear();
-            await Db.Games.Where(g => g.WorkspaceId == WorkspaceId).ExecuteDeleteAsync();
+            await Db.Works.Where(g => g.WorkspaceId == WorkspaceId).ExecuteDeleteAsync();
             await Db.Downloads.Where(u => u.WorkspaceId == WorkspaceId).ExecuteDeleteAsync();
             Scope.Dispose();
             Client.Dispose();

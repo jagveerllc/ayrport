@@ -1,10 +1,10 @@
 import { Component, input } from '@angular/core';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
-import type { StudioGame } from './studio-game';
-import type { GameRelease } from './studio-release-details';
+import type { StudioWork } from './studio-work';
+import type { WorkRelease } from './studio-release-details';
 
 export type ListingReview = Pick<
-  StudioGame,
+  StudioWork,
   'title' | 'description' | 'contentNotes' | 'suitability'
 > & {
   paid: boolean;
@@ -30,7 +30,7 @@ export type ListingReview = Pick<
           @if (details.credits) {
             <p class="mt-2 whitespace-pre-wrap">Credits · {{ details.credits }}</p>
           }
-          @if (game().remixCredit; as credit) {
+          @if (work().remixCredit; as credit) {
             <p class="mt-2">Required attribution · {{ credit }}</p>
           }
         </section>
@@ -53,7 +53,7 @@ export type ListingReview = Pick<
       @if (issue()) {
         <p class="mt-3 text-danger-fg">{{ issue() }}</p>
       }
-      @if (game().isPublished) {
+      @if (work().isPublished) {
         <p class="mt-3">
           Saving listing changes can update the live page. Publishing a version changes what opens.
         </p>
@@ -63,8 +63,8 @@ export type ListingReview = Pick<
 })
 export class PublicationReview {
   readonly listing = input<ListingReview>();
-  readonly game = input.required<StudioGame>();
+  readonly work = input.required<StudioWork>();
   readonly access = input.required<string>();
   readonly issue = input.required<string>();
-  readonly release = input<GameRelease | null>();
+  readonly release = input<WorkRelease | null>();
 }

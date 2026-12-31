@@ -4,7 +4,7 @@ namespace Ayrport.Infrastructure.Database;
 public sealed class ArtifactTestRecord
 {
     public Guid Id { get; set; }
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
     public required string WorkspaceId { get; set; }
     public required string Subject { get; set; }
     public Guid Revision { get; set; }

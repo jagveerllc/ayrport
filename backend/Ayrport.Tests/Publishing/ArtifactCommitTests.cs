@@ -17,8 +17,8 @@ public sealed class ArtifactCommitTests
         await using var db = new AyrportDbContext(
             new DbContextOptionsBuilder<AyrportDbContext>().UseNpgsql(database.ConnectionString).Options);
         await db.Database.MigrateAsync();
-        var title = await PlayableGames.SeedAsync(db, "studio", GameAudience.Public, published: false);
-        var original = await db.Games.Select(g => g.ActiveReleaseId).SingleAsync();
+        var title = await PlayableWorks.SeedAsync(db, "studio", WorkAudience.Public, published: false);
+        var original = await db.Works.Select(g => g.ActiveReleaseId).SingleAsync();
         var committer = new ReleaseCommitter(db, new FakeEntitlements(), new FakeMemberships(),
             TimeProvider.System, NullLogger.Instance);
         var profile = ArtifactProfile.Read("""{"runtime":"web","entrypoint":"index.html","schemaVersion":3}""")!;
@@ -29,20 +29,20 @@ public sealed class ArtifactCommitTests
             Declarations = new PackageDeclarations(profile)
         };
 
-        async Task<GameUploadRecord> StartAsync(int? schema)
+        async Task<WorkUploadRecord> StartAsync(int? schema)
         {
             var id = Guid.NewGuid();
-            new GameUploadStore(db).Add(new NewUpload(id, title, "studio", "creator", 140, digest,
+            new WorkUploadStore(db).Add(new NewUpload(id, title, "studio", "creator", 140, digest,
                 $"input/{id:N}", DateTimeOffset.UtcNow, ReleaseSchema: schema));
             await db.SaveChangesAsync();
-            Assert.True(await UploadTransitions.StartAsync(db, id, GameUploadStatus.Pending, null,
+            Assert.True(await UploadTransitions.StartAsync(db, id, WorkUploadStatus.Pending, null,
                 DateTimeOffset.UtcNow, default));
-            var row = await db.GameUploads.AsNoTracking().SingleAsync(u => u.Id == id);
+            var row = await db.WorkUploads.AsNoTracking().SingleAsync(u => u.Id == id);
             Assert.Equal(schema, row.ReleaseSchema);
             return row;
         }
 
-        async Task CommitAsync(GameUploadRecord row, ProcessedPackage package, bool canActivate = true)
+        async Task CommitAsync(WorkUploadRecord row, ProcessedPackage package, bool canActivate = true)
         {
             await using var transaction = await db.Database.BeginTransactionAsync();
             await committer.CommitAsync(row, package, new Dictionary<string, long>(), $"releases/{row.Id:N}",
@@ -58,13 +58,13 @@ public sealed class ArtifactCommitTests
         await Assert.ThrowsAsync<PublishingEndedException>(() => CommitAsync(requested, verified, canActivate: false));
         await Assert.ThrowsAsync<InvalidDataException>(() =>
             CommitAsync(requested, verified with { ArchiveSha256 = new string('b', 64) }));
-        Assert.Equal(1, await db.GameReleases.CountAsync());
+        Assert.Equal(1, await db.WorkReleases.CountAsync());
         await CommitAsync(requested, verified);
-        var release = await db.GameReleases.AsNoTracking().SingleAsync(r => r.Id == requested.Id);
+        var release = await db.WorkReleases.AsNoTracking().SingleAsync(r => r.Id == requested.Id);
         Assert.True(release.IsValidated);
         Assert.NotNull(release.InactiveSince);
         Assert.Equal(profile.ToJson(), ArtifactProfile.Read(release.ArtifactJson)!.ToJson());
-        Assert.Equal(original, await db.Games.Select(g => g.ActiveReleaseId).SingleAsync());
+        Assert.Equal(original, await db.Works.Select(g => g.ActiveReleaseId).SingleAsync());
         Assert.Equal(2, await db.ReleaseFiles.CountAsync(f => f.ReleaseId == requested.Id));
     }
 }

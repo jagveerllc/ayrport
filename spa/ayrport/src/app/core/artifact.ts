@@ -23,7 +23,7 @@ export function artifactSlug(raw: string | null): string | null {
 }
 
 const NAMES: Record<string, string> = {
-  game: $localize`Game`,
+  work: $localize`Game`,
   story: $localize`Story`,
   music: $localize`Music`,
   illustration: $localize`Illustration`,

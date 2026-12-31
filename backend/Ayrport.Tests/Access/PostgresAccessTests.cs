@@ -18,51 +18,51 @@ public sealed class PostgresAccessTests
         var accounts = new TestAccounts();
         var workspaceId = accounts.Personal("creator");
         accounts.Publish(workspaceId, now.AddHours(1));
-        var gameId = Guid.NewGuid();
+        var workId = Guid.NewGuid();
         var releaseId = Guid.NewGuid();
         var options = new DbContextOptionsBuilder<AyrportDbContext>().UseNpgsql(connection).Options;
         await using var db = new AyrportDbContext(options);
         await db.Database.MigrateAsync();
         await using var transaction = await db.Database.BeginTransactionAsync();
         await db.KnowAsync(workspaceId);
-        var game = new GameRecord
+        var work = new WorkRecord
         {
-            Id = gameId, WorkspaceId = workspaceId, Slug = "test-" + gameId.ToString("N"),
-            Title = "Postgres test", Description = "Test", Audience = GameAudience.Public,
+            Id = workId, WorkspaceId = workspaceId, Slug = "test-" + workId.ToString("N"),
+            Title = "Postgres test", Description = "Test", Audience = WorkAudience.Public,
             IsPublished = true, ActiveReleaseId = releaseId, MetadataRevision = 1,
             CreatedAt = now, UpdatedAt = now
         };
-        db.Games.Add(game);
-        var release = new GameReleaseRecord
+        db.Works.Add(work);
+        var release = new WorkReleaseRecord
         {
             ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
-            Id = releaseId, GameId = gameId, Sha256 = new string('a', 64), StorageKey = "test/release",
+            Id = releaseId, WorkId = workId, Sha256 = new string('a', 64), StorageKey = "test/release",
             IsValidated = true, CreatedAt = now, ValidatedAt = now
         };
-        db.GameReleases.Add(release);
+        db.WorkReleases.Add(release);
         await db.SaveChangesAsync();
 
-        var service = new GameReadService(new GameRepository(db, db.People(), ExampleLabels.Catalog, new(() => false)), new PlayGrantRepository(db),
+        var service = new WorkReadService(new WorkRepository(db, db.People(), ExampleLabels.Catalog, new(() => false)), new PlayGrantRepository(db),
             accounts, accounts, new Makers(db.People()), new FixedClock(now));
-        Assert.Equal(AccessDecision.Allowed, (await service.ReadAsync(gameId, null)).Decision);
+        Assert.Equal(AccessDecision.Allowed, (await service.ReadAsync(workId, null)).Decision);
 
         release.IsValidated = false;
         await db.SaveChangesAsync();
-        Assert.Equal(AccessDecision.NotFound, (await service.ReadAsync(gameId, null)).Decision);
+        Assert.Equal(AccessDecision.NotFound, (await service.ReadAsync(workId, null)).Decision);
 
         release.IsValidated = true;
-        game.MetadataRevision = game.LiveMetadataRevision = 2;
+        work.MetadataRevision = work.LiveMetadataRevision = 2;
         await db.SaveChangesAsync();
-        Assert.Equal(AccessDecision.Allowed, (await service.ReadAsync(gameId, null)).Decision);
+        Assert.Equal(AccessDecision.Allowed, (await service.ReadAsync(workId, null)).Decision);
 
-        game.HiddenAt = DateTimeOffset.UtcNow;
+        work.HiddenAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync();
-        Assert.Equal(AccessDecision.NotFound, (await service.ReadAsync(gameId, null)).Decision);
+        Assert.Equal(AccessDecision.NotFound, (await service.ReadAsync(workId, null)).Decision);
 
-        game.HiddenAt = null;
+        work.HiddenAt = null;
         accounts.Publish(workspaceId, now);
         await db.SaveChangesAsync();
-        Assert.Equal(AccessDecision.PublisherOffline, (await service.ReadAsync(gameId, null)).Decision);
+        Assert.Equal(AccessDecision.PublisherOffline, (await service.ReadAsync(workId, null)).Decision);
         await transaction.RollbackAsync();
     }
 

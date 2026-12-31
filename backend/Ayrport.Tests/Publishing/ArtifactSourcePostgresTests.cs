@@ -14,7 +14,7 @@ using Ayrport.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using static Ayrport.Tests.Media.GameMediaApi;
+using static Ayrport.Tests.Media.WorkMediaApi;
 
 namespace Ayrport.Tests.Publishing;
 
@@ -29,7 +29,7 @@ public sealed class ArtifactSourcePostgresTests
         var files = new List<object>
         {
             new { path = "index.html", text = Page },
-            new { path = GamePackageManifest.FileName, text = Manifest }
+            new { path = WorkPackageManifest.FileName, text = Manifest }
         };
         if (hash != null) files.Add(new { path = AssetPath, sha256 = hash });
         return JsonSerializer.SerializeToElement(new { kit = "artifact-v1", recipe = "static-v1", files });
@@ -47,7 +47,7 @@ public sealed class ArtifactSourcePostgresTests
             }
 
             Add("index.html", Encoding.UTF8.GetBytes(Page));
-            Add(GamePackageManifest.FileName, Encoding.UTF8.GetBytes(Manifest));
+            Add(WorkPackageManifest.FileName, Encoding.UTF8.GetBytes(Manifest));
             Add(AssetPath, asset);
         }
         return bytes.ToArray();
@@ -68,7 +68,7 @@ public sealed class ArtifactSourcePostgresTests
         static ProcessedFile TextFile(string path, string text) =>
             new(path, Encoding.UTF8.GetByteCount(text), Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text))));
         var page = TextFile("index.html", Page);
-        var manifest = TextFile(GamePackageManifest.FileName, Manifest);
+        var manifest = TextFile(WorkPackageManifest.FileName, Manifest);
         var asset = TextFile(AssetPath, "sound");
         var project = Project(asset.Sha256).GetRawText();
         bool Matches(params ProcessedFile[] files) => ArtifactOutput.Matches("static-v1/full", project, files);
@@ -78,7 +78,7 @@ public sealed class ArtifactSourcePostgresTests
             kit = "artifact-v1", recipe = "static-v1", files = new[] { new { path = "index.html", text = Page } }
         });
         Assert.True(ArtifactOutput.Matches("static-v1/full", minimal,
-            [page, TextFile(GamePackageManifest.FileName, Manifest + "\n")]));
+            [page, TextFile(WorkPackageManifest.FileName, Manifest + "\n")]));
         Assert.False(ArtifactOutput.Matches("static-v1/full", minimal, [page, manifest]));
         Assert.False(Matches(page, manifest));
         Assert.False(Matches(page, asset, manifest, TextFile("stray", "other")));
@@ -98,16 +98,16 @@ public sealed class ArtifactSourcePostgresTests
     [PostgresFact]
     public async Task Only_the_matching_artifact_revision_can_be_pinned_and_recovered()
     {
-        await using var api = await GameMediaApi.StartAsync();
+        await using var api = await WorkMediaApi.StartAsync();
         await using var server = api.KeyServer(settings: new() { ["Projects:Enabled"] = "true" });
         await using var host = server.WithWebHostBuilder(builder => builder.UseTestSubject(Owner));
         using var client = host.CreateClient();
-        var games = $"/api/workspaces/{api.WorkspaceId}/games";
+        var works = $"/api/workspaces/{api.WorkspaceId}/works";
         var body = new { title = "Evening light", initialDraft = Project() };
-        using var create = new HttpRequestMessage(HttpMethod.Post, games) { Content = JsonContent.Create(body) };
+        using var create = new HttpRequestMessage(HttpMethod.Post, works) { Content = JsonContent.Create(body) };
         create.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
         var id = (await Read<JsonElement>(await client.SendAsync(create))).GetProperty("id").GetGuid();
-        var title = $"{games}/{id}";
+        var title = $"{works}/{id}";
         var draft = await Read<WorkDraft>(await client.GetAsync(title + "/draft"));
         Assert.True(JsonElement.DeepEquals(body.initialDraft, draft.Content));
         Assert.Empty(draft.Files);
@@ -165,11 +165,11 @@ public sealed class ArtifactSourcePostgresTests
         await using (var scope = api.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
-            var row = await db.GameUploads.AsNoTracking().SingleAsync();
+            var row = await db.WorkUploads.AsNoTracking().SingleAsync();
             Assert.Equal(3, row.ReleaseSchema);
             Assert.True(await UploadTransitions.StartAsync(db, row.Id, row.Status, null, DateTimeOffset.UtcNow, default));
             var output = Path.Combine(api.Root, "processed");
-            await GamePackageProcessor.ProcessAsync(Path.Combine(api.Root, row.ArchivePath), output);
+            await WorkPackageProcessor.ProcessAsync(Path.Combine(api.Root, row.ArchivePath), output);
             var package = await ProcessedOutputVerifier.VerifyAsync(output, row.ArchiveSha256);
             var committer = ReleaseCommitter.For(scope.ServiceProvider, TimeProvider.System, NullLogger.Instance);
             await using var transaction = await db.Database.BeginTransactionAsync();

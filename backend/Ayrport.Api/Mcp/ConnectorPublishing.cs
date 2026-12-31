@@ -42,7 +42,7 @@ public sealed partial class ConnectorTools
             throw new McpException("Send the price in dollars and whole cents, such as 4.5. Its owner makes a title free in Studio.");
         var before = await ForChangeAsync(grant, titleId, stateToken, ct);
         if (before.IsPublished) RequireLiveEdit(grant);
-        return Result(Title(grant, Value(await sender.Send(new UpdateGameCommand(grant.Subject, grant.WorkspaceId, titleId,
+        return Result(Title(grant, Value(await sender.Send(new UpdateWorkCommand(grant.Subject, grant.WorkspaceId, titleId,
             title ?? before.Title, description ?? before.Description, before.Audience, stateToken,
             labels is null ? null : LabelsJson.Read(labels), controls, inputDevices, mobileFriendly, displayMode,
             Tags: tags,
@@ -61,7 +61,7 @@ public sealed partial class ConnectorTools
         var title = await ForChangeAsync(grant, titleId, stateToken, ct);
         if (title.IsPublished && title.ActiveReleaseId == releaseId) RequireLiveEdit(grant);
         return Result(Release(title, Value(await sender.Send(new UpdateReleaseDetailsCommand(grant.Subject, grant.WorkspaceId,
-            titleId, releaseId, version, notes, GameExpectation.From(title)), ct))));
+            titleId, releaseId, version, notes, WorkExpectation.From(title)), ct))));
     });
 
     [McpServerTool(Name = "ayrport_publish", Title = "Publish a title or a release", ReadOnly = false, Destructive = true, OpenWorld = true)]
@@ -76,24 +76,24 @@ public sealed partial class ConnectorTools
         var chosen = audience?.ToLowerInvariant() switch
         {
             null => title.Audience,
-            "public" => GameAudience.Public,
-            "unlisted" => GameAudience.Unlisted,
-            "team" when grant.Kind == "team" => GameAudience.Team,
+            "public" => WorkAudience.Public,
+            "unlisted" => WorkAudience.Unlisted,
+            "team" when grant.Kind == "team" => WorkAudience.Team,
             _ => throw new McpException("Choose Public, Unlisted or, in a Team workspace, Team.")
         };
-        if (chosen == GameAudience.Private)
+        if (chosen == WorkAudience.Private)
             throw new McpException("The title is private. Ask the person who should open it, and send that audience.");
         if (title.Paid && (!title.IsPublished || chosen != title.Audience))
             throw new McpException("This title has a price. Its owner puts it on sale in Studio, where everyone can find it.");
         // Before anything changes: a refusal must leave the audience as it was.
         var release = await ToPublishAsync(grant, title, releaseId, ct);
         if (chosen != title.Audience)
-            title = Value(await sender.Send(new UpdateGameCommand(grant.Subject, grant.WorkspaceId, titleId, title.Title,
+            title = Value(await sender.Send(new UpdateWorkCommand(grant.Subject, grant.WorkspaceId, titleId, title.Title,
                 title.Description, chosen, stateToken), ct));
         if (release != title.ActiveReleaseId)
         {
             Value(await sender.Send(new ActivateReleaseCommand(grant.Subject, grant.WorkspaceId, titleId, release,
-                GameExpectation.From(title)), ct));
+                WorkExpectation.From(title)), ct));
             var (was, now) = (title, await FindAsync(grant, titleId, ct));
             // Somebody else changed it between the two steps, so what goes live isn't what the person saw.
             if (now.ActiveReleaseId != release || now.Audience != was.Audience || now.MetadataRevision != was.MetadataRevision)
@@ -102,12 +102,12 @@ public sealed partial class ConnectorTools
         }
         if (!title.IsPublished)
             title = Value(await sender.Send(new SetPublicationCommand(grant.Subject, grant.WorkspaceId, titleId, true,
-                GameExpectation.From(title), Assisted: true), ct));
+                WorkExpectation.From(title), Assisted: true), ct));
         return Result(Title(grant, title));
     });
 
     /// <summary>The release that was asked for, else the active one, else the only one there is.</summary>
-    private async Task<Guid> ToPublishAsync(AgentGrant grant, StudioGameView title, Guid? asked, CancellationToken ct)
+    private async Task<Guid> ToPublishAsync(AgentGrant grant, StudioWorkView title, Guid? asked, CancellationToken ct)
     {
         if ((asked ?? title.ActiveReleaseId) is { } known && known == title.ActiveReleaseId) return known;
         var releases = Value(await sender.Send(new ListReleasesQuery(grant.Subject, grant.WorkspaceId, title.Id), ct));
@@ -130,6 +130,6 @@ public sealed partial class ConnectorTools
         {
             var title = await ForChangeAsync(grant, titleId, stateToken, ct);
             return Result(Title(grant, Value(await sender.Send(new SetPublicationCommand(grant.Subject, grant.WorkspaceId, titleId,
-                false, GameExpectation.From(title)), ct))));
+                false, WorkExpectation.From(title)), ct))));
         });
 }

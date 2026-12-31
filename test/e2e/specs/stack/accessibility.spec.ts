@@ -6,7 +6,7 @@ import { Api } from '../../lib/api.ts';
 import { Assistant } from '../../lib/assistant.ts';
 import { expectAccessible } from '../../lib/axe.ts';
 import { APP } from '../../lib/env.ts';
-import { publishPublic, readyGame, unique } from '../../lib/games.ts';
+import { publishPublic, readyWork, unique } from '../../lib/works.ts';
 import { play } from '../../lib/player.ts';
 import { signIn } from '../../lib/session.ts';
 
@@ -33,12 +33,12 @@ async function visitAll(page: Page, pages: [string, string][]): Promise<void> {
 
 test('every page passes axe, menus open and at a phone width', async ({ browser }) => {
   const personal = await personalWorkspace(demo);
-  const game = await publishPublic(demo, await readyGame(demo, personal.id, 'a11y'));
+  const work = await publishPublic(demo, await readyWork(demo, personal.id, 'a11y'));
   const at = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
   const jam = await demo.post<{ id: string }>('/jams', {
     title: 'A jam', theme: 'Rockets', description: '', startsAt: at(-1), endsAt: at(1), votingEndsAt: at(2),
   });
-  await demo.call('PUT', `/jams/${jam.id}/entries/${game.id}`);
+  await demo.call('PUT', `/jams/${jam.id}/entries/${work.id}`);
   const { context, page } = await signIn(browser, 'demo');
   await page.emulateMedia({ reducedMotion: 'reduce' });
 
@@ -51,7 +51,7 @@ test('every page passes axe, menus open and at a phone width', async ({ browser 
     ['Collections', '/collections'],
     ['a new collection', '/collections/new'],
     ['what they saved', '/saved'],
-    ["a title's page", `/artifacts/${game.id}`],
+    ["a title's page", `/artifacts/${work.id}`],
     ['Game jams', '/jams'],
     ['a game jam with an entry', `/jams/${jam.id}`],
     ['Notifications', '/notifications'],
@@ -64,7 +64,7 @@ test('every page passes axe, menus open and at a phone width', async ({ browser 
     ['API keys', '/settings/api-keys'],
     ['Connect an assistant', '/connect'],
     ['the studio', `/w/${personal.slug}`],
-    ["a game in the studio", `/w/${personal.slug}/games/${game.id}`],
+    ["a game in the studio", `/w/${personal.slug}/works/${work.id}`],
     ["a workspace's settings", `/w/${personal.slug}/settings`],
     ['Publishing', `/w/${personal.slug}/settings/publishing`],
     ['storage and downloads', `/w/${personal.slug}/settings/files`],
@@ -82,23 +82,23 @@ test('every page passes axe, menus open and at a phone width', async ({ browser 
   await expect(page.getByRole('menu')).toBeVisible();
   await expectAccessible(page, 'the account menu open');
 
-  // A game with mature themes asks first. The choice counts for the player too.
-  await demo.updateGame(personal.id, game.id, { suitability: 'mature', contentNotes: 'Rockets are lost.' });
-  await page.goto(`${APP}/artifacts/${game.id}`);
+  // A work with mature themes asks first. The choice counts for the player too.
+  await demo.updateWork(personal.id, work.id, { suitability: 'mature', contentNotes: 'Rockets are lost.' });
+  await page.goto(`${APP}/artifacts/${work.id}`);
   await expect(page.getByText('Rockets are lost.')).toBeVisible();
   await expectAccessible(page, 'the content notice');
   await page.getByRole('button', { name: 'Show this artifact' }).click();
   await expect(page.getByRole('link', { name: 'Play', exact: true })).toBeVisible();
 
-  // The player, with the game running (its frame excluded).
-  await play(page, game.id);
+  // The player, with the work running (its frame excluded).
+  await play(page, work.id);
   await expectAccessible(page, 'the player');
   await page.getByRole('button', { name: 'Comments' }).first().click();
-  await expect(page.getByRole('dialog', { name: `Comments on ${game.title}` })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: `Comments on ${work.title}` })).toBeVisible();
   await expectAccessible(page, "the player's comments");
 
   // What that play says in its studio.
-  await page.goto(`${APP}/w/${personal.slug}/games/${game.id}`);
+  await page.goto(`${APP}/w/${personal.slug}/works/${work.id}`);
   await page.getByRole('tab', { name: 'Statistics' }).click();
   await expect(page.getByTestId('plays-sources')).toBeVisible();
   await expectAccessible(page, "a game's statistics");
@@ -112,7 +112,7 @@ test('every page passes axe, menus open and at a phone width', async ({ browser 
   await expect(page.locator('#app-menu')).toBeVisible();
   await expectAccessible(page, 'a phone on its side with the menu open');
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(`${APP}/artifacts/${game.id}`);
+  await page.goto(`${APP}/artifacts/${work.id}`);
   await expectAccessible(page, "a game's page at a phone width");
   await context.close();
 });
@@ -132,7 +132,7 @@ test('the universal workspace and private assistant pass axe in both themes', as
   await visitAll(page, [
     ['the files a chat needs', new URL(upload!.page).pathname + new URL(upload!.page).hash],
     ['a link for files that has ended', '/send'],
-    ['the multimedia editor', `/w/${personal.slug}/games/${titleId}/edit`],
+    ['the multimedia editor', `/w/${personal.slug}/works/${titleId}/edit`],
   ]);
   for (const name of ['Assistant', 'Preview', 'History', 'Examples', 'Files & code']) {
     await page.getByRole('button', { name, exact: true }).click();

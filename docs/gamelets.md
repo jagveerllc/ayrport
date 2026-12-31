@@ -101,7 +101,7 @@ api() {
   curl --fail-with-body -sS -H "Authorization: Bearer $AYRPORT_API_KEY" "$@"
 }
 workspace=$(api "$app/api/api-keys/current" | jq -er .workspaceId)
-base="$app/api/workspaces/$workspace/games/$game/gamelets"
+base="$app/api/workspaces/$workspace/works/$game/previews"
 list=$(api "$base")
 jq '.declarations' <<<"$list"
 draft=$(jq '{entry:"project",slug:"five-lights",releaseId}' <<<"$list" | api --json @- "$base")

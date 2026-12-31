@@ -20,7 +20,7 @@ public sealed class ArtifactPackageTests
         var preview = new ProcessedFile(Preview, 5, new string('a', 64));
         var clip = new ProcessedFile("previews/ferry/clip.webm", 12, new string('b', 64));
         var package = new ProcessedPackage("index.html", new string('f', 64), [preview, clip], 17);
-        var declaration = new GameletDeclaration("ferry", "Ferry", "", 20, null, Mode: "clip");
+        var declaration = new PreviewDeclaration("ferry", "Ferry", "", 20, null, Mode: "clip");
         var digest = declaration.PreviewDigest(release, package);
         Assert.Equal(digest, declaration.PreviewDigest(release, package with { Files = [clip, preview] }));
         Assert.NotEqual(digest, declaration.PreviewDigest(Guid.NewGuid(), package));
@@ -36,11 +36,11 @@ public sealed class ArtifactPackageTests
 
         // A shared file is part of what was approved: which one it is, and its bytes. The rest of the release isn't.
         var engine = new ProcessedFile("engine.js", 9, new string('d', 64));
-        var game = package with { Files = [preview, clip, engine] };
-        Assert.Equal(digest, declaration.PreviewDigest(release, game));
+        var work = package with { Files = [preview, clip, engine] };
+        Assert.Equal(digest, declaration.PreviewDigest(release, work));
         var shares = declaration with { Shared = [engine.Path] };
-        Assert.NotEqual(digest, shares.PreviewDigest(release, game));
-        Assert.NotEqual(shares.PreviewDigest(release, game), shares.PreviewDigest(release, game with
+        Assert.NotEqual(digest, shares.PreviewDigest(release, work));
+        Assert.NotEqual(shares.PreviewDigest(release, work), shares.PreviewDigest(release, work with
         {
             Files = [preview, clip, engine with { Sha256 = new string('e', 64) }]
         }));
@@ -53,7 +53,7 @@ public sealed class ArtifactPackageTests
     public void A_preview_shares_a_file_of_the_release_by_its_exact_path()
     {
         using var archive = Archive(Sharing("engine/index.wasm"), Preview, "engine/index.wasm");
-        GamePackageInspector.Inspect(archive);
+        WorkPackageInspector.Inspect(archive);
     }
 
     [Theory]
@@ -69,14 +69,14 @@ public sealed class ArtifactPackageTests
     {
         using var archive = Archive(Sharing(path), Preview, "engine.js", "OWN.js", "previews/ferry/own.js");
         Assert.Equal(PackageRejections.InvalidManifest,
-            Assert.Throws<PackageRejectedException>(() => GamePackageInspector.Inspect(archive)).Code);
+            Assert.Throws<PackageRejectedException>(() => WorkPackageInspector.Inspect(archive)).Code);
     }
 
     [Fact]
     public void Utf8_marker_is_counted_and_accepted()
     {
         using var archive = Archive("\uFEFF" + Manifest, Preview);
-        GamePackageInspector.Inspect(archive);
+        WorkPackageInspector.Inspect(archive);
     }
 
     [Theory]
@@ -85,7 +85,7 @@ public sealed class ArtifactPackageTests
     public void Empty_entry_documents_are_rejected_at_intake(string empty)
     {
         using var archive = ArchiveWithEmptyFile(Manifest, empty, Preview);
-        Assert.Throws<PackageRejectedException>(() => GamePackageInspector.Inspect(archive));
+        Assert.Throws<PackageRejectedException>(() => WorkPackageInspector.Inspect(archive));
     }
 
     private static MemoryStream Archive(string manifest, params string[] files) =>
@@ -103,7 +103,7 @@ public sealed class ArtifactPackageTests
             }
 
             Add("index.html", """<script src="ayrport.v2.js"></script>""");
-            Add(GamePackageManifest.FileName, manifest);
+            Add(WorkPackageManifest.FileName, manifest);
             foreach (var file in files) Add(file, "demo");
         }
         stream.Position = 0;
@@ -123,7 +123,7 @@ public sealed class ArtifactPackageTests
     {
         using var stream = Archive(Manifest, path);
         Assert.Equal(PackageRejections.InvalidManifest,
-            Assert.Throws<PackageRejectedException>(() => GamePackageInspector.Inspect(stream)).Code);
+            Assert.Throws<PackageRejectedException>(() => WorkPackageInspector.Inspect(stream)).Code);
     }
 
     [Theory]
@@ -142,18 +142,18 @@ public sealed class ArtifactPackageTests
     public void Extra_files_are_checked_even_for_an_otherwise_complete_release(string path)
     {
         using var stream = Archive(Manifest, Preview, "media/icon.png", path);
-        Assert.Throws<PackageRejectedException>(() => GamePackageInspector.Inspect(stream));
+        Assert.Throws<PackageRejectedException>(() => WorkPackageInspector.Inspect(stream));
     }
 
     [Fact]
     public void Duplicate_keys_and_oversize_manifests_are_rejected()
     {
         foreach (var invalid in new[] { Manifest.Replace("\"slug\":", "\"slug\":\"fake\",\"slug\":"),
-                     Manifest + new string(' ', GamePackageInspector.MaxManifestBytes) })
+                     Manifest + new string(' ', WorkPackageInspector.MaxManifestBytes) })
         {
             using var stream = Archive(invalid, Preview);
             Assert.Equal(PackageRejections.InvalidManifest,
-                Assert.Throws<PackageRejectedException>(() => GamePackageInspector.Inspect(stream)).Code);
+                Assert.Throws<PackageRejectedException>(() => WorkPackageInspector.Inspect(stream)).Code);
         }
     }
 
@@ -167,7 +167,7 @@ public sealed class ArtifactPackageTests
             var output = Path.Combine(root.FullName, "release");
             using var zip = Archive(Manifest, Preview, "previews/ferry/demo.webm");
             await File.WriteAllBytesAsync(archivePath, zip.ToArray());
-            var package = await GamePackageProcessor.ProcessAsync(archivePath, output);
+            var package = await WorkPackageProcessor.ProcessAsync(archivePath, output);
             var verified = await ProcessedOutputVerifier.VerifyAsync(output, package.ArchiveSha256);
             Assert.Equal(4, verified.Files.Count);
             Assert.DoesNotContain(verified.Files, file => file.Path == "ayrport.v2.js");

@@ -14,19 +14,19 @@ public interface IProjectSources
 {
     Task<StudioResult<UploadView>> UploadAsync(UploadPackageCommand request, ProjectRevision revision, long maxBytes,
         CancellationToken ct);
-    Task<ProjectSource?> FindAsync(Guid gameId, Guid releaseId, CancellationToken ct);
+    Task<ProjectSource?> FindAsync(Guid workId, Guid releaseId, CancellationToken ct);
 }
 
-public sealed record GetProjectSource(string? Subject, string WorkspaceId, Guid GameId, Guid ReleaseId) : IRequest<ProjectSource?>;
+public sealed record GetProjectSource(string? Subject, string WorkspaceId, Guid WorkId, Guid ReleaseId) : IRequest<ProjectSource?>;
 
 public sealed class GetProjectSourceHandler(DraftAccess access, IProjectSources sources)
     : IRequestHandler<GetProjectSource, ProjectSource?>
 {
     public async Task<ProjectSource?> Handle(GetProjectSource request, CancellationToken cancellationToken)
     {
-        if (await access.OpenAsync(request.WorkspaceId, request.GameId, request.Subject, cancellationToken)
-            is not { } game) return null;
-        var source = await sources.FindAsync(request.GameId, request.ReleaseId, cancellationToken);
-        return source is null ? null : source with { RemixCredit = game.RemixCredit };
+        if (await access.OpenAsync(request.WorkspaceId, request.WorkId, request.Subject, cancellationToken)
+            is not { } work) return null;
+        var source = await sources.FindAsync(request.WorkId, request.ReleaseId, cancellationToken);
+        return source is null ? null : source with { RemixCredit = work.RemixCredit };
     }
 }

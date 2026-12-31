@@ -13,7 +13,7 @@ namespace Ayrport.Tests.Retention;
 
 /// <summary>
 /// Editors download a release's validated files as a ZIP, their export before the retention policy removes a
-/// build: the studio's access, never on a game's origin, and only ever as an attachment.
+/// build: the studio's access, never on a work's origin, and only ever as an attachment.
 /// </summary>
 public sealed class PackageDownloadPostgresTests
 {
@@ -28,37 +28,37 @@ public sealed class PackageDownloadPostgresTests
     public async Task Editors_download_exactly_the_releases_files_also_after_a_lapse_and_while_hidden()
     {
         await using var api = await StartAsync();
-        var (game, release) = await api.GameAsync(Files);
+        var (work, release) = await api.WorkAsync(Files);
 
-        await AssertPackageAsync(api, game, release, Owner);
+        await AssertPackageAsync(api, work, release, Owner);
         api.Lapse();
-        await api.HideAsync(game, api.Clock.GetUtcNow());
-        await AssertPackageAsync(api, game, release, Member);
+        await api.HideAsync(work, api.Clock.GetUtcNow());
+        await AssertPackageAsync(api, work, release, Member);
     }
 
     [PostgresFact]
-    public async Task Nobody_else_gets_a_package_and_a_game_origin_never_does()
+    public async Task Nobody_else_gets_a_package_and_a_work_origin_never_does()
     {
         await using var api = await StartAsync();
-        var (game, release) = await api.GameAsync(Files);
-        var removed = await api.ReleaseAsync(game);
-        await api.DbAsync(db => db.GameReleases.Where(r => r.Id == removed)
+        var (work, release) = await api.WorkAsync(Files);
+        var removed = await api.ReleaseAsync(work);
+        await api.DbAsync(db => db.WorkReleases.Where(r => r.Id == removed)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.IsValidated, false)));
-        var path = Package(api, game, release);
+        var path = Package(api, work, release);
 
         foreach (var subject in new[] { Viewer, Stranger })
             Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync(path, subject)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await api.GetAsync(path, null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync(
-            $"/api/workspaces/ws_other/games/{game}/releases/{release}/package", Owner)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync(Package(api, game, removed), Owner)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync(Package(api, game, Guid.NewGuid()), Owner)).StatusCode);
-        // A game's origin never reaches /api.
+            $"/api/workspaces/ws_other/works/{work}/releases/{release}/package", Owner)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync(Package(api, work, removed), Owner)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync(Package(api, work, Guid.NewGuid()), Owner)).StatusCode);
+        // A work's origin never reaches /api.
         Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync(path, Owner,
             host: $"g-l{Guid.NewGuid():N}.games.ayrport.localhost")).StatusCode);
 
-        // A retired game is gone for everyone, its editors included.
-        await api.DbAsync(db => db.Games.Where(g => g.Id == game)
+        // A retired work is gone for everyone, its editors included.
+        await api.DbAsync(db => db.Works.Where(g => g.Id == work)
             .ExecuteUpdateAsync(set => set.SetProperty(g => g.RetiredAt, DateTimeOffset.UtcNow)));
         Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync(path, Owner)).StatusCode);
     }
@@ -71,29 +71,29 @@ public sealed class PackageDownloadPostgresTests
         {
             ["Storage:Mode"] = "gcs", ["Storage:UploadBucket"] = "uploads", ["Storage:ReleaseBucket"] = "releases"
         }, services => services.AddSingleton<IProcessingStorage>(storage));
-        var (game, release) = await api.GameAsync(Files);
+        var (work, release) = await api.WorkAsync(Files);
         foreach (var (path, text) in Files)
-            storage.Put("releases", GcsGameStorage.ReleaseKey(release, path), Encoding.UTF8.GetBytes(text));
+            storage.Put("releases", GcsWorkStorage.ReleaseKey(release, path), Encoding.UTF8.GetBytes(text));
 
-        await AssertPackageAsync(api, game, release, Owner);
+        await AssertPackageAsync(api, work, release, Owner);
 
         // A file that can't be read once the response has started: the download fails instead of looking whole.
-        storage.Remove("releases", GcsGameStorage.ReleaseKey(release, "ayrport-game.json"));
+        storage.Remove("releases", GcsWorkStorage.ReleaseKey(release, "ayrport-game.json"));
         await Assert.ThrowsAnyAsync<Exception>(async () =>
         {
-            using var response = await api.GetAsync(Package(api, game, release), Owner);
+            using var response = await api.GetAsync(Package(api, work, release), Owner);
             await using var zip = new ZipArchive(await response.Content.ReadAsStreamAsync(), ZipArchiveMode.Read);
             foreach (var entry in zip.Entries)
                 await (await entry.OpenAsync()).CopyToAsync(Stream.Null);
         });
     }
 
-    private static string Package(RetentionApi api, Guid game, Guid release) =>
-        $"{api.Studio(game)}/releases/{release}/package";
+    private static string Package(RetentionApi api, Guid work, Guid release) =>
+        $"{api.Studio(work)}/releases/{release}/package";
 
-    private static async Task AssertPackageAsync(RetentionApi api, Guid game, Guid release, string subject)
+    private static async Task AssertPackageAsync(RetentionApi api, Guid work, Guid release, string subject)
     {
-        using var response = await api.GetAsync(Package(api, game, release), subject);
+        using var response = await api.GetAsync(Package(api, work, release), subject);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/zip", response.Content.Headers.ContentType?.MediaType);
         Assert.Equal("attachment", response.Content.Headers.ContentDisposition?.DispositionType);
@@ -120,7 +120,7 @@ public sealed class PackageDownloadPostgresTests
 
         public async Task DeleteUnclaimedCopiesAsync(Guid uploadId, CancellationToken ct)
         {
-            foreach (var prefix in new[] { GcsGameStorage.ReleaseKey(uploadId, ""), ReleaseEncodings.ObjectKey(uploadId, "") })
+            foreach (var prefix in new[] { GcsWorkStorage.ReleaseKey(uploadId, ""), ReleaseEncodings.ObjectKey(uploadId, "") })
                 foreach (var key in objects.Keys.Where(k => k.StartsWith(ReleaseBucket + "/" + prefix, StringComparison.Ordinal)))
                     await DeleteAsync(ReleaseBucket, key[(ReleaseBucket.Length + 1)..], ct);
         }

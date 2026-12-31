@@ -42,20 +42,20 @@ public sealed class ArtifactCatalogTests
         var workspace = people.Accounts.Team("studio", "artist");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Fireflies");
-        var hidden = await PlayableGames.SeedAsync(db, workspace, GameAudience.Private);
-        await PlayableGames.SeedAsync(db, workspace, GameAudience.Unlisted);
-        await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, published: false);
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Fireflies");
+        var hidden = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Private);
+        await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Unlisted);
+        await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, published: false);
         var profile = new ArtifactProfile("listen", ["music", "animation"], ["preferences"], ["secret-route"],
             [new("first", "clip", "Unreviewed", 3)]);
-        foreach (var release in db.GameReleases.Local) release.ArtifactJson = profile.ToJson();
-        var next = new GameReleaseRecord
+        foreach (var release in db.WorkReleases.Local) release.ArtifactJson = profile.ToJson();
+        var next = new WorkReleaseRecord
         {
-            GameId = id, Id = Guid.NewGuid(), StorageKey = "pending", Sha256 = new string('d', 64),
+            WorkId = id, Id = Guid.NewGuid(), StorageKey = "pending", Sha256 = new string('d', 64),
             CreatedAt = DateTimeOffset.UtcNow, IsValidated = true, ValidatedAt = DateTimeOffset.UtcNow,
             ArtifactJson = new ArtifactProfile("read", ["poem"], [], [], []).ToJson()
         };
-        db.GameReleases.Add(next);
+        db.WorkReleases.Add(next);
         await db.SaveChangesAsync();
 
         static void Check(JsonElement card, Guid id)
@@ -71,7 +71,7 @@ public sealed class ArtifactCatalogTests
 
         async Task<IReadOnlyList<JsonElement>> Browse(string url) =>
             (await guest.GetFromJsonAsync<ListPage<JsonElement>>(url))!.Items;
-        Check(await guest.GetFromJsonAsync<JsonElement>($"/api/games/{id}"), id);
+        Check(await guest.GetFromJsonAsync<JsonElement>($"/api/works/{id}"), id);
         var head = await guest.GetStringAsync($"/api/pages/titles/{id}");
         Assert.Contains($"/artifacts/{id}", head);
         Assert.Contains("MusicRecording", head);
@@ -79,12 +79,12 @@ public sealed class ArtifactCatalogTests
         Assert.DoesNotContain("secret-route", head);
         var sitemap = await guest.GetStringAsync("/sitemap.xml");
         Assert.Contains($"/artifacts/{id}", sitemap);
-        Assert.DoesNotContain($"/games/{id}", sitemap);
+        Assert.DoesNotContain($"/works/{id}", sitemap);
         Assert.DoesNotContain(hidden.ToString(), sitemap);
         var embed = await guest.GetStringAsync($"/api/pages/titles/{id}/card");
         Assert.Contains($"artifacts/{id}", embed);
         Assert.Contains("Listen on", embed);
-        string[] lists = ["/api/games", $"/api/makers/{workspace}/works"];
+        string[] lists = ["/api/works", $"/api/makers/{workspace}/works"];
         foreach (var path in lists)
         {
             Check(Assert.Single(await Browse(path + "?category=animation")), id);
@@ -94,17 +94,17 @@ public sealed class ArtifactCatalogTests
             Assert.False((await guest.GetAsync(path + "?category=music,animation")).IsSuccessStatusCode);
         }
 
-        var game = db.Games.Where(g => g.Id == id);
-        await game.ExecuteUpdateAsync(set => set.SetProperty(g => g.ActiveReleaseId, next.Id));
+        var work = db.Works.Where(g => g.Id == id);
+        await work.ExecuteUpdateAsync(set => set.SetProperty(g => g.ActiveReleaseId, next.Id));
         foreach (var path in lists)
         {
             Assert.Empty(await Browse(path + "?category=music"));
             var card = Assert.Single(await Browse(path + "?category=poem"));
             Assert.Equal("read", card.GetProperty("artifact").GetProperty("action").GetString());
         }
-        await game.ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
-        Assert.Empty(await Browse("/api/games?category=poem"));
+        await work.ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
+        Assert.Empty(await Browse("/api/works?category=poem"));
         Assert.Empty(await Browse(lists[1] + "?category=poem"));
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/games/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync($"/api/works/{id}")).StatusCode);
     }
 }

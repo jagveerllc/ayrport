@@ -165,7 +165,7 @@ ayrport_request() {
   printf 'Authorization: Bearer %s\n' "$AYRPORT_API_KEY" | curl -fsS -H @- "$@"
 }
 WORKSPACE_ID=$(ayrport_request "$API/api/api-keys/current" | jq -er '.workspaceId | @uri')
-GAME="$API/api/workspaces/${WORKSPACE_ID:?}/games/${GAME_ID:?}"
+GAME="$API/api/workspaces/${WORKSPACE_ID:?}/works/${GAME_ID:?}"
 ayrport_request "$GAME/boards"
 ayrport_request "$GAME/achievements"
 
@@ -187,8 +187,8 @@ ayrport_request -X PUT -H 'Content-Type: application/json' \
   selected workspace and filters tool discovery and invocation. Separately, Studio checks the person's
   current membership and entitlements. A browser session or a connection to another
   product cannot substitute for this grant.
-- `POST /mcp/games/{gameId}/uploads?version=...` requires `Ayrport-Release-Schema: 3`, takes a raw `application/zip` body and returns HTTP 202
-  with the upload record. `GET /mcp/games/{gameId}/uploads/{uploadId}` returns its status. Both use the
+- `POST /mcp/works/{workId}/uploads?version=...` requires `Ayrport-Release-Schema: 3`, takes a raw `application/zip` body and returns HTTP 202
+  with the upload record. `GET /mcp/works/{workId}/uploads/{uploadId}` returns its status. Both use the
   grant's workspace. The usual ZIP checks, workspace limits, isolation and retention apply. Text files are packaged
   into ZIPs before the same checks. All ways to upload share five attempts per minute per subject.
 - `ayrport_save_artifact` and `ayrport_save_artwork` list their file fields in `openai/fileParams`. A file is

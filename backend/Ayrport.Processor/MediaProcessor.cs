@@ -30,7 +30,7 @@ public static class MediaProcessor
         {
             try
             {
-                if (new FileInfo(sourcePath).Length > GameMediaLimits.MaxBytes)
+                if (new FileInfo(sourcePath).Length > WorkMediaLimits.MaxBytes)
                     throw new MediaRejectedException(MediaRejectedException.TooLarge, "The image is too large.");
                 var source = await File.ReadAllBytesAsync(sourcePath, ct);
                 var inventory = Render(source, profile, outputDirectory, ct);

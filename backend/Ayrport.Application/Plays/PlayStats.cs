@@ -8,12 +8,12 @@ namespace Ayrport.Application.Plays;
 public static class PlayStats
 {
     /// <summary>
-    /// How long a single play, and a player's hashed subject in a game's day, are kept: as long as the studio's longest
+    /// How long a single play, and a player's hashed subject in a work's day, are kept: as long as the studio's longest
     /// window needs them. Then only the day's counts remain.
     /// </summary>
     public const int PlayerDays = 31;
 
-    /// <summary>How long a game stays in a player's "Recently played" after their last play.</summary>
+    /// <summary>How long a work stays in a player's "Recently played" after their last play.</summary>
     public const int RecentDays = 180;
 
     public const int MaxRecent = 12;
@@ -22,7 +22,7 @@ public static class PlayStats
     public const int MaxRows = 10;
 }
 
-/// <summary>One UTC day of a game's plays.</summary>
+/// <summary>One UTC day of a work's plays.</summary>
 public sealed record PlayDay(DateOnly Day, int Plays, int SignedInPlays, int Players);
 
 /// <summary>
@@ -46,64 +46,64 @@ public sealed record ErrorPlays(Guid ReleaseId, string Type, string File, int Li
     DateOnly LastDay);
 
 /// <summary>
-/// What the store has for a game over a window of days. <see cref="Days"/> has only days with plays, and a player
+/// What the store has for a work over a window of days. <see cref="Days"/> has only days with plays, and a player
 /// returned when they played on more than one day of the window.
 /// </summary>
-public sealed record GamePlayFacts(IReadOnlyList<PlayDay> Days, int Players, int ReturningPlayers, long AllTimePlays,
+public sealed record WorkPlayFacts(IReadOnlyList<PlayDay> Days, int Players, int ReturningPlayers, long AllTimePlays,
     LoadTimeView? LoadTime, PlayTimeView? PlayTime, IReadOnlyList<PlayShare> Sources, IReadOnlyList<PlayShare> Devices,
     IReadOnlyList<ReleasePlays> Releases, IReadOnlyList<ErrorPlays> Errors);
 
 public interface IPlayStatsStore
 {
-    /// <summary>The game's plays from <paramref name="from"/> to <paramref name="to"/>.</summary>
-    Task<GamePlayFacts> GetAsync(Guid gameId, DateOnly from, DateOnly to, CancellationToken ct = default);
+    /// <summary>The work's plays from <paramref name="from"/> to <paramref name="to"/>.</summary>
+    Task<WorkPlayFacts> GetAsync(Guid workId, DateOnly from, DateOnly to, CancellationToken ct = default);
 
     /// <summary>The titles the player started most recently, newest first.</summary>
     Task<IReadOnlyList<RecentPlay>> RecentAsync(string subject, int take, CancellationToken ct = default);
 }
 
 /// <summary>
-/// A game's plays for its studio: one entry per day of the window, oldest first, zeros included, and what the player
+/// A work's plays for its studio: one entry per day of the window, oldest first, zeros included, and what the player
 /// page reported about them. The lists have the most played first, the builds the newest.
 /// </summary>
-public sealed record GamePlayStatsView(int Days, IReadOnlyList<PlayDay> Daily, int Plays, int SignedInPlays,
+public sealed record WorkPlayStatsView(int Days, IReadOnlyList<PlayDay> Daily, int Plays, int SignedInPlays,
     int Players, int ReturningPlayers, long AllTimePlays, LoadTimeView? LoadTime, PlayTimeView? PlayTime,
     IReadOnlyList<PlayShare> Sources, IReadOnlyList<PlayShare> Devices, IReadOnlyList<ReleasePlays> Releases,
     IReadOnlyList<ErrorPlays> Errors);
 
 /// <summary>
-/// <c>GET /api/workspaces/{workspaceId}/games/{gameId}/stats[?days=n]</c>: the game's plays over the last
-/// <paramref name="Days"/> UTC days (today included), for its editors (any role but Viewer). Anyone else, and a game
+/// <c>GET /api/workspaces/{workspaceId}/works/{workId}/stats[?days=n]</c>: the work's plays over the last
+/// <paramref name="Days"/> UTC days (today included), for its editors (any role but Viewer). Anyone else, and a work
 /// of another workspace, gets <see cref="StudioOutcome.NotFound"/>.
 /// </summary>
-public sealed record GetGamePlayStatsQuery(string? Subject, string WorkspaceId, Guid GameId, int Days = 30)
-    : IRequest<StudioResult<GamePlayStatsView>>;
+public sealed record GetWorkPlayStatsQuery(string? Subject, string WorkspaceId, Guid WorkId, int Days = 30)
+    : IRequest<StudioResult<WorkPlayStatsView>>;
 
-public sealed class GetGamePlayStatsQueryValidator : AbstractValidator<GetGamePlayStatsQuery>
+public sealed class GetWorkPlayStatsQueryValidator : AbstractValidator<GetWorkPlayStatsQuery>
 {
-    public GetGamePlayStatsQueryValidator() =>
+    public GetWorkPlayStatsQueryValidator() =>
         RuleFor(x => x.Days).InclusiveBetween(1, PlayStats.PlayerDays - 1)
             .WithMessage("Days must be between 1 and 30.");
 }
 
-public sealed class GetGamePlayStatsQueryHandler(
-    IStudioGameStore games, IWorkspaceMemberships memberships, IPlayStatsStore stats, TimeProvider clock)
-    : IRequestHandler<GetGamePlayStatsQuery, StudioResult<GamePlayStatsView>>
+public sealed class GetWorkPlayStatsQueryHandler(
+    IStudioWorkStore works, IWorkspaceMemberships memberships, IPlayStatsStore stats, TimeProvider clock)
+    : IRequestHandler<GetWorkPlayStatsQuery, StudioResult<WorkPlayStatsView>>
 {
-    public async Task<StudioResult<GamePlayStatsView>> Handle(GetGamePlayStatsQuery request,
+    public async Task<StudioResult<WorkPlayStatsView>> Handle(GetWorkPlayStatsQuery request,
         CancellationToken cancellationToken)
     {
-        var game = await games.FindAsync(request.GameId, edit: false, cancellationToken);
-        if (game is null || game.WorkspaceId != request.WorkspaceId ||
+        var work = await works.FindAsync(request.WorkId, edit: false, cancellationToken);
+        if (work is null || work.WorkspaceId != request.WorkspaceId ||
             !await StudioAccess.IsEditorAsync(memberships, request.WorkspaceId, request.Subject, cancellationToken))
             return StudioOutcome.NotFound;
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         var from = today.AddDays(1 - request.Days);
-        var facts = await stats.GetAsync(game.Id, from, today, cancellationToken);
+        var facts = await stats.GetAsync(work.Id, from, today, cancellationToken);
         var byDay = facts.Days.ToDictionary(d => d.Day);
         var daily = Enumerable.Range(0, request.Days).Select(i => from.AddDays(i))
             .Select(day => byDay.GetValueOrDefault(day) ?? new PlayDay(day, 0, 0, 0)).ToList();
-        return StudioResult<GamePlayStatsView>.Ok(new GamePlayStatsView(request.Days, daily,
+        return StudioResult<WorkPlayStatsView>.Ok(new WorkPlayStatsView(request.Days, daily,
             daily.Sum(d => d.Plays), daily.Sum(d => d.SignedInPlays), facts.Players, facts.ReturningPlayers,
             facts.AllTimePlays, facts.LoadTime, facts.PlayTime, facts.Sources, facts.Devices, facts.Releases,
             facts.Errors));

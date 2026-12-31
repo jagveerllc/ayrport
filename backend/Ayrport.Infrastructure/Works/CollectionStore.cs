@@ -43,8 +43,8 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
             c.HiddenAt == null && works.Any(g => c.WorkIds.Contains(g.Id)));
     }
 
-    private IQueryable<GameRecord> Works(IQueryable<Profile> seen) => db.Games.PublishedArtifacts(db.GameReleases).Where(g =>
-        g.Audience == GameAudience.Public && g.LiveSuitability == ContentRating.General && seen.Any(p => p.Id == g.WorkspaceId));
+    private IQueryable<WorkRecord> Works(IQueryable<Profile> seen) => db.Works.PublishedArtifacts(db.WorkReleases).Where(g =>
+        g.Audience == WorkAudience.Public && g.LiveSuitability == ContentRating.General && seen.Any(p => p.Id == g.WorkspaceId));
 
     /// <summary>The most collections that one search looks at, the newest first.</summary>
     private const int MaxSearched = 5000;
@@ -159,13 +159,13 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
                     .SetProperty(c => c.UpdatedAt, at)
                     .SetProperty(c => c.Revision, next), ct) == 0) return CollectionOutcome.Conflict;
             // Its owner saw that their last upload could not be used.
-            await CollectionCoverStore.DropAsync(db.GameMedia.Where(m => m.CollectionId == collection.Id &&
-                m.Status == GameMediaStatus.Failed), at, ct);
+            await CollectionCoverStore.DropAsync(db.WorkMedia.Where(m => m.CollectionId == collection.Id &&
+                m.Status == WorkMediaStatus.Failed), at, ct);
             return saved;
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await GameServiceLocks.TakeAsync(db, GameServiceLocks.Collections(collection.Owner), ct);
+        await WorkServiceLocks.TakeAsync(db, WorkServiceLocks.Collections(collection.Owner), ct);
         if (await db.Set<ExhibitionRecord>().CountAsync(c => c.Owner == collection.Owner, ct) >= most)
             return CollectionOutcome.LimitReached;
         db.Set<ExhibitionRecord>().Add(new ExhibitionRecord
@@ -193,7 +193,7 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // The collection first: an upload that is just being added holds its row, and is found then.
         if (await Own(id, owner).ExecuteDeleteAsync(ct) == 1)
-            await CollectionCoverStore.DropAsync(db.GameMedia.Where(m => m.CollectionId == id), at, ct);
+            await CollectionCoverStore.DropAsync(db.WorkMedia.Where(m => m.CollectionId == id), at, ct);
         await transaction.CommitAsync(ct);
     }
 
@@ -211,11 +211,11 @@ public sealed class CollectionCoverStore(AyrportDbContext db) : ICollectionCover
         ChangeAsync(cover.CollectionId, cover.Owner, privateOnly, async uploads =>
         {
             // The cover stays until the new picture is ready. An upload that never got there makes room for it.
-            await DropAsync(uploads.Where(m => m.Status != GameMediaStatus.Ready), cover.At, ct);
-            db.GameMedia.Add(new GameMediaRecord
+            await DropAsync(uploads.Where(m => m.Status != WorkMediaStatus.Ready), cover.At, ct);
+            db.WorkMedia.Add(new WorkMediaRecord
             {
-                Id = cover.Id, CollectionId = cover.CollectionId, Kind = GameMediaKind.Cover, AltText = cover.AltText,
-                Status = GameMediaStatus.Pending, SourceFormat = cover.Header.Format, SourceWidth = cover.Header.Width,
+                Id = cover.Id, CollectionId = cover.CollectionId, Kind = WorkMediaKind.Cover, AltText = cover.AltText,
+                Status = WorkMediaStatus.Pending, SourceFormat = cover.Header.Format, SourceWidth = cover.Header.Width,
                 SourceHeight = cover.Header.Height, SourceBytes = cover.Bytes, SourceSha256 = cover.Sha256,
                 CreatedBySubject = cover.Owner, CreatedAt = cover.At
             });
@@ -227,7 +227,7 @@ public sealed class CollectionCoverStore(AyrportDbContext db) : ICollectionCover
         ChangeAsync(collectionId, owner, privateOnly, uploads => DropAsync(uploads, at, ct), ct);
 
     /// <summary>One change at a time per collection, while it exists and is the owner's.</summary>
-    private async Task<MediaOutcome> ChangeAsync(Guid id, string owner, bool privateOnly, Func<IQueryable<GameMediaRecord>, Task> change,
+    private async Task<MediaOutcome> ChangeAsync(Guid id, string owner, bool privateOnly, Func<IQueryable<WorkMediaRecord>, Task> change,
         CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -236,13 +236,13 @@ public sealed class CollectionCoverStore(AyrportDbContext db) : ICollectionCover
             .ToListAsync(ct);
         if (visibility.Count == 0) return MediaOutcome.NotFound;
         if (privateOnly && visibility[0] != CollectionVisibility.Private) return MediaOutcome.PublishRequired;
-        await change(db.GameMedia.Where(m => m.CollectionId == id));
+        await change(db.WorkMedia.Where(m => m.CollectionId == id));
         await transaction.CommitAsync(ct);
         return MediaOutcome.Ok;
     }
 
     /// <summary>Hides these at once. The cleanup worker removes their files and rows.</summary>
-    internal static Task<int> DropAsync(IQueryable<GameMediaRecord> pictures, DateTimeOffset at, CancellationToken ct) =>
+    internal static Task<int> DropAsync(IQueryable<WorkMediaRecord> pictures, DateTimeOffset at, CancellationToken ct) =>
         pictures.Where(m => m.DeletedAt == null).ExecuteUpdateAsync(set => set.SetProperty(m => m.DeletedAt, at), ct);
 
     internal sealed record Uploaded(Guid CollectionId, CollectionPicture? Picture, CoverUpload? Upload);
@@ -251,14 +251,14 @@ public sealed class CollectionCoverStore(AyrportDbContext db) : ICollectionCover
     internal static async Task<IReadOnlyList<Uploaded>> UploadsAsync(AyrportDbContext db, IEnumerable<Guid> collections, CancellationToken ct)
     {
         var ids = collections.ToArray();
-        var rows = await db.GameMedia.AsNoTracking().Where(m => m.CollectionId != null && ids.Contains(m.CollectionId.Value) && m.DeletedAt == null)
+        var rows = await db.WorkMedia.AsNoTracking().Where(m => m.CollectionId != null && ids.Contains(m.CollectionId.Value) && m.DeletedAt == null)
             .Select(m => new
             {
                 CollectionId = m.CollectionId!.Value, m.Id, m.AltText, m.Status, m.ErrorCode,
-                Renditions = db.GameMediaRenditions.Where(r => r.MediaId == m.Id)
-                    .Select(r => new GameMediaRendition(r.Name, r.Width, r.Height, r.Bytes, r.Sha256)).ToList()
+                Renditions = db.WorkMediaRenditions.Where(r => r.MediaId == m.Id)
+                    .Select(r => new WorkMediaRendition(r.Name, r.Width, r.Height, r.Bytes, r.Sha256)).ToList()
             }).ToListAsync(ct);
-        return [.. rows.Select(m => m.Status == GameMediaStatus.Ready
+        return [.. rows.Select(m => m.Status == WorkMediaStatus.Ready
             ? new Uploaded(m.CollectionId, new CollectionPicture(m.Id, m.AltText, m.Renditions), null)
             : new Uploaded(m.CollectionId, null, new CoverUpload(m.Status, m.ErrorCode)))];
     }
@@ -267,17 +267,17 @@ public sealed class CollectionCoverStore(AyrportDbContext db) : ICollectionCover
 public sealed class BookmarkStore(AyrportDbContext db) : IBookmarkStore
 {
     public async Task<IReadOnlyList<Guid>> ListAsync(string owner, int take, CancellationToken ct = default) =>
-        await Of(owner).OrderByDescending(b => b.SavedAt).Select(b => b.GameId).Take(take).ToArrayAsync(ct);
+        await Of(owner).OrderByDescending(b => b.SavedAt).Select(b => b.WorkId).Take(take).ToArrayAsync(ct);
 
     public async Task<bool> AddAsync(string owner, Guid workId, int most, DateTimeOffset at,
         CancellationToken ct = default)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await GameServiceLocks.TakeAsync(db, GameServiceLocks.Bookmarks(owner), ct);
-        if (await Of(owner).AnyAsync(b => b.GameId == workId, ct)) return true;
+        await WorkServiceLocks.TakeAsync(db, WorkServiceLocks.Bookmarks(owner), ct);
+        if (await Of(owner).AnyAsync(b => b.WorkId == workId, ct)) return true;
         if (await Of(owner).CountAsync(ct) >= most) return false;
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "Bookmarks" ("Owner", "GameId", "SavedAt")
+            INSERT INTO "Bookmarks" ("Owner", "WorkId", "SavedAt")
             VALUES ({owner}, {workId}, {at}) ON CONFLICT DO NOTHING
             """, ct);
         await transaction.CommitAsync(ct);
@@ -285,7 +285,7 @@ public sealed class BookmarkStore(AyrportDbContext db) : IBookmarkStore
     }
 
     public Task RemoveAsync(string owner, Guid workId, CancellationToken ct = default) =>
-        Of(owner).Where(b => b.GameId == workId).ExecuteDeleteAsync(ct);
+        Of(owner).Where(b => b.WorkId == workId).ExecuteDeleteAsync(ct);
 
     public async Task<IReadOnlyList<Guid>> ListCollectionsAsync(string owner, int take, CancellationToken ct = default) =>
         await CollectionsOf(owner).OrderByDescending(b => b.SavedAt).Select(b => b.CollectionId).Take(take).ToArrayAsync(ct);
@@ -294,7 +294,7 @@ public sealed class BookmarkStore(AyrportDbContext db) : IBookmarkStore
         CancellationToken ct = default)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await GameServiceLocks.TakeAsync(db, GameServiceLocks.Bookmarks(owner), ct);
+        await WorkServiceLocks.TakeAsync(db, WorkServiceLocks.Bookmarks(owner), ct);
         if (await CollectionsOf(owner).AnyAsync(b => b.CollectionId == collectionId, ct)) return true;
         if (await CollectionsOf(owner).CountAsync(ct) >= most) return false;
         // One that is deleted at this moment has nothing to be saved any more.

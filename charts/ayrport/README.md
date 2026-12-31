@@ -168,26 +168,26 @@ bash charts/ayrport/ci/template-assertions.sh
 
 ## Artifact delivery
 
-Private Studio tests use `t-<id>.<gameContent.rootDomain>` and the same
+Private Studio tests use `t-<id>.<workContent.rootDomain>` and the same
 wildcard certificate. Keep this wildcard separate from every login and app host.
 
 Each public launch gets its own browser origin,
-`https://g-l<launch id>.<gameContent.rootDomain>`, which only the app may
+`https://g-l<launch id>.<workContent.rootDomain>`, which only the app may
 frame. Use a domain of its own for games, never the app's host or a parent of
 it, with wildcard DNS and a wildcard TLS certificate:
 
 ```yaml
-gameContent:
+workContent:
   enabled: true
   rootDomain: games.example.com
 ```
 
 The chart adds `*.games.example.com` to its Ingress, or a second HTTPRoute
-(`gameContent.parentRefs` when the wildcard listener differs), routed to the
+(`workContent.parentRefs` when the wildcard listener differs), routed to the
 API, which serves validated game files on launch hosts. The web app's
 `frame-src` is derived from the same values.
 
-To share public code across launches, set `gameContent.sharedLibraries`
+To share public code across launches, set `workContent.sharedLibraries`
 to a list of objects with a unique `name`, a `kind` of `wasm` or `javascript`,
 and the lowercase `sha256` of the exact uncompressed file. The list is empty
 by default. The existing wildcard routes `shared.games.example.com` to the API.
@@ -195,7 +195,7 @@ Only approve standalone files you can redistribute publicly. See
 [shared libraries](../../docs/configuration.md#shared-libraries) for examples.
 
 For a rolling upgrade, install the new list with
-`gameContent.redirectSharedLibraries: false` first. Once every API replica
+`workContent.redirectSharedLibraries: false` first. Once every API replica
 serves the new routes, enable redirects (the default). When retiring pins,
 turn off redirects, let pending requests finish and only then remove the
 pins. Browsers can retain public files they have already cached.

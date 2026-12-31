@@ -7,7 +7,7 @@ import { inlineErrors } from '@jagveerllc/platform/http';
 import { Instance } from '@/core/instance';
 import { type Jam, type JamList, whenOf } from './jam';
 
-/** The way from the start page to the game jam that is on, or comes next. Nothing when there is none. */
+/** The way from the start page to the work jam that is on, or comes next. Nothing when there is none. */
 @Component({
   selector: 'app-jam-banner',
   imports: [RouterLink],

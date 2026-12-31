@@ -14,11 +14,11 @@ import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { Instance } from '@/core/instance';
-import { DISPLAY_MODES, INPUT_DEVICES, chosenOf } from '@/features/games/game-card';
+import { DISPLAY_MODES, INPUT_DEVICES, chosenOf } from '@/features/works/work-view';
 import { type ListingForm, listingBody, listingEdits, listingForm } from './listing-form';
 import { StudioColorComponent } from './studio-color';
 import { StudioContentLabelComponent } from './studio-content-label';
-import { type StudioGame, WORDS } from './studio-game';
+import { type StudioWork, WORDS } from './studio-work';
 import { StudioLabelsComponent } from './studio-labels';
 import { StudioPriceComponent, accessText, priceIssue } from './studio-price';
 import { StudioSale } from './studio-sale';
@@ -40,7 +40,7 @@ import { StudioSale } from './studio-sale';
     <form id="details-form" class="card grid min-w-0 gap-5" (ngSubmit)="submitted.emit()">
       <div>
         <h2 class="section-title">Details, price and audience</h2>
-        @if (game().isPublished) {
+        @if (work().isPublished) {
           <p class="mt-2 text-sm text-fg-2">What you save here is live at once.</p>
         }
       </div>
@@ -69,9 +69,9 @@ import { StudioSale } from './studio-sale';
         ></textarea>
       </div>
       <div id="audience" tabindex="-1" class="grid scroll-mt-24 gap-5 focus:outline-none">
-        @if (!game().remixCredit) {
+        @if (!work().remixCredit) {
           <app-studio-price
-            [item]="game()"
+            [item]="work()"
             [disabled]="saving()"
             [missing]="form.paid ? freePart() : ''"
             [(paid)]="form.paid"
@@ -153,7 +153,7 @@ import { StudioSale } from './studio-sale';
         <summary class="cursor-pointer py-2 font-medium text-fg">
           More details
           <span class="block text-sm font-normal text-fg-2">{{
-            game().remixCredit
+            work().remixCredit
               ? 'Tags, color and other details for your remix.'
               : 'Tags, support link, page color and player shape.'
           }}</span>
@@ -176,7 +176,7 @@ import { StudioSale } from './studio-sale';
               title or description. They appear on the {{ label }}'s page.
             </p>
           </div>
-          @if (!game().remixCredit) {
+          @if (!work().remixCredit) {
             <div>
               <label for="support-url" class="block text-sm font-medium text-fg"
                 >Support link</label
@@ -230,7 +230,7 @@ import { StudioSale } from './studio-sale';
           <p>
             <strong>This {{ label }} changed.</strong> Your edits are still here.
           </p>
-          <p>{{ game().title }} · {{ game().isPublished ? 'Published' : 'Draft' }}</p>
+          <p>{{ work().title }} · {{ work().isPublished ? 'Published' : 'Draft' }}</p>
           <p>
             Keep your edited fields or discard them. Both options use the latest audience. Check who
             can open it before saving.
@@ -239,7 +239,7 @@ import { StudioSale } from './studio-sale';
             <button
               type="button"
               class="btn btn-secondary"
-              (click)="reviewEdits(game())"
+              (click)="reviewEdits(work())"
               [disabled]="saving()"
             >
               Keep my edits
@@ -247,14 +247,14 @@ import { StudioSale } from './studio-sale';
             <button
               type="button"
               class="btn btn-ghost"
-              (click)="accept(game())"
+              (click)="accept(work())"
               [disabled]="saving()"
             >
               Discard my edits
             </button>
           </div>
         </div>
-      } @else if (changesAccess(game())) {
+      } @else if (changesAccess(work())) {
         <p role="status" class="text-sm text-fg-2">{{ accessChange() }}</p>
       }
       @if (error()) {
@@ -278,7 +278,7 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
   private readonly instance = inject(Instance);
   readonly base = input.required<string>();
   /** The title as it is now. */
-  readonly game = input.required<StudioGame>();
+  readonly work = input.required<StudioWork>();
   /** The workspace is a Team, so its members can be the audience. */
   readonly team = input(false);
   readonly canChange = input(false);
@@ -287,15 +287,15 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
   /** What the free part of it still misses before it can be sold. */
   readonly freePart = input('');
   /** Reads the title again. Null when something newer replaced the answer. */
-  readonly reread = input.required<() => Promise<StudioGame | null>>();
-  readonly saved = output<StudioGame>();
+  readonly reread = input.required<() => Promise<StudioWork | null>>();
+  readonly saved = output<StudioWork>();
   /** Enter was pressed in the form. */
   readonly submitted = output();
 
   // What the form was filled from. The title that is shown can be newer.
-  private readonly formBase = signal<StudioGame | null>(null);
+  private readonly formBase = signal<StudioWork | null>(null);
   readonly conflict = computed(
-    () => !!this.formBase() && this.formBase()!.stateToken !== this.game().stateToken
+    () => !!this.formBase() && this.formBase()!.stateToken !== this.work().stateToken
   );
   readonly saving = signal(false);
   protected readonly sale = inject(StudioSale);
@@ -310,12 +310,12 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
   private destroyed = false;
 
   ngOnChanges(): void {
-    const [base, game] = [this.formBase(), this.game()];
-    if (game === base) return;
+    const [base, work] = [this.formBase(), this.work()];
+    if (work === base) return;
     this.answer(false);
-    if (!base || (!this.changedFrom(base) && !this.saving())) this.accept(game);
+    if (!base || (!this.changedFrom(base) && !this.saving())) this.accept(work);
     // A version was saved, or something else that isn't in this form.
-    else if (!this.differs(listingForm(game, this.known), base)) this.formBase.set(game);
+    else if (!this.differs(listingForm(work, this.known), base)) this.formBase.set(work);
   }
 
   ngOnDestroy(): void {
@@ -325,22 +325,22 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
 
   /** Something was typed, or somebody else changed the same details. */
   hasEdits(): boolean {
-    return this.conflict() || this.changedFrom(this.game());
+    return this.conflict() || this.changedFrom(this.work());
   }
 
   /** Fills the form from the title, over what was typed. */
-  accept(game: StudioGame): void {
+  accept(work: StudioWork): void {
     this.error.set('');
-    this.formBase.set(game);
-    this.form = listingForm(game, this.known);
+    this.formBase.set(work);
+    this.form = listingForm(work, this.known);
   }
 
   // Carry only fields the editor actually changed. Access always starts from the latest listing.
-  protected reviewEdits(game: StudioGame): void {
+  protected reviewEdits(work: StudioWork): void {
     const base = this.formBase();
     if (!base) return;
     const { audience: _, ...edits } = listingEdits(this.form, base, this.known);
-    this.accept(game);
+    this.accept(work);
     this.form = { ...this.form, ...edits };
   }
 
@@ -353,7 +353,7 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
       return 'Describe the mature themes in the content notes.';
     const issue = priceIssue(paid, price, this.sale);
     // What is live closes for everyone as soon as it has a price, so the sale has to be possible.
-    return issue || !paid || this.game().paid || !this.game().isPublished
+    return issue || !paid || this.work().paid || !this.work().isPublished
       ? issue
       : this.saleIssue();
   }
@@ -379,10 +379,10 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
     return accessText(paid, price, audience);
   }
 
-  protected changesAccess(game: StudioGame): boolean {
+  protected changesAccess(work: StudioWork): boolean {
     return (
-      game.isPublished &&
-      (this.form.paid !== !!game.paid || (!this.form.paid && this.form.audience !== game.audience))
+      work.isPublished &&
+      (this.form.paid !== !!work.paid || (!this.form.paid && this.form.audience !== work.audience))
     );
   }
   protected accessChange(): string {
@@ -401,7 +401,7 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
   }
 
   /** Saves the form. Null when it wasn't saved. */
-  async save(): Promise<StudioGame | null> {
+  async save(): Promise<StudioWork | null> {
     const allowed = () => this.canChange() && !this.issue() && !this.saving() && this.canWrite();
     const base = this.formBase();
     if (!base?.stateToken || !allowed() || this.asking()) return null;
@@ -412,8 +412,8 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
     this.saving.set(true);
     this.error.set('');
     try {
-      const game = await firstValueFrom(
-        this.http.put<StudioGame>(
+      const work = await firstValueFrom(
+        this.http.put<StudioWork>(
           this.base(),
           {
             stateToken: base.stateToken,
@@ -423,14 +423,14 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
         )
       );
       if (this.destroyed) return null;
-      this.accept(game);
-      this.saved.emit(game);
-      return game;
+      this.accept(work);
+      this.saved.emit(work);
+      return work;
     } catch (error) {
       if (
         error instanceof HttpErrorResponse &&
         error.status === 409 &&
-        error.error?.code === 'game-conflict'
+        error.error?.code === 'work-conflict'
       ) {
         try {
           const latest = await this.reread()();
@@ -454,10 +454,10 @@ export class StudioDetailsComponent implements OnChanges, OnDestroy {
     return null;
   }
 
-  private changedFrom(game: StudioGame): boolean {
-    return this.differs(this.form, game);
+  private changedFrom(work: StudioWork): boolean {
+    return this.differs(this.form, work);
   }
-  private differs(form: ListingForm, game: StudioGame): boolean {
-    return Object.keys(listingEdits(form, game, this.known)).length > 0;
+  private differs(form: ListingForm, work: StudioWork): boolean {
+    return Object.keys(listingEdits(form, work, this.known)).length > 0;
   }
 }

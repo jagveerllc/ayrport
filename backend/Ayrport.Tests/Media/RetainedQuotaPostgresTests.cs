@@ -7,7 +7,7 @@ using Ayrport.Domain.Access;
 using Ayrport.Domain.Media;
 using Ayrport.Infrastructure.Database;
 using Microsoft.EntityFrameworkCore;
-using static Ayrport.Tests.Media.GameMediaApi;
+using static Ayrport.Tests.Media.WorkMediaApi;
 using Ayrport.Tests.TestSupport;
 
 namespace Ayrport.Tests.Media;
@@ -26,15 +26,15 @@ public sealed class RetainedQuotaPostgresTests
     {
         var limit = limitMiB * 1024L * 1024;
         await using var api = await StartAsync();
-        var game = await api.CreateGameAsync(GameAudience.Team, published: false);
-        var first = await api.ReadyImageAsync(game);
+        var work = await api.CreateWorkAsync(WorkAudience.Team, published: false);
+        var first = await api.ReadyImageAsync(work);
         var image = await RenditionBytesAsync(api, first);
         Assert.True(image > 0);
 
         // The workspace holds exactly its limit: one release file and the image's renditions.
         await api.DbAsync(async db =>
         {
-            var release = (await db.Games.AsNoTracking().SingleAsync(g => g.Id == game)).ActiveReleaseId!.Value;
+            var release = (await db.Works.AsNoTracking().SingleAsync(g => g.Id == work)).ActiveReleaseId!.Value;
             db.ReleaseFiles.Add(new ReleaseFileRecord
             {
                 ReleaseId = release, Path = "index.html", Bytes = limit - image, Sha256 = new string('a', 64)
@@ -49,16 +49,16 @@ public sealed class RetainedQuotaPostgresTests
             RetainedStorageQuota.EnsureFitsAsync(db, api.WorkspaceId, 1, limitMiB, CancellationToken.None)));
 
         // An image commit sees the release bytes: the same image again doesn't fit, and leaves nothing behind.
-        var refused = await UploadAsync(api, game);
+        var refused = await UploadAsync(api, work);
         await api.ProcessAllAsync();
-        var failed = await StudioAsync(api, game, refused);
-        Assert.Equal((GameMediaStatus.Failed, "retained-quota-exceeded"), (failed.Status, failed.ErrorCode));
+        var failed = await StudioAsync(api, work, refused);
+        Assert.Equal((WorkMediaStatus.Failed, "retained-quota-exceeded"), (failed.Status, failed.ErrorCode));
         Assert.False(Directory.Exists(Path.Combine(api.Root, "media", refused.ToString("N"))));
         Assert.Equal(0L, await RenditionBytesAsync(api, refused));
         Assert.Equal(limit, await UsageAsync(api));
 
         // A deleted image counts until its files are gone, then frees exactly its bytes.
-        using (var delete = await api.SendAsync(HttpMethod.Delete, $"{api.StudioBase(game)}/{first}", Owner))
+        using (var delete = await api.SendAsync(HttpMethod.Delete, $"{api.StudioBase(work)}/{first}", Owner))
             Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
         Assert.Equal(limit, await UsageAsync(api));
         Assert.Equal(1, await api.SweepAsync());
@@ -67,31 +67,31 @@ public sealed class RetainedQuotaPostgresTests
             RetainedStorageQuota.EnsureFitsAsync(db, api.WorkspaceId, image + 1, limitMiB, CancellationToken.None)));
 
         // The same image fits again, filling the limit exactly: equal to the limit is allowed.
-        var again = await UploadAsync(api, game);
+        var again = await UploadAsync(api, work);
         await api.ProcessAllAsync();
-        Assert.Equal(GameMediaStatus.Ready, (await StudioAsync(api, game, again)).Status);
+        Assert.Equal(WorkMediaStatus.Ready, (await StudioAsync(api, work, again)).Status);
         Assert.Equal(image, await RenditionBytesAsync(api, again));
         Assert.Equal(limit, await UsageAsync(api));
     }
 
-    private static async Task<Guid> UploadAsync(GameMediaApi api, Guid game)
+    private static async Task<Guid> UploadAsync(WorkMediaApi api, Guid work)
     {
-        using var response = await api.UploadAsync(game, TestImages.Png(1280, 720), caption: "Lift off");
+        using var response = await api.UploadAsync(work, TestImages.Png(1280, 720), caption: "Lift off");
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<StudioMediaView>(Json))!.Id;
     }
 
-    private static async Task<StudioMediaView> StudioAsync(GameMediaApi api, Guid game, Guid media)
+    private static async Task<StudioMediaView> StudioAsync(WorkMediaApi api, Guid work, Guid media)
     {
-        using var response = await api.GetAsync($"{api.StudioBase(game)}/{media}", Owner);
+        using var response = await api.GetAsync($"{api.StudioBase(work)}/{media}", Owner);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<StudioMediaView>(Json))!;
     }
 
-    private static Task<long> RenditionBytesAsync(GameMediaApi api, Guid media) => api.DbAsync(db =>
-        db.GameMediaRenditions.Where(r => r.MediaId == media).SumAsync(r => r.Bytes));
+    private static Task<long> RenditionBytesAsync(WorkMediaApi api, Guid media) => api.DbAsync(db =>
+        db.WorkMediaRenditions.Where(r => r.MediaId == media).SumAsync(r => r.Bytes));
 
-    private static async Task<long> UsageAsync(GameMediaApi api)
+    private static async Task<long> UsageAsync(WorkMediaApi api)
     {
         using var response = await api.GetAsync($"/api/workspaces/{api.WorkspaceId}/usage", Owner);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

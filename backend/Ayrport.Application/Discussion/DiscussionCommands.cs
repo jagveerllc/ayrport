@@ -22,19 +22,19 @@ public sealed record WithdrawComment(Guid Id) : CommentAction;
 public sealed record HideComment(Guid Id, bool? Hidden) : CommentAction;
 public sealed record EnableDiscussion(bool? Enabled) : CommentAction;
 
-public sealed record ReadCommentsQuery(Guid GameId, string? Subject, Guid? RootId, string? Cursor, int? Limit)
+public sealed record ReadCommentsQuery(Guid WorkId, string? Subject, Guid? RootId, string? Cursor, int? Limit)
     : IRequest<DiscussionResult>;
-public sealed record ChangeDiscussionCommand(Guid GameId, string? Subject, CommentAction Action)
+public sealed record ChangeDiscussionCommand(Guid WorkId, string? Subject, CommentAction Action)
     : IRequest<DiscussionResult>;
 
 public interface IDiscussionStore
 {
     Task<DiscussionResult> ListAsync(ReadCommentsQuery query, bool canManage, CancellationToken ct);
-    Task<DiscussionResult> WriteAsync(Guid gameId, string subject, CommentAction action, CancellationToken ct);
+    Task<DiscussionResult> WriteAsync(Guid workId, string subject, CommentAction action, CancellationToken ct);
 }
 
-/// <summary>Only the public publication participates. A preview, gamelet ID or launch cannot grant access.</summary>
-public sealed class DiscussionHandlers(GameReadService access, IWorkspaceMemberships memberships, IDiscussionStore store,
+/// <summary>Only the public publication participates. A preview, preview ID or launch cannot grant access.</summary>
+public sealed class DiscussionHandlers(WorkReadService access, IWorkspaceMemberships memberships, IDiscussionStore store,
     IMakers people)
     : IRequestHandler<ReadCommentsQuery, DiscussionResult>, IRequestHandler<ChangeDiscussionCommand, DiscussionResult>
 {
@@ -44,19 +44,19 @@ public sealed class DiscussionHandlers(GameReadService access, IWorkspaceMembers
 
     public async Task<DiscussionResult> Handle(ReadCommentsQuery request, CancellationToken ct)
     {
-        var read = await access.ReadAsync(request.GameId, request.Subject, preview: false, ct);
-        if (read.Game?.Access.Audience.IsOpen() != true) return DiscussionOutcome.Missing;
-        return NextTo(read.Game.Access.Audience,
-            await store.ListAsync(request, await CanManage(read.Game.Access.WorkspaceId, request.Subject, ct), ct));
+        var read = await access.ReadAsync(request.WorkId, request.Subject, preview: false, ct);
+        if (read.Work?.Access.Audience.IsOpen() != true) return DiscussionOutcome.Missing;
+        return NextTo(read.Work.Access.Audience,
+            await store.ListAsync(request, await CanManage(read.Work.Access.WorkspaceId, request.Subject, ct), ct));
     }
 
     public async Task<DiscussionResult> Handle(ChangeDiscussionCommand request, CancellationToken ct)
     {
         if (request.Subject == null) return DiscussionOutcome.Unauthorized;
-        var read = await access.ReadAsync(request.GameId, request.Subject, preview: false, ct);
-        if (read.Game?.Access.Audience.IsOpen() != true) return DiscussionOutcome.Missing;
+        var read = await access.ReadAsync(request.WorkId, request.Subject, preview: false, ct);
+        if (read.Work?.Access.Audience.IsOpen() != true) return DiscussionOutcome.Missing;
         if (request.Action is HideComment or EnableDiscussion &&
-            !await CanManage(read.Game.Access.WorkspaceId, request.Subject, ct)) return DiscussionOutcome.Missing;
+            !await CanManage(read.Work.Access.WorkspaceId, request.Subject, ct)) return DiscussionOutcome.Missing;
         CommentAction? action = request.Action switch
         {
             PostComment post when post.ClientRequestId is { } key && key != Guid.Empty &&
@@ -67,10 +67,10 @@ public sealed class DiscussionHandlers(GameReadService access, IWorkspaceMembers
         };
         if (action == null) return DiscussionOutcome.Invalid;
         if (action is PostComment) await people.RequirePublicPersonAsync(request.Subject, ct);
-        return NextTo(read.Game.Access.Audience, await store.WriteAsync(request.GameId, request.Subject, action, ct));
+        return NextTo(read.Work.Access.Audience, await store.WriteAsync(request.WorkId, request.Subject, action, ct));
     }
 
-    private static DiscussionResult NextTo(GameAudience audience, DiscussionResult result) => result with
+    private static DiscussionResult NextTo(WorkAudience audience, DiscussionResult result) => result with
     {
         Value = result.Value switch
         {

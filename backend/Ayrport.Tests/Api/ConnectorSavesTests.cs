@@ -36,7 +36,7 @@ public sealed class ConnectorSavesTests : ConnectorWorkshop
     }
 
     [PostgresFact]
-    public async Task A_build_of_a_game_comes_from_the_chat_or_over_the_link()
+    public async Task A_build_of_a_work_comes_from_the_chat_or_over_the_link()
     {
         api.Chat = _ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(Zip()) };
         var first = await Call("ayrport_save_artifact", new { title = "Tide", zip = ChatFile("tide.zip"), version = "1.0" });
@@ -51,8 +51,8 @@ public sealed class ConnectorSavesTests : ConnectorWorkshop
         var ready = await ReadyAsync(second);
 
         Assert.Equal(titleId, ready.GetProperty("titleId").GetGuid());
-        await DbAsync(async db => Assert.Equal(["1.0", "1.1"], await db.GameReleases.Where(r => r.IsValidated).Select(r => r.Version).Order().ToListAsync()));
-        Assert.Equal(1, await CountAsync(db => db.Games));
+        await DbAsync(async db => Assert.Equal(["1.0", "1.1"], await db.WorkReleases.Where(r => r.IsValidated).Select(r => r.Version).Order().ToListAsync()));
+        Assert.Equal(1, await CountAsync(db => db.Works));
     }
 
     [PostgresFact]
@@ -101,14 +101,14 @@ public sealed class ConnectorSavesTests : ConnectorWorkshop
 
         api.Memberships.With(ConnectorApi.Team, ConnectorApi.Subject, WorkspaceRole.Viewer);
         using (var refused = await SendAsync(second, 0, Zip())) Assert.False(refused.IsSuccessStatusCode);
-        Assert.Equal(0, await CountAsync(db => db.GameUploads));
+        Assert.Equal(0, await CountAsync(db => db.WorkUploads));
         api.Memberships.With(ConnectorApi.Team, ConnectorApi.Subject, WorkspaceRole.Member);
 
-        await DbAsync(db => db.PendingWorks.ExecuteUpdateAsync(set => set.SetProperty(work => work.LinkEndsAt, DateTimeOffset.UtcNow)));
+        await DbAsync(db => db.PendingVersions.ExecuteUpdateAsync(set => set.SetProperty(work => work.LinkEndsAt, DateTimeOffset.UtcNow)));
         using (var ended = await SendAsync(second, 0, Zip())) Assert.Equal(HttpStatusCode.NotFound, ended.StatusCode);
 
         // The database keeps a hash of the link.
-        await DbAsync(async db => Assert.DoesNotContain(second, await db.PendingWorks.Select(work => work.LinkHash).ToListAsync()));
+        await DbAsync(async db => Assert.DoesNotContain(second, await db.PendingVersions.Select(work => work.LinkHash).ToListAsync()));
     }
 
     [PostgresFact]
@@ -126,12 +126,12 @@ public sealed class ConnectorSavesTests : ConnectorWorkshop
         Assert.Equal("*", Assert.Single(allowed.Headers.GetValues("Access-Control-Allow-Origin")));
         Assert.Contains("X-Upload-Link", Assert.Single(allowed.Headers.GetValues("Access-Control-Allow-Headers")));
         Assert.False(allowed.Headers.Contains("Access-Control-Allow-Credentials"));
-        foreach (var path in new[] { $"/api/workspaces/{ConnectorApi.Team}/games", "/mcp", "/api/config" })
+        foreach (var path in new[] { $"/api/workspaces/{ConnectorApi.Team}/works", "/mcp", "/api/config" })
         {
             using var other = await Preflight(path, "POST");
             Assert.False(other.Headers.Contains("Access-Control-Allow-Origin"));
         }
-        using var post = new HttpRequestMessage(HttpMethod.Post, $"/api/workspaces/{ConnectorApi.Team}/games");
+        using var post = new HttpRequestMessage(HttpMethod.Post, $"/api/workspaces/{ConnectorApi.Team}/works");
         post.Headers.Add("Origin", "https://box.chat.example");
         post.Headers.Add("Sec-Fetch-Site", "cross-site");
         Assert.Equal(HttpStatusCode.Forbidden, (await visitor.SendAsync(post)).StatusCode);

@@ -11,10 +11,10 @@ import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { formatSize, MIB } from '@/shared/utils/format-size';
 
 export interface WorkspaceUsage {
-  games: number;
-  publishedGames: number;
+  works: number;
+  publishedWorks: number;
   /** Those that went offline with the plan and can go straight back. */
-  offlineGames: number;
+  offlineWorks: number;
   retainedBytes: number;
   deliveredBytesThisMonth: number;
   limits: Record<string, number | null>;
@@ -99,10 +99,10 @@ export interface WorkspaceUsage {
         <div class="card max-sm:p-4" data-testid="usage">
           <h2 class="card-title">Workspace usage</h2>
           <div class="mt-3 grid gap-x-8 gap-y-4 sm:grid-cols-2">
-            <app-limit-meter label="Titles" [used]="used.games" [limit]="limit('games')" />
+            <app-limit-meter label="Titles" [used]="used.works" [limit]="limit('games')" />
             <app-limit-meter
               label="Published"
-              [used]="used.publishedGames"
+              [used]="used.publishedWorks"
               [limit]="limit('published_games')"
             />
             <app-limit-meter
@@ -156,7 +156,7 @@ export class StudioPlanComponent {
   private readonly http = inject(HttpClient);
   private readonly toast = inject(ToastService);
   protected readonly size = formatSize;
-  protected readonly waiting = computed(() => this.usage()?.offlineGames ?? 0);
+  protected readonly waiting = computed(() => this.usage()?.offlineWorks ?? 0);
   protected readonly returning = signal(false);
   protected readonly error = signal('');
 
@@ -179,13 +179,13 @@ export class StudioPlanComponent {
   protected readonly fits = computed(
     () =>
       this.waiting() <=
-      (this.limit('published_games') ?? Infinity) - (this.usage()?.publishedGames ?? 0)
+      (this.limit('published_games') ?? Infinity) - (this.usage()?.publishedWorks ?? 0)
   );
 
   protected readonly over = computed(() => {
     const used = this.usage()!;
     return (
-      used.games > (this.limit('games') ?? Infinity) ||
+      used.works > (this.limit('games') ?? Infinity) ||
       used.retainedBytes > (this.bytes('retained_bytes_mb') ?? Infinity)
     );
   });
@@ -197,7 +197,7 @@ export class StudioPlanComponent {
     try {
       const { restored, offline } = await firstValueFrom(
         this.http.post<{ restored: number; offline: number }>(
-          `/api/workspaces/${encodeURIComponent(this.workspace().id)}/games/return`,
+          `/api/workspaces/${encodeURIComponent(this.workspace().id)}/works/return`,
           null,
           inlineErrors()
         )

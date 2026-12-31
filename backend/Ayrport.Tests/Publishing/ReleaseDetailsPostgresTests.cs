@@ -23,19 +23,19 @@ public sealed class ReleaseDetailsPostgresTests
     public async Task An_uploads_version_reaches_its_release_and_remains_editable()
     {
         await using var fixture = await Fixture.CreateAsync();
-        var game = await fixture.AddGameAsync();
-        var studio = $"/api/workspaces/{fixture.WorkspaceId}/games/{game}";
+        var work = await fixture.AddWorkAsync();
+        var studio = $"/api/workspaces/{fixture.WorkspaceId}/works/{work}";
 
         // A label that isn't one line of at most 40 characters is refused before anything is stored.
         var refused = await fixture.UploadAsync($"{studio}/uploads?version={new string('v', 41)}");
         await AssertProblemAsync(refused, HttpStatusCode.BadRequest, "invalid-request");
-        Assert.False(await fixture.Db.GameUploads.AnyAsync(u => u.GameId == game));
+        Assert.False(await fixture.Db.WorkUploads.AnyAsync(u => u.WorkId == work));
 
         var accepted = await fixture.UploadAsync($"{studio}/uploads?version=%20v1.4.0%20");
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
         var upload = (await accepted.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
         await fixture.ProcessAsync(upload);
-        var release = await fixture.Db.GameReleases.AsNoTracking().SingleAsync(r => r.Id == upload);
+        var release = await fixture.Db.WorkReleases.AsNoTracking().SingleAsync(r => r.Id == upload);
         Assert.Equal(("v1.4.0", (string?)null), (release.Version, release.Notes));
 
         var listed = Assert.Single(await fixture.Client.GetFromJsonAsync<JsonElement[]>($"{studio}/releases") ?? []);
@@ -63,11 +63,11 @@ public sealed class ReleaseDetailsPostgresTests
     }
 
     [PostgresFact]
-    public async Task The_game_page_shows_its_active_releases_version_and_notes()
+    public async Task The_work_page_shows_its_active_releases_version_and_notes()
     {
         await using var fixture = await Fixture.CreateAsync();
-        var game = await fixture.AddGameAsync();
-        var studio = $"/api/workspaces/{fixture.WorkspaceId}/games/{game}";
+        var work = await fixture.AddWorkAsync();
+        var studio = $"/api/workspaces/{fixture.WorkspaceId}/works/{work}";
         var labelled = (await (await fixture.UploadAsync($"{studio}/uploads?version=v2.1"))
             .Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
         await fixture.ProcessAsync(labelled);
@@ -79,9 +79,9 @@ public sealed class ReleaseDetailsPostgresTests
 
         async Task<JsonElement> ReleaseOnPageAsync(Guid active)
         {
-            await fixture.Db.Games.Where(g => g.Id == game)
+            await fixture.Db.Works.Where(g => g.Id == work)
                 .ExecuteUpdateAsync(set => set.SetProperty(g => g.ActiveReleaseId, active));
-            var page = await fixture.Client.GetFromJsonAsync<JsonElement>($"/api/games/{game}?preview=true");
+            var page = await fixture.Client.GetFromJsonAsync<JsonElement>($"/api/works/{work}?preview=true");
             return page.GetProperty("release");
         }
 
@@ -138,14 +138,14 @@ public sealed class ReleaseDetailsPostgresTests
             };
         }
 
-        public async Task<Guid> AddGameAsync()
+        public async Task<Guid> AddWorkAsync()
         {
             var id = Guid.NewGuid();
             var now = DateTimeOffset.UtcNow;
-            Db.Games.Add(new GameRecord
+            Db.Works.Add(new WorkRecord
             {
                 Id = id, WorkspaceId = WorkspaceId, Slug = "notes-" + id.ToString("N"), Title = "Notes",
-                Description = "Test", Audience = GameAudience.Public, CreatedAt = now, UpdatedAt = now
+                Description = "Test", Audience = WorkAudience.Public, CreatedAt = now, UpdatedAt = now
             });
             await Db.SaveChangesAsync();
             return id;
@@ -168,13 +168,13 @@ public sealed class ReleaseDetailsPostgresTests
             try
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-                while (await Db.GameUploads.AsNoTracking().AnyAsync(u => u.Id == upload &&
-                    (u.Status == GameUploadStatus.Pending || u.Status == GameUploadStatus.Processing), timeout.Token))
+                while (await Db.WorkUploads.AsNoTracking().AnyAsync(u => u.Id == upload &&
+                    (u.Status == WorkUploadStatus.Pending || u.Status == WorkUploadStatus.Processing), timeout.Token))
                     await Task.Delay(100, timeout.Token);
             }
             finally { await worker.StopAsync(CancellationToken.None); }
-            Assert.Equal(GameUploadStatus.Ready,
-                (await Db.GameUploads.AsNoTracking().SingleAsync(u => u.Id == upload)).Status);
+            Assert.Equal(WorkUploadStatus.Ready,
+                (await Db.WorkUploads.AsNoTracking().SingleAsync(u => u.Id == upload)).Status);
         }
 
         private static byte[] Package()
@@ -192,8 +192,8 @@ public sealed class ReleaseDetailsPostgresTests
         public async ValueTask DisposeAsync()
         {
             Db.ChangeTracker.Clear();
-            await Db.GameUploads.Where(u => u.WorkspaceId == WorkspaceId).ExecuteDeleteAsync();
-            await Db.Games.Where(g => g.WorkspaceId == WorkspaceId).ExecuteDeleteAsync();
+            await Db.WorkUploads.Where(u => u.WorkspaceId == WorkspaceId).ExecuteDeleteAsync();
+            await Db.Works.Where(g => g.WorkspaceId == WorkspaceId).ExecuteDeleteAsync();
             Scope.Dispose();
             Client.Dispose();
             await Factory.DisposeAsync();

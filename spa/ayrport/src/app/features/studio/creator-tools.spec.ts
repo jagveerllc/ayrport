@@ -25,7 +25,7 @@ describe('CreatorTools', () => {
       '/sdk/ayrport.v2.js',
       '/sdk/ayrport.v2.d.ts',
       '/sdk/ayrport-godot.zip',
-      '/sdk/ayrport-sample-game.zip',
+      '/sdk/ayrport-sample-work.zip',
       '/sdk/ayrport-upload.mjs',
       '/ayrport-desktop-upload.py',
     ]);

@@ -65,7 +65,7 @@ describe('DailyChallengePanel', () => {
     const { fixture, text, http } = render();
     http.expectOne('/api/explore/daily').flush({
       day: '2026-12-22',
-      challenge: { title: 'Moon landing', gameTitle: 'Orbit', objective: 'Land softly.' },
+      challenge: { title: 'Moon landing', workTitle: 'Orbit', objective: 'Land softly.' },
     });
     expect(text()).toMatch(/Today’s challenge.*Moon landing.*Orbit\. Land softly\./);
     expect(fixture.nativeElement.querySelector('a').getAttribute('href')).toBe('/explore?daily=1');

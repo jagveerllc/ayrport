@@ -14,13 +14,13 @@ const collection = {
   maker: null, color: '#2f6fed', cover: null, works: 3, peek: [],
 };
 const preview = {
-  gameId: id(1), gameletId: 'dawn', revisionId: 'r-1', mode: 'view', slug: 'dawn', title: 'At dawn',
-  gameTitle: 'Verse', gameSlug: 'verse', objective: 'Watch the sun rise.', durationSeconds: 20, cover: null,
+  workId: id(1), previewId: 'dawn', revisionId: 'r-1', mode: 'view', slug: 'dawn', title: 'At dawn',
+  workTitle: 'Verse', workSlug: 'verse', objective: 'Watch the sun rise.', durationSeconds: 20, cover: null,
   counts: { plays: 0, likes: 3, comments: 0 }, liked: false, discussionEnabled: true, completed: false,
   achievementId: null, warmupAllowed: false,
 };
 const team = { id: 'team', name: 'Arcade', slug: 'arcade', role: 'Owner', kind: 'Team', canPublish: true };
-const project = '/api/workspaces/team/games/' + id(1);
+const project = '/api/workspaces/team/works/' + id(1);
 const site = config();
 
 test('the shelves, a feed with previews and the workspace pass axe', async ({ page }) => {
@@ -29,21 +29,21 @@ test('the shelves, a feed with previews and the workspace pass axe', async ({ pa
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const frame = (nonce: string) => ({
     contentOrigin: 'https://frame.example.test', bridgeNonce: nonce, expiresAt: '2040-01-01T00:00:00Z', canSave: false,
-    embedUrl: 'https://frame.example.test/__gamelet#ticket=test',
+    embedUrl: 'https://frame.example.test/__preview#ticket=test',
   });
   const responses: Record<string, unknown> = {
     '/api/config': { ...site, settings: { ...site.settings, projectsEnabled: true, artifactStudioEnabled: true } },
     '/api/workspaces': [team],
     '/api/jams': { items: [], canManage: false },
-    '/api/games': { items: titles, nextCursor: null },
+    '/api/works': { items: titles, nextCursor: null },
     '/api/bookmarks': titles,
     '/api/collections': { items: [collection], nextCursor: null, total: 1, colors: ['blue'] },
     [`/api/collections/${collection.id}`]: {
       ...collection, revision: 1, coverId: null, upload: null, items: titles.map((work) => ({ work, note: 'After rain.' })),
     },
     '/api/explore': { items: [preview], nextCursor: null },
-    [`/api/games/${id(1)}/gamelets`]: [preview],
-    [`/api/games/${id(1)}/gamelets/dawn/launch`]: {
+    [`/api/works/${id(1)}/previews`]: [preview],
+    [`/api/works/${id(1)}/previews/dawn/launch`]: {
       ...frame('test_nonce_0123456789'), launchId: 'l-1', entry: 'project', mode: 'view', slug: 'dawn', releaseId: 'release-1',
     },
     [project]: { ...titles[0], workspaceId: 'team', activeReleaseId: 'v-1' },
@@ -89,7 +89,7 @@ test('the shelves, a feed with previews and the workspace pass axe', async ({ pa
   await expect(page.getByRole('dialog', { name: 'Comments on Verse' })).toBeVisible();
   await expectAccessible(page, 'the comments of a preview');
 
-  await page.goto(`/w/arcade/games/${id(1)}/edit`);
+  await page.goto(`/w/arcade/works/${id(1)}/edit`);
   await page.getByRole('button', { name: 'Test', exact: true }).click();
   await expect(page.locator('iframe[title="Private preview"]')).toBeVisible();
   await expectAccessible(page, 'a private preview');

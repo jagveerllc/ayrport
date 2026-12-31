@@ -11,7 +11,7 @@ using Microsoft.Extensions.Options;
 namespace Ayrport.Api.Delivery;
 
 /// <summary>
-/// Only the authorised game-file path may seed an operator pin. Its durable object contains just
+/// Only the authorised work-file path may seed an operator pin. Its durable object contains just
 /// the verified bytes, independent of any release. Replicas verify both the digest and the
 /// server-generated Brotli representation before serving them. No publisher-supplied compression.
 /// </summary>
@@ -32,7 +32,7 @@ public sealed class SharedLibraryStore(IOptions<StorageOptions> storage, IServic
     private readonly Queue<string> insertionOrder = new();
     private int residentBytes;
 
-    public async Task<bool> EnsureAsync(GameFileGrant file, CancellationToken ct) =>
+    public async Task<bool> EnsureAsync(WorkFileGrant file, CancellationToken ct) =>
         file.Bytes is > 0 and <= MaxBytes &&
         await GetAsync(file.Sha256, file, ct) is { } data && data.Raw.Length == file.Bytes;
 
@@ -46,7 +46,7 @@ public sealed class SharedLibraryStore(IOptions<StorageOptions> storage, IServic
         return (new MemoryStream(data.Raw, writable: false), false);
     }
 
-    private async Task<Library?> GetAsync(string sha256, GameFileGrant? source, CancellationToken ct)
+    private async Task<Library?> GetAsync(string sha256, WorkFileGrant? source, CancellationToken ct)
     {
         if (ready.TryGetValue(sha256, out var data)) return data;
         if (storage.Value.Mode == StorageMode.Disabled ||
@@ -63,7 +63,7 @@ public sealed class SharedLibraryStore(IOptions<StorageOptions> storage, IServic
             {
                 // Never cache misses: another replica may be publishing this digest now.
                 if (source is null) return null;
-                bytes = await ReadAsync(GcsGameStorage.ReleaseKey(source.ReleaseId, source.Path), ct);
+                bytes = await ReadAsync(GcsWorkStorage.ReleaseKey(source.ReleaseId, source.Path), ct);
                 if (bytes is null || bytes.Length != source.Bytes) return null;
             }
 
@@ -92,7 +92,7 @@ public sealed class SharedLibraryStore(IOptions<StorageOptions> storage, IServic
 
     // Only read compressed bytes from private namespaces written by ReleaseEncodings or by this
     // store, never a .br file in the package. A missing or corrupt copy cannot prevent raw delivery.
-    private async Task<byte[]?> EncodedAsync(byte[] raw, string key, GameFileGrant? source, CancellationToken ct)
+    private async Task<byte[]?> EncodedAsync(byte[] raw, string key, WorkFileGrant? source, CancellationToken ct)
     {
         if (raw.Length < ReleaseEncodings.MinBytes) return null;
         byte[]? encoded = null;

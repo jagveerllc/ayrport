@@ -12,7 +12,7 @@ public static class ProcessedOutputVerifier
     /// More than the largest inventory the processor can write: every file at the longest path, each of its
     /// characters escaped (<c>\uXXXX</c>, six bytes), with room for its size, digest and property names.
     /// </summary>
-    public const long MaxInventoryBytes = GamePackageInspector.MaxFiles * (PackagePath.MaxLength * 6L + 256);
+    public const long MaxInventoryBytes = WorkPackageInspector.MaxFiles * (PackagePath.MaxLength * 6L + 256);
 
     /// <summary>
     /// The release the processor wrote, checked file by file against its inventory and the package contract.
@@ -43,8 +43,8 @@ public static class ProcessedOutputVerifier
         if (package?.Files is null || package.Files.Any(file => file?.Path is null || file.Sha256 is null) ||
             package.EntryPoint != "index.html" ||
             !string.Equals(package.ArchiveSha256, expectedArchiveSha256, StringComparison.Ordinal) ||
-            package.Files.Count is < 1 or > GamePackageInspector.MaxFiles ||
-            package.TotalBytes is < 0 or > GamePackageInspector.MaxExpandedBytes)
+            package.Files.Count is < 1 or > WorkPackageInspector.MaxFiles ||
+            package.TotalBytes is < 0 or > WorkPackageInspector.MaxExpandedBytes)
             throw new InvalidDataException("The processor inventory is invalid.");
 
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -53,10 +53,10 @@ public static class ProcessedOutputVerifier
         foreach (var file in package.Files)
         {
             if (!PackagePath.IsSafe(file.Path) || !names.Add(file.Path) ||
-                file.Bytes < 0 || file.Bytes > GamePackageInspector.MaxExpandedBytes - total ||
+                file.Bytes < 0 || file.Bytes > WorkPackageInspector.MaxExpandedBytes - total ||
                 file.Sha256.Length != 64 || !file.Sha256.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f'))
                 throw new InvalidDataException("The processor inventory has an invalid file.");
-            GamePackageManifest.CheckEntrySize(file.Path, file.Bytes);
+            WorkPackageManifest.CheckEntrySize(file.Path, file.Bytes);
             var path = Path.GetFullPath(Path.Combine(outputDirectory,
                 file.Path.Replace('/', Path.DirectorySeparatorChar)));
             if (!path.StartsWith(root, StringComparison.Ordinal) || !File.Exists(path) ||
@@ -69,7 +69,7 @@ public static class ProcessedOutputVerifier
                 throw new InvalidDataException("The processor output digest changed.");
             total += file.Bytes;
         }
-        if (total != package.TotalBytes || !names.Contains(GamePackageManifest.EntryPoint))
+        if (total != package.TotalBytes || !names.Contains(WorkPackageManifest.EntryPoint))
             throw new InvalidDataException("The processor output is incomplete.");
 
         var actualFiles = EnumerateSafeFiles(outputDirectory)
@@ -80,19 +80,19 @@ public static class ProcessedOutputVerifier
         var paths = package.Files.Select(file => file.Path).ToArray();
         if (!actualFiles.SetEquals(paths))
             throw new InvalidDataException("The processor output contains unexpected files.");
-        if (GamePackageInspector.ReservedPath(paths) is not null)
+        if (WorkPackageInspector.ReservedPath(paths) is not null)
             throw new InvalidDataException("The processor output has a reserved path.");
         // Require the exact root manifest name, as at ZIP intake.
-        if (!names.Contains(GamePackageManifest.FileName))
-            package = package with { Declarations = GamePackageManifest.Parse(null, paths) };
+        if (!names.Contains(WorkPackageManifest.FileName))
+            package = package with { Declarations = WorkPackageManifest.Parse(null, paths) };
         else
         {
-            var manifestPath = Path.Combine(outputDirectory, GamePackageManifest.FileName);
-            if (!paths.Contains(GamePackageManifest.FileName, StringComparer.Ordinal) ||
-                new FileInfo(manifestPath).Length > GamePackageInspector.MaxManifestBytes)
+            var manifestPath = Path.Combine(outputDirectory, WorkPackageManifest.FileName);
+            if (!paths.Contains(WorkPackageManifest.FileName, StringComparer.Ordinal) ||
+                new FileInfo(manifestPath).Length > WorkPackageInspector.MaxManifestBytes)
                 throw new InvalidDataException("The game manifest is too large or misnamed.");
             await using var manifest = File.OpenRead(manifestPath);
-            package = package with { Declarations = GamePackageManifest.Parse(manifest, paths) };
+            package = package with { Declarations = WorkPackageManifest.Parse(manifest, paths) };
         }
         return package;
     }

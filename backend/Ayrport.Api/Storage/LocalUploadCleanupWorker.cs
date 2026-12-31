@@ -41,7 +41,7 @@ public sealed class LocalUploadCleanupWorker(IServiceScopeFactory scopes, Storag
                 ct.ThrowIfCancellationRequested();
                 if (Guid.TryParseExact(Path.GetFileNameWithoutExtension(file), "N", out var id) && id.Version == 8 &&
                     file == paths.Upload(id) && File.GetLastWriteTimeUtc(file) < cutoff.UtcDateTime &&
-                    !await db.GameUploads.AnyAsync(u => u.Id == id, ct))
+                    !await db.WorkUploads.AnyAsync(u => u.Id == id, ct))
                     File.Delete(file);
             }
         const int pageSize = 100;
@@ -49,11 +49,11 @@ public sealed class LocalUploadCleanupWorker(IServiceScopeFactory scopes, Storag
         // first page must not prevent later uploads from ever being reclaimed.
         for (var skip = 0; ; skip += pageSize)
         {
-            var uploads = await db.GameUploads.AsNoTracking()
-                .Where(u => (u.Status == GameUploadStatus.Ready || u.Status == GameUploadStatus.Failed) &&
+            var uploads = await db.WorkUploads.AsNoTracking()
+                .Where(u => (u.Status == WorkUploadStatus.Ready || u.Status == WorkUploadStatus.Failed) &&
                     (u.FinishedAt ?? u.CreatedAt) < cutoff)
                 .OrderBy(u => u.CreatedAt).ThenBy(u => u.Id).Skip(skip).Take(pageSize)
-                .Select(u => new { u.Id, HasRelease = db.GameReleases.Any(r => r.Id == u.Id) })
+                .Select(u => new { u.Id, HasRelease = db.WorkReleases.Any(r => r.Id == u.Id) })
                 .ToListAsync(ct);
             foreach (var upload in uploads)
             {

@@ -370,7 +370,7 @@ processor decodes them and trusted code checks its WebP output
 | Key | Default | Env var | Helm | Notes |
 |---|---|---|---|---|
 | `Storage:Mode` | `disabled` | `Storage__Mode` | `config.storage.mode` (`disabled`, `gcs`) | `disabled` refuses uploads (503) and serves no game files. `local` uses the filesystem under `Storage:Root` in **Development only** (Compose). `gcs` uses private Google Cloud Storage buckets. The API streams files to players. Processor Jobs receive short-lived signed URLs for their input and output. |
-| `Storage:Root` | | `Storage__Root` | | `local` only, required there: relative to the content root unless absolute. Compose uses `/app/data` on the `game-data` volume |
+| `Storage:Root` | | `Storage__Root` | | `local` only, required there: relative to the content root unless absolute. Compose uses `/app/data` on the `work-data` volume |
 | `Storage:UploadBucket` | | `Storage__UploadBucket` | `config.storage.uploadBucket` | `gcs` only, required there. Uploaded ZIPs, and game images before processing (`media/`) |
 | `Storage:ReleaseBucket` | | `Storage__ReleaseBucket` | `config.storage.releaseBucket` | `gcs` only, required there. Validated release files (`releases/`), their Brotli copies (`encoded/`), game image renditions (`media/`) and optional [shared libraries](#shared-libraries) (`shared/`) |
 | `Processing:Mode` | `disabled` | `Processing__Mode` | `config.processing.mode` (`disabled`, `job`) | `disabled`: uploads refused, no new releases. `local`: a child process with an empty environment on the same machine, **Development only**, with local storage. `job`: one restricted Kubernetes Job per upload, with `gcs` storage |
@@ -392,7 +392,7 @@ anything else stops startup.
 | Key | Default | Env var | Helm | Removes, once the period has passed |
 |---|---|---|---|---|
 | `Retention:LapsedPublishingDays` | empty (keep) | `Retention__LapsedPublishingDays` | `config.retention.lapsedPublishingDays` | Every release of the games of a workspace whose publishing right ended. The games, their details and images stay, so restoring the right and uploading again brings them back |
-| `Retention:HiddenGamesDays` | empty (keep) | `Retention__HiddenGamesDays` | `config.retention.hiddenGamesDays` | Every release of a title a moderator has hidden, counted from that decision. Showing it again first keeps them. Consider what your moderation and legal obligations need before setting this |
+| `Retention:HiddenWorksDays` | empty (keep) | `Retention__HiddenWorksDays` | `config.retention.hiddenWorksDays` | Every release of a title a moderator has hidden, counted from that decision. Showing it again first keeps them. Consider what your moderation and legal obligations need before setting this |
 | `Retention:InactiveReleasesDays` | empty (keep) | `Retention__InactiveReleasesDays` | `config.retention.inactiveReleasesDays` | A release other than the active one, counted from when it stopped being active or was created without being activated |
 | `Retention:OrphanedUploadsDays` | empty (keep) | `Retention__OrphanedUploadsDays` | `config.retention.orphanedUploadsDays` | Abandoned package and image uploads still waiting or processing after the period. Recent processing, release references, live images and existing renditions prevent expiry. Expired uploads fail (`upload-expired`). The GCS sweep also removes old, untracked temporary objects by exact key and generation. Leave age-only bucket expiry disabled so active jobs keep their sources |
 
@@ -414,8 +414,8 @@ anything else stops startup.
 
 ## Game projects
 
-All multimedia titles use the internal catalog key `game`. Set `Projects:Enabled=true` on
-the API for [editable projects](native-studio.md). Helm uses `config.projects.enabled`.
+Set `Projects:Enabled=true` on the API for [editable projects](native-studio.md). Helm uses
+`config.projects.enabled`.
 Local Compose enables `STUDIO_PROJECTS_ENABLED` by default. Keep authoring, publishing,
 processing and delivery enabled. Check `settings.artifactStudioEnabled` in `GET /api/config`
 and try a private draft as an editor. A successful capability check does not grant workspace access.
@@ -445,14 +445,14 @@ refuses service workers.
 
 | Key | Default | Env var | Helm | Compose | Notes |
 |---|---|---|---|---|---|
-| `GameDelivery:Enabled` | `false` | `GameDelivery__Enabled` | `gameContent.enabled` | fixed `true` | Off: launches answer 503 |
+| `WorkDelivery:Enabled` | `false` | `WorkDelivery__Enabled` | `workContent.enabled` | fixed `true` | Off: launches answer 503 |
 | `Explore:DisableWarmup` | `false` | `Explore__DisableWarmup` | | | Disable prefetch for upcoming Explore previews. |
-| `GameDelivery:RootDomain` | | `GameDelivery__RootDomain` | `gameContent.rootDomain` | `GAME_ROOT_DOMAIN` (`games.ayrport.localhost`) | Required when enabled. A DNS name of its own, e.g. `games.example.com`: needs wildcard DNS and a wildcard TLS certificate. In production, prefer a registrable domain other than the app's (startup logs a warning when they share one; see [self-hosting](self-hosting.md#game-delivery)) |
-| `GameDelivery:Scheme` | `https` | `GameDelivery__Scheme` | `gameContent.scheme` | fixed `http` | `http` only in Development |
-| `GameDelivery:Port` | | `GameDelivery__Port` | `gameContent.port` | `HTTP_PORT` | The public port of game origins when it isn't the scheme's default. 1 to 65535 |
-| `GameDelivery:AppOrigin` | | `GameDelivery__AppOrigin` | `gameContent.appOrigin` (default: `config.publicUrl`'s origin) | `http://${APP_HOST}:${HTTP_PORT}` | Required when enabled: exactly the app's origin (no path), the only allowed frame ancestor. HTTPS outside Development. The app's host must not be `RootDomain` or under it |
-| `GameDelivery:SharedLibraries` | `[]` | `GameDelivery__SharedLibraries__0__Name`, `…__Kind`, `…__Sha256` | `gameContent.sharedLibraries` | | Public files approved for browser caching across launches. Each entry identifies one exact build. |
-| `GameDelivery:RedirectSharedLibraries` | `true` | `GameDelivery__RedirectSharedLibraries` | `gameContent.redirectSharedLibraries` | | Redirect eligible requests and create verified shared copies on demand. Has no effect with an empty list. |
+| `WorkDelivery:RootDomain` | | `WorkDelivery__RootDomain` | `workContent.rootDomain` | `WORK_ROOT_DOMAIN` (`games.ayrport.localhost`) | Required when enabled. A DNS name of its own, e.g. `games.example.com`: needs wildcard DNS and a wildcard TLS certificate. In production, prefer a registrable domain other than the app's (startup logs a warning when they share one; see [self-hosting](self-hosting.md#game-delivery)) |
+| `WorkDelivery:Scheme` | `https` | `WorkDelivery__Scheme` | `workContent.scheme` | fixed `http` | `http` only in Development |
+| `WorkDelivery:Port` | | `WorkDelivery__Port` | `workContent.port` | `HTTP_PORT` | The public port of game origins when it isn't the scheme's default. 1 to 65535 |
+| `WorkDelivery:AppOrigin` | | `WorkDelivery__AppOrigin` | `workContent.appOrigin` (default: `config.publicUrl`'s origin) | `http://${APP_HOST}:${HTTP_PORT}` | Required when enabled: exactly the app's origin (no path), the only allowed frame ancestor. HTTPS outside Development. The app's host must not be `RootDomain` or under it |
+| `WorkDelivery:SharedLibraries` | `[]` | `WorkDelivery__SharedLibraries__0__Name`, `…__Kind`, `…__Sha256` | `workContent.sharedLibraries` | | Public files approved for browser caching across launches. Each entry identifies one exact build. |
+| `WorkDelivery:RedirectSharedLibraries` | `true` | `WorkDelivery__RedirectSharedLibraries` | `workContent.redirectSharedLibraries` | | Redirect eligible requests and create verified shared copies on demand. Has no effect with an empty list. |
 
 ### Shared libraries
 
@@ -465,7 +465,7 @@ For example, these Helm values match the WebAssembly runtime and JavaScript load
 Godot 4.7.2's single-threaded Web release template. Check your own files before using them.
 
 ```yaml
-gameContent:
+workContent:
   enabled: true
   rootDomain: games.example.com
   redirectSharedLibraries: false  # Set to true after all replicas have the list.
@@ -480,7 +480,7 @@ gameContent:
 
 Add an entry for each distinct version or build you want browsers to reuse. Supply the whole
 list in one place. The chart requires game delivery and rejects a second list in
-`config.extraAppSettings` when `gameContent.sharedLibraries` is populated.
+`config.extraAppSettings` when `workContent.sharedLibraries` is populated.
 
 | Backend key | Helm field | Value |
 |---|---|---|
@@ -533,13 +533,13 @@ The nginx image serves the SPA with a strict Content-Security-Policy
 | `API_UPSTREAM` | `frontend.apiUpstream` (derived) | Backend URL for `/api/`, `/mcp` and OAuth discovery. Empty disables the proxy |
 | `PAGE_HEAD_UPSTREAM` | the backend, or `frontend.apiUpstream` | Backend URL that nginx asks for [public metadata and title previews](contracts.md#public-pages), `/robots.txt` and `/sitemap.xml`. An empty value uses `API_UPSTREAM`. [Check the route](self-hosting.md#check-public-pages) |
 | `CSP_CONNECT_SRC` | derived, plus `frontend.csp.connectSrc` | The origin of `Accounts:Issuer`, where people sign in |
-| `CSP_GAME_SRC` | derived from `gameContent` | The game origins, `https://*.games.example.com`: the app frames games and fetches [shared libraries](#shared-libraries) there |
+| `CSP_WORK_SRC` | derived from `workContent` | The game origins, `https://*.games.example.com`: the app frames games and fetches [shared libraries](#shared-libraries) there |
 | `CSP_FRAME_SRC` | `frontend.csp.frameSrc` | Other origins to frame; usually empty |
 | `CSP_SCRIPT_SRC` | `frontend.csp.scriptSrc` | Extra script sources; usually empty |
 | `INSTANCE_NAME`, `INSTANCE_DESCRIPTION` | from `config.instance` | Page title and description before the app starts. The chart uses `config.branding.tagline` when there is no description |
 | `INSTANCE_FAVICON`, `INSTANCE_SOCIAL_IMAGE` | from `config.branding` | Paths on the app's address. The social image also needs `INSTANCE_ORIGIN` |
 | `INSTANCE_ORIGIN` | from `config.publicUrl` | The app's HTTPS origin, for absolute links in previews |
-| `GAME_DELIVERY_ROOT_DOMAIN` | (not set) | In Compose, nginx forwards `g-l<launch id>.<root>` and `shared.<root>` to `API_UPSTREAM` on the app's public port. In Kubernetes the Ingress or HTTPRoute routes both hosts |
+| `WORK_DELIVERY_ROOT_DOMAIN` | (not set) | In Compose, nginx forwards `g-l<launch id>.<root>` and `shared.<root>` to `API_UPSTREAM` on the app's public port. In Kubernetes the Ingress or HTTPRoute routes both hosts |
 
 The frontend proxy allows 257 MiB for ZIP uploads under `/api` and `/mcp` and for files sent with an
 [upload link](contracts.md#upload-links), 17 MiB for media forms and 4 MiB for MCP messages. An ingress in front needs at least

@@ -11,16 +11,16 @@ public sealed class ProcessedOutputVerifierTests
     public async Task Reads_the_profile_from_verified_bytes_only()
     {
         var root = Output(("index.html", "<main>Good night</main>"),
-            (GamePackageManifest.FileName, GamePackageInspectorTests.WebManifest));
+            (WorkPackageManifest.FileName, WorkPackageInspectorTests.WebManifest));
         try
         {
             var inventory = Path.Combine(root, "release-inventory.json");
             var original = await File.ReadAllTextAsync(inventory);
             Assert.DoesNotContain("Declarations", original);
             await File.WriteAllTextAsync(inventory, original.Insert(1,
-                """ "Declarations":{"RequiredKind":"game","Gamelets":[],"Story":null},"Gamelets":[{}], """));
+                """ "Declarations":{"RequiredKind":"game","Previews":[],"Story":null},"Previews":[{}], """));
             var package = await ProcessedOutputVerifier.VerifyAsync(root, ArchiveHash);
-            Assert.Empty(package.Gamelets);
+            Assert.Empty(package.Previews);
             Assert.Equal("play", package.Declarations.Artifact!.Action);
         }
         finally { Directory.Delete(root, recursive: true); }
@@ -62,7 +62,7 @@ public sealed class ProcessedOutputVerifierTests
     {
         const string preview = "previews/start/index.html";
         var root = Output(("index.html", empty == "index.html" ? "" : "full"),
-            (preview, empty == preview ? "" : "free"), (GamePackageManifest.FileName, """
+            (preview, empty == preview ? "" : "free"), (WorkPackageManifest.FileName, """
             {"schemaVersion":3,"runtime":"web","entrypoint":"index.html",
              "previews":[{"slug":"start","title":"Start","durationSeconds":10,"mode":"clip"}]}
             """));
@@ -149,11 +149,11 @@ public sealed class ProcessedOutputVerifierTests
     public void The_inventory_limit_covers_every_package_within_the_documented_limits()
     {
         // The longest paths, in characters JSON escapes to six bytes each.
-        var files = Enumerable.Range(0, GamePackageInspector.MaxFiles).Select(i => new ProcessedFile(
+        var files = Enumerable.Range(0, WorkPackageInspector.MaxFiles).Select(i => new ProcessedFile(
             RemotePackageProcessorTests.LongestPath(i),
-            GamePackageInspector.MaxExpandedBytes, ArchiveHash)).ToList();
+            WorkPackageInspector.MaxExpandedBytes, ArchiveHash)).ToList();
         var inventory = JsonSerializer.SerializeToUtf8Bytes(new ProcessedPackage("index.html", ArchiveHash, files,
-            GamePackageInspector.MaxExpandedBytes));
+            WorkPackageInspector.MaxExpandedBytes));
         Assert.InRange(inventory.LongLength, ProcessedOutputVerifier.MaxInventoryBytes / 2,
             ProcessedOutputVerifier.MaxInventoryBytes);
     }

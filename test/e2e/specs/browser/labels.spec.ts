@@ -19,14 +19,14 @@ async function open(page: Page, instance: Parameters<typeof config>[0]) {
     if (url.pathname === '/api/config') return route.fulfill({ json: config(instance) });
     if (url.pathname === '/api/jams') return route.fulfill({ json: { items: [], canManage: false } });
     if (url.pathname === '/api/explore/daily') return route.fulfill({ json: { day: '2026-12-20', challenge: null } });
-    if (url.pathname === '/api/games') {
+    if (url.pathname === '/api/works') {
       const wanted = url.searchParams.getAll('label');
       lists.push(url.searchParams);
       const items = artifacts.filter(({ labels }) =>
         wanted.every((label) => Object.entries(labels).some(([type, value]) => label === `${type}:${value}`)));
       return route.fulfill({ json: { items, nextCursor: null } });
     }
-    const item = artifacts.find(({ id }) => url.pathname === `/api/games/${id}`);
+    const item = artifacts.find(({ id }) => url.pathname === `/api/works/${id}`);
     if (item) return route.fulfill({ json: item });
     if (url.pathname.endsWith('/achievements')) return route.fulfill({ json: { total: 0, achievements: [] } });
     if (url.pathname.endsWith('/comments')) return route.fulfill({ json: { items: [], comments: 0, enabled: false } });
@@ -56,7 +56,7 @@ test('the operator’s labels filter the catalog, stand in its address and lead 
   await expect.poll(() => lists.at(-1)!.getAll('label')).toEqual(['style:3d', 'multiplayer:true']);
 
   await page.getByRole('link', { name: /The Siege/ }).first().click();
-  const labels = page.getByTestId('game-tags');
+  const labels = page.getByTestId('work-tags');
   await expect(labels.getByRole('link')).toHaveText(['Story', '3D', 'Multiplayer']);
   await passesAxe(page);
   await page.getByRole('link', { name: 'Strategy' }).click();

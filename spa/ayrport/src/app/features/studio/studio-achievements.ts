@@ -14,7 +14,7 @@ import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
 import { LoadErrorComponent } from '@jagveerllc/platform/ui';
 
-/** One of the game's achievements in the studio, with how many players unlocked it. */
+/** One of the work's achievements in the studio, with how many players unlocked it. */
 export interface StudioAchievement {
   id: string;
   name: string;
@@ -24,7 +24,7 @@ export interface StudioAchievement {
   previewPlayers: number;
 }
 
-/** `GET /api/workspaces/{id}/games/{gameId}/achievements`. */
+/** `GET /api/workspaces/{id}/works/{workId}/achievements`. */
 export interface StudioAchievements {
   /** The achievements as edited here, in order: what the studio's preview plays with. */
   achievements: StudioAchievement[];
@@ -62,8 +62,8 @@ export function rowProblem(row: AchievementRow, rows: AchievementRow[]): string 
 }
 
 /**
- * The game's achievements in the studio: what each asks (id, name, description), whether it stays hidden on the game
- * page until a player unlocks it, and how many players have it. Games unlock them with `achievements.unlock(id)`.
+ * The work's achievements in the studio: what each asks (id, name, description), whether it stays hidden on the work
+ * page until a player unlocks it, and how many players have it. Works unlock them with `achievements.unlock(id)`.
  */
 @Component({
   selector: 'app-studio-achievements',
@@ -250,17 +250,17 @@ export function rowProblem(row: AchievementRow, rows: AchievementRow[]): string 
 export class StudioAchievementsComponent {
   private readonly http = inject(HttpClient);
   readonly workspaceId = input.required<string>();
-  readonly gameId = input.required<string>();
+  readonly workId = input.required<string>();
   /** Whether the caller may change them (an editor of a workspace that may publish). */
   readonly canEdit = input(true);
-  /** After a save: the game's details changed (a new metadata revision). */
+  /** After a save: the work's details changed (a new metadata revision). */
   readonly saved = output<void>();
 
   protected readonly max = MAX_ACHIEVEMENTS;
   protected readonly maxName = MAX_ACHIEVEMENT_NAME;
   protected readonly maxDescription = MAX_ACHIEVEMENT_DESCRIPTION;
   protected readonly data = signal<StudioAchievements | null>(null);
-  /** Gamelets can reference only saved definitions, never rows still being edited. */
+  /** Previews can reference only saved definitions, never rows still being edited. */
   readonly savedAchievements = computed(() => this.data()?.achievements ?? []);
   protected readonly failed = signal(false);
   protected readonly editing = signal(false);
@@ -287,7 +287,7 @@ export class StudioAchievementsComponent {
   }
 
   private url(): string {
-    return `/api/workspaces/${encodeURIComponent(this.workspaceId())}/games/${encodeURIComponent(this.gameId())}/achievements`;
+    return `/api/workspaces/${encodeURIComponent(this.workspaceId())}/works/${encodeURIComponent(this.workId())}/achievements`;
   }
 
   protected async load(url = this.url()): Promise<void> {

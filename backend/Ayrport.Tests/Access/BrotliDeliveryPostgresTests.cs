@@ -33,7 +33,7 @@ public sealed class BrotliDeliveryPostgresTests
             await migration.Database.MigrateAsync();
 
         var scratch = Path.Combine(Path.GetTempPath(), "ayrport-brotli-test-" + Guid.NewGuid().ToString("N"));
-        var gameId = Guid.NewGuid();
+        var workId = Guid.NewGuid();
         var releaseId = Guid.NewGuid();
         var accounts = new TestAccounts();
         var workspaceId = accounts.Personal("creator");
@@ -69,11 +69,11 @@ public sealed class BrotliDeliveryPostgresTests
                     ["Storage:Mode"] = "local",
                     ["Storage:Root"] = scratch,
                     ["Processing:Mode"] = "disabled",
-                    ["GameDelivery:RootDomain"] = "games.localhost",
-                    ["GameDelivery:Enabled"] = "true",
-                    ["GameDelivery:Scheme"] = "http",
-                    ["GameDelivery:Port"] = "80",
-                    ["GameDelivery:AppOrigin"] = "http://localhost"
+                    ["WorkDelivery:RootDomain"] = "games.localhost",
+                    ["WorkDelivery:Enabled"] = "true",
+                    ["WorkDelivery:Scheme"] = "http",
+                    ["WorkDelivery:Port"] = "80",
+                    ["WorkDelivery:AppOrigin"] = "http://localhost"
                 }));
             builder.ConfigureServices(services => services.AddSingleton<StoragePaths>());
         });
@@ -86,17 +86,17 @@ public sealed class BrotliDeliveryPostgresTests
         var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
         var now = DateTimeOffset.UtcNow;
         await db.KnowAsync(workspaceId);
-        db.Games.Add(new GameRecord
+        db.Works.Add(new WorkRecord
         {
-            Id = gameId, WorkspaceId = workspaceId, Slug = "brotli-" + gameId.ToString("N"),
-            Title = "Brotli delivery test", Description = "Test", Audience = GameAudience.Public,
+            Id = workId, WorkspaceId = workspaceId, Slug = "brotli-" + workId.ToString("N"),
+            Title = "Brotli delivery test", Description = "Test", Audience = WorkAudience.Public,
             IsPublished = true, ActiveReleaseId = releaseId, MetadataRevision = 1, CreatedAt = now, UpdatedAt = now
         });
         var archiveSha = new string('a', 64);
-        db.GameReleases.Add(new GameReleaseRecord
+        db.WorkReleases.Add(new WorkReleaseRecord
         {
             ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
-            Id = releaseId, GameId = gameId, Sha256 = archiveSha, StorageKey = "releases/" + releaseId.ToString("N"),
+            Id = releaseId, WorkId = workId, Sha256 = archiveSha, StorageKey = "releases/" + releaseId.ToString("N"),
             IsValidated = true, CreatedAt = now, ValidatedAt = now
         });
         var scriptSha = Convert.ToHexStringLower(SHA256.HashData(script));
@@ -116,7 +116,7 @@ public sealed class BrotliDeliveryPostgresTests
 
         try
         {
-            var launch = await client.PostAsync($"/api/games/{gameId}/launch", null);
+            var launch = await client.PostAsync($"/api/works/{workId}/launch", null);
             Assert.Equal(HttpStatusCode.OK, launch.StatusCode);
             using var launchBody = JsonDocument.Parse(await launch.Content.ReadAsStringAsync());
             var embed = launchBody.RootElement.GetProperty("embedUrl").GetString()!;
@@ -185,16 +185,16 @@ public sealed class BrotliDeliveryPostgresTests
             expectedUsage += lost.Length;
             Assert.Equal(expectedUsage, await SentAsync());
 
-            // The publisher activates another validated release: the game in progress keeps loading its own.
+            // The publisher activates another validated release: the work in progress keeps loading its own.
             var nextId = Guid.NewGuid();
-            db.GameReleases.Add(new GameReleaseRecord
+            db.WorkReleases.Add(new WorkReleaseRecord
             {
                 ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
-                Id = nextId, GameId = gameId, Sha256 = new string('b', 64),
+                Id = nextId, WorkId = workId, Sha256 = new string('b', 64),
                 StorageKey = "releases/" + nextId.ToString("N"), IsValidated = true, CreatedAt = now, ValidatedAt = now
             });
             await db.SaveChangesAsync();
-            await db.Games.Where(g => g.Id == gameId)
+            await db.Works.Where(g => g.Id == workId)
                 .ExecuteUpdateAsync(set => set.SetProperty(g => g.ActiveReleaseId, nextId));
             var kept = await SendAsync(client, HttpMethod.Get, host, "/lost.js", cookie, "identity");
             Assert.Equal(HttpStatusCode.OK, kept.StatusCode);
@@ -202,19 +202,19 @@ public sealed class BrotliDeliveryPostgresTests
 
             // In its last hour, a file request renews the session: the same token, two more hours.
             var launchId = Guid.Parse(host.Split('.')[0]["g-l".Length..]);
-            await db.GameLaunches.Where(l => l.Id == launchId)
+            await db.WorkLaunches.Where(l => l.Id == launchId)
                 .ExecuteUpdateAsync(set => set.SetProperty(l => l.SessionExpiresAt, DateTimeOffset.UtcNow.AddMinutes(30)));
             var renewed = await SendAsync(client, HttpMethod.Get, host, "/lost.js", cookie, "identity");
             Assert.Equal(HttpStatusCode.OK, renewed.StatusCode);
             var renewedCookie = renewed.Headers.GetValues("Set-Cookie").Single();
             Assert.StartsWith(cookie + ";", renewedCookie);
             Assert.Contains("httponly", renewedCookie, StringComparison.OrdinalIgnoreCase);
-            var expires = await db.GameLaunches.AsNoTracking().Where(l => l.Id == launchId)
+            var expires = await db.WorkLaunches.AsNoTracking().Where(l => l.Id == launchId)
                 .Select(l => l.SessionExpiresAt).SingleAsync();
             Assert.InRange(expires!.Value, DateTimeOffset.UtcNow.AddMinutes(110), DateTimeOffset.UtcNow.AddMinutes(121));
 
             // Deleting the launched release ends the session's files.
-            await db.GameReleases.Where(r => r.Id == releaseId)
+            await db.WorkReleases.Where(r => r.Id == releaseId)
                 .ExecuteUpdateAsync(set => set.SetProperty(r => r.IsValidated, false));
             var gone = await SendAsync(client, HttpMethod.Get, host, "/lost.js", cookie, "identity");
             Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
@@ -222,7 +222,7 @@ public sealed class BrotliDeliveryPostgresTests
         finally
         {
             db.ChangeTracker.Clear();
-            await db.Games.Where(g => g.Id == gameId).ExecuteDeleteAsync();
+            await db.Works.Where(g => g.Id == workId).ExecuteDeleteAsync();
             await db.Downloads.Where(u => u.WorkspaceId == workspaceId).ExecuteDeleteAsync();
             Directory.Delete(scratch, recursive: true);
         }

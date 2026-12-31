@@ -52,7 +52,7 @@
     transition: none;
   }
 }
-.swiping app-gamelet-frame {
+.swiping app-preview-frame {
   pointer-events: none;
 }
 .resume {

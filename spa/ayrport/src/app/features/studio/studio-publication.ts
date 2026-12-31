@@ -6,7 +6,7 @@ import { inlineErrors } from '@jagveerllc/platform/http';
 import { ToastService, copyText } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { Instance } from '@/core/instance';
-import { WORDS, audienceText, previewOf, publicationChange, type StudioGame } from './studio-game';
+import { WORDS, audienceText, previewOf, publicationChange, type StudioWork } from './studio-work';
 import type { StudioMediaEditorComponent } from './studio-media-editor';
 import type { StudioReleasesComponent } from './studio-releases';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
@@ -25,7 +25,7 @@ interface Step {
   imports: [RegionDatePipe, RouterLink, PublicationReview],
   template: `
     <section class="card" aria-labelledby="publication-title">
-      @if (game().isPublished) {
+      @if (work().isPublished) {
         <h2 class="section-title" id="publication-title">This {{ words.name }} is live</h2>
         <p class="mt-1 text-sm text-fg-2" data-testid="live-for">{{ audience() }}</p>
         @if (waiting(); as newer) {
@@ -113,13 +113,13 @@ interface Step {
 
       <app-publication-review
         [listing]="listing()"
-        [game]="game()"
+        [work]="work()"
         [release]="releases().target()"
         [issue]="releases().error() || blocked()"
         [access]="access()"
       />
       <div class="mt-5 flex flex-wrap gap-2">
-        @if (game().isPublished && canPreview()) {
+        @if (work().isPublished && canPreview()) {
           <a
             class="btn min-h-11"
             [class]="waiting() ? 'btn-secondary' : 'btn-primary'"
@@ -136,7 +136,7 @@ interface Step {
             </button>
           }
         }
-        @if (!game().isPublished) {
+        @if (!work().isPublished) {
           <button
             type="button"
             class="btn btn-primary min-h-11"
@@ -158,7 +158,7 @@ interface Step {
             Copy preview link
           </button>
         }
-        @if (game().isPublished) {
+        @if (work().isPublished) {
           <button
             type="button"
             class="btn btn-ghost min-h-11"
@@ -189,7 +189,7 @@ interface Step {
         <p class="mt-4 text-sm text-danger-fg" role="alert">{{ error }}</p>
       }
 
-      @if (game().isPublished && next().length) {
+      @if (work().isPublished && next().length) {
         <div class="mt-5 border-t border-line pt-4" data-testid="next-steps">
           <h3 class="text-sm font-medium text-fg">Next</h3>
           <ul class="mt-2 space-y-1 text-sm">
@@ -213,7 +213,7 @@ interface Step {
 export class StudioPublicationComponent {
   readonly listing = input<ListingReview>();
   readonly base = input.required<string>();
-  readonly game = input.required<StudioGame>();
+  readonly work = input.required<StudioWork>();
   /** The workspace may publish, and this Ayrport takes new versions. */
   readonly allowed = input.required<boolean>();
   /** Something on the page is being saved. */
@@ -225,12 +225,12 @@ export class StudioPublicationComponent {
   /** What it costs and who can open it, as the details have it. */
   readonly access = input.required<string>();
   /** Saves what is on the page. Null when something wasn't saved. */
-  readonly save = input.required<() => Promise<StudioGame | null>>();
+  readonly save = input.required<() => Promise<StudioWork | null>>();
   readonly releases = input.required<StudioReleasesComponent>();
   /** Artwork for the public listing. */
   readonly media = input<StudioMediaEditorComponent>();
   readonly canPreview = input.required<boolean>();
-  readonly updated = output<StudioGame>();
+  readonly updated = output<StudioWork>();
   /** Opens a part of the page by its id. */
   readonly show = output<string>();
 
@@ -246,13 +246,13 @@ export class StudioPublicationComponent {
     const [newest] = this.releases().releases();
     return newest &&
       newest.id === this.releases().selectedId() &&
-      this.game().isPublished &&
-      newest.id !== this.game().activeReleaseId
+      this.work().isPublished &&
+      newest.id !== this.work().activeReleaseId
       ? newest
       : null;
   });
   protected readonly audience = computed(() => {
-    const { paid, audience } = this.game();
+    const { paid, audience } = this.work();
     return paid
       ? `Everyone can find it. Only people who buy it can open the full ${this.words.name}.`
       : audienceText(audience);
@@ -266,7 +266,7 @@ export class StudioPublicationComponent {
       : { label: 'Upload your artifact', help: 'Choose the ZIP of the finished web build.' }
   );
   protected readonly steps = computed((): Step[] => {
-    const { hasValidatedRelease, description } = this.game();
+    const { hasValidatedRelease, description } = this.work();
     const media = this.media();
     return [
       {
@@ -275,7 +275,7 @@ export class StudioPublicationComponent {
         help: hasValidatedRelease
           ? 'Try the selected version in the private preview.'
           : this.firstStep().help,
-        section: this.instance.artifactStudioEnabled || this.game().remixCredit ? 'work' : 'upload',
+        section: this.instance.artifactStudioEnabled || this.work().remixCredit ? 'work' : 'upload',
       },
       {
         label: 'Describe it',
@@ -302,13 +302,13 @@ export class StudioPublicationComponent {
     ];
   });
   protected readonly next = computed((): Pick<Step, 'label' | 'section'>[] => {
-    const open = this.game().audience === 'Public';
+    const open = this.work().audience === 'Public';
     return [
       ...(this.media()?.hasArtwork()
         ? []
         : [{ label: 'Add a logo and a screenshot', section: 'media' }]),
       { label: 'Set up scoreboards and achievements', section: 'scores' },
-      ...(open ? [{ label: 'Offer a short challenge in Explore', section: 'gamelets' }] : []),
+      ...(open ? [{ label: 'Offer a short challenge in Explore', section: 'previews' }] : []),
     ];
   });
   /** Why it can't be published right now. */
@@ -327,43 +327,43 @@ export class StudioPublicationComponent {
   );
   /** The private preview of the version that goes live. Once it is live, people see it on its page. */
   protected readonly preview = computed(() => {
-    const release = !this.game().isPublished && this.releases().selectedId();
-    return release && this.canPreview() ? previewOf(this.game(), release) : null;
+    const release = !this.work().isPublished && this.releases().selectedId();
+    return release && this.canPreview() ? previewOf(this.work(), release) : null;
   });
-  protected readonly livePath = computed(() => [this.words.page, this.game().id]);
+  protected readonly livePath = computed(() => [this.words.page, this.work().id]);
   /** Other sites may show a card of it: what everyone may open, on a site everyone may browse. */
   protected readonly embeddable = computed(
     () =>
       this.instance.publicAccess &&
-      this.game().audience === 'Public' &&
-      this.game().suitability !== 'mature'
+      this.work().audience === 'Public' &&
+      this.work().suitability !== 'mature'
   );
   readonly publishing = signal(false);
-  private readonly uncopied = signal<{ label: string; href: string; game: StudioGame } | null>(
+  private readonly uncopied = signal<{ label: string; href: string; work: StudioWork } | null>(
     null
   );
   /** A link the browser wouldn't copy, until the title changes. */
   protected readonly manualLink = computed(() =>
-    this.uncopied()?.game === this.game() ? this.uncopied() : null
+    this.uncopied()?.work === this.work() ? this.uncopied() : null
   );
 
   protected async toggle(): Promise<void> {
-    const wasLive = this.game().isPublished;
+    const wasLive = this.work().isPublished;
     if (this.publishing() || this.busy() || (!wasLive && !this.canPublish())) return;
     const releases = this.releases();
     releases.publicationError.set('');
     this.publishing.set(true);
     try {
-      const game = wasLive ? this.game() : await this.ready();
-      if (!game) {
+      const work = wasLive ? this.work() : await this.ready();
+      if (!work) {
         if (!releases.publicationError())
           releases.publicationError.set('Something couldn’t be saved, so nothing was published.');
         return;
       }
       const updated = await firstValueFrom(
-        this.http.put<StudioGame>(
+        this.http.put<StudioWork>(
           `${this.base()}/publication`,
-          publicationChange(game, !wasLive),
+          publicationChange(work, !wasLive),
           inlineErrors()
         )
       );
@@ -383,12 +383,12 @@ export class StudioPublicationComponent {
   }
 
   /** Saves the page and makes the selected version the one to publish. */
-  private async ready(): Promise<StudioGame | null> {
-    const game = await this.save()();
-    if (!game) return null;
+  private async ready(): Promise<StudioWork | null> {
+    const work = await this.save()();
+    if (!work) return null;
     const releases = this.releases();
-    if (game.isPublished || !releases.target()) return releases.conflict();
-    return releases.selectedId() !== game.activeReleaseId ? releases.activate(game) : game;
+    if (work.isPublished || !releases.target()) return releases.conflict();
+    return releases.selectedId() !== work.activeReleaseId ? releases.activate(work) : work;
   }
 
   protected copyLiveLink(): Promise<void> {
@@ -397,7 +397,7 @@ export class StudioPublicationComponent {
 
   /** The code for another site's page. The card there opens the title here. */
   protected copyEmbedCode(): Promise<void> {
-    const { id, title } = this.game();
+    const { id, title } = this.work();
     const frame = this.document.createElement('iframe');
     const attributes = {
       src: `${this.document.location.origin}/api/pages/titles/${id}/card`,
@@ -432,9 +432,9 @@ export class StudioPublicationComponent {
   }
 
   private async copy(href: string, label: string, confirmation: string): Promise<void> {
-    const game = this.game();
+    const work = this.work();
     this.uncopied.set(null);
     if (await copyText(href)) this.toast.success(confirmation);
-    else this.uncopied.set({ label, href, game });
+    else this.uncopied.set({ label, href, work });
   }
 }

@@ -52,7 +52,7 @@ public sealed class WorkspaceAsset
         {
             b.ToTable("MediaAssetOrigins");
             b.HasKey(x => new { x.MediaId, x.VersionId });
-            b.HasOne<GameMediaRecord>().WithMany().HasForeignKey(x => x.MediaId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<WorkMediaRecord>().WithMany().HasForeignKey(x => x.MediaId).OnDelete(DeleteBehavior.Cascade);
             b.HasOne<WorkspaceAsset>().WithMany().HasForeignKey(x => x.VersionId).OnDelete(DeleteBehavior.Cascade);
         });
         model.Entity<WorkspaceBlob>(b =>

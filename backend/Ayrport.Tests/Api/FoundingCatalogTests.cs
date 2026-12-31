@@ -27,8 +27,8 @@ public sealed class FoundingCatalogTests : IDisposable
             ["FoundingCatalog:Enabled"] = "true",
             ["FoundingCatalog:PublisherSubjects:0"] = "founder",
             ["Storage:Mode"] = "local", ["Storage:Root"] = root,
-            ["GameDelivery:Enabled"] = "true", ["GameDelivery:Scheme"] = "https",
-            ["GameDelivery:RootDomain"] = "games.example.test", ["GameDelivery:AppOrigin"] = "https://app.example.test"
+            ["WorkDelivery:Enabled"] = "true", ["WorkDelivery:Scheme"] = "https",
+            ["WorkDelivery:RootDomain"] = "games.example.test", ["WorkDelivery:AppOrigin"] = "https://app.example.test"
         };
         if (workspace != null) settings["FoundingCatalog:WorkspaceIds:0"] = workspace;
         if (automation != null) settings["FoundingCatalog:AutomationIds:0"] = automation;
@@ -58,8 +58,8 @@ public sealed class FoundingCatalogTests : IDisposable
         people.Accounts.Publish(other);
         using var owner = people.As("founder");
         using var outsider = people.As("outsider");
-        var allowed = $"/api/workspaces/{workspace}/games";
-        var denied = $"/api/workspaces/{other}/games";
+        var allowed = $"/api/workspaces/{workspace}/works";
+        var denied = $"/api/workspaces/{other}/works";
         static async Task<HttpStatusCode> Create(HttpClient client, string path, string slug) =>
             (await client.PostAsJsonAsync(path, new { slug, title = "Starlight" })).StatusCode;
         static async Task<bool> CanPublish(HttpClient client, string id) =>
@@ -89,10 +89,10 @@ public sealed class FoundingCatalogTests : IDisposable
         people.Accounts.Publish(workspace);
         var id = workspace;
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, id, GameAudience.Public);
-        var cover = await PlayableGames.PictureAsync(db, game);
-        var pages = $"/api/pages/titles/{game}";
-        var path = $"/api/games/{game}";
+        var work = await PlayableWorks.SeedAsync(db, id, WorkAudience.Public);
+        var cover = await PlayableWorks.PictureAsync(db, work);
+        var pages = $"/api/pages/titles/{work}";
+        var path = $"/api/works/{work}";
         using var guest = people.Anonymous();
         foreach (var link in new[] { pages, pages + "/preview", path })
             Assert.Equal(HttpStatusCode.OK, (await guest.GetAsync(link)).StatusCode);
@@ -112,7 +112,7 @@ public sealed class FoundingCatalogTests : IDisposable
             Assert.Equal(HttpStatusCode.NotFound, (await revoked.GetAsync(link)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await revoked.PostAsync(path + "/launch", null)).StatusCode);
         using var owner = people.As("founder");
-        var publication = $"/api/workspaces/{id}/games/{game}/publication";
+        var publication = $"/api/workspaces/{id}/works/{work}/publication";
         (await owner.PutAsJsonAsync(publication, new { published = false })).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.NotFound, (await owner.PutAsJsonAsync(publication, new { published = true })).StatusCode);
     }

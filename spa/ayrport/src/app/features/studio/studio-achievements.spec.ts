@@ -10,7 +10,7 @@ import {
   StudioAchievementsComponent,
 } from './studio-achievements';
 
-const url = '/api/workspaces/ws_1/games/g-1/achievements';
+const url = '/api/workspaces/ws_1/works/g-1/achievements';
 
 function achievement(id: string, extra: Partial<StudioAchievement> = {}): StudioAchievement {
   return {
@@ -34,7 +34,7 @@ describe('StudioAchievementsComponent', () => {
     });
     const fixture = TestBed.createComponent(StudioAchievementsComponent);
     fixture.componentRef.setInput('workspaceId', 'ws_1');
-    fixture.componentRef.setInput('gameId', 'g-1');
+    fixture.componentRef.setInput('workId', 'g-1');
     fixture.componentRef.setInput('canEdit', canEdit);
     fixture.detectChanges();
     const http = TestBed.inject(HttpTestingController);

@@ -56,7 +56,7 @@ public sealed class ApiKeyTests
     {
         await using var people = await People();
         var owner = people.As("publisher");
-        var workspace = await PlayableGames.PersonalAsync(owner);
+        var workspace = await PlayableWorks.PersonalAsync(owner);
         var other = people.Accounts.Team("other-team", "publisher");
         var root = $"/api/workspaces/{workspace}";
         var keys = await TestKeys.PathAsync(owner, workspace);
@@ -68,9 +68,9 @@ public sealed class ApiKeyTests
         Assert.DoesNotContain(key.Secret, await list.Content.ReadAsStringAsync());
         await using var host = new AyrportApiFactory(Settings(people.ConnectionString)) { Accounts = people.Accounts };
         using var client = host.ClientFor(key);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"{root}/games")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/workspaces/{other}/games")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync($"{root}/games", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"{root}/works")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/workspaces/{other}/works")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync($"{root}/works", new { })).StatusCode);
         foreach (var path in new[] { keys, "/api/workspaces", "/api/me/data" })
             await TeamPeople.AssertProblemAsync(await client.GetAsync(path), HttpStatusCode.Forbidden, "insufficient-scope");
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(keys, new { name = "child" })).StatusCode);
@@ -83,7 +83,7 @@ public sealed class ApiKeyTests
         Assert.False((await mcp.CallToolAsync("ayrport_titles")).IsError == true);
         Assert.True((await mcp.CallToolAsync("ayrport_save_artifact")).IsError);
         Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"{keys}/{key.Key.Id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync($"{root}/games")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync($"{root}/works")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync("/mcp", null)).StatusCode);
     }
 
@@ -114,12 +114,12 @@ public sealed class ApiKeyTests
         await using var host = new AyrportApiFactory(Settings(people.ConnectionString)) { Accounts = people.Accounts };
         using var client = host.ClientFor(key);
         var draft = new { title = "Test game", slug = "test-game", description = "Test the build." };
-        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync($"{root}/games", draft)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync($"{root}/works", draft)).StatusCode);
         people.Accounts.Publishing(workspace, p => p with { Suspended = true });
-        await TeamPeople.AssertProblemAsync(await client.PostAsJsonAsync($"{root}/games", draft),
+        await TeamPeople.AssertProblemAsync(await client.PostAsJsonAsync($"{root}/works", draft),
             HttpStatusCode.PaymentRequired, "publishing-plan-required");
         people.Accounts.Leave(workspace, "member");
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync($"{root}/games")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync($"{root}/works")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/api-keys/current")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync($"{keys}/{key.Key.Id}")).StatusCode);
         Assert.Empty(await SeenBy(owner));
@@ -145,12 +145,12 @@ public sealed class ApiKeyTests
         {
             title = "Sunrise", description = "Fire over the station", slug = "sunrise"
         };
-        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync($"{root}/games", draft)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await publisher.PostAsJsonAsync($"{root}/games", draft)).StatusCode);
-        var created = await writer.PostAsJsonAsync($"{root}/games", draft);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync($"{root}/works", draft)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await publisher.PostAsJsonAsync($"{root}/works", draft)).StatusCode);
+        var created = await writer.PostAsJsonAsync($"{root}/works", draft);
         Assert.True(created.StatusCode == HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
-        var path = $"{root}/games/{id}";
+        var path = $"{root}/works/{id}";
         var details = await reader.GetFromJsonAsync<JsonElement>(path);
         var change = new
         {
@@ -163,24 +163,24 @@ public sealed class ApiKeyTests
         Assert.Equal(HttpStatusCode.Conflict,
             (await publisher.PutAsJsonAsync(path + "/publication", new { published = true })).StatusCode);
         people.Accounts.Publishing(workspace, p => p with { Suspended = true });
-        Assert.Equal(HttpStatusCode.PaymentRequired, (await writer.PostAsJsonAsync($"{root}/games",
+        Assert.Equal(HttpStatusCode.PaymentRequired, (await writer.PostAsJsonAsync($"{root}/works",
             draft with { slug = "after-dark" })).StatusCode);
     }
 
     [PostgresFact]
-    public async Task Writes_cannot_change_an_audience_or_live_game_and_publishing_needs_an_exact_target()
+    public async Task Writes_cannot_change_an_audience_or_live_work_and_publishing_needs_an_exact_target()
     {
         await using var people = await People();
         var owner = people.As("publisher");
-        var workspace = await PlayableGames.PersonalAsync(owner);
+        var workspace = await PlayableWorks.PersonalAsync(owner);
         var root = $"/api/workspaces/{workspace}";
-        Guid gameId;
+        Guid workId;
         await using (var db = people.Db())
         {
             people.Accounts.Publish(workspace);
-            gameId = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, published: false);
+            workId = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, published: false);
         }
-        var path = $"{root}/games/{gameId}";
+        var path = $"{root}/works/{workId}";
         var write = await TestKeys.MakeAsync(owner, workspace, AgentScopes.Read, AgentScopes.Write);
         var publish = await TestKeys.MakeAsync(owner, workspace, AgentScopes.Read, AgentScopes.Publish);
         await using var host = new AyrportApiFactory(Settings(people.ConnectionString)) { Accounts = people.Accounts };
@@ -188,15 +188,15 @@ public sealed class ApiKeyTests
         using var publisher = host.ClientFor(publish);
         async Task<HttpStatusCode> Edit(string audience)
         {
-            var game = await editor.GetFromJsonAsync<JsonElement>(path);
-            var stateToken = game.GetProperty("stateToken").GetString();
+            var work = await editor.GetFromJsonAsync<JsonElement>(path);
+            var stateToken = work.GetProperty("stateToken").GetString();
             return (await editor.PutAsJsonAsync(path, new { title = "New game", description = "Draft", audience, stateToken })).StatusCode;
         }
         Assert.Equal(HttpStatusCode.Forbidden, await Edit("Private"));
         Assert.Equal(HttpStatusCode.OK, await Edit("Public"));
         var publication = $"{path}/publication";
         object target;
-        await using (var db = people.Db()) target = PublicationBody.For(await db.Games.SingleAsync());
+        await using (var db = people.Db()) target = PublicationBody.For(await db.Works.SingleAsync());
         Assert.Equal(HttpStatusCode.Forbidden, (await editor.PutAsJsonAsync(publication, target)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await publisher.PutAsJsonAsync(publication, new { published = true })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await publisher.PutAsJsonAsync(publication, target)).StatusCode);
@@ -209,14 +209,14 @@ public sealed class ApiKeyTests
     {
         await using var people = await People();
         var owner = people.As("publisher");
-        var workspace = await PlayableGames.PersonalAsync(owner);
+        var workspace = await PlayableWorks.PersonalAsync(owner);
         var team = people.Accounts.Team("studio-team", "publisher");
-        Guid game;
+        Guid work;
         await using (var db = people.Db())
         {
             people.Accounts.Publish(workspace);
             people.Accounts.Publish(team);
-            game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
+            work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
         }
         await using var host = new AyrportApiFactory(Settings(people.ConnectionString)) { Accounts = people.Accounts };
         async Task<HttpClient> Key(HttpClient person, string where, params string[] scopes) =>
@@ -225,7 +225,7 @@ public sealed class ApiKeyTests
         using var writer = await Key(owner, workspace, AgentScopes.Read, AgentScopes.Write);
         using var publisher = await Key(owner, workspace, AgentScopes.Read, AgentScopes.Publish);
         using var editor = await Key(owner, workspace, AgentScopes.All);
-        var draft = new { title = "Shore", revision = 0, visibility = "private", items = new[] { new { id = game, note = "First" } } };
+        var draft = new { title = "Shore", revision = 0, visibility = "private", items = new[] { new { id = work, note = "First" } } };
         static Task Refused(HttpResponseMessage response) =>
             TeamPeople.AssertProblemAsync(response, HttpStatusCode.Forbidden, "insufficient-scope");
         async Task<JsonElement> Read(HttpClient client, string address) => await client.GetFromJsonAsync<JsonElement>(address);
@@ -270,7 +270,7 @@ public sealed class ApiKeyTests
 
         // Somebody else's key sees what everybody sees, and changes nothing.
         var other = people.As("other");
-        var elsewhere = await PlayableGames.PersonalAsync(other);
+        var elsewhere = await PlayableWorks.PersonalAsync(other);
         people.Accounts.Publish(elsewhere);
         using var stranger = await Key(other, elsewhere, AgentScopes.All);
         Assert.Equal(HttpStatusCode.NotFound, (await stranger.PutAsJsonAsync(path, draft with { title = "Mine", revision = 3 })).StatusCode);
@@ -292,15 +292,15 @@ public sealed class ApiKeyTests
     {
         await using var people = await People();
         var owner = people.As("publisher");
-        var workspace = await PlayableGames.PersonalAsync(owner);
+        var workspace = await PlayableWorks.PersonalAsync(owner);
         var other = people.Accounts.Team("other-studio", "publisher");
-        Guid game, otherGame;
+        Guid work, otherWork;
         await using (var db = people.Db())
         {
             people.Accounts.Publish(workspace);
             people.Accounts.Publish(other);
-            game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, published: false);
-            otherGame = await PlayableGames.SeedAsync(db, other, GameAudience.Private, published: false);
+            work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, published: false);
+            otherWork = await PlayableWorks.SeedAsync(db, other, WorkAudience.Private, published: false);
         }
         await using var host = new AyrportApiFactory(Settings(people.ConnectionString)) { Accounts = people.Accounts };
         async Task<HttpClient> Key(params string[] scopes) => host.ClientFor(await TestKeys.MakeAsync(owner, workspace, scopes));
@@ -313,11 +313,11 @@ public sealed class ApiKeyTests
         using var viewerClient = host.ClientFor(await TestKeys.MakeAsync(viewer, other));
         foreach (var resource in new[] { "boards", "achievements" })
         {
-            var otherPath = $"/api/workspaces/{other}/games/{otherGame}/{resource}";
+            var otherPath = $"/api/workspaces/{other}/works/{otherWork}/{resource}";
             Assert.Equal(HttpStatusCode.NotFound, (await reader.GetAsync(otherPath)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await viewerClient.GetAsync(otherPath)).StatusCode);
         }
-        var path = $"/api/workspaces/{workspace}/games/{game}";
+        var path = $"/api/workspaces/{workspace}/works/{work}";
         var board = new { title = "Fastest lap", order = "ascending", format = "time", decimals = 0 };
         var achievement = new { id = "first_lap", name = "First lap", description = "Finish a lap.", hidden = true };
         var list = new { achievements = new[] { achievement } };
@@ -328,7 +328,7 @@ public sealed class ApiKeyTests
                     HttpStatusCode.Forbidden, "insufficient-scope");
             foreach (var target in new[] { workspace, other })
                 Assert.Equal(HttpStatusCode.NotFound, (await editor.PutAsJsonAsync(
-                    $"/api/workspaces/{target}/games/{otherGame}/{suffix}", body)).StatusCode);
+                    $"/api/workspaces/{target}/works/{otherWork}/{suffix}", body)).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await writer.PutAsJsonAsync($"{path}/{suffix}", body)).StatusCode);
         }
 
@@ -349,7 +349,7 @@ public sealed class ApiKeyTests
         await VerifyDefinitions(board.title, achievement.name);
         object publication;
         await using (var db = people.Db())
-            publication = PublicationBody.For(await db.Games.SingleAsync(g => g.Id == game));
+            publication = PublicationBody.For(await db.Works.SingleAsync(g => g.Id == work));
         Assert.Equal(HttpStatusCode.OK, (await owner.PutAsJsonAsync($"{path}/publication", publication)).StatusCode);
 
         var renamed = board with { title = "Best lap" };
@@ -377,7 +377,7 @@ public sealed class ApiKeyTests
         await VerifyDefinitions(renamed.title, updated.achievements[0].name);
         await TeamPeople.AssertProblemAsync(await editor.DeleteAsync($"{path}/boards/lap"),
             HttpStatusCode.Forbidden, "insufficient-scope");
-        await TeamPeople.AssertProblemAsync(await editor.PostAsJsonAsync($"/api/games/{game}/services",
+        await TeamPeople.AssertProblemAsync(await editor.PostAsJsonAsync($"/api/works/{work}/services",
             new { method = "unlockAchievement", payload = new { achievement = "first_lap" } }),
             HttpStatusCode.Forbidden, "insufficient-scope");
     }

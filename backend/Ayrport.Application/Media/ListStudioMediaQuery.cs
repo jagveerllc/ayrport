@@ -4,26 +4,26 @@ using MediatR;
 namespace Ayrport.Application.Media;
 
 /// <summary>
-/// <c>GET /api/workspaces/{workspaceId}/games/{gameId}/media</c>: every image that isn't deleted, with its
+/// <c>GET /api/workspaces/{workspaceId}/works/{workId}/media</c>: every image that isn't deleted, with its
 /// processing status, for a non-Viewer member of the owning workspace. No publishing plan is needed.
 /// </summary>
-public sealed record ListStudioMediaQuery(string? Subject, string WorkspaceId, Guid GameId)
+public sealed record ListStudioMediaQuery(string? Subject, string WorkspaceId, Guid WorkId)
     : IRequest<MediaResult<StudioMediaListView>>;
 
 public sealed class ListStudioMediaQueryHandler(
-    IGameRepository games, IWorkspaceMemberships memberships, IGameMediaRepository media)
+    IWorkRepository works, IWorkspaceMemberships memberships, IWorkMediaRepository media)
     : IRequestHandler<ListStudioMediaQuery, MediaResult<StudioMediaListView>>
 {
     public async Task<MediaResult<StudioMediaListView>> Handle(ListStudioMediaQuery request,
         CancellationToken cancellationToken)
     {
-        var game = await StudioMediaAccess.ReadableAsync(games, memberships, request.Subject, request.WorkspaceId,
-            request.GameId, cancellationToken);
-        if (game is null)
+        var work = await StudioMediaAccess.ReadableAsync(works, memberships, request.Subject, request.WorkspaceId,
+            request.WorkId, cancellationToken);
+        if (work is null)
             return MediaOutcome.NotFound;
-        var items = await media.ListAsync(request.GameId, cancellationToken);
+        var items = await media.ListAsync(request.WorkId, cancellationToken);
         return MediaResult<StudioMediaListView>.Ok(new(
-            items.Select(item => GameMediaViews.Studio(item, request.WorkspaceId, game.Access.IsHidden))
+            items.Select(item => WorkMediaViews.Studio(item, request.WorkspaceId, work.Access.IsHidden))
                 .ToList(),
             MediaLimitsView.Current));
     }

@@ -8,7 +8,7 @@ using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.Api;
 using Ayrport.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
-using static Ayrport.Tests.Media.GameMediaApi;
+using static Ayrport.Tests.Media.WorkMediaApi;
 
 namespace Ayrport.Tests.Media;
 
@@ -114,7 +114,7 @@ public sealed partial class MediaJobTests
         var now = DateTimeOffset.UtcNow;
         MediaJob History(string operation, string actor = Owner) => new()
         {
-            Id = Guid.NewGuid(), GameId = test.Game, WorkspaceId = api.WorkspaceId, Subject = actor,
+            Id = Guid.NewGuid(), WorkId = test.Work, WorkspaceId = api.WorkspaceId, Subject = actor,
             Operation = operation, State = "failed", CreatedAt = now, ExpiresAt = now.AddHours(1),
             Model = "test", Notice = "old"
         };

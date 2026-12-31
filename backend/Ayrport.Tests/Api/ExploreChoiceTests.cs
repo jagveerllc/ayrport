@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
-using Ayrport.Application.Gamelets;
+using Ayrport.Application.Previews;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
@@ -17,27 +17,27 @@ public sealed class ExploreChoiceTests
 {
     private static async Task<Guid> PreviewAsync(AyrportDbContext db, string workspace, string title, int daysOld = 100, params string[] labels)
     {
-        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: title);
-        var game = db.Games.Local.Single(g => g.Id == id);
-        game.FirstPublishedAt = DateTimeOffset.UtcNow.AddDays(-daysOld);
-        game.Labels = labels;
-        game.GoLive();
-        var release = db.GameReleases.Local.Single(r => r.Id == game.ActiveReleaseId);
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: title);
+        var work = db.Works.Local.Single(g => g.Id == id);
+        work.FirstPublishedAt = DateTimeOffset.UtcNow.AddDays(-daysOld);
+        work.Labels = labels;
+        work.GoLive();
+        var release = db.WorkReleases.Local.Single(r => r.Id == work.ActiveReleaseId);
         PreviewFixtures.AddPreviews(db, release, new("view", ["art"], [], [], [new("sample", "view", title, 15)]));
-        var sample = db.Set<ReleaseGameletRecord>().Local.Single(d => d.ReleaseId == release.Id);
-        var slot = new GameletRecord
+        var sample = db.Set<ReleasePreviewRecord>().Local.Single(d => d.ReleaseId == release.Id);
+        var slot = new PreviewRecord
         {
-            Id = Guid.NewGuid(), GameId = id, Slug = sample.Slug, Slot = 1,
+            Id = Guid.NewGuid(), WorkId = id, Slug = sample.Slug, Slot = 1,
             CreatedAt = DateTimeOffset.UtcNow, StateToken = Guid.NewGuid()
         };
-        var revision = new GameletRevisionRecord
+        var revision = new PreviewRevisionRecord
         {
-            Id = Guid.NewGuid(), ReleaseId = release.Id, GameletId = slot.Id, Title = sample.Title,
+            Id = Guid.NewGuid(), ReleaseId = release.Id, PreviewId = slot.Id, Title = sample.Title,
             Objective = sample.Objective, DurationSeconds = sample.DurationSeconds, Sha256 = sample.Sha256,
             CreatedAt = DateTimeOffset.UtcNow
         };
-        db.Gamelets.Add(slot);
-        db.GameletRevisions.Add(revision);
+        db.Previews.Add(slot);
+        db.PreviewRevisions.Add(revision);
         await db.SaveChangesAsync();
         slot.ActiveRevisionId = revision.Id;
         await db.SaveChangesAsync();
@@ -52,7 +52,7 @@ public sealed class ExploreChoiceTests
     }
 
     private static void Like(AyrportDbContext db, Guid title, string subject, int daysAgo = 1) =>
-        db.GameLikes.Add(new() { GameId = title, Subject = subject, CreatedAt = DateTimeOffset.UtcNow.AddDays(-daysAgo) });
+        db.WorkLikes.Add(new() { WorkId = title, Subject = subject, CreatedAt = DateTimeOffset.UtcNow.AddDays(-daysAgo) });
 
     /// <summary>The feed from its start to its end.</summary>
     private static async Task<List<ExploreCard>> FeedAsync(HttpClient client, string query = "", Func<ExploreCard, Task>? seen = null,
@@ -76,7 +76,7 @@ public sealed class ExploreChoiceTests
     }
 
     private static async Task<Guid[]> IdsAsync(HttpClient client, string query = "") =>
-        [.. (await FeedAsync(client, query)).Select(card => card.GameId)];
+        [.. (await FeedAsync(client, query)).Select(card => card.WorkId)];
 
     [PostgresFact]
     public async Task Trending_starts_with_what_the_week_liked_and_played_and_leaves_one_card_in_five_to_chance()
@@ -93,15 +93,15 @@ public sealed class ExploreChoiceTests
         for (var n = 0; n < 60; n++)
         {
             Like(db, liked, $"fan-{n}");
-            db.GameDayPlayers.Add(new() { GameId = played, Day = today.AddDays(-3), SubjectHash = $"{n:D64}" });
+            db.WorkDayPlayers.Add(new() { WorkId = played, Day = today.AddDays(-3), SubjectHash = $"{n:D64}" });
             // The same people on another day are no more people, and what is long ago doesn't count.
-            db.GameDayPlayers.Add(new() { GameId = played, Day = today.AddDays(-2), SubjectHash = $"{n:D64}" });
+            db.WorkDayPlayers.Add(new() { WorkId = played, Day = today.AddDays(-2), SubjectHash = $"{n:D64}" });
             Like(db, quiet[0], $"fan-{n}", daysAgo: 8);
-            db.GameDayPlayers.Add(new() { GameId = quiet[1], Day = today.AddDays(-8), SubjectHash = $"{n:D64}" });
+            db.WorkDayPlayers.Add(new() { WorkId = quiet[1], Day = today.AddDays(-8), SubjectHash = $"{n:D64}" });
             // Today counts tomorrow, so that nobody's play moves a feed that is being read.
-            db.GameDayPlayers.Add(new() { GameId = quiet[2], Day = today, SubjectHash = $"{n:D64}" });
+            db.WorkDayPlayers.Add(new() { WorkId = quiet[2], Day = today, SubjectHash = $"{n:D64}" });
         }
-        db.GamePlayDays.Add(new() { GameId = visited, Day = today.AddDays(-1), Plays = 5000 });
+        db.WorkPlayDays.Add(new() { WorkId = visited, Day = today.AddDays(-1), Plays = 5000 });
         await db.SaveChangesAsync();
 
         var chances = new HashSet<Guid>();
@@ -160,14 +160,14 @@ public sealed class ExploreChoiceTests
         var popular = await PreviewAsync(db, workspace, "Popular", 100, "mood:wild");
         for (var n = 0; n < 5; n++) Like(db, popular, $"fan-{n}");
         Like(db, calm[0], "reader", daysAgo: 8);
-        db.Add(new BookmarkRecord { Owner = "reader", GameId = calm[1], SavedAt = DateTimeOffset.UtcNow.AddDays(-1) });
+        db.Add(new BookmarkRecord { Owner = "reader", WorkId = calm[1], SavedAt = DateTimeOffset.UtcNow.AddDays(-1) });
         await db.SaveChangesAsync();
         // Two titles say too little.
         for (var start = 0; start < 5; start++)
             Assert.Equal(popular, (await IdsAsync(reader, "sort=personalized"))[0]);
-        db.PlayerRecentGames.Add(new()
+        db.PlayerRecentWorks.Add(new()
         {
-            Subject = "reader", GameId = calm[2], LastPlayedAt = DateTimeOffset.UtcNow.AddDays(-1), Plays = 1
+            Subject = "reader", WorkId = calm[2], LastPlayedAt = DateTimeOffset.UtcNow.AddDays(-1), Plays = 1
         });
         await db.SaveChangesAsync();
         // What they know already gets no advantage, but nothing is missing. It is a draw: about one feed in a hundred has the popular title among
@@ -212,17 +212,17 @@ public sealed class ExploreChoiceTests
         {
             var feed = await FeedAsync(reader, $"sort={sort}&hide=seen,won", async card =>
             {
-                Assert.Equal(HttpStatusCode.NoContent, (await reader.PutAsync($"/api/explore/seen/{card.GameletId}", null)).StatusCode);
+                Assert.Equal(HttpStatusCode.NoContent, (await reader.PutAsync($"/api/explore/seen/{card.PreviewId}", null)).StatusCode);
                 await db.Database.ExecuteSqlAsync($"""
-                    INSERT INTO "GameLikes" ("GameId", "Subject", "CreatedAt") VALUES ({card.GameId}, 'reader', now())
+                    INSERT INTO "WorkLikes" ("WorkId", "Subject", "CreatedAt") VALUES ({card.WorkId}, 'reader', now())
                     ON CONFLICT DO NOTHING
                     """);
             }, limit: 3);
-            Assert.Equivalent(titles, feed.Select(card => card.GameId), strict: true);
+            Assert.Equivalent(titles, feed.Select(card => card.WorkId), strict: true);
             Assert.Empty(await FeedAsync(reader, $"sort={sort}&hide=seen"));
             Assert.Equal(12, (await FeedAsync(reader, $"sort={sort}")).Count);
             Assert.Equal(HttpStatusCode.NoContent, (await reader.DeleteAsync("/api/explore/seen")).StatusCode);
-            await db.GameLikes.Where(l => !titles.Take(3).Contains(l.GameId)).ExecuteDeleteAsync();
+            await db.WorkLikes.Where(l => !titles.Take(3).Contains(l.WorkId)).ExecuteDeleteAsync();
         }
     }
 
@@ -248,7 +248,7 @@ public sealed class ExploreChoiceTests
 
         async Task SeeAsync(HttpClient client, Guid card, HttpStatusCode expected = HttpStatusCode.NoContent) =>
             Assert.Equal(expected, (await client.PutAsync($"/api/explore/seen/{card}", null)).StatusCode);
-        var preview = await db.Gamelets.Where(t => t.GameId == first).Select(t => t.Id).SingleAsync();
+        var preview = await db.Previews.Where(t => t.WorkId == first).Select(t => t.Id).SingleAsync();
         await SeeAsync(reader, preview);
         await SeeAsync(reader, preview);
         await SeeAsync(reader, first);
@@ -256,7 +256,7 @@ public sealed class ExploreChoiceTests
         await SeeAsync(guest, first, HttpStatusCode.Unauthorized);
         Assert.Equal(HttpStatusCode.Unauthorized, (await guest.DeleteAsync("/api/explore/seen")).StatusCode);
         var kept = Assert.Single(await db.SeenCards.AsNoTracking().ToListAsync());
-        Assert.Equal(("reader", preview, first), (kept.Subject, kept.CardId, kept.GameId));
+        Assert.Equal(("reader", preview, first), (kept.Subject, kept.CardId, kept.WorkId));
         Assert.Equivalent(new[] { second, theirs }, await IdsAsync(reader, "hide=seen"), strict: true);
         Assert.Equal(3, (await IdsAsync(reader)).Length);
         Assert.Equal(3, (await IdsAsync(other, "hide=seen")).Length);

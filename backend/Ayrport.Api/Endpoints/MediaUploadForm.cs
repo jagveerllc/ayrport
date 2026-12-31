@@ -5,7 +5,7 @@ using Microsoft.Extensions.Primitives;
 namespace Ayrport.Api.Endpoints;
 
 /// <summary>
-/// Reads a game media upload: <c>multipart/form-data</c> with the image in a part named <c>file</c> and the
+/// Reads a work media upload: <c>multipart/form-data</c> with the image in a part named <c>file</c> and the
 /// fields <c>kind</c>, <c>altText</c> and <c>caption</c>. It never accepts more than the image cap plus a little
 /// for the form: the request body limit is set to that before anything is read. As the sibling products' upload
 /// helper does.

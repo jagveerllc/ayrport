@@ -45,7 +45,7 @@ describe('Arrival', () => {
   it('keeps how each title was found first', async () => {
     const { arrival, open } = visit('https://example.com/');
     await open('/artifacts/g-1');
-    await open('/explore?game=g-2');
+    await open('/explore?work=g-2');
     await open('/artifacts/g-2');
     await open('/artifacts');
     await open('/artifacts/s-1/open');

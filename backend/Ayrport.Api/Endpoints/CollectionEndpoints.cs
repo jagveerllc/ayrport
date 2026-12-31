@@ -97,13 +97,13 @@ public static class CollectionEndpoints
             var grant = AgentGrant.Of(http.User);
             if (grant is { CanWrite: false }) return ApiProblems.Problem(403, "insufficient-scope", KeyMayNotSave);
             MediaUploadForm.Upload form;
-            try { form = await MediaUploadForm.ReadAsync(http.Request, GameMediaLimits.MaxBytes, ct); }
-            catch (MediaUploadForm.TooLargeException) { return GameMediaEndpoints.TooLarge(); }
+            try { form = await MediaUploadForm.ReadAsync(http.Request, WorkMediaLimits.MaxBytes, ct); }
+            catch (MediaUploadForm.TooLargeException) { return WorkMediaEndpoints.TooLarge(); }
             var result = await mediator.Send(new UploadCollectionCoverCommand(http.User.Subject(), id, form.AltText, form.Content,
                 grant is { CanPublish: false }), ct);
             return result.Outcome == MediaOutcome.Ok ? Results.Accepted($"/api/collections/{id}", result.Value) : Problem(result);
         }).RequireAuthorization().AllowKeys(AgentScopes.Write).LimitMediaUploads()
-            .WithMetadata(new RequestSizeLimitAttribute(GameMediaLimits.MaxBytes + MediaUploadForm.FormOverheadBytes));
+            .WithMetadata(new RequestSizeLimitAttribute(WorkMediaLimits.MaxBytes + MediaUploadForm.FormOverheadBytes));
         covers.MapDelete("", async (Guid id, HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
             var grant = AgentGrant.Of(http.User);
@@ -112,14 +112,14 @@ public static class CollectionEndpoints
             return outcome == MediaOutcome.Ok ? Results.NoContent() : Problem(new MediaResult<CoverUpload>(outcome));
         }).RequireAuthorization().AllowKeys(AgentScopes.Write).LimitEdits();
         covers.MapMethods("/{pictureId:guid}/{rendition}", [HttpMethods.Get, HttpMethods.Head], async (Guid id, Guid pictureId,
-            string rendition, HttpContext http, IMediator mediator, IGameMediaStorage storage, CancellationToken ct) =>
-            await GameMediaEndpoints.ServeAsync(http, storage,
+            string rendition, HttpContext http, IMediator mediator, IWorkMediaStorage storage, CancellationToken ct) =>
+            await WorkMediaEndpoints.ServeAsync(http, storage,
                 await mediator.Send(new ReadCollectionCoverQuery(http.User.Subject(), id, pictureId, rendition), ct), ct))
             .AllowKeys(AgentScopes.Read).LimitMediaBytes();
     }
 
     private static IResult Problem(MediaResult<CoverUpload> result) => result.Outcome == MediaOutcome.PublishRequired
-        ? ApiProblems.Problem(403, "insufficient-scope", KeyMayNotShare) : GameMediaEndpoints.Problem(result);
+        ? ApiProblems.Problem(403, "insufficient-scope", KeyMayNotShare) : WorkMediaEndpoints.Problem(result);
 
     /// <summary>
     /// A key opens one workspace, and collections belong to a person. So only a key of their Personal workspace reaches

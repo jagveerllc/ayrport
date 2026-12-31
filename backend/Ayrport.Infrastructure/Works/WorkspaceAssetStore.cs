@@ -20,7 +20,7 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
         var uses = versions.SelectMany(v => v.Dependencies.Select(id => (Source: id, User: v.Id)))
             .ToLookup(pin => pin.Source, pin => pin.User);
         var titles = (await Placements(workspaceId).ToListAsync(ct))
-            .ToLookup(p => p.VersionId, p => new AssetTitleUse(p.GameId, p.Title, p.MediaId, p.Live));
+            .ToLookup(p => p.VersionId, p => new AssetTitleUse(p.WorkId, p.Title, p.MediaId, p.Live));
         return versions.Select(v => View(v, [.. uses[v.Id]], [.. titles[v.Id]])).ToArray();
     }
 
@@ -28,7 +28,7 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
     {
         public Guid VersionId { get; init; }
         public Guid MediaId { get; init; }
-        public Guid GameId { get; init; }
+        public Guid WorkId { get; init; }
         public required string Title { get; init; }
         public bool Live { get; init; }
     }
@@ -36,14 +36,14 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
     // Both deletion and the private usage list follow the same retained copies. A failed upload is none.
     private IQueryable<Placement> Placements(string workspaceId) =>
         from origin in db.Set<MediaAssetOrigin>()
-        join media in db.GameMedia on origin.MediaId equals media.Id
-        join game in db.Games on media.GameId equals game.Id
-        where media.Status != GameMediaStatus.Failed && (media.DeletedAt == null || media.IsLive) &&
-            game.WorkspaceId == workspaceId && game.RetiredAt == null
+        join media in db.WorkMedia on origin.MediaId equals media.Id
+        join work in db.Works on media.WorkId equals work.Id
+        where media.Status != WorkMediaStatus.Failed && (media.DeletedAt == null || media.IsLive) &&
+            work.WorkspaceId == workspaceId && work.RetiredAt == null
         select new Placement
         {
-            VersionId = origin.VersionId, MediaId = media.Id, GameId = game.Id, Title = game.Title,
-            Live = game.IsPublished && media.IsLive
+            VersionId = origin.VersionId, MediaId = media.Id, WorkId = work.Id, Title = work.Title,
+            Live = work.IsPublished && media.IsLive
         };
 
     private static AssetVersion View(WorkspaceAsset asset, Guid[] uses, AssetTitleUse[] titles) =>

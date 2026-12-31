@@ -105,7 +105,7 @@ see [If the upload fails](#if-the-upload-fails). External HTTP clients must supp
 
 If a proxy limits request size, use a [personal API key](contracts.md#api-keys) with Read and Write.
 Send the bearer key on each request. Get the workspace ID from `GET /api/api-keys/current`.
-All paths below are relative to `/api/workspaces/{workspaceId}/games/{gameId}`.
+All paths below are relative to `/api/workspaces/{workspaceId}/works/{workId}`.
 
 1. Split the **finished ZIP** into up to 64 nonempty byte ranges of at most 8 MiB each.
    Send each range to `POST upload-parts` as raw `application/octet-stream`. Check the returned
@@ -388,7 +388,7 @@ Send the schema header on direct upload or multipart completion. Run
 ### `package-reserved-name`
 
 The ZIP has a file at a path Ayrport keeps for itself: `release-inventory.json`, `package-rejection.json`,
-`__launch` or `__session` at its top, or anything at or under `__gamelet`, `api`, `mcp`, `health` or
+`__launch` or `__session` at its top, or anything at or under `__preview`, `api`, `mcp`, `health` or
 `.well-known/oauth-protected-resource` at the root. Ayrport writes the first two itself and answers the rest
 before your game sees them. Rename or move those files.
 
@@ -417,7 +417,7 @@ again, upload it again.
 The upload waited too long to be checked, usually because Ayrport was busy or its processor was unavailable. Upload
 it again; if it keeps happening, tell your Ayrport's operator.
 
-### `game-retired`
+### `work-retired`
 
 The game was deleted while its upload waited. Create a new game to upload this build.
 

@@ -16,10 +16,10 @@ public sealed partial class AdministrationEndpointsTests
         await using var db = people.Db();
         var workspace = people.Accounts.Team("copies", "editor");
         var source = Guid.NewGuid();
-        var copy = await PlayableGames.SeedAsync(db, workspace, GameAudience.Private, title: "Private adaptation");
+        var copy = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Private, title: "Private adaptation");
         db.RemixCopies.Add(new RemixCopy
         {
-            GameId = copy, SourceGameId = source, WorkspaceId = workspace, ReleaseId = Guid.NewGuid(),
+            WorkId = copy, SourceWorkId = source, WorkspaceId = workspace, ReleaseId = Guid.NewGuid(),
             GrantId = Guid.NewGuid(), RequestId = Guid.NewGuid(), Grantor = "private-owner", Recipient = "private-editor",
             Terms = "Terms", TermsVersion = "v1", Digest = new string('b', 64),
             Credit = "Required credit", Components = ["levels"], CreatedAt = DateTimeOffset.UtcNow
@@ -46,25 +46,25 @@ public sealed partial class AdministrationEndpointsTests
         using var client = people.Anonymous();
         await using var db = people.Db();
         var workspace = people.Accounts.Team("works", "editor");
-        var title = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Saved name");
-        var hidden = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
-        var replaced = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
+        var title = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Saved name");
+        var hidden = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
+        var replaced = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
         var now = new DateTimeOffset(2026, 12, 30, 12, 30, 0, TimeSpan.Zero);
-        await db.Games.ExecuteUpdateAsync(set => set.SetProperty(g => g.CreatorProduct, Instance)
+        await db.Works.ExecuteUpdateAsync(set => set.SetProperty(g => g.CreatorProduct, Instance)
             .SetProperty(g => g.CreatorSale, true));
-        await db.Games.Where(g => g.Id == hidden).ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, now));
-        await db.Games.Where(g => g.Id == replaced).ExecuteUpdateAsync(set =>
+        await db.Works.Where(g => g.Id == hidden).ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, now));
+        await db.Works.Where(g => g.Id == replaced).ExecuteUpdateAsync(set =>
             set.SetProperty(g => g.ActiveReleaseId, Guid.NewGuid()).SetProperty(g => g.LiveTitle, "New edition"));
-        await db.Games.Where(g => g.Id == title).ExecuteUpdateAsync(set => set.SetProperty(g => g.IsPublished, false)
+        await db.Works.Where(g => g.Id == title).ExecuteUpdateAsync(set => set.SetProperty(g => g.IsPublished, false)
             .SetProperty(g => g.LiveTitle, "Saved name").SetProperty(g => g.IsFeatured, true)
             .SetProperty(g => g.CreatorSale, false).SetProperty(g => g.CreatorTips, true));
-        db.GameSaves.Add(new GameSaveRecord
+        db.WorkSaves.Add(new WorkSaveRecord
         {
-            GameId = title, Subject = "player", Slot = "main", DataJson = "{}", Revision = Guid.NewGuid(), UpdatedAt = now
+            WorkId = title, Subject = "player", Slot = "main", DataJson = "{}", Revision = Guid.NewGuid(), UpdatedAt = now
         });
         await db.SaveChangesAsync();
         Assert.Empty((await ListAsync(client, Retired)).Items);
-        Assert.True(await new GameRetirement(db).RetireAsync(title, now));
+        Assert.True(await new WorkRetirement(db).RetireAsync(title, now));
         Assert.Empty((await ListAsync(client)).Items);
         Assert.Empty((await ListAsync(client, "?view=featured")).Items);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(Titles + Retired)).StatusCode);
@@ -82,7 +82,7 @@ public sealed partial class AdministrationEndpointsTests
         foreach (var action in new[] { "feature", "unfeature" })
             Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(Select(result, Guid.NewGuid(), action))).StatusCode);
         Assert.Equal(0, await db.FeatureReceipts.CountAsync());
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/games/{title}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/works/{title}")).StatusCode);
     }
 
     [PostgresFact]
@@ -92,21 +92,21 @@ public sealed partial class AdministrationEndpointsTests
         using var client = people.Anonymous();
         await using var db = people.Db();
         var workspace = people.Accounts.Team("works", "editor");
-        var earlier = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
+        var earlier = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
         var peers = new List<Guid>();
-        for (var i = 0; i < 26; i++) peers.Add(await PlayableGames.SeedAsync(db, workspace, GameAudience.Public));
-        await PlayableGames.SeedAsync(db, workspace, GameAudience.Private, published: false);
-        await db.Games.ExecuteUpdateAsync(set => set.SetProperty(g => g.CreatorProduct, Instance).SetProperty(g => g.CreatorSale, true));
-        var other = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
-        await db.Games.Where(g => g.Id == other).ExecuteUpdateAsync(set => set.SetProperty(g => g.CreatorProduct, "other"));
-        await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
+        for (var i = 0; i < 26; i++) peers.Add(await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public));
+        await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Private, published: false);
+        await db.Works.ExecuteUpdateAsync(set => set.SetProperty(g => g.CreatorProduct, Instance).SetProperty(g => g.CreatorSale, true));
+        var other = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
+        await db.Works.Where(g => g.Id == other).ExecuteUpdateAsync(set => set.SetProperty(g => g.CreatorProduct, "other"));
+        await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
         var at = new DateTimeOffset(2026, 12, 30, 12, 30, 0, TimeSpan.Zero);
-        Assert.True(await new GameRetirement(db).RetireAsync(earlier, at.AddDays(-1)));
-        await GameTakedown.EraseWorkspaceAsync(db, workspace, at, default);
+        Assert.True(await new WorkRetirement(db).RetireAsync(earlier, at.AddDays(-1)));
+        await WorkTakedown.EraseWorkspaceAsync(db, workspace, at, default);
         var first = await ListAsync(client, Retired);
         Assert.Equal(25, first.Items.Count);
         Assert.NotNull(first.NextCursor);
-        await GameTakedown.EraseWorkspaceAsync(db, workspace, at.AddDays(1), default);
+        await WorkTakedown.EraseWorkspaceAsync(db, workspace, at.AddDays(1), default);
         var last = await ListAsync(client, $"{Retired}&cursor={first.NextCursor}");
         Assert.Null(last.NextCursor);
         Assert.Equal(peers.OrderDescending().Append(earlier), first.Items.Concat(last.Items).Select(i => i.Id));

@@ -14,7 +14,7 @@ import { AuthService } from '@jagveerllc/platform/auth';
 import { reducedMotion } from '@jagveerllc/platform/ui';
 import type { LaunchResponse } from '@/core/player-bridge';
 
-export type GameletState = 'loading' | 'ready' | 'started' | 'completed' | 'error';
+export type PreviewState = 'loading' | 'ready' | 'started' | 'completed' | 'error';
 
 /** The window one launch was opened in, for the person who was signed in then. */
 export interface FrameSession {
@@ -35,14 +35,14 @@ export interface FrameSession {
   },
 })
 export abstract class CardFrame<TSession extends FrameSession> {
-  readonly gameId = input.required<string>();
-  readonly gameletId = input.required<string>();
+  readonly workId = input.required<string>();
+  readonly previewId = input.required<string>();
   readonly revisionId = input.required<string>();
   readonly title = input.required<string>();
   readonly preview = input(false);
   readonly paused = input(false);
   readonly muted = input(true);
-  readonly stateChange = output<GameletState>();
+  readonly stateChange = output<PreviewState>();
 
   protected readonly auth = inject(AuthService);
   protected readonly http = inject(HttpClient);
@@ -50,12 +50,12 @@ export abstract class CardFrame<TSession extends FrameSession> {
   protected readonly reducedMotion = reducedMotion();
   protected readonly mount = viewChild.required<ElementRef<HTMLElement>>('mount');
   protected readonly hidden = signal(this.document.hidden);
-  protected readonly state = signal<GameletState>('loading');
+  protected readonly state = signal<PreviewState>('loading');
   protected readonly attempt = signal(0);
   /** A new browsing context whenever this changes, so a late message never comes from an earlier launch. */
   protected readonly destination = computed(() => ({
-    gameId: this.gameId(),
-    gameletId: this.gameletId(),
+    workId: this.workId(),
+    previewId: this.previewId(),
     revisionId: this.revisionId(),
     preview: this.preview(),
     owner: this.auth.userId(),
@@ -86,7 +86,7 @@ export abstract class CardFrame<TSession extends FrameSession> {
     child.postMessage({ ...message, nonce: launch.bridgeNonce }, launch.contentOrigin);
   }
 
-  protected setState(state: GameletState): void {
+  protected setState(state: PreviewState): void {
     this.state.set(state);
     this.stateChange.emit(state);
   }

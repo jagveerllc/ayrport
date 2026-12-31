@@ -23,7 +23,7 @@ public sealed class LocalUploadCleanupTests
         await using var provider = services.BuildServiceProvider();
         var paths = new StoragePaths(Options.Create(new StorageOptions { Mode = StorageMode.Local, Root = root }),
             new TestEnvironment());
-        var rows = new List<GameUploadRecord>();
+        var rows = new List<WorkUploadRecord>();
         try
         {
             using (var scope = provider.CreateScope())
@@ -32,17 +32,17 @@ public sealed class LocalUploadCleanupTests
                 // More than one page, including records whose files have already gone.
                 for (var i = 0; i < 105; i++) rows.Add(new() { Id = Guid.NewGuid(),
                     WorkspaceId = "test", CreatedBySubject = "test", ArchiveSha256 = "digest", ArchivePath = "test.zip",
-                    Status = i % 2 == 0 ? GameUploadStatus.Ready : GameUploadStatus.Failed,
+                    Status = i % 2 == 0 ? WorkUploadStatus.Ready : WorkUploadStatus.Failed,
                     CreatedAt = now.AddDays(-3), FinishedAt = now.AddDays(-2) });
-                rows.Add(new() { Id = Guid.NewGuid(), Status = GameUploadStatus.Pending, CreatedAt = now.AddDays(-3),
+                rows.Add(new() { Id = Guid.NewGuid(), Status = WorkUploadStatus.Pending, CreatedAt = now.AddDays(-3),
                     WorkspaceId = "test", CreatedBySubject = "test", ArchiveSha256 = "digest", ArchivePath = "test.zip" });
-                rows.Add(new() { Id = Guid.NewGuid(), Status = GameUploadStatus.Processing, CreatedAt = now.AddDays(-3),
+                rows.Add(new() { Id = Guid.NewGuid(), Status = WorkUploadStatus.Processing, CreatedAt = now.AddDays(-3),
                     WorkspaceId = "test", CreatedBySubject = "test", ArchiveSha256 = "digest", ArchivePath = "test.zip" });
-                rows.Add(new() { Id = Guid.NewGuid(), Status = GameUploadStatus.Failed,
+                rows.Add(new() { Id = Guid.NewGuid(), Status = WorkUploadStatus.Failed,
                     WorkspaceId = "test", CreatedBySubject = "test", ArchiveSha256 = "digest", ArchivePath = "test.zip",
                     CreatedAt = now.AddDays(-3), FinishedAt = now.AddHours(-1) });
-                db.GameUploads.AddRange(rows);
-                db.GameReleases.Add(new() { Id = rows[0].Id, GameId = Guid.NewGuid(),
+                db.WorkUploads.AddRange(rows);
+                db.WorkReleases.Add(new() { Id = rows[0].Id, WorkId = Guid.NewGuid(),
                     Sha256 = "digest", StorageKey = "retained", IsValidated = true });
                 await db.SaveChangesAsync();
             }

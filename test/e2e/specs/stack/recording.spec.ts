@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { APP, GAME_ROOT, HTTP_PORT } from '../../lib/env.ts';
+import { APP, WORK_ROOT, HTTP_PORT } from '../../lib/env.ts';
 import { raw } from '../../lib/http.ts';
 
 test('only the top-level recorder can ask for microphone permission', async ({ page, context }) => {
@@ -11,7 +11,7 @@ test('only the top-level recorder can ask for microphone permission', async ({ p
   expect(recording.headers['permissions-policy']).toContain('microphone=(self)');
   expect(recording.headers['content-security-policy']).toContain("frame-ancestors 'none'");
   expect(recording.headers['content-security-policy']).toContain("connect-src 'none'");
-  const elsewhere = await raw({ url: `http://shared.${GAME_ROOT}:${HTTP_PORT}/record.html` });
+  const elsewhere = await raw({ url: `http://shared.${WORK_ROOT}:${HTTP_PORT}/record.html` });
   expect(elsewhere.status).toBe(404);
 
   await context.addInitScript(() => {

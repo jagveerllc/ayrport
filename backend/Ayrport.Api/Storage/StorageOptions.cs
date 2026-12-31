@@ -5,7 +5,7 @@ namespace Ayrport.Api.Storage;
 /// <summary>Where uploads and release files are kept (<c>Storage:Mode</c>).</summary>
 public enum StorageMode
 {
-    /// <summary>No storage: uploads and game delivery answer 503.</summary>
+    /// <summary>No storage: uploads and work delivery answer 503.</summary>
     Disabled,
 
     /// <summary>The filesystem under <see cref="StorageOptions.Root"/>. Uploads to it run in Development only.</summary>

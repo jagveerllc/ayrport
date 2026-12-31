@@ -2,7 +2,7 @@ import type { Params } from '@angular/router';
 import type { ExploreCard } from './explore-card';
 import { formatDuration } from '@/shared/utils/duration';
 
-/** Longer than any round a game may declare, also with its own ending. */
+/** Longer than any round a work may declare, also with its own ending. */
 const LONGEST = 600;
 
 /** The time to beat in a link someone was sent, in seconds. It is only their word, so it is never more than a number. */
@@ -15,8 +15,8 @@ export function beatOf(value: string | null): number | undefined {
 export function cardParams(card: ExploreCard): Params {
   if (card.daily) return { daily: 1 };
   return {
-    game: card.gameId,
-    gamelet: card.gameletId,
+    work: card.workId,
+    preview: card.previewId,
     ...(card.beat ? { beat: card.beat } : {}),
   };
 }
@@ -30,7 +30,7 @@ export const cardLink = (card: ExploreCard): string =>
  */
 export function challenge(card: ExploreCard): { title: string; text?: string; url: string } {
   return {
-    title: `${card.title} · ${card.gameTitle}`,
+    title: `${card.title} · ${card.workTitle}`,
     text: card.best
       ? $localize`I won “${card.title}:title:” in ${formatDuration(card.best, 'second')}:time:. Can you beat that?`
       : undefined,

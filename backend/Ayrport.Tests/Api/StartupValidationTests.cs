@@ -32,8 +32,8 @@ public sealed class StartupValidationTests
         { "Production", "Database:MaxPoolSize", "0", "Database:MaxPoolSize" },
         { "Development", "ForwardedHeaders:KnownNetworks:0", "proxy.internal", "ForwardedHeaders:KnownNetworks" },
         { "Development", "ForwardedHeaders:ForwardLimit", "0", "ForwardedHeaders:ForwardLimit" },
-        { "Development", "GameDelivery:AppOrigin", "http://app.ayrport.localhost:4200/studio", "GameDelivery:AppOrigin" },
-        { "Production", "GameDelivery:Enabled", "true", "GameDelivery:RootDomain" },
+        { "Development", "WorkDelivery:AppOrigin", "http://app.ayrport.localhost:4200/studio", "WorkDelivery:AppOrigin" },
+        { "Production", "WorkDelivery:Enabled", "true", "WorkDelivery:RootDomain" },
         { "Development", "Storage:Root", "", "Storage:Root" },
         { "Production", "Storage:Mode", "gcs", "Storage:UploadBucket" },
         { "Development", "Processing:WorkerEnabled", "true", "Processing:WorkerEnabled requires" },
@@ -84,7 +84,7 @@ public sealed class StartupValidationTests
     [InlineData("Processing:Mode", "none")]
     [InlineData("Database:Migrate", "always")]
     [InlineData("Processing:WorkerEnabled", "sometimes")]
-    [InlineData("GameDelivery:Port", "eighty")]
+    [InlineData("WorkDelivery:Port", "eighty")]
     [InlineData("Retention:LapsedPublishingDays", "ninety")]
     public async Task A_value_of_the_wrong_type_or_a_removed_name_refuses_startup(string key, string value)
     {

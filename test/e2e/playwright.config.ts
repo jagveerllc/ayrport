@@ -39,7 +39,7 @@ export default defineConfig({
       use: { launchOptions: { executablePath: process.env['BROWSER_EXECUTABLE'] } },
     },
     // E2E_BROWSERS=firefox: every spec again in Firefox. Chromium stays the default. WebKit isn't offered: it doesn't
-    // load the stack's plain-HTTP game origins (the game frame gets the delivery's 404), which production serves over
+    // load the stack's plain-HTTP work origins (the work frame gets the delivery's 404), which production serves over
     // HTTPS.
     ...browsers.map((browser) => ({
       name: browser,

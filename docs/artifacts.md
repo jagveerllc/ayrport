@@ -13,7 +13,7 @@ Run the API, background workers, web application and package processor from the 
 
 ## Access and storage
 
-The existing web delivery path and title key continue to carry ownership, access, billing and reports. Internally, the database and some APIs call these titles games. A release stores a verified declaration in `GameReleases.ArtifactJson`. Only validated releases associated with the matching title are eligible for playback. The editor can inspect multiple versions, while discovery must use the active version only.
+The existing web delivery path and title key continue to carry ownership, access, billing and reports. Internally, the database and some APIs call these titles works. A release stores a verified declaration in `WorkReleases.ArtifactJson`. Only validated releases associated with the matching title are eligible for playback. The editor can inspect multiple versions, while discovery must use the active version only.
 
 An action is the verb shown to a visitor. Categories are search labels. Neither can enable a service, change an entitlement, grant permission to publish, or authorize access to a file. `capabilities` tells people and tools which [game services](game-services.md) the title was made for. It is information only: listing one doesn't turn it on, and leaving one out doesn't turn it off.
 
@@ -42,7 +42,7 @@ A workspace editor can reopen `/releases/{releaseId}/source` for a retained proj
 
 ## Testing a static draft
 
-Start a test with `POST /api/workspaces/{workspaceId}/games/{gameId}/builds`. Send the current draft revision and the release counter as strings in `revision` and `releaseRevision`. The server grants a 15-minute lease on that draft. A static project needs no build machine. The test borrows the current private files and never creates a release. Each test gets a new origin and a one-use ticket in the URL fragment. Keep that URL private.
+Start a test with `POST /api/workspaces/{workspaceId}/works/{workId}/builds`. Send the current draft revision and the release counter as strings in `revision` and `releaseRevision`. The server grants a 15-minute lease on that draft. A static project needs no build machine. The test borrows the current private files and never creates a release. Each test gets a new origin and a one-use ticket in the URL fragment. Keep that URL private.
 
 The test frame has no player bridge. Scores, purchases, saves and achievements are unavailable. Scripts can load the project's own files. Service workers and nested frames are blocked. Permissions and revisions are checked again on file requests. Use `DELETE` on the build's URL to end a test early. Test origins, like play origins, require wildcard DNS and TLS.
 
@@ -169,6 +169,6 @@ read its declared section with
 Treat that value as a navigation hint, and ignore unknown sections.
 
 The canonical link is `/artifacts/{id}`. The public catalog supports
-`GET /api/games?category=illustration`. The response includes the active action and
+`GET /api/works?category=illustration`. The response includes the active action and
 categories only. A title can be found under several categories and appears once
 per result set. Start a new page sequence when changing category or sort.

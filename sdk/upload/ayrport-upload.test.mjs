@@ -12,7 +12,7 @@ const GAME = '5f0c7c1e-8f8e-4b8e-9d7c-0a1b2c3d4e5f';
 const UPLOAD = '1b2c3d4e-5f60-4a1b-8c2d-3e4f5a6b7c8d';
 const RELEASE = '9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d';
 const APP = 'https://app.example.test';
-const BASE = `${APP}/api/workspaces/ws-1/games/${GAME}`;
+const BASE = `${APP}/api/workspaces/ws-1/works/${GAME}`;
 
 function json(status, body, headers = {}) {
   return new Response(body === undefined ? null : JSON.stringify(body), {
@@ -96,12 +96,12 @@ test('sends the key only over HTTPS, or to a local development host', () => {
 test('uploads the ZIP, waits for the check and activates the release', async () => {
   const { io, requests } = fakeAyrport([
     workspace(),
-    json(202, { id: UPLOAD, gameId: GAME, status: 'Pending', archiveBytes: 4, releaseId: null, errorCode: null }),
-    json(200, { id: UPLOAD, gameId: GAME, status: 'Processing', archiveBytes: 4, releaseId: null, errorCode: null }),
+    json(202, { id: UPLOAD, workId: GAME, status: 'Pending', archiveBytes: 4, releaseId: null, errorCode: null }),
+    json(200, { id: UPLOAD, workId: GAME, status: 'Processing', archiveBytes: 4, releaseId: null, errorCode: null }),
     json(429, { code: 'rate-limited', detail: 'Too many requests.' }, { 'Retry-After': '3' }),
     new TypeError('fetch failed'),
     json(502, undefined),
-    json(200, { id: UPLOAD, gameId: GAME, status: 'Ready', archiveBytes: 4, releaseId: RELEASE, errorCode: null }),
+    json(200, { id: UPLOAD, workId: GAME, status: 'Ready', archiveBytes: 4, releaseId: RELEASE, errorCode: null }),
     current('state-1'),
     json(200, { id: GAME, activeReleaseId: RELEASE }),
   ]);

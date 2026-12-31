@@ -86,7 +86,7 @@ These limits apply to raster files in the listing gallery and logo.
 | Rate | 20 uploads a minute per person |
 | Storage | The renditions count toward the workspace's `retained_bytes_mb` with its release files ([limits](workspaces.md#limits)); an image that doesn't fit fails with `retained-quota-exceeded` |
 
-These are constants, not configuration (`GameMediaLimits`). `GET .../media` returns them as `limits`.
+These are constants, not configuration (`WorkMediaLimits`). `GET .../media` returns them as `limits`.
 
 ## Renditions
 
@@ -143,10 +143,10 @@ until their cache entry expires.
 
 | Route | Access |
 |---|---|
-| Player: `/api/games/{gameId}/media/{mediaId}/{rendition}` | Exactly as `GET /api/games/{gameId}`, with the same optional `?preview=true`: the audience (private, people, team, unlisted, public), publication, whether a moderator hides the game, the publisher's paid-through boundary and the delivery allowance |
+| Player: `/api/works/{workId}/media/{mediaId}/{rendition}` | Exactly as `GET /api/works/{workId}`, with the same optional `?preview=true`: the audience (private, people, team, unlisted, public), publication, whether a moderator hides the game, the publisher's paid-through boundary and the delivery allowance |
 | Preview assets at `previews/{slug}/` | Only the exact approved preview inventory through its isolated launch. [Free material](paid-artifacts.md) must be packaged separately |
 | Cover of a [collection](catalog.md#curate-a-collection) at `/api/collections/{id}/cover/{pictureId}/{rendition}` | Whoever can open the collection. Only the picture that is its cover now |
-| Studio: `/api/workspaces/{workspaceId}/games/{gameId}/media/{mediaId}/{rendition}` | Owners, Admins and Members of the game's workspace, also after its publishing right has lapsed; nobody while a moderator hides the game |
+| Studio: `/api/workspaces/{workspaceId}/works/{workId}/media/{mediaId}/{rendition}` | Owners, Admins and Members of the game's workspace, also after its publishing right has lapsed; nobody while a moderator hides the game |
 
 A private game's media is never served anonymously. Each route answers `HEAD` exactly as `GET`, after the same access
 check and with the same headers and the rendition's `Content-Length`, but without its bytes. Each rendition has a content type of
@@ -166,7 +166,7 @@ credentials when available and displays the result from a blob URL.
 
 ## API
 
-`…` is `/api/workspaces/{workspaceId}/games/{gameId}`. JSON is camelCase.
+`…` is `/api/workspaces/{workspaceId}/works/{workId}`. JSON is camelCase.
 
 Editors can use a [personal API key](contracts.md#api-keys) with Read to list images, poll
 processing and fetch Studio renditions. Uploading, editing, reordering and deleting require Write,
@@ -183,7 +183,7 @@ or delete them. A replacement still processing at that moment cannot displace th
 | `PATCH …/media/{mediaId}` | Publishing right | `{ altText, caption, kind? }`; `kind` only between `illustration` and `screenshot`, and a logo has no caption |
 | `PUT …/media/order` | Publishing right | `{ mediaIds }`, every gallery image exactly once. Answers like `GET …/media` |
 | `DELETE …/media/{mediaId}` | Owner, Admin, Member | `204` |
-| `GET /api/games`, `GET /api/games/{gameId}` | As before | Gain `media: { logo, gallery }` with ready images only; the catalog's gallery is just the cover |
+| `GET /api/works`, `GET /api/works/{workId}` | As before | Gain `media: { logo, gallery }` with ready images only; the catalog's gallery is just the cover |
 
 ```ts
 interface StudioMedia {
@@ -216,7 +216,7 @@ Besides the access problems in [workspaces.md](workspaces.md#problems) (`402` `p
 | 409 | `media-limit-reached` | The game gallery has 8 files |
 | 409 | `media-upload-pending` | A logo upload is still processing |
 | 409 | `title-hidden` | Changing images on a game that a moderator hides |
-| 409 | `game-conflict` | The game or the image changed concurrently; reload |
+| 409 | `work-conflict` | The game or the image changed concurrently; reload |
 | 413 | `image-too-large` | Over 16 MiB for raster files or 512 KiB for SVG |
 | 415 | `unsupported-image` | Unsupported file type for this publication |
 | 422 | `invalid-image` | Truncated or animated raster, extra data, or malformed or unsupported SVG |
@@ -238,7 +238,7 @@ ayrport_request() {
   printf 'Authorization: Bearer %s\n' "$AYRPORT_API_KEY" | curl -fsS -H @- "$@"
 }
 WORKSPACE_ID=$(ayrport_request "$API/api/api-keys/current" | jq -er '.workspaceId | @uri')
-GAME="$API/api/workspaces/${WORKSPACE_ID:?}/games/${GAME_ID:?}"
+GAME="$API/api/workspaces/${WORKSPACE_ID:?}/works/${GAME_ID:?}"
 ayrport_request "$GAME/media" | jq '.items'
 
 # The logo, then each gallery image in order.

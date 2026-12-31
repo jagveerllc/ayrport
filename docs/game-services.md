@@ -372,9 +372,9 @@ concurrency before claiming competitive latency or production capacity. There is
 
 ## Host API and limits
 
-The trusted host calls `POST /api/games/{gameId}/services` with `{method,payload}` and its
-normal app authentication. Only the host chooses gameId, subject and preview partition.
-The WebSocket path is `/api/games/{gameId}/rooms/{roomId}/socket`. Game-origin `/api` routes
+The trusted host calls `POST /api/works/{workId}/services` with `{method,payload}` and its
+normal app authentication. Only the host chooses workId, subject and preview partition.
+The WebSocket path is `/api/works/{workId}/rooms/{roomId}/socket`. Game-origin `/api` routes
 remain blocked and external origins remain disallowed by game CSP. Proxies in front of
 Ayrport must forward WebSocket upgrades ([self-hosting](self-hosting.md#websockets-and-proxies)).
 

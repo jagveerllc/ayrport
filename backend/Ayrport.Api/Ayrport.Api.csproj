@@ -8,7 +8,7 @@
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" PrivateAssets="all" />
-    <EmbeddedResource Include="Mcp/Games.html" />
+    <EmbeddedResource Include="Mcp/Works.html" />
     <EmbeddedResource Include="Mcp/mcp-icon.jpg" LogicalName="mcp-icon.jpg" />
     <EmbeddedResource Include="Delivery/Pages/*.html" />
     <EmbeddedResource Include="../../spa/ayrport/public/sdk/ayrport.v2.js" LogicalName="ayrport.v2.js" />

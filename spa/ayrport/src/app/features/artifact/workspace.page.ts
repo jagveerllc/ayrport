@@ -9,7 +9,7 @@ import { ArtifactAssistant } from './artifact-assistant';
 import { ArtifactFiles } from './artifact-files';
 import { ProjectSession, changedFiles } from './project-session';
 import { StudioStart } from '../studio/studio-start';
-import type { GameRelease } from '../studio/studio-release-details';
+import type { WorkRelease } from '../studio/studio-release-details';
 
 import { Instance } from '@/core/instance';
 import { sourceOnly } from './project';
@@ -58,7 +58,7 @@ export class ArtifactWorkspacePage {
   protected readonly notice = signal('');
   protected readonly problem = signal('');
   protected readonly brief = signal('');
-  protected readonly pending = signal<GameRelease | File | string | null>(null);
+  protected readonly pending = signal<WorkRelease | File | string | null>(null);
   protected readonly replacementName = computed(() => {
     const source = this.pending();
     if (!source) return '';

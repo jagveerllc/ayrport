@@ -37,14 +37,14 @@ public sealed class ServingLossConsumerTests
         await using (var scope = services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
-            Assert.Equal("later", (await db.Games.SingleAsync(g => g.IsPublished)).Slug);
+            Assert.Equal("later", (await db.Works.SingleAsync(g => g.IsPublished)).Slug);
             Assert.Equal(1, (await db.Set<FeedCursor>().SingleAsync()).Position);
             // An empty page doesn't touch what was published again meanwhile.
-            await db.Games.ExecuteUpdateAsync(set => set.SetProperty(g => g.IsPublished, true));
+            await db.Works.ExecuteUpdateAsync(set => set.SetProperty(g => g.IsPublished, true));
         }
         Assert.Equal(0, await consumer.ConsumeOnceAsync());
         await using (var scope = services.CreateAsyncScope())
-            Assert.True(await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().Games.AllAsync(g => g.IsPublished));
+            Assert.True(await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().Works.AllAsync(g => g.IsPublished));
     }
 
     [PostgresTheory]
@@ -63,7 +63,7 @@ public sealed class ServingLossConsumerTests
 
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
-        Assert.True((await db.Games.SingleAsync()).IsPublished);
+        Assert.True((await db.Works.SingleAsync()).IsPublished);
         Assert.False(await db.Set<FeedCursor>().AnyAsync(c => c.Position != 0));
     }
 
@@ -83,7 +83,7 @@ public sealed class ServingLossConsumerTests
         new(services.GetRequiredService<IServiceScopeFactory>(), accounts.Transport, App, TimeProvider.System,
             NullLogger<ServingLossConsumer>.Instance);
 
-    private static async Task<ServiceProvider> StartAsync(TemporaryDatabase database, params (string Slug, DateTimeOffset? PublishedAt)[] games)
+    private static async Task<ServiceProvider> StartAsync(TemporaryDatabase database, params (string Slug, DateTimeOffset? PublishedAt)[] works)
     {
         var services = new ServiceCollection()
             .AddDbContext<AyrportDbContext>(o => o.UseNpgsql(database.ConnectionString))
@@ -91,10 +91,10 @@ public sealed class ServingLossConsumerTests
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
         await db.Database.MigrateAsync();
-        db.Games.AddRange(games.Select(game => new GameRecord
+        db.Works.AddRange(works.Select(work => new WorkRecord
         {
-            Id = Guid.NewGuid(), WorkspaceId = "ws_creator", Slug = game.Slug, Title = game.Slug, Description = "",
-            Audience = GameAudience.Public, IsPublished = true, PublishedAt = game.PublishedAt,
+            Id = Guid.NewGuid(), WorkspaceId = "ws_creator", Slug = work.Slug, Title = work.Slug, Description = "",
+            Audience = WorkAudience.Public, IsPublished = true, PublishedAt = work.PublishedAt,
             CreatedAt = Effective.AddDays(-3), UpdatedAt = Effective.AddDays(1)
         }));
         await db.SaveChangesAsync();

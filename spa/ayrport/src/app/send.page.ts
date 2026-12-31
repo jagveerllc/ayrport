@@ -16,7 +16,7 @@ interface WorkFile {
   received: boolean;
 }
 
-interface PendingWork {
+interface PendingVersion {
   title: string;
   kind: string;
   /** Pictures for the listing of a title, not a draft of it. */
@@ -167,7 +167,7 @@ export class SendPage {
   private readonly link = inject(ActivatedRoute).fragment;
   private headers: Record<string, string> = {};
 
-  protected readonly work = signal<PendingWork | null>(null);
+  protected readonly work = signal<PendingVersion | null>(null);
   protected readonly ended = signal(false);
   protected readonly error = signal('');
   /** The slot that a dragged file is over. */
@@ -199,7 +199,7 @@ export class SendPage {
   protected load(): void {
     this.error.set('');
     this.http
-      .get<PendingWork>('/api/upload-links', { ...inlineErrors(), headers: this.headers })
+      .get<PendingVersion>('/api/upload-links', { ...inlineErrors(), headers: this.headers })
       .pipe(takeUntil(this.link.pipe(skip(1))), takeUntilDestroyed(this.destroyed))
       .subscribe({
         next: (work) => this.work.set(work),
@@ -232,7 +232,7 @@ export class SendPage {
     progress(0);
     problem('');
     this.uploads
-      .post<PendingWork>(`/api/upload-links/files/${index}`, file, {
+      .post<PendingVersion>(`/api/upload-links/files/${index}`, file, {
         ...inlineErrors(),
         headers: {
           ...this.headers,

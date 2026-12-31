@@ -27,7 +27,7 @@ public sealed partial class CreatorMarketPostgresTests
 
     private async Task SeedEntryPointAsync(AyrportDbContext db, Guid release)
     {
-        await PlayableGames.StoreManifestAsync(db, root, release);
+        await PlayableWorks.StoreManifestAsync(db, root, release);
         var file = await db.ReleaseFiles.SingleAsync(f => f.ReleaseId == release && f.Path == "index.html");
         var folder = Directory.CreateDirectory(Path.Combine(root, "releases", release.ToString("N")));
         await File.WriteAllTextAsync(Path.Combine(folder.FullName, file.Path), new string('a', checked((int)file.Bytes)));
@@ -42,25 +42,25 @@ public sealed partial class CreatorMarketPostgresTests
         var workspace = people.Accounts.Team("works", "owner");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, true, "Sail");
-        var release = db.Games.Local.Single().ActiveReleaseId!.Value;
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, true, "Sail");
+        var release = db.Works.Local.Single().ActiveReleaseId!.Value;
         await SeedEntryPointAsync(db, release);
         using var owner = people.As("owner");
         using var buyer = people.As("buyer");
         reviewed = true;
-        var game = $"/api/games/{id}";
+        var work = $"/api/works/{id}";
         await Read(await PriceAsync(owner, workspace, id));
 
         async Task<string?> Link() =>
-            (await Read(await buyer.GetAsync(game))).GetProperty("purchase").GetProperty("url").GetString();
+            (await Read(await buyer.GetAsync(work))).GetProperty("purchase").GetProperty("url").GetString();
 
         // A list asks for the price that everyone sees, in nobody's name. Only an offer to this person is a checkout opportunity.
         bool Quoted() => calls.Any(call => call.Path == "/v1/commerce/quote" && call.Body.GetProperty("accountSub").GetString() == "buyer");
 
         Assert.Equal("", await Link());
-        await TeamPeople.AssertProblemAsync(await buyer.PostAsync(game + "/launch", null),
+        await TeamPeople.AssertProblemAsync(await buyer.PostAsync(work + "/launch", null),
             HttpStatusCode.TooManyRequests, "visitor-download-limit");
-        var catalog = await Read(await buyer.GetAsync("/api/games"));
+        var catalog = await Read(await buyer.GetAsync("/api/works"));
         Assert.Equal("", Assert.Single(catalog.GetProperty("items").EnumerateArray())
             .GetProperty("purchase").GetProperty("url").GetString());
         Assert.False(Quoted());
@@ -75,10 +75,10 @@ public sealed partial class CreatorMarketPostgresTests
         // A returning buyer keeps their license. Normal delivery limits still apply.
         bought.Add(TitleBinding.Resource(id));
         visitor.Available = false;
-        await TeamPeople.AssertProblemAsync(await buyer.PostAsync(game + "/launch", null),
+        await TeamPeople.AssertProblemAsync(await buyer.PostAsync(work + "/launch", null),
             HttpStatusCode.TooManyRequests, "visitor-download-limit");
         visitor.Available = true;
-        Assert.Equal(HttpStatusCode.OK, (await buyer.PostAsync(game + "/launch", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await buyer.PostAsync(work + "/launch", null)).StatusCode);
     }
 
     [PostgresFact]
@@ -88,32 +88,32 @@ public sealed partial class CreatorMarketPostgresTests
         var workspace = people.Accounts.Team("works", "owner");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, true, "Sail");
-        var release = db.Games.Local.Single().ActiveReleaseId!.Value;
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, true, "Sail");
+        var release = db.Works.Local.Single().ActiveReleaseId!.Value;
         await SeedEntryPointAsync(db, release);
         using var owner = people.As("owner");
         using var buyer = people.As("buyer");
         reviewed = true;
-        var game = $"/api/games/{id}";
+        var work = $"/api/works/{id}";
         await Read(await PriceAsync(owner, workspace, id));
         int Quotes() => calls.Count(call => call.Path == "/v1/commerce/quote");
 
         for (var visit = 0; visit < 2; visit++)
         {
-            var card = Assert.Single((await Read(await buyer.GetAsync("/api/games"))).GetProperty("items").EnumerateArray());
+            var card = Assert.Single((await Read(await buyer.GetAsync("/api/works"))).GetProperty("items").EnumerateArray());
             Assert.Equal("", card.GetProperty("purchase").GetProperty("url").GetString());
             Assert.Equal(300, card.GetProperty("purchase").GetProperty("offers")[0].GetProperty("amount").GetInt64());
         }
         Assert.Equal(JsonValueKind.Null, Assert.Single(calls, call => call.Path == "/v1/commerce/quote").Body.GetProperty("accountSub").ValueKind);
 
-        Assert.Equal(HttpStatusCode.NotFound, (await buyer.GetAsync(game + "/scores")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await buyer.GetAsync(work + "/scores")).StatusCode);
         Assert.Equal(1, Quotes());
-        Assert.Contains("offer=listing-", (await Read(await buyer.GetAsync(game))).GetProperty("purchase").GetProperty("url").GetString());
+        Assert.Contains("offer=listing-", (await Read(await buyer.GetAsync(work))).GetProperty("purchase").GetProperty("url").GetString());
         Assert.Equal(2, Quotes());
 
         bought.Add(TitleBinding.Resource(id));
-        Assert.Equal(HttpStatusCode.OK, (await buyer.GetAsync(game + "/scores")).StatusCode);
-        Assert.Equal(JsonValueKind.Null, Assert.Single((await Read(await buyer.GetAsync("/api/games"))).GetProperty("items").EnumerateArray())
+        Assert.Equal(HttpStatusCode.OK, (await buyer.GetAsync(work + "/scores")).StatusCode);
+        Assert.Equal(JsonValueKind.Null, Assert.Single((await Read(await buyer.GetAsync("/api/works"))).GetProperty("items").EnumerateArray())
             .GetProperty("purchase").ValueKind);
         Assert.Equal(2, Quotes());
     }

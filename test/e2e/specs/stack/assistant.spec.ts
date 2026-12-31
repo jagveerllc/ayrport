@@ -6,7 +6,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { Api } from '../../lib/api.ts';
 import { Assistant, type ToolResult } from '../../lib/assistant.ts';
 import { APP, RUN } from '../../lib/env.ts';
-import { markedZip, publishingWorkspace } from '../../lib/games.ts';
+import { markedZip, publishingWorkspace } from '../../lib/works.ts';
 import { movingCircle, screenshot } from '../../lib/images.ts';
 import { spend } from '../../lib/pace.ts';
 import { play } from '../../lib/player.ts';
@@ -75,7 +75,7 @@ test('a small game is played, and a larger one comes from the assistant’s shel
   const { context, page } = await visitor(browser);
   await spend('launch', 2);
   await page.goto(`${APP}/artifacts/${first.titleId}/open`);
-  await expect(page.frameLocator('iframe[data-testid="game-frame"]').locator('#boat')).toHaveText('The boat floats.', { timeout: 30_000 });
+  await expect(page.frameLocator('iframe[data-testid="work-frame"]').locator('#boat')).toHaveText('The boat floats.', { timeout: 30_000 });
 
   // Without files the tool asks for a ZIP. The published version stays until the new one is published.
   const second = await assistant.tool('ayrport_save_artifact', { titleId: first.titleId, version: '2.0' });
@@ -85,7 +85,7 @@ test('a small game is played, and a larger one comes from the assistant’s shel
   const sent = await fetch(`${address}/files/0`, { method: 'POST', headers: { 'X-Upload-Link': link }, body: new Blob([new Uint8Array(markedZip(`chat-${RUN}`))]) });
   expect(sent.status, await sent.text()).toBe(200);
   const update = await assistant.ready(second);
-  expect((await publisher.game(workspaceId, first.titleId)).activeReleaseId).not.toBe(update.releaseId);
+  expect((await publisher.work(workspaceId, first.titleId)).activeReleaseId).not.toBe(update.releaseId);
   await assistant.publish(update);
   await play(page, first.titleId);
   await context.close();
@@ -94,11 +94,11 @@ test('a small game is played, and a larger one comes from the assistant’s shel
 test('the logo, cover and screenshot of a game go to its page', async ({ browser }) => {
   const title = `Night ferry ${RUN}`;
   await spend('upload', 2);
-  const game = await assistant.ready(await assistant.tool('ayrport_save_artifact', { title, files: [{ path: 'index.html', content: '<!doctype html><title>Ferry</title><p>All aboard.</p>' }] }));
+  const work = await assistant.ready(await assistant.tool('ayrport_save_artifact', { title, files: [{ path: 'index.html', content: '<!doctype html><title>Ferry</title><p>All aboard.</p>' }] }));
   // The cover is drawn, and the person drops the rest on the link's page.
   await spend('media', 3);
   const saved = await assistant.tool('ayrport_save_artwork', {
-    titleId: game.titleId, logoAltText: 'A small ferry.',
+    titleId: work.titleId, logoAltText: 'A small ferry.',
     pictures: [{ altText: 'A ferry between two moons.', svg: movingCircle.toString() }, { altText: 'The first crossing.', kind: 'screenshot' }],
   });
   expect(saved.missingFiles).toMatchObject([{ index: 0, role: 'logo' }, { index: 2, role: 'screenshot' }]);
@@ -110,8 +110,8 @@ test('the logo, cover and screenshot of a game go to its page', async ({ browser
   await page.context().close();
   await assistant.ready(saved);
 
-  await assistant.publish(game);
-  const listing = await publicPage(browser, `/artifacts/${game.titleId}`, title);
+  await assistant.publish(work);
+  const listing = await publicPage(browser, `/artifacts/${work.titleId}`, title);
   // The cover moves, but not on the page.
   await expect(listing.locator('.title-picture')).toHaveAttribute('src', /\/preview$/);
   await expect(listing.locator('.title-picture')).toHaveAttribute('alt', 'A ferry between two moons.');
@@ -133,7 +133,7 @@ test('a picture goes into the box that the chat shows', async ({ page }) => {
   });
   const saved = result.structuredContent;
   expect(saved.missingFiles).toMatchObject([{ index: 1, description: 'A blue field.' }]);
-  const { contents: [box] } = await assistant.send<{ contents: { text: string }[] }>('resources/read', { uri: 'ui://ayrport/games.html' });
+  const { contents: [box] } = await assistant.send<{ contents: { text: string }[] }>('resources/read', { uri: 'ui://ayrport/works.html' });
 
   // A chat, as MCP Apps describe it: a frame without an origin of its own, which gets the tool's answer in a message.
   // Chrome lets only a page from this machine call the stack on it, so the chat has a server too.

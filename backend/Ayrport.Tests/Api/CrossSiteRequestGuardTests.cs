@@ -6,25 +6,25 @@ using Ayrport.Tests.TestSupport;
 namespace Ayrport.Tests.Api;
 
 /// <summary>
-/// A page elsewhere or a running game can't change anything through a visitor's browser, not even what an anonymous
-/// request may do. Game origins are same-site with the app, so refusing only <c>Sec-Fetch-Site: cross-site</c>
+/// A page elsewhere or a running work can't change anything through a visitor's browser, not even what an anonymous
+/// request may do. Work origins are same-site with the app, so refusing only <c>Sec-Fetch-Site: cross-site</c>
 /// wouldn't be enough.
 /// </summary>
 public sealed class CrossSiteRequestGuardTests
 {
-    // Development's settings: the app at http://app.ayrport.localhost:4200, games under games.ayrport.localhost.
+    // Development's settings: the app at http://app.ayrport.localhost:4200, works under games.ayrport.localhost.
     private const string AppOrigin = "http://app.ayrport.localhost:4200";
-    private const string GameOrigin = "http://g-l0123456789abcdef0123456789abcdef.games.ayrport.localhost:5084";
+    private const string WorkOrigin = "http://g-l0123456789abcdef0123456789abcdef.games.ayrport.localhost:5084";
     // An invalid release reaches the launch handler without needing a live database.
-    private static string LaunchPath => $"/api/games/{Guid.NewGuid()}/launch?release=invalid";
+    private static string LaunchPath => $"/api/works/{Guid.NewGuid()}/launch?release=invalid";
 
     [Theory]
-    [InlineData("same-site", GameOrigin)]
+    [InlineData("same-site", WorkOrigin)]
     [InlineData("same-site", "http://other.ayrport.localhost:4200")]
     [InlineData("same-site", null)]
     [InlineData("cross-site", "https://evil.example")]
     [InlineData("cross-site", "null")]
-    public async Task A_game_or_another_site_cannot_post(string site, string? origin)
+    public async Task A_work_or_another_site_cannot_post(string site, string? origin)
     {
         await using var factory = Factory();
         var response = await Send(factory, HttpMethod.Post, LaunchPath, site, origin);
@@ -65,7 +65,7 @@ public sealed class CrossSiteRequestGuardTests
         await AssertRefusedAsync(await client.PostAsync(path, null));
         client.DefaultRequestHeaders.Remove("Origin");
         client.DefaultRequestHeaders.Add("Origin", "https://example.com");
-        await AssertRefusedAsync(await client.PostAsync($"/api/games/{Guid.NewGuid()}/launch", null));
+        await AssertRefusedAsync(await client.PostAsync($"/api/works/{Guid.NewGuid()}/launch", null));
         long expiry = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 900;
         var response = await client.PostAsync(path, new FormUrlEncodedContent(new Dictionary<string, string>
         {
@@ -85,20 +85,20 @@ public sealed class CrossSiteRequestGuardTests
     public async Task Every_unsafe_method_and_an_upload_form_are_guarded()
     {
         await using var factory = Factory();
-        var path = $"/api/workspaces/ws_x/games/{Guid.NewGuid()}/media";
+        var path = $"/api/workspaces/ws_x/works/{Guid.NewGuid()}/media";
         var upload = new HttpRequestMessage(HttpMethod.Post, path)
         {
             Content = new MultipartFormDataContent { { new StringContent("logo"), "kind" } }
         };
         upload.Headers.Add("Sec-Fetch-Site", "same-site");
-        upload.Headers.Add("Origin", GameOrigin);
+        upload.Headers.Add("Origin", WorkOrigin);
         await AssertRefusedAsync(await factory.CreateClient().SendAsync(upload));
 
         foreach (var method in new[] { HttpMethod.Put, HttpMethod.Patch, HttpMethod.Delete })
-            await AssertRefusedAsync(await Send(factory, method, path + "/" + Guid.NewGuid(), "same-site", GameOrigin));
-        // Reads aren't state changes; the app's own pages and game hosts aren't the API.
+            await AssertRefusedAsync(await Send(factory, method, path + "/" + Guid.NewGuid(), "same-site", WorkOrigin));
+        // Reads aren't state changes; the app's own pages and work hosts aren't the API.
         Assert.NotEqual(HttpStatusCode.Forbidden,
-            (await Send(factory, HttpMethod.Get, "/api/config", "same-site", GameOrigin)).StatusCode);
+            (await Send(factory, HttpMethod.Get, "/api/config", "same-site", WorkOrigin)).StatusCode);
     }
 
     private static async Task AssertRefusedAsync(HttpResponseMessage response)

@@ -22,26 +22,26 @@ public sealed partial class CreatorMarketPostgresTests
         var workspace = people.Accounts.Team("studio", "owner", ("member", WorkspaceRole.Member));
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        const GameAudience open = GameAudience.Public;
+        const WorkAudience open = WorkAudience.Public;
         var profile = new ArtifactProfile(action, [category], [], [], []);
-        var id = await PlayableGames.SeedAsync(db, workspace, open, profile: profile);
-        var title = db.Games.Local.Single();
+        var id = await PlayableWorks.SeedAsync(db, workspace, open, profile: profile);
+        var title = db.Works.Local.Single();
         var release = title.ActiveReleaseId!.Value;
-        var originalSha = db.GameReleases.Local.Single().Sha256;
+        var originalSha = db.WorkReleases.Local.Single().Sha256;
         var app = people.Host("buyer");
-        async Task<GameReadResult> Open(string? subject)
+        async Task<WorkReadResult> Open(string? subject)
         {
             await db.SaveChangesAsync();
             await using var scope = app.Services.CreateAsyncScope();
-            return await scope.ServiceProvider.GetRequiredService<GameReadService>().ReadToPlayAsync(id, subject);
+            return await scope.ServiceProvider.GetRequiredService<WorkReadService>().ReadToPlayAsync(id, subject);
         }
 
         var first = await Open(null);
         Assert.Equal(AccessDecision.Allowed, first.Decision);
-        var artifact = Assert.IsType<ArtifactCard>(first.Game!.Artifact);
+        var artifact = Assert.IsType<ArtifactCard>(first.Work!.Artifact);
         Assert.Equal(action, artifact.Action);
         Assert.Equal(category, Assert.Single(artifact.Categories));
-        title.Audience = GameAudience.Team;
+        title.Audience = WorkAudience.Team;
         Assert.Equal(AccessDecision.NotFound, (await Open("buyer")).Decision);
         Assert.Equal(AccessDecision.Allowed, (await Open("member")).Decision);
 
@@ -51,14 +51,14 @@ public sealed partial class CreatorMarketPostgresTests
         title.CreatorSale = true;
         title.CreatorPrice = 300;
         var guest = await Open(null);
-        Assert.Null(guest.Game);
+        Assert.Null(guest.Work);
         Assert.Equal(AccessDecision.NotFound, guest.Decision);
         Assert.NotNull(guest.Unbought);
         var resource = $"title-{id:N}";
         bought.Add(resource);
         var licensed = await Open("buyer");
         Assert.Equal(AccessDecision.Allowed, licensed.Decision);
-        Assert.Equal(release, licensed.Game!.Binding!.Version);
+        Assert.Equal(release, licensed.Work!.Binding!.Version);
         Assert.Equal(resource, calls[^1].Body.GetProperty("resource").GetString());
 
         var reads = calls.Count;
@@ -73,14 +73,14 @@ public sealed partial class CreatorMarketPostgresTests
         Assert.Equal(reads, calls.Count);
 
         people.Accounts.Publish(workspace);
-        Assert.Equal(release, (await Open("buyer")).Game!.Binding!.Version);
+        Assert.Equal(release, (await Open("buyer")).Work!.Binding!.Version);
         bought.Remove(resource);
         var revoked = await Open("buyer");
-        Assert.Null(revoked.Game);
+        Assert.Null(revoked.Work);
         Assert.Equal(AccessDecision.NotFound, revoked.Decision);
         Assert.NotNull(revoked.Unbought);
 
-        var current = await db.GameReleases.AsNoTracking().SingleAsync(r => r.GameId == id);
+        var current = await db.WorkReleases.AsNoTracking().SingleAsync(r => r.WorkId == id);
         Assert.Equal(release, current.Id);
         Assert.Equal(originalSha, current.Sha256);
         Assert.Equal(profile.ToJson(), ArtifactProfile.Read(current.ArtifactJson)?.ToJson());

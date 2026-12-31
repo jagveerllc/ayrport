@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { team } from '../../lib/accounts.ts';
 import { Api } from '../../lib/api.ts';
-import { unique } from '../../lib/games.ts';
+import { unique } from '../../lib/works.ts';
 import { spend } from '../../lib/pace.ts';
 import { signIn } from '../../lib/session.ts';
 
@@ -11,7 +11,7 @@ test('create, edit, reload, preview, save a version and restore a private projec
   const { page, context } = await signIn(browser, 'publisher', { path: '/w/' + workspace.slug });
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Start blank').click();
-  await page.locator('#game-title').fill('Lighthouse keeper');
+  await page.locator('#work-title').fill('Lighthouse keeper');
   await button('Create draft').click();
   await expect(page).toHaveURL(/\/edit$/, { timeout: 30000 });
   const code = page.getByLabel('Edit index.html', { exact: true });
@@ -75,7 +75,7 @@ test('an assistant proposal changes only the selected text after review, then un
     await route.fulfill({ json: { summary: 'Revised the greeting', edits: [{ path: 'index.html', text: 'Welcome aboard!' }] } });
   });
   await button('Start blank').click();
-  await page.locator('#game-title').fill('Welcome aboard');
+  await page.locator('#work-title').fill('Welcome aboard');
   await button('Create draft').click();
   const code = page.getByLabel('Edit index.html', { exact: true });
   const before = await code.inputValue();
@@ -106,10 +106,10 @@ test('a change on top of somebody else’s is compared with it first, and nobody
   const owner = new Api('publisher');
   const { id, slug } = await team('two-editors', 'Two editors', owner.name, { 'second-editor': 'Member' });
   const initialDraft = { kit: 'artifact-v1', recipe: 'static-v1', files: [{ path: 'index.html', text: '<p>Low tide</p>' }] };
-  const title = await owner.ok<{ id: string }>('POST', `/workspaces/${id}/games`, { title: unique('Harbour'), initialDraft },
+  const title = await owner.ok<{ id: string }>('POST', `/workspaces/${id}/works`, { title: unique('Harbour'), initialDraft },
     { 'Idempotency-Key': randomUUID() });
   const open = async (person: string) => {
-    const { page, context } = await signIn(browser, person, { path: `/w/${slug}/games/${title.id}/edit` });
+    const { page, context } = await signIn(browser, person, { path: `/w/${slug}/works/${title.id}/edit` });
     const button = (name: string) => page.getByRole('button', { name, exact: true });
     const code = page.getByLabel('Edit index.html', { exact: true });
     await expect(code).toHaveValue('<p>Low tide</p>');

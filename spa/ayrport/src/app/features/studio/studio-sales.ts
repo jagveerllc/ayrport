@@ -13,7 +13,7 @@ interface SalesTotal {
   share: number;
 }
 
-/** `GET /api/games/{id}/listing/sales`: what the person who sells a title sold of it. */
+/** `GET /api/works/{id}/listing/sales`: what the person who sells a title sold of it. */
 export interface TitleSales {
   kind: 'sale' | 'tip';
   currency: string;
@@ -89,7 +89,7 @@ export class StudioSalesComponent {
   private readonly http = inject(HttpClient);
   protected readonly store = inject(StudioSale);
 
-  readonly gameId = input.required<string>();
+  readonly workId = input.required<string>();
   readonly days = input.required<number>();
   readonly paid = input(false);
   /** What it costs, or the tip that it asks for. */
@@ -109,7 +109,7 @@ export class StudioSalesComponent {
       this.error.set('');
       const request = this.http
         .get<{ sales: TitleSales[] }>(
-          `/api/games/${encodeURIComponent(this.gameId())}/listing/sales`,
+          `/api/works/${encodeURIComponent(this.workId())}/listing/sales`,
           { ...inlineErrors(), params: { days: this.days() } }
         )
         .subscribe({

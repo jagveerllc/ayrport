@@ -66,14 +66,14 @@ public sealed class CollectionListTests
         var workspace = people.Accounts.Team("works", "ada");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var waves = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Waves");
-        var picture = await PlayableGames.PictureAsync(db, waves);
-        await db.Games.Where(g => g.Id == waves).ExecuteUpdateAsync(set => set.SetProperty(g => g.LiveColor, "#123456"));
-        var maze = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Maze");
-        var small = await PlayableGames.PictureAsync(db, maze);
-        db.GameMediaRenditions.Add(new() { MediaId = small, Name = "thumb", Width = 480, Height = 270, Bytes = 60, Sha256 = new string('e', 64) });
+        var waves = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Waves");
+        var picture = await PlayableWorks.PictureAsync(db, waves);
+        await db.Works.Where(g => g.Id == waves).ExecuteUpdateAsync(set => set.SetProperty(g => g.LiveColor, "#123456"));
+        var maze = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Maze");
+        var small = await PlayableWorks.PictureAsync(db, maze);
+        db.WorkMediaRenditions.Add(new() { MediaId = small, Name = "thumb", Width = 480, Height = 270, Bytes = 60, Sha256 = new string('e', 64) });
         await db.SaveChangesAsync();
-        var tides = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Tides",
+        var tides = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Tides",
             profile: new("read", ["poem"], [], [], []));
 
         var coast = await SaveAsync(ada, "Coast", [tides, waves, maze], color: "#1B3A8C", introduction: "Salt and wind");
@@ -90,11 +90,11 @@ public sealed class CollectionListTests
         Assert.Equal(("#1b3a8c", 3, false), (card.GetProperty("color").GetString(), card.GetProperty("works").GetInt32(),
             card.GetProperty("mine").GetBoolean()));
         // Nobody chose a cover, so it is the first work that has a picture, with that work's color. The peeks are others, small.
-        Assert.Equal(($"/api/games/{waves}/media/{picture}/w640", "A boat", false, "#123456"), (card.GetProperty("cover").GetProperty("url").GetString(),
+        Assert.Equal(($"/api/works/{waves}/media/{picture}/w640", "A boat", false, "#123456"), (card.GetProperty("cover").GetProperty("url").GetString(),
             card.GetProperty("cover").GetProperty("alt").GetString(), card.GetProperty("cover").GetProperty("uploaded").GetBoolean(),
             card.GetProperty("cover").GetProperty("color").GetString()));
         Assert.Equal([maze], card.GetProperty("peek").EnumerateArray().Select(p => p.GetProperty("id").GetGuid()));
-        Assert.Equal($"/api/games/{maze}/media/{small}/thumb", card.GetProperty("peek")[0].GetProperty("imageUrl").GetString());
+        Assert.Equal($"/api/works/{maze}/media/{small}/thumb", card.GetProperty("peek")[0].GetProperty("imageUrl").GetString());
         Assert.Equal(JsonValueKind.Null, all.GetProperty("items")[0].GetProperty("cover").ValueKind);
 
         foreach (var (query, found) in new (string, Guid[])[]
@@ -126,16 +126,16 @@ public sealed class CollectionListTests
             HttpStatusCode.BadRequest, "invalid-request");
 
         // A title that the card leaves out doesn't lead to a collection either.
-        await db.Games.Where(g => g.Id == waves).ExecuteUpdateAsync(set => set.SetProperty(g => g.LiveSuitability, ContentRating.Mature));
+        await db.Works.Where(g => g.Id == waves).ExecuteUpdateAsync(set => set.SetProperty(g => g.LiveSuitability, ContentRating.Mature));
         Assert.Empty(Ids(await ReadAsync(guest, "?q=waves")));
-        await db.Games.Where(g => g.Id == waves).ExecuteUpdateAsync(set => set.SetProperty(g => g.LiveSuitability, ContentRating.General));
+        await db.Works.Where(g => g.Id == waves).ExecuteUpdateAsync(set => set.SetProperty(g => g.LiveSuitability, ContentRating.General));
         await db.Set<Profile>().Where(p => p.Id == workspace).ExecuteUpdateAsync(set => set.SetProperty(p => p.Hidden, true));
         Assert.Empty(Ids(await ReadAsync(guest, "?q=waves")));
         await db.Set<Profile>().Where(p => p.Id == workspace).ExecuteUpdateAsync(set => set.SetProperty(p => p.Hidden, false));
         Assert.Equal([coast], Ids(await ReadAsync(guest, "?q=waves")));
 
         // A work that is taken away counts no more, and neither does its picture.
-        await db.Games.Where(g => g.Id == waves).ExecuteUpdateAsync(set => set.SetProperty(g => g.IsPublished, false));
+        await db.Works.Where(g => g.Id == waves).ExecuteUpdateAsync(set => set.SetProperty(g => g.IsPublished, false));
         var less = (await ReadAsync(guest, "?q=coast")).GetProperty("items")[0];
         Assert.Equal(2, less.GetProperty("works").GetInt32());
         Assert.Contains(maze.ToString(), less.GetProperty("cover").GetProperty("url").GetString());
@@ -153,7 +153,7 @@ public sealed class CollectionListTests
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
         var works = new List<Guid>();
-        for (var i = 0; i < 4; i++) works.Add(await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: $"Work {i}"));
+        for (var i = 0; i < 4; i++) works.Add(await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: $"Work {i}"));
         var id = Guid.NewGuid();
         var path = $"/api/collections/{id}";
         async Task SaveAsync(long revision, Guid[] items, Guid? coverId = null, string title = "Shelf") =>
@@ -163,7 +163,7 @@ public sealed class CollectionListTests
             })).EnsureSuccessStatusCode();
         async Task<Guid[]> InsideAsync() => [.. (await ada.GetFromJsonAsync<JsonElement>(path)).GetProperty("items").EnumerateArray()
             .Select(i => i.GetProperty("work").GetProperty("id").GetGuid())];
-        Task ShowAsync(bool shown, params Guid[] ids) => db.Games.Where(g => ids.Contains(g.Id))
+        Task ShowAsync(bool shown, params Guid[] ids) => db.Works.Where(g => ids.Contains(g.Id))
             .ExecuteUpdateAsync(set => set.SetProperty(g => g.IsPublished, shown));
 
         await SaveAsync(0, [.. works], coverId: works[1]);
@@ -200,7 +200,7 @@ public sealed class CollectionListTests
         using var guest = people.Anonymous();
         await using var db = people.Db();
         await db.KnowAsync(people.Accounts.Personal("ada"), "ada", people.Accounts.Handle("ada"));
-        var work = await PlayableGames.SeedAsync(db, people.Accounts.Team("works", "ada"), GameAudience.Public);
+        var work = await PlayableWorks.SeedAsync(db, people.Accounts.Team("works", "ada"), WorkAudience.Public);
         var start = DateTimeOffset.UtcNow.AddDays(-1);
         for (var i = 0; i < 60; i++)
             db.Set<ExhibitionRecord>().Add(new ExhibitionRecord

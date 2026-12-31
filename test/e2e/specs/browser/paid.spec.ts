@@ -25,11 +25,11 @@ const profiles = [
     line: 'Listen · Music · Ambient', sample: 'Listen to the opening' },
 ];
 
-const games = profiles.map(({ id, title, action, categories, amount }) => {
+const works = profiles.map(({ id, title, action, categories, amount }) => {
   const cover = {
     id: 'cover', kind: 'illustration', altText: 'A paper boat', public: true,
     renditions: Object.fromEntries(['full', 'thumb', 'preview'].map((name) =>
-      [name, { url: `/api/games/${id}/media/cover/${name}`, width: 640, height: 360 }])),
+      [name, { url: `/api/works/${id}/media/cover/${name}`, width: 640, height: 360 }])),
   };
   const offers = [offer(title, amount)];
   if (id === 'waves') offers.push(offer('Every game of ours', 200, 'monthly'));
@@ -48,15 +48,15 @@ async function open(page: Page): Promise<string[]> {
     const { pathname, searchParams } = new URL(route.request().url());
     asked.push(`${route.request().method()} ${pathname}`);
     if (pathname === '/api/config') return route.fulfill({ json: config() });
-    if (pathname === '/api/games')
-      return route.fulfill({ json: { items: searchParams.has('featured') ? [] : games, nextCursor: null } });
+    if (pathname === '/api/works')
+      return route.fulfill({ json: { items: searchParams.has('featured') ? [] : works, nextCursor: null } });
     if (pathname === '/api/jams') return route.fulfill({ json: { items: [], canManage: false } });
-    const title = games.find(({ id }) => pathname === '/api/games/' + id);
+    const title = works.find(({ id }) => pathname === '/api/works/' + id);
     if (title) return route.fulfill({ json: title });
-    const preview = profiles.find(({ id }) => pathname === `/api/games/${id}/gamelets`);
+    const preview = profiles.find(({ id }) => pathname === `/api/works/${id}/previews`);
     if (preview) return route.fulfill({ json: [{
-      gameId: preview.id, gameletId: 'free', revisionId: 'approved', mode: preview.mode,
-      title: preview.sample, gameTitle: preview.title, durationSeconds: 20,
+      workId: preview.id, previewId: 'free', revisionId: 'approved', mode: preview.mode,
+      title: preview.sample, workTitle: preview.title, durationSeconds: 20,
       routeId: preview.mode === 'continue' ? 'opening' : null,
       objective: preview.mode === 'challenge' ? 'Sail through the harbour gates.' : '',
     }] });
@@ -75,8 +75,8 @@ async function passesAxe(page: Page) {
 
 function onlyPublicRequests(asked: string[]) {
   expect(asked.filter((url) => /\/(comments|scores|achievements|cards|audio|launch|files|source|releases|saves)\b/.test(url))).toEqual([]);
-  expect(asked.filter((url) => url.includes('/api/games/') &&
-    !/^GET \/api\/games\/[^/]+(\/(gamelets|similar|media\/cover\/(full|preview|thumb)))?$/.test(url))).toEqual([]);
+  expect(asked.filter((url) => url.includes('/api/works/') &&
+    !/^GET \/api\/works\/[^/]+(\/(previews|similar|media\/cover\/(full|preview|thumb)))?$/.test(url))).toEqual([]);
 }
 
 for (const { id, title, categories, sample, amount } of profiles) {
@@ -90,15 +90,15 @@ for (const { id, title, categories, sample, amount } of profiles) {
     await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
     await expect(page.getByTestId('prices').getByRole('listitem')).toHaveText(prices);
     await expect(page.getByText(details.description).first()).toBeAttached();
-    if (id === 'waves') await expect(page.getByTestId('game-controls')).toHaveText('Steer with the arrow keys.');
+    if (id === 'waves') await expect(page.getByTestId('work-controls')).toHaveText('Steer with the arrow keys.');
     for (const category of categories)
-      await expect(page.getByTestId('game-tags').locator(`a[href="/artifacts?category=${category}"]`)).toBeVisible();
+      await expect(page.getByTestId('work-tags').locator(`a[href="/artifacts?category=${category}"]`)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sign in to buy' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Free previews' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Open ' + sample })).toHaveAttribute('href', `/explore?game=${id}&gamelet=free`);
+    await expect(page.getByRole('link', { name: 'Open ' + sample })).toHaveAttribute('href', `/explore?work=${id}&preview=free`);
     await expect(page.getByRole('img', { name: 'A paper boat' })).toBeVisible();
     await expect(page.getByTestId('play')).toHaveCount(0);
-    await expect(page.getByTestId('game-like')).toHaveCount(0);
+    await expect(page.getByTestId('work-like')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Full screen' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Download' })).toHaveCount(0);
     await passesAxe(page);
@@ -128,7 +128,7 @@ test('a paid artifact separates the license from the optional tip and keeps its 
   await signedIn(page);
   const asked = await open(page);
   await page.goto('/artifacts/tides');
-  await expect(page.getByRole('link', { name: 'Open The sea turns' })).toHaveAttribute('href', '/explore?game=tides&gamelet=free');
+  await expect(page.getByRole('link', { name: 'Open The sea turns' })).toHaveAttribute('href', '/explore?work=tides&preview=free');
   await expect(page.getByText(/personal, nontransferable license/)).toBeVisible();
   const link = (name: string) => page.getByRole('link', { name, exact: true }).getAttribute('href');
   expect(new URL((await link('Buy'))!).searchParams.get('offer')).toBe(sale);
@@ -142,7 +142,7 @@ test('discovery shows prices and release profiles, and an unlicensed open return
   const asked = await open(page);
   await page.goto('/artifacts');
   for (const { id, title, line, amount } of profiles) {
-    const tile = page.locator('app-game-tile').filter({ has: page.getByRole('link', { name: title, exact: true }) });
+    const tile = page.locator('app-catalog-tile').filter({ has: page.getByRole('link', { name: title, exact: true }) });
     await expect(tile).toContainText('$' + (amount / 100).toFixed(2));
     await expect(tile).toContainText(line);
     await expect(tile.getByRole('link')).toHaveAttribute('href', '/artifacts/' + id);
@@ -159,8 +159,8 @@ test('discovery shows prices and release profiles, and an unlicensed open return
 test('Saved has what a person bought without saving it, and again among the titles once they save it', async ({ page }) => {
   await signedIn(page);
   await open(page);
-  const bought = games.filter(({ id }) => ['waves', 'prints', 'song'].includes(id))
-    .map(({ media, purchase: _, tip: __, ...game }) => ({ ...game, coverUrl: media.gallery[0].renditions['preview'].url }));
+  const bought = works.filter(({ id }) => ['waves', 'prints', 'song'].includes(id))
+    .map(({ media, purchase: _, tip: __, ...work }) => ({ ...work, coverUrl: media.gallery[0].renditions['preview'].url }));
   const saved: typeof bought = [];
   await page.route('**/api/purchases', (route) => route.fulfill({ json: bought }));
   await page.route('**/api/bookmarks', (route) => route.fulfill({ json: saved }));

@@ -17,18 +17,18 @@ public sealed record ConfirmNoticeBody(string? ContentNotes);
 /// </summary>
 public sealed class NoticeConfirmations(IHttpContextAccessor context) : INoticeConfirmations
 {
-    private static string Key(Guid gameId) => $"ayrport-notice-{gameId:N}";
+    private static string Key(Guid workId) => $"ayrport-notice-{workId:N}";
 
-    private static string Choice(Guid gameId, string notice, string? subject) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{gameId:N}.{notice}.{subject}")));
+    private static string Choice(Guid workId, string notice, string? subject) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{workId:N}.{notice}.{subject}")));
 
-    public bool Confirmed(Guid gameId, string notice, string? subject) =>
-        context.HttpContext?.Request.Cookies[Key(gameId)] == Choice(gameId, notice, subject);
+    public bool Confirmed(Guid workId, string notice, string? subject) =>
+        context.HttpContext?.Request.Cookies[Key(workId)] == Choice(workId, notice, subject);
 
-    public void Confirm(Guid gameId, string notice, string? subject)
+    public void Confirm(Guid workId, string notice, string? subject)
     {
         var http = context.HttpContext ?? throw new InvalidOperationException("Only a request can confirm a notice.");
-        http.Response.Cookies.Append(Key(gameId), Choice(gameId, notice, subject),
+        http.Response.Cookies.Append(Key(workId), Choice(workId, notice, subject),
             new CookieOptions { HttpOnly = true, Secure = http.Request.IsHttps, SameSite = SameSiteMode.Strict, Path = "/api" });
     }
 }
@@ -36,9 +36,9 @@ public sealed class NoticeConfirmations(IHttpContextAccessor context) : INoticeC
 public static class NoticeEndpoints
 {
     public static void MapNoticeEndpoints(this WebApplication app) =>
-        app.MapPost("/api/games/{gameId:guid}/acknowledge", async (Guid gameId, ConfirmNoticeBody? body, HttpContext http,
+        app.MapPost("/api/works/{workId:guid}/acknowledge", async (Guid workId, ConfirmNoticeBody? body, HttpContext http,
             IMediator mediator, CancellationToken ct) =>
-            await mediator.Send(new ConfirmNoticeCommand(gameId, http.User.Subject(), body?.ContentNotes), ct)
+            await mediator.Send(new ConfirmNoticeCommand(workId, http.User.Subject(), body?.ContentNotes), ct)
                 ? Results.NoContent() : ApiProblems.NotFound()).LimitCatalog()
             .WithMetadata(new RequestSizeLimitAttribute(16 * 1024));
 }

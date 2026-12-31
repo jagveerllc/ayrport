@@ -13,7 +13,7 @@ public sealed record Maker(ProfileSummary Profile, bool ForEveryone)
     /// How a title names them. Someone's page exists only once they have something public, so only a public title links to
     /// it.
     /// </summary>
-    public ProfileSummary NextTo(GameAudience audience) => Profile.NextTo(audience);
+    public ProfileSummary NextTo(WorkAudience audience) => Profile.NextTo(audience);
 }
 
 /// <summary>What a person or a Team says about themselves on their public page.</summary>
@@ -23,8 +23,8 @@ public sealed record MakerPage(string Handle, string? Name, string? Bio, string?
 public static class ProfileLinks
 {
     /// <inheritdoc cref="Maker.NextTo"/>
-    public static ProfileSummary NextTo(this ProfileSummary profile, GameAudience audience) =>
-        audience == GameAudience.Public || profile.Handle is null
+    public static ProfileSummary NextTo(this ProfileSummary profile, WorkAudience audience) =>
+        audience == WorkAudience.Public || profile.Handle is null
             ? profile
             : profile with { Handle = null, Name = profile.Name ?? "@" + profile.Handle };
 

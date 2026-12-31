@@ -1,7 +1,7 @@
 import { Component, computed, input, model } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { Suitability } from '@/api/types';
-import { WORDS } from './studio-game';
+import { WORDS } from './studio-work';
 
 /** Who a title is for, and its content notes. */
 @Component({

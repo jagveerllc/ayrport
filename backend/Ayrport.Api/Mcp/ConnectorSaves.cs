@@ -24,34 +24,34 @@ public sealed partial class ConnectorTools
     private const string Missing = " Files that this chat can't hand over get a link where the person adds them.";
 
     [McpServerTool(Name = "ayrport_save_artifact", Title = "Save a multimedia release", ReadOnly = false, Destructive = false, OpenWorld = false)]
-    [McpMeta("securitySchemes", JsonValue = Write), McpMeta("ui", JsonValue = Ui), McpMeta("openai/outputTemplate", GamesResource.Uri)]
+    [McpMeta("securitySchemes", JsonValue = Write), McpMeta("ui", JsonValue = Ui), McpMeta("openai/outputTemplate", WorksResource.Uri)]
     [McpMeta("openai/fileParams", JsonValue = """["zip"]""")]
     [Description("Save a private, inactive version of a multimedia title. Send text files with index.html and an optional schema 3 ayrport-game.json at the root: up to 96 HTML, CSS, JS, MJS, JSON, SVG or TXT files, 1 MiB together, with relative links and nothing loaded from other sites. A page that loads the game SDK with <script src=\"ayrport.v2.js\"></script> gets the file from Ayrport, in up to four folders. Alternatively attach a ZIP with index.html and a schema 3 ayrport-game.json at the root. Never include secrets." + Afterwards + Missing)]
     public Task<CallToolResult> SaveArtifact([Description(TitleHint)] string? title = null, [Description(DescriptionHint)] string? description = null,
-        GameFile[]? files = null, [Description("A ZIP of the build from this chat")] ChatFile? zip = null,
+        WorkFile[]? files = null, [Description("A ZIP of the build from this chat")] ChatFile? zip = null,
         [Description(TitleIdHint)] Guid? titleId = null, [Description(VersionHint)] string? version = null,
         CancellationToken ct = default) => Execute(async grant =>
     {
         if (files != null && zip != null) throw new McpException("Send files or a ZIP, never both.");
         CheckVersion(version);
-        var complete = files is null ? null : GameFiles.Complete(files);
+        var complete = files is null ? null : WorkFiles.Complete(files);
         if (complete != null) Count(grant);
-        using var packed = complete is null ? null : GameFiles.Pack(complete);
+        using var packed = complete is null ? null : WorkFiles.Pack(complete);
         var saved = await TitleAsync(grant, titleId, title, description, ct);
         return await OnDraftAsync(saved, async () =>
         {
             if (packed == null)
-                return await SendFilesAsync(grant, saved, new WorkPlan([new(WorkFileKinds.Build)], version), [zip], ct);
+                return await SendFilesAsync(grant, saved, new VersionPlan([new(VersionFileKinds.Build)], version), [zip], ct);
             var upload = Value(await sender.Send(new UploadPackageCommand(grant.Subject, grant.WorkspaceId, saved.Id, packed.Length,
-                "application/zip", packed, version, ReleaseSchema: GamePackageManifest.ArtifactSchemaVersion), ct));
+                "application/zip", packed, version, ReleaseSchema: WorkPackageManifest.ArtifactSchemaVersion), ct));
             return Result(await SavedAsync(grant, saved, upload.Id, ct));
         });
     });
 
-    private static WorkFile Picture(string? altText, string? caption) =>
+    private static VersionFile Picture(string? altText, string? caption) =>
         !MediaText.IsAltText(altText) ? throw new McpException(MediaText.AltTextRule)
         : !MediaText.IsCaption(caption) ? throw new McpException(MediaText.CaptionRule)
-        : new WorkFile(WorkFileKinds.Picture, altText!.Trim(), MediaText.Caption(caption));
+        : new VersionFile(VersionFileKinds.Picture, altText!.Trim(), MediaText.Caption(caption));
 
     private static void CheckVersion(string? version)
     {
@@ -68,10 +68,10 @@ public sealed partial class ConnectorTools
     /// Keeps the plan and takes the files that are here: bytes, or a file of the chat. The person sends the others with
     /// the link, and also those that couldn't be used.
     /// </summary>
-    private async Task<CallToolResult> SendFilesAsync(AgentGrant grant, StudioGameView title, WorkPlan plan,
+    private async Task<CallToolResult> SendFilesAsync(AgentGrant grant, StudioWorkView title, VersionPlan plan,
         IReadOnlyList<object?> contents, CancellationToken ct)
     {
-        var started = Value(await sender.Send(new StartWorkCommand(grant.Subject, grant.WorkspaceId, title.Id, plan), ct));
+        var started = Value(await sender.Send(new StartVersionCommand(grant.Subject, grant.WorkspaceId, title.Id, plan), ct));
         var problems = new List<string>();
         for (var i = 0; i < contents.Count && i < plan.Files.Length; i++)
         {
@@ -82,14 +82,14 @@ public sealed partial class ConnectorTools
                 continue;
             }
             using var stream = new MemoryStream(bytes);
-            try { await workFiles.TakeAsync(started.Work, i, stream, bytes.Length, ct); }
+            try { await versionFiles.TakeAsync(started.Version, i, stream, bytes.Length, ct); }
             catch (Exception error) when (Reason(error) is { } reason) { problems.Add($"File {i + 1}: {reason}"); }
         }
-        return Result(await SavedAsync(grant, title, started.Work.Id, ct, started, string.Join(" ", problems)));
+        return Result(await SavedAsync(grant, title, started.Version.Id, ct, started, string.Join(" ", problems)));
     }
 
     /// <summary>What went wrong after the title was made, so that trying again doesn't make another.</summary>
-    private static async Task<CallToolResult> OnDraftAsync(StudioGameView title, Func<Task<CallToolResult>> add)
+    private static async Task<CallToolResult> OnDraftAsync(StudioWorkView title, Func<Task<CallToolResult>> add)
     {
         try { return await add(); }
         catch (Exception error) when (Reason(error) is { } reason)
@@ -98,13 +98,13 @@ public sealed partial class ConnectorTools
         }
     }
 
-    private async Task<StudioGameView> TitleAsync(AgentGrant grant, Guid? titleId, string? title, string? description, CancellationToken ct)
+    private async Task<StudioWorkView> TitleAsync(AgentGrant grant, Guid? titleId, string? title, string? description, CancellationToken ct)
     {
         if (titleId is { } id) return await FindAsync(grant, id, ct);
         if (string.IsNullOrWhiteSpace(title)) throw new McpException("Give the new title a name, or titleId to add a version to one.");
-        var made = await sender.Send(new CreateGameCommand(grant.Subject, grant.WorkspaceId, null, title,
+        var made = await sender.Send(new CreateWorkCommand(grant.Subject, grant.WorkspaceId, null, title,
             description ?? ""), ct);
-        if (made.Game is { } game) return await FindAsync(grant, game.Id, ct);
+        if (made.Work is { } work) return await FindAsync(grant, work.Id, ct);
         throw new McpException(made.Decision switch
         {
             DraftCreationDecision.QuotaExceeded => "The workspace has as many titles as its plan allows.",
@@ -114,14 +114,14 @@ public sealed partial class ConnectorTools
         });
     }
 
-    private async Task<object> SavedAsync(AgentGrant grant, StudioGameView title, Guid uploadId, CancellationToken ct,
-        StartedWork? started = null, string problems = "")
+    private async Task<object> SavedAsync(AgentGrant grant, StudioWorkView title, Guid uploadId, CancellationToken ct,
+        StartedVersion? started = null, string problems = "")
     {
-        var version = await sender.Send(new GetWorkStatusQuery(grant.Subject, grant.WorkspaceId, title.Id, uploadId), ct)
+        var version = await sender.Send(new GetVersionStatusQuery(grant.Subject, grant.WorkspaceId, title.Id, uploadId), ct)
             ?? throw new McpException("This version isn't there. Read ayrport_title for the releases that are.");
-        var missing = version.Work is not { State: PendingWorkState.Waiting } work ? []
-            : work.Plan.Files.Index().Where(file => file.Item.Id is null).ToArray();
-        var artwork = version.Work?.Plan.Artwork == true;
+        var missing = version.Version is not { State: PendingVersionState.Waiting } waiting ? []
+            : waiting.Plan.Files.Index().Where(file => file.Item.Id is null).ToArray();
+        var artwork = version.Version?.Plan.Artwork == true;
         var bare = version.Status == "Ready" && !artwork &&
             (await ArtworkAsync(grant, title.Id, ct)).Items.All(item => item.Kind == "logo");
         return new
@@ -133,7 +133,7 @@ public sealed partial class ConnectorTools
             missingFiles = missing.Length == 0 ? null : missing.Select(file => new { file.Index, file.Item.Kind, file.Item.Role, description = file.Item.AltText }),
             upload = founding.Enabled || missing.Length == 0 || started is null ? null : new
             {
-                page = WorkLinks.Page(app.PublicUrl, started.Link), endsAt = started.Work.LinkEndsAt,
+                page = VersionLinks.Page(app.PublicUrl, started.Link), endsAt = started.Version.LinkEndsAt,
                 address = app.PublicUrl + UploadLinkEndpoints.Path, key = started.Link,
                 command = $"curl -X POST -T FILE -H '{UploadLinkEndpoints.Header}: {started.Link}' {app.PublicUrl}{UploadLinkEndpoints.Path}/files/{missing[0].Index}"
             },

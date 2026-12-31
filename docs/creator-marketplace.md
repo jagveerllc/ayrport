@@ -132,17 +132,17 @@ remain readable. What people bought survives these checks. Delivery still uses t
 
 ### Service contract
 
-`PUT /api/workspaces/{workspaceId}/games/{id}` takes `paid` and `price` together: whole US cents, and for a free title the tip, or 0 for none.
+`PUT /api/workspaces/{workspaceId}/works/{id}` takes `paid` and `price` together: whole US cents, and for a free title the tip, or 0 for none.
 Only a signed-in owner of the workspace can send them. The title's answer has both, and `creatorSales`, which says whether titles can have a price here.
 
-`GET /api/games/{id}/listing` tells an owner where the sale stands: `state` (`new`, `pending`, `active`, `paused`, `rejected` or `suspended`), the
+`GET /api/works/{id}/listing` tells an owner where the sale stands: `state` (`new`, `pending`, `active`, `paused`, `rejected` or `suspended`), the
 `version` it is about, the version last `approved`, a reviewer's `reason`, `sampleIssue` (what the title still misses), `seller` (`apply`, `review`,
 `attention`, `payouts` or `ready`), `shared` (another owner sells it) and the `policy` for prices.
 `POST` to the same address takes `{"action":"offer"}` or `{"action":"pause"}`. `offer` can name another `release` of a paid title for its review. It
 never makes that release active. Both only matter for a published title: saving, publishing and activating tell Accounts by themselves, and when
 Accounts can't be reached the title stays closed and off sale until the owner chooses **Put it on sale**.
 
-`GET /api/games/{id}/listing/sales[?days=30]` answers `{sales: [{kind, currency, period, allTime}]}` to the owner who sells the title: for its
+`GET /api/works/{id}/listing/sales[?days=30]` answers `{sales: [{kind, currency, period, allTime}]}` to the owner who sells the title: for its
 sales and its tips, over the last 1 to 30 UTC days and altogether, the `count`, how many were `returned`, `net` (cents before tax) and `share` (cents for
 the creator). Another owner gets an empty list, and anybody else 404. It never says who bought or when.
 

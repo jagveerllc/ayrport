@@ -78,7 +78,7 @@ public sealed record NotificationEvent
     public required string Title { get; init; }
 
     /// <summary>The title. Null for a collection.</summary>
-    public Guid? GameId { get; init; }
+    public Guid? WorkId { get; init; }
     public string? WorkspaceId { get; init; }
 
     /// <summary>The name of who wrote the comment, null when they show none, or the address of who asks.</summary>
@@ -160,8 +160,8 @@ public sealed class ListNotificationsQueryHandler(IWorkspaceDirectory directory,
     private static NotificationView View(NotificationEvent happened, WorkspaceView? workspace)
     {
         var (kind, title, by) = (happened.Kind, happened.Title, happened.By ?? "Someone");
-        var page = $"/artifacts/{happened.GameId}";
-        var studio = $"/w/{workspace?.Slug}/games/{happened.GameId}";
+        var page = $"/artifacts/{happened.WorkId}";
+        var studio = $"/w/{workspace?.Slug}/works/{happened.WorkId}";
         var (text, url) = kind switch
         {
             NotificationKinds.Comment => ($"{by} commented on {title}", page + "#comments"),

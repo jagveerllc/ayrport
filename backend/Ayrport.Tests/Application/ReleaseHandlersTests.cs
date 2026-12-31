@@ -16,7 +16,7 @@ public sealed class ReleaseHandlersTests
     private const string Workspace = "ws_studio";
     private static readonly DateTimeOffset Now = new(2026, 11, 25, 12, 0, 0, TimeSpan.Zero);
 
-    private readonly FakeStudioGames store = new();
+    private readonly FakeStudioWorks store = new();
     private readonly FakeReleases releases = new();
     private readonly FakeUnitOfWork unitOfWork = new();
     private readonly FakeMemberships memberships = new FakeMemberships()
@@ -25,69 +25,69 @@ public sealed class ReleaseHandlersTests
         .With(new PublishingEntitlement(Workspace, true, Now.AddDays(30)));
     private readonly FixedClock clock = new(Now);
 
-    private (EditableGame Game, EditableRelease Release) PublicGame(int revision = 2)
+    private (EditableWork Work, EditableRelease Release) PublicWork(int revision = 2)
     {
-        var game = store.Add(new EditableGame(Workspace, GameAudience.Public) { MetadataRevision = revision });
-        var release = new EditableRelease(game.Id) { CreatedAt = Now.AddDays(-1) };
+        var work = store.Add(new EditableWork(Workspace, WorkAudience.Public) { MetadataRevision = revision });
+        var release = new EditableRelease(work.Id) { CreatedAt = Now.AddDays(-1) };
         releases.Releases.Add(release);
-        game.ActiveReleaseId = release.Id;
-        return (game, release);
+        work.ActiveReleaseId = release.Id;
+        return (work, release);
     }
 
     [Fact]
     public async Task The_release_list_shows_validated_releases_with_their_size_and_details_newest_first()
     {
-        var (game, active) = PublicGame();
-        game.LiveMetadataRevision = 2;
+        var (work, active) = PublicWork();
+        work.LiveMetadataRevision = 2;
         active.Version = "1.1";
         active.Notes = "Faster.\nFewer bugs.";
-        var older = new EditableRelease(game.Id) { CreatedAt = Now.AddDays(-3), Sha256 = new string('b', 64) };
-        var previous = new EditableRelease(game.Id) { CreatedAt = Now.AddDays(-2), Sha256 = new string('c', 64) };
-        releases.Releases.AddRange([older, previous, new EditableRelease(game.Id, validated: false)]);
+        var older = new EditableRelease(work.Id) { CreatedAt = Now.AddDays(-3), Sha256 = new string('b', 64) };
+        var previous = new EditableRelease(work.Id) { CreatedAt = Now.AddDays(-2), Sha256 = new string('c', 64) };
+        releases.Releases.AddRange([older, previous, new EditableRelease(work.Id, validated: false)]);
         releases.Sizes[active.Id] = 1234;
         var handler = new ListReleasesQueryHandler(store, releases, memberships);
 
-        var list = await handler.Handle(new ListReleasesQuery("editor", Workspace, game.Id), CancellationToken.None);
+        var list = await handler.Handle(new ListReleasesQuery("editor", Workspace, work.Id), CancellationToken.None);
 
         var profile = new ArtifactProfile("explore", [], [], [], []);
         Assert.Equal([
-            new GameReleaseView(active.Id, active.CreatedAt, active.Sha256, 1234, "1.1", "Faster.\nFewer bugs.", profile),
-            new GameReleaseView(previous.Id, previous.CreatedAt, previous.Sha256, 0, Artifact: profile),
-            new GameReleaseView(older.Id, older.CreatedAt, older.Sha256, 0, Artifact: profile)
+            new WorkReleaseView(active.Id, active.CreatedAt, active.Sha256, 1234, "1.1", "Faster.\nFewer bugs.", profile),
+            new WorkReleaseView(previous.Id, previous.CreatedAt, previous.Sha256, 0, Artifact: profile),
+            new WorkReleaseView(older.Id, older.CreatedAt, older.Sha256, 0, Artifact: profile)
         ], list.Value);
         Assert.Equal(StudioOutcome.NotFound,
-            (await handler.Handle(new ListReleasesQuery("viewer", Workspace, game.Id), CancellationToken.None)).Outcome);
+            (await handler.Handle(new ListReleasesQuery("viewer", Workspace, work.Id), CancellationToken.None)).Outcome);
         Assert.Equal(StudioOutcome.NotFound,
-            (await handler.Handle(new ListReleasesQuery("editor", "ws_other", game.Id), CancellationToken.None)).Outcome);
+            (await handler.Handle(new ListReleasesQuery("editor", "ws_other", work.Id), CancellationToken.None)).Outcome);
         Assert.Equal(StudioOutcome.NotFound,
-            (await handler.Handle(new ListReleasesQuery(null, Workspace, game.Id), CancellationToken.None)).Outcome);
+            (await handler.Handle(new ListReleasesQuery(null, Workspace, work.Id), CancellationToken.None)).Outcome);
     }
 
     [Fact]
     public async Task Removing_an_inactive_release_is_idempotent_and_never_removes_the_active_one()
     {
-        var (game, active) = PublicGame();
-        var other = new EditableRelease(game.Id);
+        var (work, active) = PublicWork();
+        var other = new EditableRelease(work.Id);
         releases.Releases.Add(other);
         await using var db = new AyrportDbContext(new DbContextOptionsBuilder<AyrportDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
         var handler = new DeleteReleaseCommandHandler(store, releases, new DraftStore(db),
             memberships, unitOfWork, clock);
-        DeleteReleaseCommand Delete(Guid releaseId, string subject = "editor") => new(subject, Workspace, game.Id, releaseId);
+        DeleteReleaseCommand Delete(Guid releaseId, string subject = "editor") => new(subject, Workspace, work.Id, releaseId);
 
         Assert.Equal(StudioOutcome.NotFound, await handler.Handle(Delete(other.Id, "viewer"), CancellationToken.None));
-        game.IsHidden = true;
+        work.IsHidden = true;
         Assert.Equal(StudioOutcome.Hidden, await handler.Handle(Delete(other.Id), CancellationToken.None));
         Assert.True(other.IsValidated);
         Assert.Equal(0, unitOfWork.Saved);
-        game.IsHidden = false;
+        work.IsHidden = false;
         Assert.Equal(StudioOutcome.ActiveRelease, await handler.Handle(Delete(active.Id), CancellationToken.None));
         Assert.Equal(StudioOutcome.ReleaseNotFound, await handler.Handle(Delete(Guid.NewGuid()), CancellationToken.None));
         Assert.True(other.IsValidated);
 
         Assert.Equal(StudioOutcome.Ok, await handler.Handle(Delete(other.Id), CancellationToken.None));
         Assert.False(other.IsValidated);
-        Assert.Equal(Now, game.UpdatedAt);
+        Assert.Equal(Now, work.UpdatedAt);
         Assert.Equal(1, unitOfWork.Saved);
         Assert.Equal(1, unitOfWork.Committed);
 
@@ -95,7 +95,7 @@ public sealed class ReleaseHandlersTests
         Assert.Equal(StudioOutcome.Ok, await handler.Handle(Delete(other.Id), CancellationToken.None));
         Assert.Equal(1, unitOfWork.Saved);
 
-        var third = new EditableRelease(game.Id);
+        var third = new EditableRelease(work.Id);
         releases.Releases.Add(third);
         unitOfWork.Saves.Enqueue(new SaveResult(SaveConflict.Concurrency));
         Assert.Equal(StudioOutcome.Conflict, await handler.Handle(Delete(third.Id), CancellationToken.None));
@@ -104,13 +104,13 @@ public sealed class ReleaseHandlersTests
     [Fact]
     public async Task Publishers_can_update_the_version_and_notes_on_active_and_inactive_releases()
     {
-        var (game, active) = PublicGame();
-        var other = new EditableRelease(game.Id) { CreatedAt = Now.AddDays(-2), Sha256 = new string('b', 64) };
+        var (work, active) = PublicWork();
+        var other = new EditableRelease(work.Id) { CreatedAt = Now.AddDays(-2), Sha256 = new string('b', 64) };
         releases.Releases.Add(other);
         var handler = new UpdateReleaseDetailsCommandHandler(store, releases, memberships, entitlements, unitOfWork,
             clock);
         UpdateReleaseDetailsCommand Update(Guid releaseId, string? version, string? notes, string subject = "editor") =>
-            new(subject, Workspace, game.Id, releaseId, version, notes);
+            new(subject, Workspace, work.Id, releaseId, version, notes);
 
         var set = await handler.Handle(Update(other.Id, "  1.2.0 ", "Faster.\r\n\r\nNew level. "),
             CancellationToken.None);
@@ -118,15 +118,15 @@ public sealed class ReleaseHandlersTests
         Assert.Equal(("1.2.0", "Faster.\n\nNew level."), (other.Version, other.Notes));
         Assert.Equal(("1.2.0", "Faster.\n\nNew level."),
             (set.Value!.Version, set.Value.Notes));
-        Assert.Equal(Now, game.UpdatedAt);
+        Assert.Equal(Now, work.UpdatedAt);
         Assert.Equal(1, unitOfWork.Saved);
 
         // Null leaves a field as it is; empty clears it.
         await handler.Handle(Update(other.Id, null, ""), CancellationToken.None);
         Assert.Equal(("1.2.0", (string?)null), (other.Version, other.Notes));
 
-        // The same values are idempotent, including on a published game.
-        game.IsPublished = true;
+        // The same values are idempotent, including on a published work.
+        work.IsPublished = true;
         Assert.Equal(StudioOutcome.Ok,
             (await handler.Handle(Update(active.Id, "1.0", "Live notes"), CancellationToken.None)).Outcome);
         var saved = unitOfWork.Saved;
@@ -134,20 +134,20 @@ public sealed class ReleaseHandlersTests
         Assert.Equal(StudioOutcome.Ok, same.Outcome);
         Assert.Equal(saved, unitOfWork.Saved);
         Assert.Equal(("1.0", "Live notes"), (active.Version, active.Notes));
-        Assert.True(game.IsPublished);
+        Assert.True(work.IsPublished);
     }
 
     [Fact]
-    public async Task Release_details_check_the_game_then_the_publisher_then_hiding_then_the_release()
+    public async Task Release_details_check_the_work_then_the_publisher_then_hiding_then_the_release()
     {
-        var (game, release) = PublicGame();
-        var removed = new EditableRelease(game.Id, validated: false);
+        var (work, release) = PublicWork();
+        var removed = new EditableRelease(work.Id, validated: false);
         releases.Releases.Add(removed);
         var handler = new UpdateReleaseDetailsCommandHandler(store, releases, memberships, entitlements, unitOfWork,
             clock);
-        Task<StudioOutcome> Update(string? subject, Guid? gameId = null, Guid? releaseId = null,
+        Task<StudioOutcome> Update(string? subject, Guid? workId = null, Guid? releaseId = null,
             string workspace = Workspace) =>
-            handler.Handle(new UpdateReleaseDetailsCommand(subject, workspace, gameId ?? game.Id,
+            handler.Handle(new UpdateReleaseDetailsCommand(subject, workspace, workId ?? work.Id,
                 releaseId ?? release.Id, "2.0", null), CancellationToken.None).ContinueWith(t => t.Result.Outcome);
 
         Assert.Equal(StudioOutcome.NotFound, await Update("editor", Guid.NewGuid()));
@@ -156,9 +156,9 @@ public sealed class ReleaseHandlersTests
         Assert.Equal(StudioOutcome.Forbidden, await Update("viewer"));
         Assert.Equal(StudioOutcome.ReleaseNotFound, await Update("editor", releaseId: removed.Id));
         Assert.Equal(StudioOutcome.ReleaseNotFound, await Update("editor", releaseId: Guid.NewGuid()));
-        game.IsHidden = true;
+        work.IsHidden = true;
         Assert.Equal(StudioOutcome.Hidden, await Update("editor"));
-        game.IsHidden = false;
+        work.IsHidden = false;
         entitlements.With(new PublishingEntitlement(Workspace, true, Now.AddDays(-1)));
         Assert.Equal(StudioOutcome.PublisherOffline, await Update("editor"));
         Assert.Null(release.Version);

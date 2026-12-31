@@ -11,7 +11,7 @@ import { ShareButton } from '@jagveerllc/platform/ui';
 import { challenge } from './challenge';
 import { DailyStreak } from './daily-streak';
 import type { ExploreCard } from './explore-card';
-import type { GameletRound } from './gamelet-frame';
+import type { PreviewRound } from './preview-frame';
 import { formatDuration } from '@/shared/utils/duration';
 
 /** How a round went that someone was challenged to, or the day's: the feed waits for them here. */
@@ -65,7 +65,7 @@ import { formatDuration } from '@/shared/utils/duration';
 })
 export class RoundResult {
   readonly card = input.required<ExploreCard>();
-  readonly round = input.required<GameletRound>();
+  readonly round = input.required<PreviewRound>();
   readonly again = output();
   readonly next = output();
 
@@ -98,7 +98,7 @@ export class RoundResult {
   });
 
   constructor() {
-    // Not a button: a key the player was still pressing for the game would press it.
+    // Not a button: a key the player was still pressing for the work would press it.
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     afterNextRender(() => host.focus({ preventScroll: true }));
   }

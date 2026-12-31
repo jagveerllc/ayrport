@@ -5,7 +5,7 @@ BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
 SET LOCAL statement_timeout = '30s';
 SET LOCAL search_path = pg_catalog, public;
 SELECT r."Id" AS reviewed, r."Sha256" AS archive, r."StorageKey" AS prefix
-FROM "Games" g JOIN "GameReleases" r ON r."GameId" = g."Id"
+FROM "Works" g JOIN "WorkReleases" r ON r."WorkId" = g."Id"
 WHERE 'title-' || replace(g."Id"::text, '-', '') = :'resource' AND g."CreatorProduct" = :'product'
   AND g."WorkspaceId" = :'workspace' AND r."Id"::text = :'version'
   AND g."CreatorSale" AND g."Audience" = 'Public'
@@ -19,7 +19,7 @@ WHERE 'title-' || replace(g."Id"::text, '-', '') = :'resource' AND g."CreatorPro
 \warn 'Review only release' :reviewed 'archive SHA-256' :archive 'under' :prefix
 COPY (
   SELECT r."StorageKey", f."Path", f."Bytes", f."Sha256"
-  FROM "GameReleases" r JOIN "ReleaseFiles" f ON r."Id" = f."ReleaseId"
+  FROM "WorkReleases" r JOIN "ReleaseFiles" f ON r."Id" = f."ReleaseId"
   WHERE r."Id" = :'reviewed'::uuid
   ORDER BY f."Path"
 ) TO STDOUT WITH CSV;

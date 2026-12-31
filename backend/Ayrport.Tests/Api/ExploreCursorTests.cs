@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Ayrport.Application.Common;
 using Ayrport.Application.Access;
-using Ayrport.Application.Gamelets;
+using Ayrport.Application.Previews;
 using Ayrport.Tests.Retention;
 using Ayrport.Tests.TestSupport;
 
@@ -63,7 +63,7 @@ public sealed class ExploreCursorTests
     }
 
     [Fact]
-    public async Task Each_day_has_a_shuffle_of_its_own_and_no_challenge_while_every_game_is_offline()
+    public async Task Each_day_has_a_shuffle_of_its_own_and_no_challenge_while_every_work_is_offline()
     {
         var offline = new Offline();
         var clock = new TestClock(new(2026, 12, 22, 23, 59, 0, TimeSpan.Zero));

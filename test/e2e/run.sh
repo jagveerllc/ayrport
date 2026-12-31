@@ -11,7 +11,7 @@
 #   test/e2e/run.sh -- -g "replacement"   arguments after -- go to Playwright
 #
 # GODOT_BIN (or godot on PATH) with its Web templates adds a real Godot export (godot-export.sh,
-# specs/stack/publish-godot.spec.ts); E2E_GAME_ZIPS=a.zip:b.zip runs other games' ZIPs through it too.
+# specs/stack/publish-godot.spec.ts); E2E_WORK_ZIPS=a.zip:b.zip runs other games' ZIPs through it too.
 # E2E_BROWSERS=firefox runs every spec in Firefox as well as Chromium.
 #
 # Exit codes: 0 when every spec passed, 1 otherwise, 2 for a usage error.

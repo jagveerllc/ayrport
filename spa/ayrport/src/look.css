@@ -18,7 +18,7 @@
   --jv-fg-3: #a8a8a8;
   --jv-fg-4: #a0a0a5;
   --jv-shadow-pop: 0 18px 50px -12px rgb(0 0 0 / 0.8);
-  /* The strongest button beside the red one: Sign in, and Play on a title's gamelets. */
+  /* The strongest button beside the red one: Sign in, and Play on a title's previews. */
   --inverse: #ffffff;
   --on-inverse: #000000;
 
@@ -300,7 +300,7 @@ app-shell:not(.managing) .appbar-inner > :not(.appbar-brand, nav, div) {
     margin: 1rem var(--gutter);
   }
 }
-/* Nothing below a game that is played, and a page can take the whole window. */
+/* Nothing below a work that is played, and a page can take the whole window. */
 :root:has(.player-page) {
   --tabbar: 0rem;
 }

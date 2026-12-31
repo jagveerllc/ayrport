@@ -28,7 +28,7 @@
       }
       <div class="wrap">
         @let card = item;
-        <article class="card-stage" [attr.aria-label]="card.gameTitle + ' • ' + card.title">
+        <article class="card-stage" [attr.aria-label]="card.workTitle + ' • ' + card.title">
           <div #surface class="surface relative min-h-0 overflow-hidden">
             @if (card.cover) {
               <img
@@ -42,7 +42,7 @@
               <div class="absolute inset-0 grid place-items-center overflow-y-auto p-4">
                 <app-content-notice
                   [card]="{
-                    id: card.gameId,
+                    id: card.workId,
                     contentNotes: card.contentNotes ?? undefined,
                   }"
                   [level]="2"
@@ -52,9 +52,9 @@
                 />
               </div>
             } @else {
-              <app-gamelet-frame
-                [gameId]="card.gameId"
-                [gameletId]="card.gameletId"
+              <app-preview-frame
+                [workId]="card.workId"
+                [previewId]="card.previewId"
                 [revisionId]="card.revisionId"
                 [title]="card.title"
                 [paused]="paused() || discussing() || menuOpen()"
@@ -212,24 +212,24 @@
     <app-report-dialog
       [heading]="reportLabel"
       kind="title"
-      [itemId]="item.gameId"
+      [itemId]="item.workId"
       (closed)="discussing.set(false)"
     />
   } @else if (discussing()) {
     <app-dialog
       class="conversation"
-      heading="Comments on {{ item.gameTitle }}"
+      heading="Comments on {{ item.workTitle }}"
       i18n-heading
       (closed)="discussing.set(false)"
     >
       <div class="dialog-body min-h-0 overflow-y-auto overscroll-contain" tabindex="-1" autofocus>
         <div class="-ml-3">
-          <app-report-button [heading]="reportLabel" kind="title" [itemId]="item.gameId" />
+          <app-report-button [heading]="reportLabel" kind="title" [itemId]="item.workId" />
         </div>
         <app-discussion
-          [gameId]="item.gameId"
-          [gameTitle]="item.gameTitle"
-          (countChange)="updateGame(item.gameId, { comments: $event })"
+          [workId]="item.workId"
+          [workTitle]="item.workTitle"
+          (countChange)="updateWork(item.workId, { comments: $event })"
         />
       </div>
     </app-dialog>

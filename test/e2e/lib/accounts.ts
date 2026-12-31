@@ -63,4 +63,4 @@ export const requests = () => accounts<{ method: string; path: string; body: Rec
 export const reports = () => accounts<AccountsReport[]>('GET', '/reports');
 
 /** A moderator hides the title or shows it again. Ayrport's server reads decisions every 30 seconds. */
-export const decide = (gameId: string, hidden: boolean) => accounts('POST', '/decisions', { kind: 'title', itemId: gameId, hidden });
+export const decide = (workId: string, hidden: boolean) => accounts('POST', '/decisions', { kind: 'title', itemId: workId, hidden });

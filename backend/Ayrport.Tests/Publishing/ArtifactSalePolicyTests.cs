@@ -16,21 +16,21 @@ public sealed class ArtifactSalePolicyTests
     private static readonly ArtifactPreview Start = new("start", "continue", "First page", 15, RouteId: "opening");
     private static readonly ArtifactPreview Clip = new("short", "clip", "A few notes", 10);
     private static readonly ArtifactPreview Cover = new("front", "view", "Cover", 10);
-    private static readonly ArtifactProfile Game = new("play", ["game"], [], [], []);
+    private static readonly ArtifactProfile Work = new("play", ["game"], [], [], []);
     private static string? Issue(ArtifactProfile profile, IReadOnlyList<ProcessedFile> files) =>
         ArtifactSalePolicy.OfferingIssue(profile, files, digest => digest == new string('9', 64));
 
     [Fact]
-    public void A_game_can_omit_challenges_but_each_one_present_is_independent()
+    public void A_work_can_omit_challenges_but_each_one_present_is_independent()
     {
-        Assert.Null(Issue(Game, [Entry]));
-        var challenge = Game with { Previews = [new("run", "challenge", "Run", 10, "Cross the line")] };
+        Assert.Null(Issue(Work, [Entry]));
+        var challenge = Work with { Previews = [new("run", "challenge", "Run", 10, "Cross the line")] };
         var files = new[] { Entry, File("previews/run/index.html", 'c'), File("theme.css", 'd'),
             File("previews/run/theme.css", 'd') };
         Assert.NotNull(Issue(challenge, [Entry]));
         Assert.Null(Issue(challenge, files));
         Assert.NotNull(Issue(challenge, [..files, File("previews/run/copy.txt", 'b')]));
-        Assert.NotNull(Issue(Game, files));
+        Assert.NotNull(Issue(Work, files));
     }
 
     [Theory]
@@ -39,7 +39,7 @@ public sealed class ArtifactSalePolicyTests
     [InlineData("engine.wasm")]
     public void A_second_engine_file_never_authorizes_a_renamed_copy_of_executable_content(string executable)
     {
-        var challenge = Game with { Previews = [new("run", "challenge", "Run", 10, "Cross the line")] };
+        var challenge = Work with { Previews = [new("run", "challenge", "Run", 10, "Cross the line")] };
         var files = new[] { Entry, File("previews/run/index.html", 'c'), File("index.pck", 'd'),
             File(executable, 'e') };
         Assert.Null(Issue(challenge, [..files, File("previews/run/demo.js", 'f')]));
@@ -47,11 +47,11 @@ public sealed class ArtifactSalePolicyTests
     }
 
     [Fact]
-    public void A_free_challenge_of_a_paid_game_shares_the_operators_engine_styles_and_fonts_only()
+    public void A_free_challenge_of_a_paid_work_shares_the_operators_engine_styles_and_fonts_only()
     {
         var files = new[] { Entry, File("previews/run/index.html", 'c'), File("index.wasm", '9'), File("theme.css", 'd'),
             File("text.woff2", 'e'), File("index.pck", 'f'), File("own-engine.wasm", '8') };
-        ArtifactProfile Sharing(params string[] shared) => Game with
+        ArtifactProfile Sharing(params string[] shared) => Work with
         {
             Previews = [new("run", "challenge", "Run", 10, "Cross the line", Shared: shared)]
         };
@@ -67,12 +67,12 @@ public sealed class ArtifactSalePolicyTests
     [InlineData("sdk/javascript/ayrport.v2.js")]
     [InlineData("sdk/godot/addons/ayrport/web/ayrport.v2.js")]
     [InlineData("sdk/godot/addons/ayrport/web/ayrport-godot.v2.js")]
-    public void A_free_challenge_of_a_paid_game_has_the_sdk_that_ayrport_published(string sdk)
+    public void A_free_challenge_of_a_paid_work_has_the_sdk_that_ayrport_published(string sdk)
     {
         var name = Path.GetFileName(sdk);
         var published = new ProcessedFile(name, 10, Convert.ToHexStringLower(SHA256.HashData(System.IO.File.ReadAllBytes(Path.Combine(Repository.Root, sdk)))));
         var files = new[] { Entry, File("previews/run/index.html", 'c'), published, File("lib/" + name, 'd') };
-        ArtifactProfile Sharing(params string[] shared) => Game with
+        ArtifactProfile Sharing(params string[] shared) => Work with
         {
             Previews = [new("run", "challenge", "Run", 10, "Cross the line", Shared: shared)]
         };
@@ -120,7 +120,7 @@ public sealed class ArtifactSalePolicyTests
             }, files));
     }
 
-    private sealed class Storage : IGameDeliveryConfig
+    private sealed class Storage : IWorkDeliveryConfig
     {
         public bool Enabled => true;
         public bool CanServeFiles => true;
@@ -136,15 +136,15 @@ public sealed class ArtifactSalePolicyTests
             new string('星', 80), 10, new string('空', 200))).ToArray();
         var profile = new ArtifactProfile("play", ["game"], [], [], previews);
         var persisted = profile.ToJson();
-        Assert.True(persisted.Length > GamePackageInspector.MaxManifestBytes);
+        Assert.True(persisted.Length > WorkPackageInspector.MaxManifestBytes);
         var original = System.Text.Encoding.UTF8.GetBytes(persisted
             .Replace(@"\u661F", "星").Replace(@"\u7A7A", "空"));
-        Assert.True(original.Length <= GamePackageInspector.MaxManifestBytes);
+        Assert.True(original.Length <= WorkPackageInspector.MaxManifestBytes);
         var files = previews.Select(p => File($"previews/{p.Slug}/index.html", 'c'))
-            .Append(Entry).Append(File(GamePackageManifest.FileName, 'a') with { Bytes = original.Length }).ToArray();
+            .Append(Entry).Append(File(WorkPackageManifest.FileName, 'a') with { Bytes = original.Length }).ToArray();
         using var stream = new MemoryStream(original);
-        var parsed = GamePackageManifest.Parse(stream, files.Select(f => f.Path).ToArray());
-        var stored = GamePackageManifest.ValidateStored(ArtifactProfile.Read(persisted)!, files);
+        var parsed = WorkPackageManifest.Parse(stream, files.Select(f => f.Path).ToArray());
+        var stored = WorkPackageManifest.ValidateStored(ArtifactProfile.Read(persisted)!, files);
         Assert.Equal(parsed.Samples.ToArray(), stored.Samples.ToArray());
     }
 
@@ -153,44 +153,44 @@ public sealed class ArtifactSalePolicyTests
     {
         await using var people = await TeamPeople.CreateAsync();
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, people.Accounts.Team("books", "owner"), GameAudience.Public);
-        var release = await db.GameReleases.SingleAsync(r => r.GameId == game);
+        var work = await PlayableWorks.SeedAsync(db, people.Accounts.Team("books", "owner"), WorkAudience.Public);
+        var release = await db.WorkReleases.SingleAsync(r => r.WorkId == work);
         var profile = new ArtifactProfile("read", ["story"], [], ["opening", "end"], [Start with { Shared = ["page.css"] }]);
         var files = new[] { Entry, File("previews/start/index.html", 'd'), File("previews/start/light.js", 'e'),
-            File(GamePackageManifest.FileName, 'a'), File("page.css", '7') };
+            File(WorkPackageManifest.FileName, 'a'), File("page.css", '7') };
         var package = new ProcessedPackage("index.html", release.Sha256, files, files.Sum(f => f.Bytes));
         var sample = new PackageDeclarations(profile).Samples.Single();
-        var declaration = ReleaseGameletRecord.From(release.Id, sample, 0, package);
-        db.Set<ReleaseGameletRecord>().Add(declaration);
+        var declaration = ReleasePreviewRecord.From(release.Id, sample, 0, package);
+        db.Set<ReleasePreviewRecord>().Add(declaration);
         release.ArtifactJson = profile.ToJson();
         foreach (var file in files.Skip(1))
             db.ReleaseFiles.Add(new ReleaseFileRecord { ReleaseId = release.Id, Path = file.Path,
                 Sha256 = file.Sha256, Bytes = file.Bytes });
-        var slot = new GameletRecord { GameId = game, Slug = sample.Slug, StateToken = Guid.NewGuid(),
+        var slot = new PreviewRecord { WorkId = work, Slug = sample.Slug, StateToken = Guid.NewGuid(),
             Slot = 1, CreatedAt = DateTimeOffset.UtcNow, Id = Guid.NewGuid() };
-        var revision = new GameletRevisionRecord { Id = Guid.NewGuid(), GameletId = slot.Id, ReleaseId = release.Id,
+        var revision = new PreviewRevisionRecord { Id = Guid.NewGuid(), PreviewId = slot.Id, ReleaseId = release.Id,
             Title = sample.Title, Objective = sample.Objective, DurationSeconds = sample.DurationSeconds,
             Sha256 = declaration.Sha256, CreatedAt = DateTimeOffset.UtcNow };
-        db.Gamelets.Add(slot);
-        db.GameletRevisions.Add(revision);
+        db.Previews.Add(slot);
+        db.PreviewRevisions.Add(revision);
         await db.SaveChangesAsync();
         var storage = new Storage();
         using var passed = new MemoryCache(new MemoryCacheOptions());
         Task<string?> Check(bool live = true, bool list = false) =>
-            ArtifactSalePolicy.IssueAsync(db, storage, game, release.Id, profile, live, default, list ? passed : null);
+            ArtifactSalePolicy.IssueAsync(db, storage, work, release.Id, profile, live, default, list ? passed : null);
         Assert.Null(await Check(false));
         Assert.NotNull(await Check());
         slot.ActiveRevisionId = revision.Id;
         await db.SaveChangesAsync();
         Assert.Null(await Check());
-        var manifest = db.ReleaseFiles.Where(f => f.ReleaseId == release.Id && f.Path == GamePackageManifest.FileName);
+        var manifest = db.ReleaseFiles.Where(f => f.ReleaseId == release.Id && f.Path == WorkPackageManifest.FileName);
         await manifest.ExecuteUpdateAsync(update => update.SetProperty(f => f.Bytes, 0L));
         Assert.NotNull(await Check(false));
         Assert.NotNull(await Check());
         await manifest.ExecuteDeleteAsync();
         Assert.NotNull(await Check(false));
         Assert.NotNull(await Check());
-        var row = db.ReleaseFiles.Local.Single(f => f.ReleaseId == release.Id && f.Path == GamePackageManifest.FileName);
+        var row = db.ReleaseFiles.Local.Single(f => f.ReleaseId == release.Id && f.Path == WorkPackageManifest.FileName);
         db.Entry(row).State = EntityState.Added;
         await db.SaveChangesAsync();
         Assert.Null(await Check());
@@ -212,11 +212,11 @@ public sealed class ArtifactSalePolicyTests
         storage.Missing = files[2].Path;
         Assert.NotNull(await Check(list: true));
         storage.Missing = null;
-        await db.Gamelets.Where(s => s.Id == slot.Id).ExecuteUpdateAsync(set => set.SetProperty(s => s.ActiveRevisionId, (Guid?)null));
+        await db.Previews.Where(s => s.Id == slot.Id).ExecuteUpdateAsync(set => set.SetProperty(s => s.ActiveRevisionId, (Guid?)null));
         Assert.NotNull(await Check(list: true));
-        await db.Gamelets.Where(s => s.Id == slot.Id).ExecuteUpdateAsync(set => set.SetProperty(s => s.ActiveRevisionId, revision.Id));
+        await db.Previews.Where(s => s.Id == slot.Id).ExecuteUpdateAsync(set => set.SetProperty(s => s.ActiveRevisionId, revision.Id));
         Assert.Null(await Check(list: true));
-        await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
+        await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
         Assert.NotNull(await Check(list: true));
     }
 }

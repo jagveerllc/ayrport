@@ -32,7 +32,7 @@ public sealed class PublicReleaseWorkflowPostgresTests
         var accounts = new TestAccounts();
         var workspaceId = accounts.Personal("release-owner");
         accounts.Publish(workspaceId);
-        var gameId = Guid.NewGuid();
+        var workId = Guid.NewGuid();
         var activeId = Guid.NewGuid();
         var candidateId = Guid.NewGuid();
         var scratch = Path.Combine(Path.GetTempPath(), "ayrport-release-test-" + Guid.NewGuid().ToString("N"));
@@ -57,10 +57,10 @@ public sealed class PublicReleaseWorkflowPostgresTests
                     ["Storage:Mode"] = "local",
                     ["Storage:Root"] = scratch,
                     ["Processing:Mode"] = "disabled",
-                    ["GameDelivery:RootDomain"] = "games.localhost",
-                    ["GameDelivery:Enabled"] = "true",
-                    ["GameDelivery:Scheme"] = "http",
-                    ["GameDelivery:AppOrigin"] = "http://localhost"
+                    ["WorkDelivery:RootDomain"] = "games.localhost",
+                    ["WorkDelivery:Enabled"] = "true",
+                    ["WorkDelivery:Scheme"] = "http",
+                    ["WorkDelivery:AppOrigin"] = "http://localhost"
                 }));
             builder.ConfigureServices(services => services.AddSingleton<StoragePaths>());
         });
@@ -76,29 +76,29 @@ public sealed class PublicReleaseWorkflowPostgresTests
         Assert.Equal(new Npgsql.NpgsqlConnectionStringBuilder(connection).Database,
             db.Database.GetDbConnection().Database);
         var now = DateTimeOffset.UtcNow;
-        db.Games.Add(new GameRecord
+        db.Works.Add(new WorkRecord
         {
-            Id = gameId, WorkspaceId = workspaceId,
-            Slug = "release-" + gameId.ToString("N"),
+            Id = workId, WorkspaceId = workspaceId,
+            Slug = "release-" + workId.ToString("N"),
             Title = "Release workflow test", Description = "Test",
-            Audience = GameAudience.Public, IsPublished = true,
+            Audience = WorkAudience.Public, IsPublished = true,
             ActiveReleaseId = activeId, MetadataRevision = 1,
             CreatedAt = now, UpdatedAt = now
         });
         var oldSha = new string('a', 64);
         var newSha = new string('b', 64);
-        db.GameReleases.AddRange(
-            new GameReleaseRecord
+        db.WorkReleases.AddRange(
+            new WorkReleaseRecord
             {
                 ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
-                Id = activeId, GameId = gameId, Sha256 = oldSha,
+                Id = activeId, WorkId = workId, Sha256 = oldSha,
                 StorageKey = "releases/old", IsValidated = true,
                 CreatedAt = now.AddMinutes(-1), ValidatedAt = now.AddMinutes(-1)
             },
-            new GameReleaseRecord
+            new WorkReleaseRecord
             {
                 ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
-                Id = candidateId, GameId = gameId, Sha256 = newSha,
+                Id = candidateId, WorkId = workId, Sha256 = newSha,
                 StorageKey = "releases/new", IsValidated = true,
                 CreatedAt = now, ValidatedAt = now
             });
@@ -111,7 +111,7 @@ public sealed class PublicReleaseWorkflowPostgresTests
                 Sha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(candidateHtml))) });
         await db.SaveChangesAsync();
 
-        var studioBase = $"/api/workspaces/{workspaceId}/games/{gameId}";
+        var studioBase = $"/api/workspaces/{workspaceId}/works/{workId}";
         try
         {
             var releases = await client.GetAsync(studioBase + "/releases");
@@ -127,20 +127,20 @@ public sealed class PublicReleaseWorkflowPostgresTests
                 Assert.Equal(activeId, rows[1].GetProperty("id").GetGuid());
             }
 
-            Assert.Equal(activeId, (await db.Games.AsNoTracking().SingleAsync(g => g.Id == gameId)).ActiveReleaseId);
-            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/games/{gameId}")).StatusCode);
+            Assert.Equal(activeId, (await db.Works.AsNoTracking().SingleAsync(g => g.Id == workId)).ActiveReleaseId);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/works/{workId}")).StatusCode);
 
-            var publicLaunch = await client.PostAsync($"/api/games/{gameId}/launch", null);
+            var publicLaunch = await client.PostAsync($"/api/works/{workId}/launch", null);
             Assert.True(publicLaunch.StatusCode == HttpStatusCode.OK,
                 await publicLaunch.Content.ReadAsStringAsync());
             using var publicLaunchBody = JsonDocument.Parse(await publicLaunch.Content.ReadAsStringAsync());
             var publicTicket = publicLaunchBody.RootElement.GetProperty("embedUrl")
                 .GetString()!.Split("#ticket=", 2)[1];
-            var gameHost = new Uri(publicLaunchBody.RootElement.GetProperty("contentOrigin").GetString()!).Host;
-            var publicRedeem = await RedeemAsync(client, gameHost, publicTicket);
+            var workHost = new Uri(publicLaunchBody.RootElement.GetProperty("contentOrigin").GetString()!).Host;
+            var publicRedeem = await RedeemAsync(client, workHost, publicTicket);
             Assert.Equal(HttpStatusCode.NoContent, publicRedeem.StatusCode);
             var publicCookie = publicRedeem.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
-            Assert.Equal(oldHtml, await (await GameGetAsync(client, gameHost, publicCookie))
+            Assert.Equal(oldHtml, await (await WorkGetAsync(client, workHost, publicCookie))
                 .Content.ReadAsStringAsync());
 
             var activate = await client.PutAsJsonAsync(studioBase + "/active-release",
@@ -153,89 +153,89 @@ public sealed class PublicReleaseWorkflowPostgresTests
                 Assert.False(activeBody.RootElement.TryGetProperty("publicReviewApproved", out _));
             }
             Assert.Equal(candidateId,
-                (await db.Games.AsNoTracking().SingleAsync(g => g.Id == gameId)).ActiveReleaseId);
-            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/games/{gameId}")).StatusCode);
+                (await db.Works.AsNoTracking().SingleAsync(g => g.Id == workId)).ActiveReleaseId);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/works/{workId}")).StatusCode);
             // A launch keeps the validated release it started with.
-            Assert.Equal(oldHtml, await (await GameGetAsync(client, gameHost, publicCookie))
+            Assert.Equal(oldHtml, await (await WorkGetAsync(client, workHost, publicCookie))
                 .Content.ReadAsStringAsync());
 
-            var candidateLaunch = await client.PostAsync($"/api/games/{gameId}/launch", null);
+            var candidateLaunch = await client.PostAsync($"/api/works/{workId}/launch", null);
             Assert.Equal(HttpStatusCode.OK, candidateLaunch.StatusCode);
             using var candidateLaunchBody = JsonDocument.Parse(
                 await candidateLaunch.Content.ReadAsStringAsync());
             var candidateTicket = candidateLaunchBody.RootElement.GetProperty("embedUrl")
                 .GetString()!.Split("#ticket=", 2)[1];
             var candidateHost = new Uri(candidateLaunchBody.RootElement.GetProperty("contentOrigin").GetString()!).Host;
-            Assert.NotEqual(gameHost, candidateHost);
+            Assert.NotEqual(workHost, candidateHost);
             var candidateRedeem = await RedeemAsync(client, candidateHost, candidateTicket);
             Assert.Equal(HttpStatusCode.NoContent, candidateRedeem.StatusCode);
             var candidateCookie = candidateRedeem.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
             Assert.Equal(candidateHtml,
-                await (await GameGetAsync(client, candidateHost, candidateCookie)).Content.ReadAsStringAsync());
+                await (await WorkGetAsync(client, candidateHost, candidateCookie)).Content.ReadAsStringAsync());
 
             // A browser cookie jar must retain both launches. Previously the second
             // Set-Cookie silently replaced the normal play session on the same origin.
             var cookies = new CookieContainer();
             // Browsers trust *.localhost as they do HTTPS. This jar keeps a Secure cookie back unless the address says so.
-            var publicOrigin = new Uri("https://" + gameHost);
+            var publicOrigin = new Uri("https://" + workHost);
             var candidateOrigin = new Uri("https://" + candidateHost);
             cookies.SetCookies(publicOrigin, publicRedeem.Headers.GetValues("Set-Cookie").Single());
             cookies.SetCookies(candidateOrigin, candidateRedeem.Headers.GetValues("Set-Cookie").Single());
-            Assert.Equal(oldHtml, await (await GameGetAsync(client, gameHost,
+            Assert.Equal(oldHtml, await (await WorkGetAsync(client, workHost,
                 cookies.GetCookieHeader(publicOrigin))).Content.ReadAsStringAsync());
-            Assert.Equal(candidateHtml, await (await GameGetAsync(client, candidateHost,
+            Assert.Equal(candidateHtml, await (await WorkGetAsync(client, candidateHost,
                 cookies.GetCookieHeader(candidateOrigin))).Content.ReadAsStringAsync());
             Assert.Equal(HttpStatusCode.NotFound,
-                (await GameGetAsync(client, gameHost, candidateCookie)).StatusCode);
+                (await WorkGetAsync(client, workHost, candidateCookie)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound,
-                (await GameGetAsync(client, candidateHost, publicCookie)).StatusCode);
+                (await WorkGetAsync(client, candidateHost, publicCookie)).StatusCode);
 
-            var head = GameRequest(HttpMethod.Head, candidateHost, candidateCookie);
+            var head = WorkRequest(HttpMethod.Head, candidateHost, candidateCookie);
             var headResponse = await client.SendAsync(head);
             Assert.Equal(HttpStatusCode.OK, headResponse.StatusCode);
             Assert.Equal(Encoding.UTF8.GetByteCount(candidateHtml),
                 headResponse.Content.Headers.ContentLength);
-            var ranged = GameRequest(HttpMethod.Get, candidateHost, candidateCookie);
+            var ranged = WorkRequest(HttpMethod.Get, candidateHost, candidateCookie);
             ranged.Headers.Range = new RangeHeaderValue(0, 4);
             var rangedResponse = await client.SendAsync(ranged);
             Assert.Equal(HttpStatusCode.PartialContent, rangedResponse.StatusCode);
             Assert.Equal(candidateHtml[..5], await rangedResponse.Content.ReadAsStringAsync());
-            var invalidRange = GameRequest(HttpMethod.Get, candidateHost, candidateCookie);
+            var invalidRange = WorkRequest(HttpMethod.Get, candidateHost, candidateCookie);
             invalidRange.Headers.Range = new RangeHeaderValue(999, 1000);
             Assert.Equal(HttpStatusCode.RequestedRangeNotSatisfiable,
                 (await client.SendAsync(invalidRange)).StatusCode);
 
-            await factory.Services.DecideAsync("title", gameId, hidden: true);
+            await factory.Services.DecideAsync("title", workId, hidden: true);
             Assert.Equal(HttpStatusCode.NotFound,
-                (await GameGetAsync(client, candidateHost, candidateCookie)).StatusCode);
+                (await WorkGetAsync(client, candidateHost, candidateCookie)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound,
-                (await GameGetAsync(client, gameHost, publicCookie)).StatusCode);
+                (await WorkGetAsync(client, workHost, publicCookie)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound,
-                (await client.GetAsync($"/api/games/{gameId}")).StatusCode);
-            var hiddenGame = await db.Games.AsNoTracking().SingleAsync(g => g.Id == gameId);
-            Assert.NotNull(hiddenGame.HiddenAt);
-            Assert.True(hiddenGame.IsPublished);
-            var blocked = await client.PutAsJsonAsync(studioBase + "/publication", PublicationBody.For(hiddenGame));
+                (await client.GetAsync($"/api/works/{workId}")).StatusCode);
+            var hiddenWork = await db.Works.AsNoTracking().SingleAsync(g => g.Id == workId);
+            Assert.NotNull(hiddenWork.HiddenAt);
+            Assert.True(hiddenWork.IsPublished);
+            var blocked = await client.PutAsJsonAsync(studioBase + "/publication", PublicationBody.For(hiddenWork));
             Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
             Assert.Equal("title-hidden",
                 (await blocked.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
-            await factory.Services.DecideAsync("title", gameId, hidden: false);
+            await factory.Services.DecideAsync("title", workId, hidden: false);
 
-            // Shown again, the game is as its publisher left it, open sessions included.
+            // Shown again, the work is as its publisher left it, open sessions included.
             Assert.Equal(HttpStatusCode.OK,
-                (await GameGetAsync(client, gameHost, publicCookie)).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/games/{gameId}")).StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/games/{gameId}/launch", null)).StatusCode);
+                (await WorkGetAsync(client, workHost, publicCookie)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/works/{workId}")).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/works/{workId}/launch", null)).StatusCode);
         }
         finally
         {
             db.ChangeTracker.Clear();
-            await db.Games.Where(g => g.Id == gameId).ExecuteDeleteAsync();
+            await db.Works.Where(g => g.Id == workId).ExecuteDeleteAsync();
             Directory.Delete(scratch, recursive: true);
         }
     }
 
-    private static HttpRequestMessage GameRequest(HttpMethod method, string host, string cookie)
+    private static HttpRequestMessage WorkRequest(HttpMethod method, string host, string cookie)
     {
         var request = new HttpRequestMessage(method, "/index.html");
         request.Headers.Host = host;
@@ -243,8 +243,8 @@ public sealed class PublicReleaseWorkflowPostgresTests
         return request;
     }
 
-    private static Task<HttpResponseMessage> GameGetAsync(HttpClient client, string host,
-        string cookie) => client.SendAsync(GameRequest(HttpMethod.Get, host, cookie));
+    private static Task<HttpResponseMessage> WorkGetAsync(HttpClient client, string host,
+        string cookie) => client.SendAsync(WorkRequest(HttpMethod.Get, host, cookie));
 
     private static Task<HttpResponseMessage> RedeemAsync(HttpClient client, string host,
         string ticket)

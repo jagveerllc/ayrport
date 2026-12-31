@@ -34,18 +34,18 @@ public sealed class PurchasedTitlesPostgresTests
         var workspace = people.Accounts.Team("works", "creator");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Waves");
-        var linked = await PlayableGames.SeedAsync(db, workspace, GameAudience.Unlisted, title: "Tides",
+        var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Waves");
+        var linked = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Unlisted, title: "Tides",
             profile: new("read", ["poem"], [], [], []));
-        var mature = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Winter",
+        var mature = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Winter",
             rating: new("mature", "Bereavement"), profile: new("read", ["story"], [], [], []));
-        var closed = await PlayableGames.SeedAsync(db, workspace, GameAudience.Private, title: "Closed");
-        var offline = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, published: false, title: "Offline");
-        var hidden = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Hidden");
-        await db.Games.Where(g => g.Id == hidden).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
-        await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Free");
+        var closed = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Private, title: "Closed");
+        var offline = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, published: false, title: "Offline");
+        var hidden = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Hidden");
+        await db.Works.Where(g => g.Id == hidden).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
+        await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Free");
         var day = DateTimeOffset.UtcNow.AddDays(-10);
-        foreach (var id in new[] { closed, mature, offline, linked, hidden, game })
+        foreach (var id in new[] { closed, mature, offline, linked, hidden, work })
             people.Accounts.Purchases[(TitleBinding.Resource(id), "buyer")] = day = day.AddDays(1);
         using var guest = people.Anonymous();
         using var reader = people.As("reader");
@@ -59,7 +59,7 @@ public sealed class PurchasedTitlesPostgresTests
         Assert.Equal(("", "Bereavement"), (notice.GetProperty("description").GetString(), notice.GetProperty("contentNotes").GetString()));
         Assert.Empty(await TitlesAsync(buyer, "/api/bookmarks"));
 
-        foreach (var id in new[] { mature, linked, game })
+        foreach (var id in new[] { mature, linked, work })
             Assert.Equal(HttpStatusCode.NoContent, (await buyer.PutAsJsonAsync($"/api/bookmarks/{id}", new { })).StatusCode);
         foreach (var id in new[] { closed, offline, hidden })
             Assert.Equal(HttpStatusCode.NotFound, (await buyer.PutAsJsonAsync($"/api/bookmarks/{id}", new { })).StatusCode);
@@ -67,7 +67,7 @@ public sealed class PurchasedTitlesPostgresTests
         Assert.Equal(["Waves", "Tides", "Winter"], await TitlesAsync(buyer, "/api/purchases"));
 
         // A refund takes it from the one list, and what they saved stays.
-        people.Accounts.Purchases.TryRemove((TitleBinding.Resource(game), "buyer"), out _);
+        people.Accounts.Purchases.TryRemove((TitleBinding.Resource(work), "buyer"), out _);
         Assert.Equal(["Tides", "Winter"], await TitlesAsync(buyer, "/api/purchases"));
         Assert.Equal(["Waves", "Tides", "Winter"], await TitlesAsync(buyer, "/api/bookmarks"));
 
@@ -84,7 +84,7 @@ public sealed class PurchasedTitlesPostgresTests
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
         foreach (var (title, resource) in new[] { ("Waves", "pass"), ("Sand", "pass"), ("Wind", "other") })
-            sold[$"Commerce:Resources:{await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: title)}"] = resource;
+            sold[$"Commerce:Resources:{await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: title)}"] = resource;
         people.Accounts.Purchases[("pass", "buyer")] = people.Accounts.Purchases[("gone", "buyer")] = DateTimeOffset.UtcNow;
         using var buyer = people.As("buyer");
         Assert.Equivalent(new[] { "Waves", "Sand" }, await TitlesAsync(buyer, "/api/purchases"), strict: true);

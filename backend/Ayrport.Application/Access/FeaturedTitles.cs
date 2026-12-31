@@ -8,9 +8,9 @@ namespace Ayrport.Application.Access;
 /// <summary>The artifacts that operators chose for the first page.</summary>
 public interface IFeaturedTitles
 {
-    Task<bool> HasAsync(Guid gameId, CancellationToken ct = default);
+    Task<bool> HasAsync(Guid workId, CancellationToken ct = default);
 
-    Task SetAsync(Guid gameId, bool featured, CancellationToken ct = default);
+    Task SetAsync(Guid workId, bool featured, CancellationToken ct = default);
 }
 
 public enum FeatureOutcome
@@ -21,12 +21,12 @@ public enum FeatureOutcome
 }
 
 /// <summary>
-/// <c>PUT</c> (choose) or <c>DELETE</c> (take out) <c>/api/games/{gameId}/featured</c>, for operators; not found for
+/// <c>PUT</c> (choose) or <c>DELETE</c> (take out) <c>/api/works/{workId}/featured</c>, for operators; not found for
 /// anyone else. A choice stays when the title goes offline: the first page lists only what the catalog does.
 /// </summary>
-public sealed record FeatureTitleCommand(string? Subject, Guid GameId, bool Featured) : IRequest<FeatureOutcome>;
+public sealed record FeatureTitleCommand(string? Subject, Guid WorkId, bool Featured) : IRequest<FeatureOutcome>;
 
-public sealed class FeatureTitleCommandHandler(GameReadService access, IGameMediaRepository media,
+public sealed class FeatureTitleCommandHandler(WorkReadService access, IWorkMediaRepository media,
     IFeaturedTitles titles, OperatorOptions operators, AdministrationOptions administration)
     : IRequestHandler<FeatureTitleCommand, FeatureOutcome>
 {
@@ -35,16 +35,16 @@ public sealed class FeatureTitleCommandHandler(GameReadService access, IGameMedi
         if (administration.Enabled || !operators.IsOperator(request.Subject)) return FeatureOutcome.NotFound;
         if (request.Featured)
         {
-            var read = await access.ReadNoticeAsync(request.GameId, request.Subject, cancellationToken);
-            if (read.Game is not { } game) return FeatureOutcome.NotFound;
-            if (game.Access is not { Audience: GameAudience.Public, IsHidden: false } || game.Rating.IsMature ||
-                !await HasPictureAsync(request.GameId, cancellationToken))
+            var read = await access.ReadNoticeAsync(request.WorkId, request.Subject, cancellationToken);
+            if (read.Work is not { } work) return FeatureOutcome.NotFound;
+            if (work.Access is not { Audience: WorkAudience.Public, IsHidden: false } || work.Rating.IsMature ||
+                !await HasPictureAsync(request.WorkId, cancellationToken))
                 return FeatureOutcome.NotFeaturable;
         }
-        await titles.SetAsync(request.GameId, request.Featured, cancellationToken);
+        await titles.SetAsync(request.WorkId, request.Featured, cancellationToken);
         return FeatureOutcome.Done;
     }
 
-    private async Task<bool> HasPictureAsync(Guid gameId, CancellationToken ct) =>
-        SelectionEligibility.HasPicture((await media.ListLiveAsync([gameId], ct))[gameId]);
+    private async Task<bool> HasPictureAsync(Guid workId, CancellationToken ct) =>
+        SelectionEligibility.HasPicture((await media.ListLiveAsync([workId], ct))[workId]);
 }

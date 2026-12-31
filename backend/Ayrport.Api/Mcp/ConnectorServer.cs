@@ -51,7 +51,7 @@ internal static class ConnectorServer
         services.AddHttpContextAccessor();
         services.AddServerInfo("Ayrport", instance).AddMcpServer()
             .WithHttpTransport(o => o.SessionMode = HttpServerSessionMode.Stateless)
-            .WithTools<ConnectorTools>().WithResources<GamesResource>().WithRequestFilters(filters =>
+            .WithTools<ConnectorTools>().WithResources<WorksResource>().WithRequestFilters(filters =>
             {
                 filters.AddListToolsFilter(next => async (context, ct) =>
                 {

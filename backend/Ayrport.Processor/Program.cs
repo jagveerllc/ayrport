@@ -2,14 +2,14 @@ using Ayrport.Domain.Media;
 using Ayrport.Processor;
 using Ayrport.Application.Publishing;
 
-if (!GamePackageManifest.Compatible(Environment.GetEnvironmentVariable("ArtifactProtocol__Version")))
+if (!WorkPackageManifest.Compatible(Environment.GetEnvironmentVariable("ArtifactProtocol__Version")))
 {
     Console.Error.WriteLine("ArtifactProtocol:Version must match the installed release schema.");
     return 1;
 }
 if (args is ["--artifact-protocol"])
 {
-    Console.WriteLine(GamePackageManifest.ArtifactSchemaVersion);
+    Console.WriteLine(WorkPackageManifest.ArtifactSchemaVersion);
     return 0;
 }
 
@@ -58,7 +58,7 @@ if (args.Length != 2)
 try
 {
     // A refused package is a normal result: its rejection is in the output.
-    await GamePackageProcessor.ProcessOrRejectAsync(args[0], args[1]);
+    await WorkPackageProcessor.ProcessOrRejectAsync(args[0], args[1]);
     return 0;
 }
 catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)

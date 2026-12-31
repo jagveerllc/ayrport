@@ -6,7 +6,7 @@ namespace Ayrport.Infrastructure.Database;
 public sealed class RemixGrant
 {
     public Guid Id { get; init; }
-    public Guid SourceGameId { get; init; }
+    public Guid SourceWorkId { get; init; }
     public Guid ReleaseId { get; init; }
     public required string WorkspaceId { get; init; }
     public required string Grantor { get; set; }
@@ -33,23 +33,23 @@ public sealed class RemixGrant
             b.Property(g => g.Grantor).HasMaxLength(256);
             b.Property(g => g.Credit).HasMaxLength(120);
             b.Property(g => g.Digest).HasMaxLength(64);
-            b.HasOne<GameRecord>().WithMany().HasForeignKey(g => g.SourceGameId).OnDelete(DeleteBehavior.Cascade);
-            b.HasIndex(g => g.SourceGameId).IsUnique().HasFilter("\"WithdrawnAt\" IS NULL");
+            b.HasOne<WorkRecord>().WithMany().HasForeignKey(g => g.SourceWorkId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(g => g.SourceWorkId).IsUnique().HasFilter("\"WithdrawnAt\" IS NULL");
             b.HasIndex(g => g.CreatedAt).HasFilter("\"WithdrawnAt\" IS NULL");
         });
         model.Entity<RemixCopy>(b =>
         {
             b.ToTable("RemixCopies");
-            b.HasKey(c => c.GameId);
-            b.Property(c => c.GameId).ValueGeneratedNever();
+            b.HasKey(c => c.WorkId);
+            b.Property(c => c.WorkId).ValueGeneratedNever();
             b.Property(c => c.WorkspaceId).HasMaxLength(64);
             b.Property(c => c.Recipient).HasMaxLength(256);
             b.Property(c => c.Grantor).HasMaxLength(256);
             b.Property(c => c.Credit).HasMaxLength(120);
             b.Property(c => c.Digest).HasMaxLength(64);
-            b.HasOne<GameRecord>().WithMany().HasForeignKey(c => c.GameId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<WorkRecord>().WithMany().HasForeignKey(c => c.WorkId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(c => new { c.Recipient, c.RequestId }).IsUnique();
-            b.HasIndex(c => new { c.SourceGameId, c.ReleaseId });
+            b.HasIndex(c => new { c.SourceWorkId, c.ReleaseId });
         });
     }
 }
@@ -57,13 +57,13 @@ public sealed class RemixGrant
 /// <summary>The accepted grant belongs to the new title. Its credit and restrictions outlive the source and offer.</summary>
 public sealed class RemixCopy
 {
-    public Guid GameId { get; init; }
+    public Guid WorkId { get; init; }
     public required string WorkspaceId { get; init; }
     public required string Recipient { get; init; }
     public Guid RequestId { get; init; }
     public Guid GrantId { get; init; }
     public required string Grantor { get; init; }
-    public Guid SourceGameId { get; init; }
+    public Guid SourceWorkId { get; init; }
     public Guid ReleaseId { get; init; }
     public required string Credit { get; init; }
     public required string Digest { get; init; }

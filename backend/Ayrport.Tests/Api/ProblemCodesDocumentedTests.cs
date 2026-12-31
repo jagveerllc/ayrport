@@ -4,7 +4,7 @@ namespace Ayrport.Tests.Api;
 
 /// <summary>
 /// Every stable code the server answers is documented (docs/workspaces.md "Problems", or the page of its area:
-/// media.md, publishing.md, contracts.md, game-services.md), so clients can branch on it.
+/// media.md, publishing.md, contracts.md, work-services.md), so clients can branch on it.
 /// </summary>
 public sealed partial class ProblemCodesDocumentedTests
 {

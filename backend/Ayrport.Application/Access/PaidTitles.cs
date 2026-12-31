@@ -31,7 +31,7 @@ public static class PaidTitles
     /// <summary>The titles of a list that this person would have to buy, with what each costs.</summary>
     public static async Task<IReadOnlyDictionary<Guid, PartForSale>> UnboughtAsync(this Purchases? purchases,
         IEnumerable<Guid> titles, string? subject, CancellationToken ct, CreatorMarket? market = null, bool maySell = true,
-        GameReadService? access = null)
+        WorkReadService? access = null)
     {
         var found = new Dictionary<Guid, PartForSale>();
         var ids = titles.Distinct().ToArray();

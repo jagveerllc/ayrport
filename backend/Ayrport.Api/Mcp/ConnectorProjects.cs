@@ -36,12 +36,12 @@ public sealed partial class ConnectorTools
         if (requestId == Guid.Empty) throw new McpException("Use a unique requestId.");
         var initial = Source(project);
         Count(grant);
-        var made = await sender.Send(new CreateGameCommand(grant.Subject, grant.WorkspaceId, null, title, "",
+        var made = await sender.Send(new CreateWorkCommand(grant.Subject, grant.WorkspaceId, null, title, "",
             RequestId: requestId, InitialDraft: initial), ct);
-        if (made.Game is not { } game)
+        if (made.Work is not { } work)
             throw new McpException(made.Decision == DraftCreationDecision.CreateConflict
                 ? "This requestId belongs to a different request." : "The workspace cannot accept this project.");
-        return Result(new { titleId = game.Id, url = StudioUrl(grant, game.Id) + "/edit" });
+        return Result(new { titleId = work.Id, url = StudioUrl(grant, work.Id) + "/edit" });
     });
 
     [McpServerTool(Name = "ayrport_read_project", Title = "Read a private Studio project", ReadOnly = true, Destructive = false, OpenWorld = false)]

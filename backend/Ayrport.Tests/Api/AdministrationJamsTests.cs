@@ -81,8 +81,8 @@ public sealed partial class AdministrationEndpointsTests
         Assert.Equal("Little lantern", (await client.GetFromJsonAsync<JamPageView>(path))!.Jam.Theme);
         var workspace = people.Accounts.Team("works", "editor");
         people.Accounts.Publish(workspace);
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
-        var entry = path + "/entries/" + game;
+        var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
+        var entry = path + "/entries/" + work;
         Assert.Equal(HttpStatusCode.NoContent, (await maker.PutAsync(entry, null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await legacy.DeleteAsync(entry)).StatusCode);
         var previous = Assert.Single(await Page("jam-entries"));
@@ -90,13 +90,13 @@ public sealed partial class AdministrationEndpointsTests
         Assert.Equal(HttpStatusCode.NoContent, (await maker.PutAsync(entry, null)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await Change(previous, "remove")).StatusCode);
         var current = Assert.Single(await Page("jam-entries"));
-        Assert.Equal(game.ToString("D"), current.Values["game"]);
+        Assert.Equal(work.ToString("D"), current.Values["work"]);
         Assert.Equal(HttpStatusCode.OK, (await Change(current, "remove")).StatusCode);
         Assert.Empty(await Page("jam-entries"));
         var open = Assert.Single(await Page());
         Assert.Equal(HttpStatusCode.BadRequest, (await Change(open, "delete", reason: " ")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Change(open, "delete")).StatusCode);
         Assert.False(await db.Jams.AnyAsync());
-        Assert.True(await db.Games.AnyAsync(g => g.Id == game));
+        Assert.True(await db.Works.AnyAsync(g => g.Id == work));
     }
 }

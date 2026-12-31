@@ -21,9 +21,9 @@ import {
   formatLabel,
   formatScore,
   orderLabel,
-} from '@/features/games/score-format';
+} from '@/features/works/score-format';
 
-/** `GET /api/workspaces/{id}/games/{gameId}/boards`: a board's settings and players, for the game's editors. */
+/** `GET /api/workspaces/{id}/works/{workId}/boards`: a board's settings and players, for the work's editors. */
 export interface StudioBoard {
   board: string;
   title: string | null;
@@ -47,12 +47,12 @@ interface BoardForm {
   savedOrder: BoardOrder;
 }
 
-/** Boards per game, made here or by the first score on them in a preview. */
+/** Boards per work, made here or by the first score on them in a preview. */
 export const MAX_BOARDS = 32;
 export const MAX_BOARD_TITLE = 40;
 const BOARD_KEY = /^[A-Za-z0-9_-]{1,32}$/;
 
-/** A board's key made readable ("best_time" reads "Best time"), as the game page names a board without a title. */
+/** A board's key made readable ("best_time" reads "Best time"), as the work page names a board without a title. */
 export function readableKey(board: string): string {
   const words = board.replace(/[_-]+/g, ' ').trim();
   return words ? words[0].toUpperCase() + words.slice(1) : board;
@@ -64,8 +64,8 @@ function sample(format: BoardFormat, decimals: number): string {
 }
 
 /**
- * The game's scoreboards in the studio: each board's title, order (higher or lower wins) and format (points, a time
- * in milliseconds, or a decimal), with its players. Editors set a board up before the game first scores on it, change
+ * The work's scoreboards in the studio: each board's title, order (higher or lower wins) and format (points, a time
+ * in milliseconds, or a decimal), with its players. Editors set a board up before the work first scores on it, change
  * how it reads, or delete it with its scores. Hidden when the caller can't see them.
  */
 @Component({
@@ -261,7 +261,7 @@ function sample(format: BoardFormat, decimals: number): string {
 export class StudioBoardsComponent {
   private readonly http = inject(HttpClient);
   readonly workspaceId = input.required<string>();
-  readonly gameId = input.required<string>();
+  readonly workId = input.required<string>();
   /** Whether the caller may change them (an editor of a workspace that may publish). */
   readonly canEdit = input(true);
   readonly saved = output<void>();
@@ -305,7 +305,7 @@ export class StudioBoardsComponent {
   }
 
   private url(): string {
-    return `/api/workspaces/${encodeURIComponent(this.workspaceId())}/games/${encodeURIComponent(this.gameId())}/boards`;
+    return `/api/workspaces/${encodeURIComponent(this.workspaceId())}/works/${encodeURIComponent(this.workId())}/boards`;
   }
 
   protected async load(url = this.url()): Promise<void> {

@@ -27,9 +27,9 @@ import { MAX_RELEASE_VERSION } from './studio-release-details';
 
 export type UploadStatus = 'Pending' | 'Processing' | 'Ready' | 'Failed';
 
-export interface GameUpload {
+export interface WorkUpload {
   id: string;
-  gameId: string;
+  workId: string;
   status: UploadStatus;
   archiveBytes: number;
   releaseId: string | null;
@@ -40,7 +40,7 @@ export interface GameUpload {
 
 /**
  * The studio's browser build card: choose a ZIP, upload it, follow its processing, and show why it was refused.
- * A validated upload is announced through `validated`; the page rereads the game
+ * A validated upload is announced through `validated`; the page rereads the work
  * and its releases. An upload still processing when the page closes is picked up again from session storage.
  */
 @Component({
@@ -68,12 +68,12 @@ export interface GameUpload {
       @if (!available()) {
         <p class="mt-5 text-sm text-fg-2">This Ayrport takes no uploads right now.</p>
       } @else {
-        <label for="game-zip" class="mt-6 block text-sm font-medium text-fg"
+        <label for="work-zip" class="mt-6 block text-sm font-medium text-fg"
           >Web artifact ZIP</label
         >
         <input
           #zip
-          id="game-zip"
+          id="work-zip"
           type="file"
           accept=".zip,application/zip"
           (change)="chooseFile($event)"
@@ -153,7 +153,7 @@ export interface GameUpload {
   `,
 })
 export class StudioBuildUploadComponent implements OnInit, OnDestroy {
-  /** The game's studio route, `/api/workspaces/{workspaceId}/games/{gameId}`. */
+  /** The work's studio route, `/api/workspaces/{workspaceId}/works/{workId}`. */
   readonly base = input.required<string>();
   /** The session storage key of an upload still being processed, to pick it up again. */
   readonly resumeKey = input.required<string>();
@@ -162,7 +162,7 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
   /** Storage and processing can take uploads (the `publishing` feature). */
   readonly available = input(true);
   /** An upload was validated: its release exists (and may be active). */
-  readonly validated = output<GameUpload>();
+  readonly validated = output<WorkUpload>();
 
   private readonly http = inject(HttpClient);
   private readonly uploads = inject(UPLOAD_HTTP);
@@ -183,7 +183,7 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
   protected readonly uploading = signal(false);
   protected readonly uploadProgress = signal(0);
   protected readonly processing = signal(false);
-  protected readonly upload = signal<GameUpload | null>(null);
+  protected readonly upload = signal<WorkUpload | null>(null);
   protected readonly error = signal('');
   protected readonly guideUrl = computed(() => packageGuideUrl(this.docs));
   /** Why the last upload was refused, with the guide's section about it. */
@@ -242,7 +242,7 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
       if (!file || this.destroyed) return;
       const response = await firstValueFrom(
         this.uploads
-          .post<GameUpload>(this.uploadUrl(), file, {
+          .post<WorkUpload>(this.uploadUrl(), file, {
             ...inlineErrors(),
             headers: { 'Content-Type': 'application/zip', 'Ayrport-Release-Schema': '3' },
             observe: 'events',
@@ -254,7 +254,7 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
                 this.uploadProgress.set(Math.round((100 * event.loaded) / event.total));
             }),
             filter(
-              (event): event is HttpResponse<GameUpload> => event.type === HttpEventType.Response
+              (event): event is HttpResponse<WorkUpload> => event.type === HttpEventType.Response
             ),
             takeUntilDestroyed(this.destroyRef)
           )
@@ -295,7 +295,7 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
       const checked = await poll(
         () =>
           firstValueFrom(
-            this.http.get<GameUpload>(
+            this.http.get<WorkUpload>(
               `${this.base()}/uploads/${encodeURIComponent(uploadId)}`,
               inlineErrors()
             )

@@ -5,9 +5,9 @@ using Ayrport.Domain.Access;
 
 namespace Ayrport.Infrastructure.Database;
 
-public sealed class GameRecord : IEditableGame
+public sealed class WorkRecord : IEditableWork
 {
-    // StudioGameStore reads these from the grant records. Never write them back with listing changes.
+    // StudioWorkStore reads these from the grant records. Never write them back with listing changes.
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
     public string? RemixCredit { get; internal set; }
     [System.ComponentModel.DataAnnotations.Schema.NotMapped]
@@ -34,7 +34,7 @@ public sealed class GameRecord : IEditableGame
     public required string Slug { get; set; }
     public required string Title { get; set; }
     public required string Description { get; set; }
-    public GameAudience Audience { get; set; } = GameAudience.Private;
+    public WorkAudience Audience { get; set; } = WorkAudience.Private;
     public bool IsPublished { get; set; }
     public Guid? ActiveReleaseId { get; set; }
 
@@ -65,14 +65,14 @@ public sealed class GameRecord : IEditableGame
     public string[] InputDevices { get; set; } = [];
     public string[] Tags { get; set; } = [];
     public bool MobileFriendly { get; set; }
-    public string DisplayMode { get; set; } = GameDisplayModes.Wide;
+    public string DisplayMode { get; set; } = WorkDisplayModes.Wide;
     public DateTimeOffset? FirstPublishedAt { get; set; }
 
     /// <summary>When its editor last published it; null once they take it offline.</summary>
     public DateTimeOffset? PublishedAt { get; set; }
 
     /// <summary>
-    /// What players see (<c>IGameLiveDetails</c>): the details of <see cref="LiveMetadataRevision"/>, copied from the
+    /// What players see (<c>IWorkLiveDetails</c>): the details of <see cref="LiveMetadataRevision"/>, copied from the
     /// current ones when they go live. Players, the catalog and its search read only these.
     /// </summary>
     public int LiveMetadataRevision { get; set; } = 1;
@@ -87,10 +87,10 @@ public sealed class GameRecord : IEditableGame
     public string LiveNames { get; set; } = "";
     public bool LiveMobileFriendly { get; set; }
 
-    /// <summary>Its achievements as the studio edits them (<c>GameAchievements</c>, JSON); null for none.</summary>
+    /// <summary>Its achievements as the studio edits them (<c>WorkAchievements</c>, JSON); null for none.</summary>
     public string? AchievementsJson { get; set; }
 
-    /// <summary>The achievements players get (<c>IGameLiveDetails</c>): copied from the edited ones when they go live.</summary>
+    /// <summary>The achievements players get (<c>IWorkLiveDetails</c>): copied from the edited ones when they go live.</summary>
     public string? LiveAchievementsJson { get; set; }
 
     /// <summary>Shows players its current details.</summary>
@@ -113,14 +113,14 @@ public sealed class GameRecord : IEditableGame
     }
 
     /// <summary>
-    /// When it was taken down for good (<see cref="GameTakedown"/>): its publisher deleted it, or Accounts deleted its
+    /// When it was taken down for good (<see cref="WorkTakedown"/>): its publisher deleted it, or Accounts deleted its
     /// workspace. It is never served, edited or shared again, and what its publisher made is erased. The row stays for
     /// what belongs to players: their saves show its title.
     /// </summary>
     public DateTimeOffset? RetiredAt { get; set; }
 }
 
-public sealed class GameReleaseRecord : IEditableRelease
+public sealed class WorkReleaseRecord : IEditableRelease
 {
     public void Invalidate()
     {
@@ -132,7 +132,7 @@ public sealed class GameReleaseRecord : IEditableRelease
     public string? ArtifactJson { get; set; }
 
     public Guid Id { get; set; }
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
     public required string Sha256 { get; set; }
     public required string StorageKey { get; set; }
     public bool IsValidated { get; set; }
@@ -163,15 +163,15 @@ public sealed class ReleaseFileRecord
     public long? BrotliBytes { get; set; }
 }
 
-public enum GameUploadStatus { Pending, Processing, Ready, Failed }
+public enum WorkUploadStatus { Pending, Processing, Ready, Failed }
 
-public sealed class GameUploadRecord
+public sealed class WorkUploadRecord
 {
     public Guid Id { get; set; }
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
     public required string WorkspaceId { get; set; }
     public required string CreatedBySubject { get; set; }
-    public GameUploadStatus Status { get; set; }
+    public WorkUploadStatus Status { get; set; }
     public long ArchiveBytes { get; set; }
     public required string ArchiveSha256 { get; set; }
     public required string ArchivePath { get; set; }
@@ -202,14 +202,14 @@ public sealed class GameUploadRecord
     public bool ReleaseCopiesPending { get; set; }
 }
 
-public sealed class GamePlayGrantRecord
+public sealed class WorkPlayGrantRecord
 {
     /// <summary>
     /// The share's opaque id, which editors revoke it by. The person's subject is never shown for a share made by
     /// email, so an editor can't learn who an address belongs to.
     /// </summary>
     public Guid Id { get; set; }
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
     public required string Subject { get; set; }
     /// <summary>Email verified when the grant was created; a display label, never an access key.</summary>
     public required string Email { get; set; }
@@ -217,13 +217,13 @@ public sealed class GamePlayGrantRecord
 }
 
 /// <summary>
-/// An invitation to play one game, sent as a link to an email address. Accepting it, signed in with that verified
-/// address, creates the person's <see cref="GamePlayGrantRecord"/>. Only the SHA-256 of its token is stored.
+/// An invitation to play one work, sent as a link to an email address. Accepting it, signed in with that verified
+/// address, creates the person's <see cref="WorkPlayGrantRecord"/>. Only the SHA-256 of its token is stored.
 /// </summary>
-public sealed class GameShareInvitationRecord
+public sealed class WorkShareInvitationRecord
 {
     public Guid Id { get; set; }
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
     public required string Email { get; set; }
     public InvitationStatus Status { get; set; }
     public required string TokenHash { get; set; }
@@ -241,9 +241,9 @@ public sealed class GameShareInvitationRecord
     public string? RespondedBySubject { get; set; }
 }
 
-public sealed class GameSaveRecord
+public sealed class WorkSaveRecord
 {
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
     public required string Subject { get; set; }
     public required string Slot { get; set; }
     public required string DataJson { get; set; }
@@ -251,9 +251,9 @@ public sealed class GameSaveRecord
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-public sealed class GameSaveMutationRecord
+public sealed class WorkSaveMutationRecord
 {
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
     public required string Subject { get; set; }
     public required string RequestKey { get; set; }
     public required string Slot { get; set; }
@@ -264,13 +264,13 @@ public sealed class GameSaveMutationRecord
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-public sealed class GameLaunchRecord
+public sealed class WorkLaunchRecord
 {
     public string? ApprovedNotice { get; set; }
     public Guid? ContinueRevisionId { get; set; }
 
     public Guid Id { get; set; }
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
     public Guid ReleaseId { get; set; }
     public string? Subject { get; set; }
     public bool Preview { get; set; }
@@ -281,6 +281,6 @@ public sealed class GameLaunchRecord
     public DateTimeOffset? SessionExpiresAt { get; set; }
     public DateTimeOffset? RedeemedAt { get; set; }
 
-    /// <summary>Set after serving the complete entry document. Needed for an in-game challenge win.</summary>
+    /// <summary>Set after serving the complete entry document. Needed for an in-work challenge win.</summary>
     public DateTimeOffset? ServedAt { get; set; }
 }

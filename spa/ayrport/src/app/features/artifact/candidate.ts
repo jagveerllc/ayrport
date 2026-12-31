@@ -5,7 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { poll } from '@/shared/utils/poll';
 import { sha256 } from '@/shared/utils/sha256';
 import type { DraftAutosave, DraftSnapshot } from '../studio/draft-autosave';
-import type { GameUpload } from '../studio/studio-build-upload';
+import type { WorkUpload } from '../studio/studio-build-upload';
 import { type ArtifactProject, isProject } from './project';
 
 const manifest = 'ayrport-game.json';
@@ -199,7 +199,7 @@ export class ArtifactCandidate {
     this.saving.set(true);
     try {
       const submitted = await firstValueFrom(
-        this.http.post<GameUpload>(path, candidate.file, {
+        this.http.post<WorkUpload>(path, candidate.file, {
           ...inlineErrors(),
           headers: {
             'Content-Type': 'application/zip',
@@ -211,14 +211,14 @@ export class ArtifactCandidate {
           },
         })
       ).catch(onDraftConflict(this.draft, candidate.snapshot));
-      const done = (upload: GameUpload) => upload.status === 'Ready' || upload.status === 'Failed';
+      const done = (upload: WorkUpload) => upload.status === 'Ready' || upload.status === 'Failed';
       const active = () => this.staged === candidate && this.draft.isCurrent(candidate.snapshot);
       const result = done(submitted)
         ? submitted
         : await poll(
             () =>
               firstValueFrom(
-                this.http.get<GameUpload>(
+                this.http.get<WorkUpload>(
                   path + '/' + encodeURIComponent(submitted.id),
                   inlineErrors()
                 )

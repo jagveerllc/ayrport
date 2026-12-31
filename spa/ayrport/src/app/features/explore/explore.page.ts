@@ -22,8 +22,8 @@ import { Dialog, LinkSharing, ToastService, reducedMotion } from '@jagveerllc/pl
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { ReportButton, ReportDialogComponent } from '@jagveerllc/platform/accounts';
 import { DiscussionComponent } from '../discussion/discussion';
-import { ContentNoticeComponent } from '../games/content-notice';
-import { MediaSrcDirective, type MediaImage, thumbnail } from '../games/game-media';
+import { ContentNoticeComponent } from '../works/content-notice';
+import { MediaSrcDirective, type MediaImage, thumbnail } from '../works/work-media';
 import {
   cardId,
   cardsUrl,
@@ -31,25 +31,25 @@ import {
   type ExplorePageResult,
   isChallenge,
 } from './explore-card';
-import type { GameletState } from './card-frame';
+import type { PreviewState } from './card-frame';
 import { beatOf, cardLink, cardParams, challenge } from './challenge';
 import { DailyStreak, type DailyChallenge } from './daily-streak';
 import { ExploreWarmup, feedWarmCount, FIRST_PAGE } from './explore-warmup';
 import { FeedCaption } from './feed-caption';
 import { FeedChoice } from './feed-choice';
-import { formatCount } from '../games/game-card';
-import { GameletFrameComponent, GameletWin, GameletRound, GameletSound } from './gamelet-frame';
-import { canStartAhead, type Device, GameletLaunchService } from './gamelet-launch';
+import { formatCount } from '../works/work-view';
+import { PreviewFrameComponent, PreviewWin, PreviewRound, PreviewSound } from './preview-frame';
+import { canStartAhead, type Device, PreviewLaunchService } from './preview-launch';
 import { FeedSlide } from './feed-slide';
 import { RoundResult } from './round-result';
 import { SwipeDirective } from './swipe.directive';
 import { formatNumber } from '@jagveerllc/platform/i18n';
 import { SingleKeys } from '@jagveerllc/platform/palette';
 import { Preferences } from '@jagveerllc/platform/preferences';
-import { likesOf } from '../games/game-card';
+import { likesOf } from '../works/work-view';
 import { formatDuration } from '@/shared/utils/duration';
 
-// Retain the trail across random deck boundaries without retaining any game documents.
+// Retain the trail across random deck boundaries without retaining any work documents.
 const WINDOW = 256;
 /** How long a card is on screen before it counts as seen. */
 const SEEN_AFTER = 1000;
@@ -60,7 +60,7 @@ const SEEN_AFTER = 1000;
     RouterLink,
     ContentNoticeComponent,
     FeedCaption,
-    GameletFrameComponent,
+    PreviewFrameComponent,
     Icon,
     RoundResult,
     ReportButton,
@@ -108,9 +108,9 @@ export class ExplorePage implements OnDestroy {
   private readonly warmLimit = signal(feedWarmCount(this.device));
   private readonly updateLimit = () => this.warmLimit.set(feedWarmCount(this.device));
   private readonly hidden = signal(this.document.hidden);
-  private readonly pendingEnd = signal<GameletRound | null>(null);
+  private readonly pendingEnd = signal<PreviewRound | null>(null);
   /** How the round went on a card that stays: one that someone was challenged to, or the day's. */
-  protected readonly result = signal<GameletRound | null>(null);
+  protected readonly result = signal<PreviewRound | null>(null);
   protected readonly feedback = signal('');
   /** The card that was just won, for as long as its hint is shown on the next one. */
   protected readonly justWon = signal<ExploreCard | null>(null);
@@ -119,12 +119,12 @@ export class ExplorePage implements OnDestroy {
   private readonly streak = inject(DailyStreak);
   protected readonly swiped = signal(false);
   private hintTimer?: ReturnType<typeof setTimeout>;
-  private readonly frame = viewChild(GameletFrameComponent);
-  protected readonly status = signal<GameletState>('loading');
+  private readonly frame = viewChild(PreviewFrameComponent);
+  protected readonly status = signal<PreviewState>('loading');
   protected readonly paused = signal(false);
   private readonly soundOn = this.preferences.value(EXPLORE_SOUND);
   protected readonly muted = computed(() => !this.soundOn());
-  protected readonly sound = signal<GameletSound | null>(null);
+  protected readonly sound = signal<PreviewSound | null>(null);
   protected readonly blocked = computed(() => !this.muted() && this.sound() === 'blocked');
   protected readonly soundLabel = computed(() =>
     this.muted()
@@ -152,7 +152,7 @@ export class ExplorePage implements OnDestroy {
   private readonly slide = new FeedSlide(this.document, this.reducedMotion);
   private readonly deck = viewChild<ElementRef<HTMLElement>>('deck');
   private readonly surface = viewChild<ElementRef<HTMLElement>>('surface');
-  private readonly launches = inject(GameletLaunchService);
+  private readonly launches = inject(PreviewLaunchService);
   private readonly detector = inject(ChangeDetectorRef);
   protected readonly liking = signal<string | null>(null);
   protected readonly hint = computed(() => {
@@ -227,13 +227,13 @@ export class ExplorePage implements OnDestroy {
     });
     effect((cleanup) => {
       const owner = this.auth.userId();
-      const games = this.upcoming();
+      const works = this.upcoming();
       if (this.hidden()) this.launches.prepare([], owner);
-      // A phone can’t load two games at once.
-      if (!games.length || this.status() === 'loading') return;
+      // A phone can’t load two works at once.
+      if (!works.length || this.status() === 'loading') return;
       const start = canStartAhead(this.device, isChallenge(this.current() ?? {}));
       const surface = this.surface()?.nativeElement;
-      const timer = setTimeout(() => this.launches.prepare(games, owner, surface, start), 300);
+      const timer = setTimeout(() => this.launches.prepare(works, owner, surface, start), 300);
       cleanup(() => clearTimeout(timer));
     });
     this.device.connection?.addEventListener?.('change', this.updateLimit);
@@ -259,12 +259,12 @@ export class ExplorePage implements OnDestroy {
     void this.preferences.set(EXPLORE_SOUND, this.muted());
   }
 
-  protected audioState(sound: GameletSound): void {
+  protected audioState(sound: PreviewSound): void {
     this.sound.set(sound);
     this.audio.set(sound !== 'silent');
   }
 
-  protected finished(round: GameletRound): void {
+  protected finished(round: PreviewRound): void {
     const card = this.current();
     if (!card || this.slide.pending || this.status() !== 'completed') return;
     if (round.outcome === 'won') {
@@ -278,7 +278,7 @@ export class ExplorePage implements OnDestroy {
   protected stepFromFrame(step: 1 | -1): void {
     // Ignore duplicate events from a frame that's already being replaced.
     const before = this.current();
-    // A game that asks for the next one after its own ending doesn't take the result away.
+    // A work that asks for the next one after its own ending doesn't take the result away.
     const shown = this.status() === 'completed' && this.result();
     if (this.status() !== 'loading' && !this.pendingEnd() && !this.deferredAdvance && !shown)
       this.move(step);
@@ -375,11 +375,11 @@ export class ExplorePage implements OnDestroy {
         ),
         missing: $localize`There’s no challenge today. Showing more from Explore.`,
       };
-    const [gameId, id] = [query.get('game'), query.get('gamelet')];
-    if (!gameId || !id) return null;
+    const [workId, id] = [query.get('work'), query.get('preview')];
+    if (!workId || !id) return null;
     const beat = beatOf(query.get('beat'));
     return {
-      card: this.http.get<ExploreCard[]>(cardsUrl({ gameId }), inlineErrors()).pipe(
+      card: this.http.get<ExploreCard[]>(cardsUrl({ workId }), inlineErrors()).pipe(
         timeout(12000),
         map((rows) => {
           const card = rows.find((row) => cardId(row) === id);
@@ -456,9 +456,9 @@ export class ExplorePage implements OnDestroy {
     );
   }
 
-  private waitingOutcome?: GameletRound;
+  private waitingOutcome?: PreviewRound;
 
-  protected move(step: 1 | -1, round?: GameletRound): void {
+  protected move(step: 1 | -1, round?: PreviewRound): void {
     const deck = this.deck()?.nativeElement;
     if (!deck || this.slide.pending || this.discussing() || this.menuOpen() || !this.current())
       return;
@@ -488,7 +488,7 @@ export class ExplorePage implements OnDestroy {
     this.choice.markSeen(id).subscribe({ error: () => this.marked.delete(id) });
   }
 
-  private showCard(next: number, round?: GameletRound): void {
+  private showCard(next: number, round?: PreviewRound): void {
     const before = this.current();
     const told = this.frame()?.showedResult;
     this.pendingEnd.set(null);
@@ -622,11 +622,11 @@ export class ExplorePage implements OnDestroy {
     event.preventDefault();
   }
 
-  protected likeLabel({ liked, gameTitle, counts }: ExploreCard): string {
+  protected likeLabel({ liked, workTitle, counts }: ExploreCard): string {
     const likes = likesOf(counts.likes);
     return liked
-      ? $localize`Unlike ${gameTitle}:title:, ${likes}:likes:`
-      : $localize`Like ${gameTitle}:title:, ${likes}:likes:`;
+      ? $localize`Unlike ${workTitle}:title:, ${likes}:likes:`
+      : $localize`Like ${workTitle}:title:, ${likes}:likes:`;
   }
 
   protected commentsLabel({ counts }: ExploreCard): string {
@@ -651,8 +651,8 @@ export class ExplorePage implements OnDestroy {
       return;
     }
     if (this.liking()) return;
-    this.liking.set(card.gameId);
-    const url = '/api/games/' + encodeURIComponent(card.gameId) + '/like';
+    this.liking.set(card.workId);
+    const url = '/api/works/' + encodeURIComponent(card.workId) + '/like';
     type Result = { liked: boolean; likes: number };
     const request = card.liked
       ? this.http.delete<Result>(url, inlineErrors())
@@ -661,7 +661,7 @@ export class ExplorePage implements OnDestroy {
       request.pipe(timeout(12000)).subscribe({
         next: (saved) => {
           this.liking.set(null);
-          this.updateGame(card.gameId, { liked: saved.liked, likes: saved.likes });
+          this.updateWork(card.workId, { liked: saved.liked, likes: saved.likes });
         },
         error: () => {
           this.liking.set(null);
@@ -671,14 +671,14 @@ export class ExplorePage implements OnDestroy {
     );
   }
 
-  protected updateGame(
+  protected updateWork(
     id: string,
     patch: { liked?: boolean; likes?: number; comments?: number }
   ): void {
     const { liked, ...counts } = patch;
     this.cards.update((cards) =>
       cards.map((c) =>
-        c.gameId === id ? { ...c, counts: { ...c.counts, ...counts }, liked: liked ?? c.liked } : c
+        c.workId === id ? { ...c, counts: { ...c.counts, ...counts }, liked: liked ?? c.liked } : c
       )
     );
   }
@@ -689,7 +689,7 @@ export class ExplorePage implements OnDestroy {
     );
   }
 
-  protected won(win: GameletWin): void {
-    this.updateCard(win.gameletId, { completed: true });
+  protected won(win: PreviewWin): void {
+    this.updateCard(win.previewId, { completed: true });
   }
 }

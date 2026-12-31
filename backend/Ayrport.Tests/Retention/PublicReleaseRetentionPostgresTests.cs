@@ -17,15 +17,15 @@ public sealed class PublicReleaseRetentionPostgresTests
     public async Task A_public_build_activated_before_the_next_cleanup_is_safe_and_starts_the_old_builds_clock()
     {
         await using var api = await StartAsync(Settings());
-        var (game, first, second) = await NewPublicReleaseAsync(api);
+        var (work, first, second) = await NewPublicReleaseAsync(api);
         await api.PassAsync();
         api.Clock.Advance(Day * 8);
 
-        using var activate = await ActivateAsync(api, game, second);
+        using var activate = await ActivateAsync(api, work, second);
         Assert.Equal(HttpStatusCode.OK, activate.StatusCode);
         Assert.Equal(0, (await api.PassAsync()).InactiveReleases);
         Assert.True(Directory.Exists(api.ReleaseDirectory(second)));
-        Assert.Equal(api.Clock.GetUtcNow().AddDays(7), RemoveAt(await NoticeAsync(api, game), first));
+        Assert.Equal(api.Clock.GetUtcNow().AddDays(7), RemoveAt(await NoticeAsync(api, work), first));
         api.Clock.Advance(Day * 7);
         Assert.Equal(1, (await api.PassAsync()).InactiveReleases);
         Assert.False(Directory.Exists(api.ReleaseDirectory(first)));
@@ -36,31 +36,31 @@ public sealed class PublicReleaseRetentionPostgresTests
     public async Task An_unused_public_build_expires_as_advertised_and_cannot_replace_the_active_one()
     {
         await using var api = await StartAsync(Settings());
-        var (game, first, second) = await NewPublicReleaseAsync(api);
+        var (work, first, second) = await NewPublicReleaseAsync(api);
         await api.PassAsync();
         var expires = api.Clock.GetUtcNow().AddDays(7);
-        Assert.Equal(expires, RemoveAt(await NoticeAsync(api, game), second));
+        Assert.Equal(expires, RemoveAt(await NoticeAsync(api, work), second));
         api.Clock.Set(expires - TimeSpan.FromMinutes(1));
         Assert.Equal(0, (await api.PassAsync()).InactiveReleases);
         api.Clock.Set(expires);
         Assert.Equal(1, (await api.PassAsync()).InactiveReleases);
         Assert.False(Directory.Exists(api.ReleaseDirectory(second)));
-        using var activate = await ActivateAsync(api, game, second);
+        using var activate = await ActivateAsync(api, work, second);
         Assert.Equal(HttpStatusCode.NotFound, activate.StatusCode);
-        Assert.Equal(first, (await api.DbAsync(db => db.Games.SingleAsync(g => g.Id == game))).ActiveReleaseId);
+        Assert.Equal(first, (await api.DbAsync(db => db.Works.SingleAsync(g => g.Id == work))).ActiveReleaseId);
     }
 
     [PostgresFact]
     public async Task The_newest_build_of_a_title_without_an_active_one_stays()
     {
         await using var api = await StartAsync(Settings());
-        var (game, first) = await api.GameAsync();
-        await api.DbAsync(db => db.Games.Where(g => g.Id == game)
+        var (work, first) = await api.WorkAsync();
+        await api.DbAsync(db => db.Works.Where(g => g.Id == work)
             .ExecuteUpdateAsync(set => set.SetProperty(g => g.ActiveReleaseId, (Guid?)null).SetProperty(g => g.IsPublished, false)));
         api.Clock.Advance(Day);
-        var second = await api.ReleaseAsync(game);
+        var second = await api.ReleaseAsync(work);
         await api.PassAsync();
-        Assert.Equal([first], (await NoticeAsync(api, game)).GetProperty("releases").EnumerateArray()
+        Assert.Equal([first], (await NoticeAsync(api, work)).GetProperty("releases").EnumerateArray()
             .Select(release => release.GetProperty("releaseId").GetGuid()));
         api.Clock.Advance(Day * 30);
         Assert.Equal(1, (await api.PassAsync()).InactiveReleases);
@@ -71,21 +71,21 @@ public sealed class PublicReleaseRetentionPostgresTests
 
     private static Dictionary<string, string?> Settings() => new() { ["Retention:InactiveReleasesDays"] = "7" };
 
-    private static async Task<(Guid Game, Guid First, Guid Second)> NewPublicReleaseAsync(RetentionApi api)
+    private static async Task<(Guid Work, Guid First, Guid Second)> NewPublicReleaseAsync(RetentionApi api)
     {
-        var (game, first) = await api.GameAsync();
-        await api.DbAsync(db => db.Games.Where(g => g.Id == game)
-            .ExecuteUpdateAsync(set => set.SetProperty(g => g.Audience, GameAudience.Public)));
-        return (game, first, await api.ReleaseAsync(game));
+        var (work, first) = await api.WorkAsync();
+        await api.DbAsync(db => db.Works.Where(g => g.Id == work)
+            .ExecuteUpdateAsync(set => set.SetProperty(g => g.Audience, WorkAudience.Public)));
+        return (work, first, await api.ReleaseAsync(work));
     }
 
-    private static Task<HttpResponseMessage> ActivateAsync(RetentionApi api, Guid game, Guid release) =>
-        api.SendAsync(HttpMethod.Put, api.Studio(game) + "/active-release", Owner,
+    private static Task<HttpResponseMessage> ActivateAsync(RetentionApi api, Guid work, Guid release) =>
+        api.SendAsync(HttpMethod.Put, api.Studio(work) + "/active-release", Owner,
             JsonContent.Create(new { releaseId = release }));
 
-    private static async Task<JsonElement> NoticeAsync(RetentionApi api, Guid game)
+    private static async Task<JsonElement> NoticeAsync(RetentionApi api, Guid work)
     {
-        using var response = await api.GetAsync(api.Studio(game) + "/retention", Owner);
+        using var response = await api.GetAsync(api.Studio(work) + "/retention", Owner);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone();
     }

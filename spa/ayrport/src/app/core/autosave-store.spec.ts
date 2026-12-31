@@ -21,8 +21,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function store(owner: string | null = null, game = 'one', preview = false) {
-  return new AutosaveStore(window.indexedDB, game, owner, preview);
+function store(owner: string | null = null, work = 'one', preview = false) {
+  return new AutosaveStore(window.indexedDB, work, owner, preview);
 }
 
 let serial = 0;
@@ -232,7 +232,7 @@ describe('revision-guarded cloud recovery', () => {
     expect((await after.request('loadSave', slot)).result).toEqual(nextSave);
     expect(put).toHaveBeenCalledTimes(2);
     for (const [url, body, options] of put.mock.calls) {
-      expect(url).toBe('/api/games/one/saves/autosave');
+      expect(url).toBe('/api/works/one/saves/autosave');
       expect(body).toEqual({ data: next.data, requestKey: next.requestKey });
       expect(options.headers.get('If-Match')).toBe(next.expectedRevision);
       expect(options.keepalive).toBe(true);

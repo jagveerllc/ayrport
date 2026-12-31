@@ -190,7 +190,7 @@ public sealed class ImageHeaderInspectorTests
     [Fact]
     public void Refuses_more_than_the_byte_limit_before_reading_the_format()
     {
-        var bytes = new byte[GameMediaLimits.MaxBytes + 1];
+        var bytes = new byte[WorkMediaLimits.MaxBytes + 1];
 
         var error = Assert.Throws<MediaRejectedException>(() =>
             ImageHeaderInspector.Inspect(bytes, MediaProfile.Gallery));

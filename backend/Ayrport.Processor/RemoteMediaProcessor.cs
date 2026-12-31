@@ -6,7 +6,7 @@ using Ayrport.Domain.Media;
 namespace Ayrport.Processor;
 
 /// <summary>
-/// Processes one game image with one-object GCS capabilities, in the isolated Job: no workload identity, Kubernetes
+/// Processes one work image with one-object GCS capabilities, in the isolated Job: no workload identity, Kubernetes
 /// token, service credential or database access. The output is a flat TAR of what
 /// <see cref="MediaProcessor"/> wrote: the renditions and their inventory, or a rejection.
 /// </summary>
@@ -42,7 +42,7 @@ public static class RemoteMediaProcessor
                 long total = 0;
                 while (true)
                 {
-                    var remaining = GameMediaLimits.MaxBytes + 1 - total;
+                    var remaining = WorkMediaLimits.MaxBytes + 1 - total;
                     if (remaining <= 0) break;
                     var read = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), ct);
                     if (read == 0) break;

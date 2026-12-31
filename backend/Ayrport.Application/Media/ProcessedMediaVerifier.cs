@@ -84,8 +84,8 @@ public static class ProcessedMediaVerifier
                 throw new InvalidDataException($"The {spec.Name} rendition has the wrong size.");
             var path = Path.Combine(directory, FileName(spec.Name, svg));
             var length = new FileInfo(path).Length;
-            if (length != rendition.Bytes || length is < 20 or > GameMediaLimits.MaxRenditionBytes ||
-                vector && length > GameMediaLimits.MaxSvgBytes)
+            if (length != rendition.Bytes || length is < 20 or > WorkMediaLimits.MaxRenditionBytes ||
+                vector && length > WorkMediaLimits.MaxSvgBytes)
                 throw new InvalidDataException($"The {spec.Name} rendition has the wrong length.");
             var bytes = await File.ReadAllBytesAsync(path, ct);
             if (rendition.Sha256 is not { Length: 64 } digest ||

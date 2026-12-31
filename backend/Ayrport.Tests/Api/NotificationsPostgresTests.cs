@@ -27,12 +27,12 @@ public sealed class NotificationsPostgresTests
         using var viewer = people.As("viewer");
         using var player = people.As("player");
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Space Race");
+        var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Space Race");
         var (writer, maker) = ("@" + people.Accounts.Handle("player"), "@" + people.Accounts.Handle("owner"));
 
-        var comment = await CommentAsync(player, game, "The jump is late");
-        var spoiler = await CommentAsync(player, game, "The moon explodes", spoiler: true);
-        var reply = await CommentAsync(owner, game, "Fixed in the next build", comment);
+        var comment = await CommentAsync(player, work, "The jump is late");
+        var spoiler = await CommentAsync(player, work, "The moon explodes", spoiler: true);
+        var reply = await CommentAsync(owner, work, "Fixed in the next build", comment);
 
         // The owner's own reply isn't news to the owner, but it is to the other editor and to the player.
         Assert.Equal([spoiler, comment], (await ListAsync(owner)).Select(n => n.Id));
@@ -40,21 +40,21 @@ public sealed class NotificationsPostgresTests
         Assert.Empty(await ListAsync(viewer));
         var first = (await ListAsync(owner))[1];
         Assert.Equal(("comment", $"{writer} commented on Space Race", writer, "The jump is late"), (first.Kind, first.Text, first.By, first.Quote));
-        Assert.Equal(("works", $"/artifacts/{game}#comments"), (first.Place, first.Url));
+        Assert.Equal(("works", $"/artifacts/{work}#comments"), (first.Place, first.Url));
         Assert.Null((await ListAsync(owner))[0].Quote);
         var answer = Assert.Single(await ListAsync(player));
         Assert.Equal(("reply", $"{maker} replied to your comment on Space Race", maker), (answer.Kind, answer.Text, answer.By));
 
         // A reply to an editor's comment is one entry, as a reply.
-        var back = await CommentAsync(player, game, "Thanks!", reply);
+        var back = await CommentAsync(player, work, "Thanks!", reply);
         Assert.Equal([("reply", back), ("comment", spoiler), ("comment", comment)], (await ListAsync(owner)).Select(n => (n.Kind, n.Id)));
         Assert.Equal([back], (await ListAsync(owner, "?kind=reply")).Select(n => n.Id));
 
         // What is withdrawn, hidden or on a title that nobody can open any more is gone.
-        (await player.DeleteAsync($"/api/games/{game}/comments/{back}")).EnsureSuccessStatusCode();
+        (await player.DeleteAsync($"/api/works/{work}/comments/{back}")).EnsureSuccessStatusCode();
         await people.Host("owner").Services.DecideAsync("comment", spoiler, hidden: true);
         Assert.Equal([comment], (await ListAsync(owner)).Select(n => n.Id));
-        await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(s => s.SetProperty(g => g.Audience, GameAudience.Private));
+        await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(s => s.SetProperty(g => g.Audience, WorkAudience.Private));
         Assert.Empty(await ListAsync(owner));
         Assert.Empty(await ListAsync(player));
     }
@@ -69,29 +69,29 @@ public sealed class NotificationsPostgresTests
         using var member = people.As("member");
         using var player = people.As("player");
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Space Race");
+        var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Space Race");
         var now = DateTimeOffset.UtcNow;
-        var ready = Upload(game, workspace, "owner", now.AddMinutes(-3), null);
-        var refused = Upload(game, workspace, "owner", now.AddMinutes(-2), PackageRejections.MissingIndex);
-        db.GameUploads.AddRange(ready, refused, Upload(game, workspace, "owner", null, null));
+        var ready = Upload(work, workspace, "owner", now.AddMinutes(-3), null);
+        var refused = Upload(work, workspace, "owner", now.AddMinutes(-2), PackageRejections.MissingIndex);
+        db.WorkUploads.AddRange(ready, refused, Upload(work, workspace, "owner", null, null));
         await db.SaveChangesAsync();
 
         var uploads = await ListAsync(owner);
         Assert.Equal([refused.Id, ready.Id], uploads.Select(n => n.Id));
         Assert.Equal(("The new version of Space Race can't be used", PackageRejections.Explain(PackageRejections.MissingIndex)), (uploads[0].Text, uploads[0].Quote));
-        Assert.Equal(("The new version of Space Race is ready", $"/w/works/games/{game}"), (uploads[1].Text, uploads[1].Url));
+        Assert.Equal(("The new version of Space Race is ready", $"/w/works/works/{work}"), (uploads[1].Text, uploads[1].Url));
         Assert.Empty(await ListAsync(member));
 
-        var comment = await CommentAsync(player, game, "Rude words");
+        var comment = await CommentAsync(player, work, "Rude words");
         var decide = people.Host("owner").Services;
         await decide.DecideAsync("comment", comment, hidden: true);
         var hidden = Assert.Single(await ListAsync(player));
         Assert.Equal(("comment-hidden", "A moderator hid your comment on Space Race", "Rude words"), (hidden.Kind, hidden.Text, hidden.Quote));
 
-        await decide.DecideAsync("title", game, hidden: true);
+        await decide.DecideAsync("title", work, hidden: true);
         var held = Assert.Single(await ListAsync(member));
-        Assert.Equal(("title-hidden", "A moderator hid Space Race", $"/w/works/games/{game}"), (held.Kind, held.Text, held.Url));
-        await decide.DecideAsync("title", game, hidden: false);
+        Assert.Equal(("title-hidden", "A moderator hid Space Race", $"/w/works/works/{work}"), (held.Kind, held.Text, held.Url));
+        await decide.DecideAsync("title", work, hidden: false);
         Assert.Empty(await ListAsync(member));
     }
 
@@ -103,10 +103,10 @@ public sealed class NotificationsPostgresTests
         people.Accounts.Publish(workspace);
         using var owner = people.As("owner");
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
+        var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
         var start = DateTimeOffset.UtcNow.AddHours(-1);
-        var builds = Enumerable.Range(0, 35).Select(i => Upload(game, workspace, "owner", start.AddSeconds(i / 2), null)).ToList();
-        db.GameUploads.AddRange(builds);
+        var builds = Enumerable.Range(0, 35).Select(i => Upload(work, workspace, "owner", start.AddSeconds(i / 2), null)).ToList();
+        db.WorkUploads.AddRange(builds);
         await db.SaveChangesAsync();
 
         Assert.Equal(35, await CountAsync(owner));
@@ -132,11 +132,11 @@ public sealed class NotificationsPostgresTests
 
         // A title that is hidden a second time is news again.
         var decide = people.Host("owner").Services;
-        await decide.DecideAsync("title", game, hidden: true);
-        await PostAsync(owner, "read", new { ids = new[] { game } });
+        await decide.DecideAsync("title", work, hidden: true);
+        await PostAsync(owner, "read", new { ids = new[] { work } });
         Assert.Equal(0, await CountAsync(owner));
-        await decide.DecideAsync("title", game, hidden: false);
-        await decide.DecideAsync("title", game, hidden: true);
+        await decide.DecideAsync("title", work, hidden: false);
+        await decide.DecideAsync("title", work, hidden: true);
         Assert.Equal(1, await CountAsync(owner));
     }
 
@@ -153,14 +153,14 @@ public sealed class NotificationsPostgresTests
         using var viewer = people.As("viewer");
         using var leaver = people.As("leaver");
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Space Race");
+        var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Space Race");
         // The app asks for the count on every page, and so learns whose titles these are. "absent" never opened it.
         foreach (var person in new[] { owner, member, viewer, leaver, player }) await CountAsync(person);
         var start = DateTimeOffset.UtcNow;
 
-        var question = await CommentAsync(player, game, "How do I jump?");
-        var answer = await CommentAsync(owner, game, "Press space", question);
-        db.GameUploads.Add(Upload(game, workspace, "owner", DateTimeOffset.UtcNow, PackageRejections.MissingIndex));
+        var question = await CommentAsync(player, work, "How do I jump?");
+        var answer = await CommentAsync(owner, work, "Press space", question);
+        db.WorkUploads.Add(Upload(work, workspace, "owner", DateTimeOffset.UtcNow, PackageRejections.MissingIndex));
         await db.SaveChangesAsync();
         people.Accounts.Leave(workspace, "leaver");
         var end = DateTimeOffset.UtcNow;
@@ -193,9 +193,9 @@ public sealed class NotificationsPostgresTests
 
         // Someone who asks for a new invitation is waiting for an answer.
         var invitation = Guid.NewGuid();
-        db.GameShareInvitations.Add(new()
+        db.WorkShareInvitations.Add(new()
         {
-            Id = invitation, GameId = game, Email = "guest@example.com", Status = InvitationStatus.Pending,
+            Id = invitation, WorkId = work, Email = "guest@example.com", Status = InvitationStatus.Pending,
             TokenHash = new string('b', 64), InvitedBySubject = "owner", CreatedAt = start.AddDays(-9),
             ExpiresAt = start.AddDays(-2), AskedAt = start.AddTicks(10)
         });
@@ -219,16 +219,16 @@ public sealed class NotificationsPostgresTests
             (await person.PostAsJsonAsync("/api/notifications/read", new { ids = many })).StatusCode);
     }
 
-    private static GameUploadRecord Upload(Guid game, string workspace, string by, DateTimeOffset? finished, string? error) => new()
+    private static WorkUploadRecord Upload(Guid work, string workspace, string by, DateTimeOffset? finished, string? error) => new()
     {
-        Id = Guid.NewGuid(), GameId = game, WorkspaceId = workspace, CreatedBySubject = by, ErrorCode = error,
-        Status = finished is null ? GameUploadStatus.Processing : error is null ? GameUploadStatus.Ready : GameUploadStatus.Failed,
+        Id = Guid.NewGuid(), WorkId = work, WorkspaceId = workspace, CreatedBySubject = by, ErrorCode = error,
+        Status = finished is null ? WorkUploadStatus.Processing : error is null ? WorkUploadStatus.Ready : WorkUploadStatus.Failed,
         ArchiveSha256 = new string('a', 64), ArchivePath = "upload.zip", CreatedAt = DateTimeOffset.UtcNow, FinishedAt = finished
     };
 
-    private static async Task<Guid> CommentAsync(HttpClient client, Guid game, string text, Guid? replyTo = null, bool spoiler = false)
+    private static async Task<Guid> CommentAsync(HttpClient client, Guid work, string text, Guid? replyTo = null, bool spoiler = false)
     {
-        using var response = await client.PostAsJsonAsync($"/api/games/{game}/comments",
+        using var response = await client.PostAsJsonAsync($"/api/works/{work}/comments",
             new { text, replyToId = replyTo, spoiler, clientRequestId = Guid.NewGuid() });
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<Comment>())!.Id;

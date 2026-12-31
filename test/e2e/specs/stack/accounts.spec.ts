@@ -1,14 +1,14 @@
 // Accounts (docs/workspaces.md): the workspace list, roles and publishing rights come from it on every check, its feed of
-// lost rights takes games offline, and every failure fails closed: no publishing, no serving of a game whose right can't
+// lost rights takes works offline, and every failure fails closed: no publishing, no serving of a work whose right can't
 // be confirmed, and no membership assumed.
 import { expect, test } from '@playwright/test';
 import {
   accounts, deleteAccount, emailOf, personalWorkspace, requests, setDown, setPublishing, subjectOf, team, userToken,
 } from '../../lib/accounts.ts';
-import { Api, type StudioGame } from '../../lib/api.ts';
-import { gameFile, openSession } from '../../lib/delivery.ts';
+import { Api, type StudioWork } from '../../lib/api.ts';
+import { workFile, openSession } from '../../lib/delivery.ts';
 import { ACCOUNTS, APP, RUN } from '../../lib/env.ts';
-import { publishPublic, publishTo, readyGame } from '../../lib/games.ts';
+import { publishPublic, publishTo, readyWork } from '../../lib/works.ts';
 import { signIn } from '../../lib/session.ts';
 import { literal, pauseService, psql, resumeService } from '../../lib/stack.ts';
 
@@ -25,8 +25,8 @@ const player = newPerson('player');
 const anonymous = new Api();
 let personalId = '';
 let teamId = '';
-let publicGame: StudioGame;
-let teamGame: StudioGame;
+let publicWork: StudioWork;
+let teamWork: StudioWork;
 
 /** Status and problem code of a call. */
 const outcome = async (request: Promise<{ status: number; json: unknown }>) => {
@@ -69,96 +69,96 @@ test('the workspace list, roles and the studio come from Accounts', async ({ bro
 });
 
 test('with publishing granted, the publisher publishes; roles resolve live', async () => {
-  publicGame = await publishPublic(publisher, await readyGame(publisher, personalId, 'accounts-public'));
-  const session = await openSession(anonymous, publicGame.id);
-  expect((await gameFile(session.host, '/index.html', { cookie: session.cookie })).status).toBe(200);
-  expect((await anonymous.catalog()).map((g) => g.id)).toContain(publicGame.id);
+  publicWork = await publishPublic(publisher, await readyWork(publisher, personalId, 'accounts-public'));
+  const session = await openSession(anonymous, publicWork.id);
+  expect((await workFile(session.host, '/index.html', { cookie: session.cookie })).status).toBe(200);
+  expect((await anonymous.catalog()).map((g) => g.id)).toContain(publicWork.id);
 
-  teamGame = await readyGame(publisher, teamId, 'accounts-team');
-  expect((await member.updateGame(teamId, teamGame.id, { description: 'Edited by a Member.' })).description).toBe('Edited by a Member.');
-  expect(await outcome(viewer.call('PUT', `/workspaces/${teamId}/games/${teamGame.id}`, { title: 'x', description: 'x', audience: 'Team' }))).toEqual([
+  teamWork = await readyWork(publisher, teamId, 'accounts-team');
+  expect((await member.updateWork(teamId, teamWork.id, { description: 'Edited by a Member.' })).description).toBe('Edited by a Member.');
+  expect(await outcome(viewer.call('PUT', `/workspaces/${teamId}/works/${teamWork.id}`, { title: 'x', description: 'x', audience: 'Team' }))).toEqual([
     403,
     'publisher-role-required',
   ]);
-  expect((await stranger.call('GET', `/workspaces/${teamId}/games/${teamGame.id}`)).status).toBe(404);
+  expect((await stranger.call('GET', `/workspaces/${teamId}/works/${teamWork.id}`)).status).toBe(404);
 
-  teamGame = await publishTo(publisher, teamGame, 'Team');
+  teamWork = await publishTo(publisher, teamWork, 'Team');
   for (const [api, status] of [[member, 200], [viewer, 200], [stranger, 404], [anonymous, 404]] as const) {
-    expect((await api.details(teamGame.id)).status, api.name).toBe(status);
-    expect((await api.launch(teamGame.id)).status, api.name).toBe(status);
+    expect((await api.details(teamWork.id)).status, api.name).toBe(status);
+    expect((await api.launch(teamWork.id)).status, api.name).toBe(status);
   }
   // Membership is never cached: the Viewer leaves the Team, and the next request knows.
   const membership = `/workspaces/${teamId}/members/${viewer.username}`;
   await accounts('DELETE', membership);
-  expect((await viewer.details(teamGame.id)).status).toBe(404);
+  expect((await viewer.details(teamWork.id)).status).toBe(404);
   await accounts('PUT', membership, { role: 'viewer' });
-  expect((await viewer.details(teamGame.id)).status).toBe(200);
+  expect((await viewer.details(teamWork.id)).status).toBe(200);
 
   // People by email: an invitation link either way, so an editor can't tell whether an address has an account or
   // learn its subject, and nothing asks Accounts.
-  teamGame = await publishTo(publisher, teamGame, 'People');
-  const known = await publisher.inviteToPlay(teamId, teamGame.id, emailOf(friend).toUpperCase());
-  const unknown = await publisher.inviteToPlay(teamId, teamGame.id, 'nobody@example.test');
+  teamWork = await publishTo(publisher, teamWork, 'People');
+  const known = await publisher.inviteToPlay(teamId, teamWork.id, emailOf(friend).toUpperCase());
+  const unknown = await publisher.inviteToPlay(teamId, teamWork.id, 'nobody@example.test');
   expect([known.status, unknown.status]).toEqual([201, 201]);
   expect(Object.keys(known.json).sort()).toEqual(Object.keys(unknown.json).sort());
   expect(known.text).not.toContain(await subjectOf(friend.username!));
-  expect((await friend.details(teamGame.id)).status).toBe(404);
+  expect((await friend.details(teamWork.id)).status).toBe(404);
   expect((await friend.acceptShare(known.json.id, known.json.token)).status).toBe(200);
-  expect((await friend.details(teamGame.id)).status).toBe(200);
-  expect((await viewer.details(teamGame.id)).status).toBe(404);
+  expect((await friend.details(teamWork.id)).status).toBe(200);
+  expect((await viewer.details(teamWork.id)).status).toBe(404);
 });
 
 test('without the right to publish: no new games or uploads, and its games are not served', async () => {
-  const session = await openSession(anonymous, publicGame.id);
+  const session = await openSession(anonymous, publicWork.id);
   await setPublishing(personalId, false);
   expect((await publisher.workspaces()).find((w) => w.id === personalId)?.canPublish).toBe(false);
-  expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/games`, { slug: `accounts-late-${RUN}`, title: 'Late', description: '' }))).toEqual([
+  expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/works`, { slug: `accounts-late-${RUN}`, title: 'Late', description: '' }))).toEqual([
     402,
     'publishing-plan-required',
   ]);
-  expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/games/${publicGame.id}/uploads`, Buffer.from('PK'), { 'Ayrport-Release-Schema': '3' }))).toEqual([
+  expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/works/${publicWork.id}/uploads`, Buffer.from('PK'), { 'Ayrport-Release-Schema': '3' }))).toEqual([
     402,
     'publishing-plan-required',
   ]);
-  expect((await anonymous.details(publicGame.id)).status).toBe(404);
-  expect((await anonymous.launch(publicGame.id)).status).toBe(404);
-  expect((await anonymous.catalog()).map((g) => g.id)).not.toContain(publicGame.id);
-  expect((await gameFile(session.host, '/index.html', { cookie: session.cookie })).status).toBe(404);
+  expect((await anonymous.details(publicWork.id)).status).toBe(404);
+  expect((await anonymous.launch(publicWork.id)).status).toBe(404);
+  expect((await anonymous.catalog()).map((g) => g.id)).not.toContain(publicWork.id);
+  expect((await workFile(session.host, '/index.html', { cookie: session.cookie })).status).toBe(404);
 
-  // The loss also takes the game offline (the feed is read every 10 seconds). When the right is back, the game stays
+  // The loss also takes the work offline (the feed is read every 10 seconds). When the right is back, the work stays
   // offline until its publisher publishes it again.
-  await expect.poll(() => psql(`select "IsPublished" from "Games" where "Id" = ${literal(publicGame.id)}`), { timeout: 30_000 }).toBe('f');
+  await expect.poll(() => psql(`select "IsPublished" from "Works" where "Id" = ${literal(publicWork.id)}`), { timeout: 30_000 }).toBe('f');
   await setPublishing(personalId, true);
   expect((await publisher.workspaces()).find((w) => w.id === personalId)?.canPublish).toBe(true);
-  expect((await anonymous.details(publicGame.id)).status).toBe(404);
-  await publisher.setPublished(personalId, publicGame.id, true);
-  expect((await anonymous.details(publicGame.id)).status).toBe(200);
+  expect((await anonymous.details(publicWork.id)).status).toBe(404);
+  await publisher.setPublished(personalId, publicWork.id, true);
+  expect((await anonymous.details(publicWork.id)).status).toBe(200);
 });
 
 test('fail closed while Accounts answers 503: no publishing, no serving, no assumed membership', async () => {
-  const session = await openSession(anonymous, publicGame.id);
+  const session = await openSession(anonymous, publicWork.id);
   await setDown(true);
   try {
     expect(await outcome(publisher.call('GET', '/workspaces'))).toEqual(NOT_READY);
-    expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/games`, { slug: `accounts-down-${RUN}`, title: 'Down', description: '' }))).toEqual(NOT_READY);
-    expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/games/${publicGame.id}/uploads`, Buffer.from('PK'), { 'Ayrport-Release-Schema': '3' }))).toEqual(NOT_READY);
-    expect(await outcome(publisher.call('PUT', `/workspaces/${teamId}/games/${teamGame.id}/publication`, { published: false }))).toEqual(NOT_READY);
-    expect(await outcome(publisher.call('GET', `/workspaces/${teamId}/games/${teamGame.id}`))).toEqual(NOT_READY);
-    expect(await outcome(publisher.call('GET', `/workspaces/${teamId}/games`))).toEqual(NOT_READY);
-    // Serving: a public game is not served, to anyone, while its publisher's right can't be confirmed.
-    expect(await outcome(anonymous.details(publicGame.id))).toEqual(NOT_READY);
-    expect(await outcome(anonymous.launch(publicGame.id))).toEqual(NOT_READY);
-    expect(await outcome(anonymous.call('GET', '/games'))).toEqual(NOT_READY);
-    expect((await gameFile(session.host, '/index.html', { cookie: session.cookie })).status).toBe(503);
+    expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/works`, { slug: `accounts-down-${RUN}`, title: 'Down', description: '' }))).toEqual(NOT_READY);
+    expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/works/${publicWork.id}/uploads`, Buffer.from('PK'), { 'Ayrport-Release-Schema': '3' }))).toEqual(NOT_READY);
+    expect(await outcome(publisher.call('PUT', `/workspaces/${teamId}/works/${teamWork.id}/publication`, { published: false }))).toEqual(NOT_READY);
+    expect(await outcome(publisher.call('GET', `/workspaces/${teamId}/works/${teamWork.id}`))).toEqual(NOT_READY);
+    expect(await outcome(publisher.call('GET', `/workspaces/${teamId}/works`))).toEqual(NOT_READY);
+    // Serving: a public work is not served, to anyone, while its publisher's right can't be confirmed.
+    expect(await outcome(anonymous.details(publicWork.id))).toEqual(NOT_READY);
+    expect(await outcome(anonymous.launch(publicWork.id))).toEqual(NOT_READY);
+    expect(await outcome(anonymous.call('GET', '/works'))).toEqual(NOT_READY);
+    expect((await workFile(session.host, '/index.html', { cookie: session.cookie })).status).toBe(503);
     // Membership: nobody is assumed to be a member, or a named person.
-    expect(await outcome(member.details(teamGame.id))).toEqual(NOT_READY);
-    expect(await outcome(friend.details(teamGame.id))).toEqual(NOT_READY);
+    expect(await outcome(member.details(teamWork.id))).toEqual(NOT_READY);
+    expect(await outcome(friend.details(teamWork.id))).toEqual(NOT_READY);
     // What doesn't depend on Accounts still works, such as a person's own saves.
     expect((await player.call('GET', '/me/saves')).status).toBe(200);
   } finally {
     await setDown(false);
   }
-  expect((await anonymous.details(publicGame.id)).status).toBe(200);
+  expect((await anonymous.details(publicWork.id)).status).toBe(200);
 });
 
 test('sharing by email never looks an address up, and every question names the app', async () => {
@@ -178,17 +178,17 @@ test('fail closed while Accounts does not answer', async () => {
   try {
     const refused = await Promise.all([
       outcome(publisher.call('GET', '/workspaces')),
-      outcome(anonymous.details(publicGame.id)),
-      outcome(anonymous.launch(publicGame.id)),
-      outcome(viewer.details(teamGame.id)),
-      outcome(publisher.call('POST', `/workspaces/${teamId}/games`, { slug: `gone-${RUN}`, title: 'Gone', description: '' })),
+      outcome(anonymous.details(publicWork.id)),
+      outcome(anonymous.launch(publicWork.id)),
+      outcome(viewer.details(teamWork.id)),
+      outcome(publisher.call('POST', `/workspaces/${teamId}/works`, { slug: `gone-${RUN}`, title: 'Gone', description: '' })),
     ]);
     expect(refused).toEqual(refused.map(() => NOT_READY));
     expect((await player.call('GET', '/me/saves')).status).toBe(200);
   } finally {
     resumeService('accounts');
   }
-  expect((await anonymous.details(publicGame.id)).status).toBe(200);
+  expect((await anonymous.details(publicWork.id)).status).toBe(200);
 });
 
 test('an account that was deleted is refused at once, then erased', async () => {

@@ -12,14 +12,14 @@ namespace Ayrport.Api.Startup;
 
 /// <summary>Ayrport's own part of <c>GET /api/config</c>. Anyone can read it.</summary>
 /// <param name="Catalog">What people can do here with titles, and the labels that sort them.</param>
-/// <param name="GameLibraries">Addresses of public files that most games start with, such as their engine.</param>
-/// <param name="ProjectsEnabled">Whether editors may work with private game projects.</param>
+/// <param name="WorkLibraries">Addresses of public files that most works start with, such as their engine.</param>
+/// <param name="ProjectsEnabled">Whether editors may work with private work projects.</param>
 /// <param name="StudioMediaEnabled">Whether the workspace has private media tools.</param>
 /// <param name="RemixesEnabled">Allow new offers and copies. Existing credit survives disabling offers.</param>
 /// <param name="ArtifactStudioEnabled">Whether private projects can be built and played on this instance.</param>
 /// <param name="ManagedBuilds">An isolated build gateway is configured for Web and Godot recipes.</param>
 /// <param name="Ai">The AI models that people can choose. Null: nothing here uses AI.</param>
-public sealed record WebSettings(CatalogAccess Catalog, IReadOnlyList<string> GameLibraries, bool ProjectsEnabled, bool StudioMediaEnabled, bool RemixesEnabled = false,
+public sealed record WebSettings(CatalogAccess Catalog, IReadOnlyList<string> WorkLibraries, bool ProjectsEnabled, bool StudioMediaEnabled, bool RemixesEnabled = false,
     bool ArtifactStudioEnabled = false, bool ManagedBuilds = false, AiSettings? Ai = null)
 {
     public static WebSettings Read(IServiceProvider services)
@@ -33,7 +33,7 @@ public sealed record WebSettings(CatalogAccess Catalog, IReadOnlyList<string> Ga
         return new WebSettings(
             new CatalogAccess(readable, readable && instance.Enabled("discovery"), instance.Enabled("publishing") && uploads,
                 catalog.Labels.Types),
-            readable ? services.GetRequiredService<GameDeliverySettings>().LibrariesAhead : [],
+            readable ? services.GetRequiredService<WorkDeliverySettings>().LibrariesAhead : [],
             services.GetRequiredService<ProjectOptions>().Enabled,
             services.GetRequiredService<StudioMediaOptions>().Enabled,
             services.GetRequiredService<IOptionsMonitor<RemixOptions>>().CurrentValue.Enabled &&

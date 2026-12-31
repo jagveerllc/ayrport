@@ -20,12 +20,12 @@ internal static class ArtifactTests
     internal sealed record Start(Guid Revision, string ReleaseRevision);
     private const string HostPrefix = "t-";
 
-    internal static string CookieName(GameDeliverySettings delivery) =>
+    internal static string CookieName(WorkDeliverySettings delivery) =>
         delivery.Scheme == "https" ? "__Host-ayrport-test" : "ayrport-test";
 
     public static void Map(WebApplication app)
     {
-        var builds = app.MapGroup("/api/workspaces/{workspaceId}/games/{gameId:guid}/builds").RequireAuthorization();
+        var builds = app.MapGroup("/api/workspaces/{workspaceId}/works/{workId:guid}/builds").RequireAuthorization();
         builds.MapPost("/compile", ManagedBuild.CompileAsync).LimitLaunches();
         builds.MapPost("", BeginAsync).LimitLaunches();
         builds.MapDelete("/{id:guid}", CancelAsync).LimitDrafts();
@@ -39,16 +39,16 @@ internal static class ArtifactTests
         WebSettings.Read(services).ArtifactStudioEnabled &&
         services.GetRequiredService<FoundingCatalogOptions>().Allows(subject, workspaceId);
 
-    private static async Task<IResult> BeginAsync(string workspaceId, Guid gameId, Start body,
+    private static async Task<IResult> BeginAsync(string workspaceId, Guid workId, Start body,
         HttpContext http, DraftAccess access, IDraftStore drafts, AyrportDbContext db,
-        GameDeliverySettings settings, TimeProvider clock, CancellationToken ct)
+        WorkDeliverySettings settings, TimeProvider clock, CancellationToken ct)
     {
         http.Response.Headers.CacheControl = "private, no-store";
         if (http.User.AgentId() != null || http.User.IsKey() || http.User.Subject() is not { } subject ||
             !settings.Enabled || !Allowed(http.RequestServices, workspaceId, subject) ||
-            await access.OpenAsync(workspaceId, gameId, subject, ct) is not { IsHidden: false })
+            await access.OpenAsync(workspaceId, workId, subject, ct) is not { IsHidden: false })
             return ApiProblems.NotFound();
-        var snapshot = await drafts.FindAsync(gameId, ct);
+        var snapshot = await drafts.FindAsync(workId, ct);
         if (snapshot?.Draft is not { } draft || draft.Revision != body.Revision ||
             snapshot.ReleaseRevision.ToString(CultureInfo.InvariantCulture) != body.ReleaseRevision ||
             draft.ReleaseRevision != body.ReleaseRevision)
@@ -57,7 +57,7 @@ internal static class ArtifactTests
         var ticket = Secret();
         var run = new ArtifactTestRecord
         {
-            Id = Guid.NewGuid(), WorkspaceId = workspaceId, GameId = gameId, Subject = subject,
+            Id = Guid.NewGuid(), WorkspaceId = workspaceId, WorkId = workId, Subject = subject,
             Revision = body.Revision, ReleaseRevision = snapshot.ReleaseRevision, TicketHash = Digest(ticket),
             ExpiresAt = clock.GetUtcNow().AddMinutes(15)
         };
@@ -71,49 +71,49 @@ internal static class ArtifactTests
     {
         var files = ArtifactOutput.Files(draft.Content)
             .ToDictionary(entry => entry.Path, entry => entry.File, StringComparer.Ordinal);
-        if (GamePackageInspector.ReservedPath(files.Keys) != null ||
+        if (WorkPackageInspector.ReservedPath(files.Keys) != null ||
             files.Keys.Any(p => p.StartsWith("__", StringComparison.Ordinal))) return false;
         var content = ArtifactOutput.DefaultManifest;
-        if (files.TryGetValue(GamePackageManifest.FileName, out var declaration))
+        if (files.TryGetValue(WorkPackageManifest.FileName, out var declaration))
         {
             if (!declaration.TryGetProperty("text", out var text)) return false;
             content = text.GetString()!;
         }
-        else files.Add(GamePackageManifest.FileName, default);
+        else files.Add(WorkPackageManifest.FileName, default);
         try
         {
             using var manifest = new MemoryStream(Encoding.UTF8.GetBytes(content));
-            var declarations = GamePackageManifest.Parse(manifest, files.Keys);
+            var declarations = WorkPackageManifest.Parse(manifest, files.Keys);
             bool Nonempty(string path) =>
                 !files[path].TryGetProperty("text", out var entry) || entry.GetString() is { Length: > 0 };
-            return Nonempty(GamePackageManifest.EntryPoint) &&
+            return Nonempty(WorkPackageManifest.EntryPoint) &&
                 declarations.Samples.All(sample => Nonempty($"previews/{sample.Slug}/index.html"));
         }
         catch (PackageRejectedException) { return false; }
     }
 
-    private static async Task<IResult> CancelAsync(string workspaceId, Guid gameId, Guid id, HttpContext http,
+    private static async Task<IResult> CancelAsync(string workspaceId, Guid workId, Guid id, HttpContext http,
         AyrportDbContext db, CancellationToken ct)
     {
         if (http.User.AgentId() != null || http.User.IsKey() || http.User.Subject() is not { } subject)
             return ApiProblems.NotFound();
         await db.ArtifactTests.Where(r => r.Id == id && r.Subject == subject &&
-            r.WorkspaceId == workspaceId && r.GameId == gameId).ExecuteDeleteAsync(ct);
+            r.WorkspaceId == workspaceId && r.WorkId == workId).ExecuteDeleteAsync(ct);
         return Results.NoContent();
     }
 
-    internal static string Origin(GameDeliverySettings settings, Guid id) =>
+    internal static string Origin(WorkDeliverySettings settings, Guid id) =>
         new UriBuilder(settings.Scheme, $"{HostPrefix}{id:N}.{settings.RootDomain}", settings.Port ?? -1)
             .Uri.GetLeftPart(UriPartial.Authority);
 
-    public static bool TryHost(GameDeliverySettings delivery, string host, out Guid id)
+    public static bool TryHost(WorkDeliverySettings delivery, string host, out Guid id)
     {
         id = default;
-        return delivery.IsGameHost(host) && host.StartsWith(HostPrefix, StringComparison.OrdinalIgnoreCase) &&
+        return delivery.IsWorkHost(host) && host.StartsWith(HostPrefix, StringComparison.OrdinalIgnoreCase) &&
             Guid.TryParseExact(host[HostPrefix.Length..host.IndexOf('.')], "N", out id);
     }
 
-    public static async Task ServeAsync(HttpContext http, GameDeliverySettings delivery, Guid id)
+    public static async Task ServeAsync(HttpContext http, WorkDeliverySettings delivery, Guid id)
     {
         var request = http.Request;
         var response = http.Response;
@@ -164,7 +164,7 @@ internal static class ArtifactTests
             (redeem ? r.SessionHash == null && r.TicketHash == hash : r.SessionHash == hash));
         var run = await matches.AsNoTracking().SingleOrDefaultAsync(ct);
         if (run == null || !Allowed(services, run.WorkspaceId, run.Subject) ||
-            await services.GetRequiredService<DraftAccess>().OpenAsync(run.WorkspaceId, run.GameId, run.Subject, ct)
+            await services.GetRequiredService<DraftAccess>().OpenAsync(run.WorkspaceId, run.WorkId, run.Subject, ct)
                 is not { IsHidden: false }) return;
         if (!redeem)
         {
@@ -184,7 +184,7 @@ internal static class ArtifactTests
         var session = Secret();
         var sessionHash = Digest(session);
         if (await matches.ExecuteUpdateAsync(set => set.SetProperty(r => r.SessionHash, sessionHash), ct) != 1) return;
-        response.Cookies.Append(CookieName(delivery), session, GameDeliveryEndpoints.SessionCookieOptions(delivery, run.ExpiresAt));
+        response.Cookies.Append(CookieName(delivery), session, WorkDeliveryEndpoints.SessionCookieOptions(delivery, run.ExpiresAt));
         response.StatusCode = StatusCodes.Status204NoContent;
     }
 }

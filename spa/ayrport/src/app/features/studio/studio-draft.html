@@ -1,4 +1,4 @@
-<form id="new-game" class="card h-fit scroll-mt-28" (ngSubmit)="create()">
+<form id="new-work" class="card h-fit scroll-mt-28" (ngSubmit)="create()">
   <div class="flex flex-wrap items-center justify-between gap-2">
     <h2 class="section-title">Create an artifact</h2>
     <span class="text-sm text-fg-3">Private · {{ workspace().name }}</span>
@@ -96,10 +96,10 @@
         </p>
       }
     }
-    <label class="mt-4 block text-sm font-medium text-fg" for="game-title">Title</label>
+    <label class="mt-4 block text-sm font-medium text-fg" for="work-title">Title</label>
     <input
       #draftTitle
-      id="game-title"
+      id="work-title"
       name="title"
       [disabled]="saving()"
       class="input mt-2"

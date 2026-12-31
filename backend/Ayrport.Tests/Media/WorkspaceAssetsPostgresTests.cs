@@ -10,13 +10,13 @@ using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using static Ayrport.Tests.Media.GameMediaApi;
+using static Ayrport.Tests.Media.WorkMediaApi;
 
 namespace Ayrport.Tests.Media;
 
 public sealed class WorkspaceAssetsPostgresTests
 {
-    private static string PathFor(GameMediaApi api) => $"/api/workspaces/{api.WorkspaceId}/assets";
+    private static string PathFor(WorkMediaApi api) => $"/api/workspaces/{api.WorkspaceId}/assets";
 
     private static AssetUpload Project(byte[] data, Guid? previousId = null, params Guid[] pins) =>
         new("Star chart", "By the team", "graphics", "application/json", data.Length,
@@ -31,26 +31,26 @@ public sealed class WorkspaceAssetsPostgresTests
         }
     }
 
-    private static Task<HttpResponseMessage> Reserve(GameMediaApi api, AssetUpload upload, string? workspace = null) =>
+    private static Task<HttpResponseMessage> Reserve(WorkMediaApi api, AssetUpload upload, string? workspace = null) =>
         api.SendAsync(HttpMethod.Post, $"/api/workspaces/{workspace ?? api.WorkspaceId}/assets",
             Owner, JsonContent.Create(upload));
 
-    private static async Task<Guid> Begin(GameMediaApi api, AssetUpload upload) =>
+    private static async Task<Guid> Begin(WorkMediaApi api, AssetUpload upload) =>
         (await Read<AssetReservation>(await Reserve(api, upload))).Id;
 
-    private static Task<HttpResponseMessage> Send(GameMediaApi api, Guid id, byte[] bytes, string subject = Owner) =>
+    private static Task<HttpResponseMessage> Send(WorkMediaApi api, Guid id, byte[] bytes, string subject = Owner) =>
         api.SendAsync(HttpMethod.Put, $"{PathFor(api)}/{id}", subject, new ByteArrayContent(bytes));
 
-    private static async Task<AssetVersion> Save(GameMediaApi api, AssetUpload upload, byte[] bytes) =>
+    private static async Task<AssetVersion> Save(WorkMediaApi api, AssetUpload upload, byte[] bytes) =>
         await Read<AssetVersion>(await Send(api, await Begin(api, upload), bytes));
 
-    private static Task<HttpResponseMessage> Delete(GameMediaApi api, AssetVersion asset) =>
+    private static Task<HttpResponseMessage> Delete(WorkMediaApi api, AssetVersion asset) =>
         api.SendAsync(HttpMethod.Delete, $"{PathFor(api)}/{asset.AssetId}?revision={asset.Id}", Owner);
 
-    private static Task<long> Usage(GameMediaApi api) =>
+    private static Task<long> Usage(WorkMediaApi api) =>
         api.DbAsync(db => RetainedStorage.UsedBytesAsync(db, api.WorkspaceId, default));
 
-    private static Task<int> Sweep(GameMediaApi api) =>
+    private static Task<int> Sweep(WorkMediaApi api) =>
         api.Services.GetRequiredService<DraftFileCleanup>().SweepAsync(default);
 
     [PostgresFact]
@@ -113,8 +113,8 @@ public sealed class WorkspaceAssetsPostgresTests
         Assert.Equal(HttpStatusCode.NotFound, (await Send(api, pending, data)).StatusCode);
         await api.DbAsync(async db =>
         {
-            Assert.Contains(api.WorkspaceId, await GameTakedown.WorkspacesAsync(db, null, 100, default));
-            await GameTakedown.EraseWorkspaceAsync(db, api.WorkspaceId, DateTimeOffset.UtcNow, default);
+            Assert.Contains(api.WorkspaceId, await WorkTakedown.WorkspacesAsync(db, null, 100, default));
+            await WorkTakedown.EraseWorkspaceAsync(db, api.WorkspaceId, DateTimeOffset.UtcNow, default);
             Assert.Empty(await db.WorkspaceAssets.ToListAsync());
         });
         Assert.Equal(1, await Sweep(api));
@@ -172,8 +172,8 @@ public sealed class WorkspaceAssetsPostgresTests
     public async Task Title_placements_are_private_pinned_and_detach_one_copy_at_a_time()
     {
         await using var api = await StartAsync(studioMedia: true, projects: true);
-        var game = await api.CreateGameAsync(GameAudience.Private, published: false);
-        var path = api.StudioBase(game);
+        var work = await api.CreateWorkAsync(WorkAudience.Private, published: false);
+        var path = api.StudioBase(work);
         var png = TestImages.Png(640, 360);
         var source = await Save(api, Project(png) with { Kind = "image", ContentType = "image/png" }, png);
         async Task<HttpResponseMessage> Place(Guid origin)
@@ -203,7 +203,7 @@ public sealed class WorkspaceAssetsPostgresTests
 
         Assert.All(await Uses(), use =>
         {
-            Assert.Equal(game, use.GameId);
+            Assert.Equal(work, use.WorkId);
             Assert.False(use.Live);
         });
         Assert.Equal(HttpStatusCode.NoContent, (await api.SendAsync(HttpMethod.Delete, $"{path}/{second}", Owner)).StatusCode);

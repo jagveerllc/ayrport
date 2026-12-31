@@ -59,7 +59,7 @@ public static class ApiProblems
     public static IResult NoRoom(DownloadRoom room, string? subject) =>
         room == DownloadRoom.VisitorSpent ? VisitorDownloadLimitReached(subject) : DownloadLimitReached();
 
-    public static IResult PublishedGameEditForbidden() => Problem(403, "insufficient-scope",
+    public static IResult PublishedWorkEditForbidden() => Problem(403, "insufficient-scope",
         "Changing a published title needs a key or connection that may write and publish.");
 
     /// <summary>The refusal as an exception, for code that answers no request itself.</summary>

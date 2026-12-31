@@ -1,6 +1,6 @@
 using Ayrport.Api;
 using Ayrport.Api.Delivery;
-using Ayrport.Api.GameServices;
+using Ayrport.Api.WorkServices;
 using Ayrport.Api.Startup;
 using Ayrport.Api.Storage;
 using Ayrport.Api.Workspaces;
@@ -23,10 +23,10 @@ public sealed class ProcessingWorkerRegistrationTests
         var instance = InstanceConfigurationReader.ReadProduct(config, "ayrport", "processing");
         var services = new ServiceCollection();
         services.AddAyrportApplication(config)
-            .AddAyrportGameDelivery(config)
+            .AddAyrportWorkDelivery(config)
             .AddAyrportWorkspaces(config, instance)
             .AddAyrportStorage(config, host.Environment, instance);
-        Assert.DoesNotContain(services, s => s.ServiceType == typeof(GameRealtimeRelay));
+        Assert.DoesNotContain(services, s => s.ServiceType == typeof(WorkRealtimeRelay));
         var worker = Assert.Single(services, s => s.ServiceType == typeof(IHostedService));
         Assert.Equal(typeof(HostedProcessingWorker), worker.ImplementationType);
     }

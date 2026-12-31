@@ -49,7 +49,7 @@ public sealed class ServingLossConsumer(IServiceScopeFactory scopes, AccountsTra
             // A workspace that has its right back can publish again while an older loss is still on its way.
             var effective = loss.EffectiveAt.ToUniversalTime();
             var now = clock.GetUtcNow();
-            var offline = await db.Games.Where(g => g.WorkspaceId == loss.WorkspaceId && g.IsPublished &&
+            var offline = await db.Works.Where(g => g.WorkspaceId == loss.WorkspaceId && g.IsPublished &&
                     (g.PublishedAt == null || g.PublishedAt <= effective))
                 .ExecuteUpdateAsync(set => set.SetProperty(g => g.IsPublished, false).SetProperty(g => g.UpdatedAt, now), ct);
             if (offline > 0)

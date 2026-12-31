@@ -101,34 +101,34 @@ public sealed class RetentionApi : IAsyncDisposable
 
     public void Restore() => Accounts.Publish(WorkspaceId);
 
-    /// <summary>A Team game whose active release has <paramref name="files"/> on disk. Returns it and its release.</summary>
-    public async Task<(Guid Game, Guid Release)> GameAsync(params (string Path, string Text)[] files)
+    /// <summary>A Team work whose active release has <paramref name="files"/> on disk. Returns it and its release.</summary>
+    public async Task<(Guid Work, Guid Release)> WorkAsync(params (string Path, string Text)[] files)
     {
-        var gameId = Guid.NewGuid();
+        var workId = Guid.NewGuid();
         var now = Clock.GetUtcNow();
         await DbAsync(async db =>
         {
             await db.KnowAsync(WorkspaceId, handle: "retention");
-            db.Games.Add(new GameRecord
+            db.Works.Add(new WorkRecord
             {
-                Id = gameId, WorkspaceId = WorkspaceId, Slug = "retained-" + gameId.ToString("N")[..8],
-                Title = "Retained", Description = "A game", Audience = GameAudience.Team, IsPublished = true,
+                Id = workId, WorkspaceId = WorkspaceId, Slug = "retained-" + workId.ToString("N")[..8],
+                Title = "Retained", Description = "A game", Audience = WorkAudience.Team, IsPublished = true,
                 CreatedAt = now, UpdatedAt = now
             });
             await db.SaveChangesAsync();
         });
-        var release = await ReleaseAsync(gameId, files.Length == 0
+        var release = await ReleaseAsync(workId, files.Length == 0
             ? [("index.html", "<html>game</html>"), ("ayrport-game.json", ArtifactOutput.DefaultManifest)]
             : files);
-        await DbAsync(db => db.Games.Where(g => g.Id == gameId)
+        await DbAsync(db => db.Works.Where(g => g.Id == workId)
             .ExecuteUpdateAsync(set => set.SetProperty(g => g.ActiveReleaseId, release)));
-        await DbAsync(db => db.GameReleases.Where(r => r.Id == release)
+        await DbAsync(db => db.WorkReleases.Where(r => r.Id == release)
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.InactiveSince, (DateTimeOffset?)null)));
-        return (gameId, release);
+        return (workId, release);
     }
 
-    /// <summary>A validated release of the game (inactive from now), its files on disk.</summary>
-    public async Task<Guid> ReleaseAsync(Guid gameId, params (string Path, string Text)[] files)
+    /// <summary>A validated release of the work (inactive from now), its files on disk.</summary>
+    public async Task<Guid> ReleaseAsync(Guid workId, params (string Path, string Text)[] files)
     {
         var releaseId = Guid.NewGuid();
         var now = Clock.GetUtcNow();
@@ -143,9 +143,9 @@ public sealed class RetentionApi : IAsyncDisposable
         }
         await DbAsync(async db =>
         {
-            db.GameReleases.Add(new GameReleaseRecord
+            db.WorkReleases.Add(new WorkReleaseRecord
             {
-                Id = releaseId, GameId = gameId, Sha256 = Convert.ToHexStringLower(releaseId.ToByteArray()).PadRight(64, '0'),
+                Id = releaseId, WorkId = workId, Sha256 = Convert.ToHexStringLower(releaseId.ToByteArray()).PadRight(64, '0'),
                 StorageKey = "releases/" + releaseId.ToString("N"), IsValidated = true, CreatedAt = now,
                 ArtifactJson = ArtifactOutput.DefaultManifest,
                 ValidatedAt = now, InactiveSince = now
@@ -162,8 +162,8 @@ public sealed class RetentionApi : IAsyncDisposable
         return releaseId;
     }
 
-    /// <summary>A ready image of the game with one rendition on disk.</summary>
-    public async Task<Guid> ImageAsync(Guid gameId)
+    /// <summary>A ready image of the work with one rendition on disk.</summary>
+    public async Task<Guid> ImageAsync(Guid workId)
     {
         var mediaId = Guid.NewGuid();
         var directory = Path.Combine(Root, "media", mediaId.ToString("N"));
@@ -171,14 +171,14 @@ public sealed class RetentionApi : IAsyncDisposable
         await File.WriteAllBytesAsync(Path.Combine(directory, "full.webp"), new byte[100]);
         await DbAsync(async db =>
         {
-            db.GameMedia.Add(new GameMediaRecord
+            db.WorkMedia.Add(new WorkMediaRecord
             {
-                Id = mediaId, GameId = gameId, Kind = GameMediaKind.Screenshot, AltText = "A screenshot",
-                Status = GameMediaStatus.Ready, SourceFormat = ImageFormat.Png, SourceWidth = 640, SourceHeight = 360,
+                Id = mediaId, WorkId = workId, Kind = WorkMediaKind.Screenshot, AltText = "A screenshot",
+                Status = WorkMediaStatus.Ready, SourceFormat = ImageFormat.Png, SourceWidth = 640, SourceHeight = 360,
                 SourceBytes = 100, SourceSha256 = new string('c', 64), CreatedBySubject = Owner,
                 CreatedAt = Clock.GetUtcNow()
             });
-            db.GameMediaRenditions.Add(new GameMediaRenditionRecord
+            db.WorkMediaRenditions.Add(new WorkMediaRenditionRecord
             {
                 MediaId = mediaId, Name = "full", Width = 640, Height = 360, Bytes = 100, Sha256 = new string('d', 64)
             });
@@ -188,12 +188,12 @@ public sealed class RetentionApi : IAsyncDisposable
     }
 
     /// <summary>As a moderator hides it in Accounts.</summary>
-    public Task HideAsync(Guid gameId, DateTimeOffset at) => DbAsync(db => db.Games.Where(g => g.Id == gameId)
+    public Task HideAsync(Guid workId, DateTimeOffset at) => DbAsync(db => db.Works.Where(g => g.Id == workId)
         .ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, at)));
 
     public string ReleaseDirectory(Guid releaseId) => Path.Combine(Root, "releases", releaseId.ToString("N"));
 
-    public string Studio(Guid gameId) => $"/api/workspaces/{WorkspaceId}/games/{gameId}";
+    public string Studio(Guid workId) => $"/api/workspaces/{WorkspaceId}/works/{workId}";
 
     public Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string? subject,
         HttpContent? content = null, string? host = null)

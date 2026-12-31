@@ -19,7 +19,7 @@ export type Workspace = {
   canPublish: boolean;
   paidThrough: string | null;
 };
-type GameSummary = {
+type WorkSummary = {
   id: string;
   workspaceId: string;
   slug: string;
@@ -29,7 +29,7 @@ type GameSummary = {
   isPublished: boolean;
   hasValidatedRelease: boolean;
 };
-export type StudioGame = GameSummary & {
+export type StudioWork = WorkSummary & {
   stateToken: string;
   isHidden: boolean;
   metadataRevision: number;
@@ -39,8 +39,8 @@ export type StudioGame = GameSummary & {
   suitability: 'general' | 'mature';
   contentNotes: string;
 };
-export type GameCard = { id: string; slug: string; title: string; description: string };
-export type Upload = { id: string; gameId: string; status: 'Pending' | 'Processing' | 'Ready' | 'Failed'; releaseId: string | null; errorCode: string | null };
+export type WorkView = { id: string; slug: string; title: string; description: string };
+export type Upload = { id: string; workId: string; status: 'Pending' | 'Processing' | 'Ready' | 'Failed'; releaseId: string | null; errorCode: string | null };
 export type Release = {
   id: string;
   sha256: string;
@@ -61,7 +61,7 @@ export type StudioMedia = {
   errorCode: string | null;
   image: MediaImage | null;
 };
-export type PlayerGame = GameCard & { media: { logo: MediaImage | null; gallery: MediaImage[] } };
+export type PlayerWork = WorkView & { media: { logo: MediaImage | null; gallery: MediaImage[] } };
 /** The studio's retention notice (docs/configuration.md, "Retention"). */
 export type Retention = {
   builds: { reason: 'publishing-ended' | 'hidden'; since: string; removeAt: string } | null;
@@ -95,8 +95,8 @@ export class ApiError extends Error {
 function policyOf(method: string, path: string): 'launch' | 'upload' | 'media' | null {
   if (method !== 'POST') return null;
   const route = path.split('?')[0]!;
-  if (/\/games\/[^/]+\/media$/.test(route)) return 'media';
-  if (/^\/games\/[^/]+\/launch$/.test(route)) return 'launch';
+  if (/\/works\/[^/]+\/media$/.test(route)) return 'media';
+  if (/^\/works\/[^/]+\/launch$/.test(route)) return 'launch';
   if (/\/uploads$/.test(route)) return 'upload';
   return null;
 }
@@ -176,107 +176,107 @@ export class Api {
     return personal;
   }
 
-  game = (workspaceId: string, gameId: string) => this.get<StudioGame>(`/workspaces/${workspaceId}/games/${gameId}`);
+  work = (workspaceId: string, workId: string) => this.get<StudioWork>(`/workspaces/${workspaceId}/works/${workId}`);
 
-  createGame = (workspaceId: string, slug: string, title: string, description = 'An end-to-end test game.') =>
-    this.post<GameSummary>(`/workspaces/${workspaceId}/games`, { slug, title, description });
+  createWork = (workspaceId: string, slug: string, title: string, description = 'An end-to-end test game.') =>
+    this.post<WorkSummary>(`/workspaces/${workspaceId}/works`, { slug, title, description });
 
-  /** Changes the game's details or audience; returns the studio game. */
-  async updateGame(workspaceId: string, gameId: string, change: Partial<Pick<StudioGame, 'title' | 'description' | 'audience' | 'suitability' | 'contentNotes'>>): Promise<StudioGame> {
-    const game = await this.game(workspaceId, gameId);
-    return this.put<StudioGame>(`/workspaces/${workspaceId}/games/${gameId}`, {
-      stateToken: game.stateToken,
-      title: change.title ?? game.title,
-      description: change.description ?? game.description,
-      audience: change.audience ?? game.audience,
+  /** Changes the work's details or audience; returns the studio work. */
+  async updateWork(workspaceId: string, workId: string, change: Partial<Pick<StudioWork, 'title' | 'description' | 'audience' | 'suitability' | 'contentNotes'>>): Promise<StudioWork> {
+    const work = await this.work(workspaceId, workId);
+    return this.put<StudioWork>(`/workspaces/${workspaceId}/works/${workId}`, {
+      stateToken: work.stateToken,
+      title: change.title ?? work.title,
+      description: change.description ?? work.description,
+      audience: change.audience ?? work.audience,
       suitability: change.suitability,
       contentNotes: change.contentNotes,
     });
   }
 
-  async setPublished(workspaceId: string, gameId: string, published: boolean): Promise<StudioGame> {
-    const path = `/workspaces/${workspaceId}/games/${gameId}/publication`;
-    if (!published) return this.put<StudioGame>(path, { published });
-    const game = await this.game(workspaceId, gameId);
-    return this.put<StudioGame>(path, {
+  async setPublished(workspaceId: string, workId: string, published: boolean): Promise<StudioWork> {
+    const path = `/workspaces/${workspaceId}/works/${workId}/publication`;
+    if (!published) return this.put<StudioWork>(path, { published });
+    const work = await this.work(workspaceId, workId);
+    return this.put<StudioWork>(path, {
       published,
-      expected: { revision: game.metadataRevision, liveRevision: game.liveMetadataRevision, audience: game.audience, activeReleaseId: game.activeReleaseId },
+      expected: { revision: work.metadataRevision, liveRevision: work.liveMetadataRevision, audience: work.audience, activeReleaseId: work.activeReleaseId },
     });
   }
 
-  releases = (workspaceId: string, gameId: string) => this.get<Release[]>(`/workspaces/${workspaceId}/games/${gameId}/releases`);
+  releases = (workspaceId: string, workId: string) => this.get<Release[]>(`/workspaces/${workspaceId}/works/${workId}/releases`);
 
-  activate = (workspaceId: string, gameId: string, releaseId: string) =>
-    this.call<Problem>('PUT', `/workspaces/${workspaceId}/games/${gameId}/active-release`, { releaseId });
+  activate = (workspaceId: string, workId: string, releaseId: string) =>
+    this.call<Problem>('PUT', `/workspaces/${workspaceId}/works/${workId}/active-release`, { releaseId });
 
   /** Uploads a ZIP and waits for the processor to finish with it; returns the upload as it ended. */
-  async upload(workspaceId: string, gameId: string, zip: Buffer, headers?: Record<string, string>): Promise<Upload> {
+  async upload(workspaceId: string, workId: string, zip: Buffer, headers?: Record<string, string>): Promise<Upload> {
     headers = { 'Ayrport-Release-Schema': '3', ...headers };
-    let upload = await this.ok<Upload>('POST', `/workspaces/${workspaceId}/games/${gameId}/uploads`, zip, headers);
+    let upload = await this.ok<Upload>('POST', `/workspaces/${workspaceId}/works/${workId}/uploads`, zip, headers);
     const until = Date.now() + 120_000;
     while (upload.status === 'Pending' || upload.status === 'Processing') {
       if (Date.now() > until) throw new Error(`upload ${upload.id} is still ${upload.status}`);
       await new Promise((resolve) => setTimeout(resolve, 1000));
-      upload = await this.get<Upload>(`/workspaces/${workspaceId}/games/${gameId}/uploads/${upload.id}`);
+      upload = await this.get<Upload>(`/workspaces/${workspaceId}/works/${workId}/uploads/${upload.id}`);
     }
     return upload;
   }
 
   // People shares (docs/contracts.md): an invitation link for an email address.
 
-  unshare = (workspaceId: string, gameId: string, shareId: string) =>
-    this.ok('DELETE', `/workspaces/${workspaceId}/games/${gameId}/people/${encodeURIComponent(shareId)}`);
+  unshare = (workspaceId: string, workId: string, shareId: string) =>
+    this.ok('DELETE', `/workspaces/${workspaceId}/works/${workId}/people/${encodeURIComponent(shareId)}`);
 
-  people = (workspaceId: string, gameId: string) => this.get<PersonShare[]>(`/workspaces/${workspaceId}/games/${gameId}/people`);
+  people = (workspaceId: string, workId: string) => this.get<PersonShare[]>(`/workspaces/${workspaceId}/works/${workId}/people`);
 
   /** An invitation link to play, for an email address; 201 whether or not the address has an account. */
-  inviteToPlay = (workspaceId: string, gameId: string, email: string, expiresAt?: string) =>
-    this.call<CreatedShareInvitation & Problem>('POST', `/workspaces/${workspaceId}/games/${gameId}/people/invitations`, { email, expiresAt });
+  inviteToPlay = (workspaceId: string, workId: string, email: string, expiresAt?: string) =>
+    this.call<CreatedShareInvitation & Problem>('POST', `/workspaces/${workspaceId}/works/${workId}/people/invitations`, { email, expiresAt });
 
-  shareInvitations = () => this.get<{ id: string; gameId: string; gameTitle: string }[]>('/share-invitations');
+  shareInvitations = () => this.get<{ id: string; workId: string; workTitle: string }[]>('/share-invitations');
 
   acceptShare = (invitationId: string, token: string | null) =>
-    this.call<{ gameId: string; expiresAt: string | null } & Problem>('POST', `/share-invitations/${invitationId}/accept`, { token });
+    this.call<{ workId: string; expiresAt: string | null } & Problem>('POST', `/share-invitations/${invitationId}/accept`, { token });
 
   // The player's own data.
 
-  mySaves = () => this.get<{ gameId: string; gameTitle: string; slot: string; revision: string }[]>('/me/saves');
+  mySaves = () => this.get<{ workId: string; workTitle: string; slot: string; revision: string }[]>('/me/saves');
 
   deleteMyData = (confirm: string) => this.call<DeletedData & Problem>('POST', '/me/data/delete', { confirm });
 
-  /** The player's view of a game: 200 with its card and media, or the status that refused it. */
-  details = (gameId: string, preview = false) => this.call<PlayerGame & Problem>('GET', `/games/${gameId}${preview ? '?preview=true' : ''}`);
+  /** The player's view of a work: 200 with its card and media, or the status that refused it. */
+  details = (workId: string, preview = false) => this.call<PlayerWork & Problem>('GET', `/works/${workId}${preview ? '?preview=true' : ''}`);
 
-  // Game media (docs/media.md).
+  // Work media (docs/media.md).
 
   /** POST .../media as a multipart form; 202 with the Pending image, or the problem. */
-  addMedia(workspaceId: string, gameId: string, image: { file: Buffer; name?: string; type?: string; kind: MediaKind; altText?: string; caption?: string }, headers: Record<string, string> = {}) {
+  addMedia(workspaceId: string, workId: string, image: { file: Buffer; name?: string; type?: string; kind: MediaKind; altText?: string; caption?: string }, headers: Record<string, string> = {}) {
     const form = new FormData();
     form.append('file', new Blob([new Uint8Array(image.file)], { type: image.type ?? 'image/png' }), image.name ?? 'image.png');
     form.append('kind', image.kind);
     if (image.altText !== undefined) form.append('altText', image.altText);
     if (image.caption !== undefined) form.append('caption', image.caption);
-    return this.call<StudioMedia & Problem>('POST', `/workspaces/${workspaceId}/games/${gameId}/media`, form, headers);
+    return this.call<StudioMedia & Problem>('POST', `/workspaces/${workspaceId}/works/${workId}/media`, form, headers);
   }
 
   /** Uploads an image and waits until the processor has finished with it; returns it as it ended. */
-  async media(workspaceId: string, gameId: string, image: Parameters<Api['addMedia']>[2]): Promise<StudioMedia> {
-    const added = await this.addMedia(workspaceId, gameId, image);
+  async media(workspaceId: string, workId: string, image: Parameters<Api['addMedia']>[2]): Promise<StudioMedia> {
+    const added = await this.addMedia(workspaceId, workId, image);
     if (added.status !== 202) throw new ApiError(`${this.name}: media upload → ${added.status} ${added.text}`, added.status);
     let item = added.json;
     const until = Date.now() + 120_000;
     while (item.status === 'Pending' || item.status === 'Processing') {
       if (Date.now() > until) throw new Error(`media ${item.id} is still ${item.status}`);
       await new Promise((resolve) => setTimeout(resolve, 1000));
-      item = await this.get<StudioMedia>(`/workspaces/${workspaceId}/games/${gameId}/media/${item.id}`);
+      item = await this.get<StudioMedia>(`/workspaces/${workspaceId}/works/${workId}/media/${item.id}`);
     }
     return item;
   }
 
-  studioMedia = (workspaceId: string, gameId: string) => this.get<{ items: StudioMedia[] }>(`/workspaces/${workspaceId}/games/${gameId}/media`);
+  studioMedia = (workspaceId: string, workId: string) => this.get<{ items: StudioMedia[] }>(`/workspaces/${workspaceId}/works/${workId}/media`);
 
   /** The newest titles of the catalog: what this run made is on its first page. */
-  catalog = async () => (await this.get<{ items: GameCard[] }>('/games?sort=new')).items;
+  catalog = async () => (await this.get<{ items: WorkView[] }>('/works?sort=new')).items;
 
-  launch = (gameId: string, preview = false) => this.call<Launch & Problem>('POST', `/games/${gameId}/launch${preview ? '?preview=true' : ''}`);
+  launch = (workId: string, preview = false) => this.call<Launch & Problem>('POST', `/works/${workId}/launch${preview ? '?preview=true' : ''}`);
 }

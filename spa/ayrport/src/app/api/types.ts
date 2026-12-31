@@ -17,15 +17,15 @@ export type InvitationStatus = 'Pending' | 'Accepted' | 'Declined' | 'Revoked' |
 
 /** One saved slot of the signed-in player (`GET /api/me/saves`). `revision` is its ETag. */
 export interface MySave {
-  gameId: string;
-  gameTitle: string;
+  workId: string;
+  workTitle: string;
   slot: string;
   revision: string;
   updatedAt: string;
 }
 
 /**
- * Someone a game is shared with, as its editors list them: the address they were invited at, never who they
+ * Someone a work is shared with, as its editors list them: the address they were invited at, never who they
  * are. `id` is opaque (revoke by it).
  */
 export interface PersonShare {
@@ -34,7 +34,7 @@ export interface PersonShare {
   expiresAt: string | null;
 }
 
-/** A pending invitation to play a game, sent to an email address as a link. */
+/** A pending invitation to play a work, sent to an email address as a link. */
 export interface ShareInvitation {
   id: string;
   email: string;
@@ -62,8 +62,8 @@ export interface CreatedShareInvitation extends ShareInvitation {
  */
 export interface ReceivedShareInvitation {
   id: string;
-  gameId: string;
-  gameTitle: string;
+  workId: string;
+  workTitle: string;
   email: string;
   status: InvitationStatus;
   invitedBy: string | null;
@@ -75,8 +75,8 @@ export interface ReceivedShareInvitation {
 
 /** A title someone shared with the signed-in person (`GET /api/me/shares`). `expiresAt` is when their access ends. */
 export interface SharedTitle {
-  gameId: string;
-  gameTitle: string;
+  workId: string;
+  workTitle: string;
   sharedBy: string | null;
   expiresAt: string | null;
 }
@@ -91,20 +91,20 @@ export interface DeletedData {
     playGrants: number;
     invitations: number;
     launches: number;
-    /** Games removed from their "Recently played". */
+    /** Works removed from their "Recently played". */
     playHistory: number;
     /** API keys they made, in any workspace. */
     apiKeys: number;
-    /** Games they had liked. */
+    /** Works they had liked. */
     likes: number;
-    /** Achievements they unlocked, in every game. */
+    /** Achievements they unlocked, in every work. */
     achievements: number;
   };
 }
 
-/** What accepting a share invitation gave the person: play access to the game, until `expiresAt` when set. */
+/** What accepting a share invitation gave the person: play access to the work, until `expiresAt` when set. */
 export interface AcceptedShare {
-  gameId: string;
+  workId: string;
   expiresAt: string | null;
 }
 

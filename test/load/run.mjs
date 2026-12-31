@@ -3,10 +3,10 @@
 // scenario, from a fixed number of concurrent connections, each request from one of many simulated visitors (its own
 // X-Forwarded-For, which the backend trusts from the Docker networks), and prints latency percentiles and error rates.
 //
-//   node test/load/run.mjs [--base http://127.0.0.1:8082] [--seconds 20] [--concurrency 8] [--games 2000]
+//   node test/load/run.mjs [--base http://127.0.0.1:8082] [--seconds 20] [--concurrency 8] [--works 2000]
 //                          [--visitors 2000] [--scenarios first-page,last-page,any-page,details]
 //                          [--json results.json]
-//   node test/load/run.mjs --teams [--accounts http://127.0.0.1:8181]    the 200 Teams that seed.sql's games belong to
+//   node test/load/run.mjs --teams [--accounts http://127.0.0.1:8181]    the 200 Teams that seed.sql's works belong to
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -19,7 +19,7 @@ const { values } = parseArgs({
     seconds: { type: 'string', default: '20' },
     warmup: { type: 'string', default: '3' },
     concurrency: { type: 'string', default: '8' },
-    games: { type: 'string', default: '2000' },
+    works: { type: 'string', default: '2000' },
     visitors: { type: 'string', default: '2000' },
     scenarios: { type: 'string', default: 'first-page,last-page,any-page,details' },
     json: { type: 'string' },
@@ -28,12 +28,12 @@ const { values } = parseArgs({
 const seconds = Number(values.seconds);
 const warmup = Number(values.warmup);
 const concurrency = Number(values.concurrency);
-const games = Number(values.games);
+const works = Number(values.works);
 const visitors = Number(values.visitors);
 
-/** The seeded game ids (seed.sql: md5('load-game-<n>')::uuid). */
-const gameId = (n) => {
-  const hex = createHash('md5').update(`load-game-${n}`).digest('hex');
+/** The seeded work ids (seed.sql: md5('load-work-<n>')::uuid). */
+const workId = (n) => {
+  const hex = createHash('md5').update(`load-work-${n}`).digest('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 };
 
@@ -65,20 +65,20 @@ const visitor = () => {
 };
 
 /** Every page of the catalog, found by following its cursors once. */
-const pages = ['/api/games'];
+const pages = ['/api/works'];
 for (;;) {
   const response = await fetch(values.base + pages.at(-1), { headers: { 'X-Forwarded-For': visitor() } });
   if (!response.ok) throw new Error(`${pages.at(-1)}: ${response.status} ${await response.text()}`);
   const { nextCursor } = await response.json();
   if (!nextCursor) break;
-  pages.push(`/api/games?cursor=${encodeURIComponent(nextCursor)}`);
+  pages.push(`/api/works?cursor=${encodeURIComponent(nextCursor)}`);
 }
 
 const scenarios = {
   'first-page': () => pages[0],
   'last-page': () => pages.at(-1),
   'any-page': () => pages[random(pages.length)],
-  details: () => `/api/games/${gameId(1 + random(games))}`,
+  details: () => `/api/works/${workId(1 + random(works))}`,
 };
 
 function percentile(sorted, p) {

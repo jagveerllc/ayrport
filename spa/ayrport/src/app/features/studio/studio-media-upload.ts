@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { ToastService } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
-import type { MediaKind } from '@/features/games/game-media';
+import type { MediaKind } from '@/features/works/work-media';
 import { type MediaLimits, type StudioMedia, inFlight, maxSvgKiB } from './studio-media';
 
 const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -103,7 +103,7 @@ const isSvg = (file: File): boolean => file.type === 'image/svg+xml' || /\.svg$/
 export class StudioMediaUploadComponent implements OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly toast = inject(ToastService);
-  /** `/api/workspaces/{workspaceId}/games/{gameId}/media`. */
+  /** `/api/workspaces/{workspaceId}/works/{workId}/media`. */
   readonly base = input.required<string>();
   /** The images there are, for what still fits. */
   readonly items = input.required<StudioMedia[]>();

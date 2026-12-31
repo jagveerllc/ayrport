@@ -70,7 +70,7 @@ has been restored. Verify those separately before reopening the installation.
 
 ## The assistant
 
-`GET /api/workspaces/{workspaceId}/games/{gameId}/draft/assistant` answers `{enabled, maximumFiles, maximumCharacters}` to people who
+`GET /api/workspaces/{workspaceId}/works/{workId}/draft/assistant` answers `{enabled, maximumFiles, maximumCharacters}` to people who
 may edit the title. `enabled` is false when the installation has [no AI model](configuration.md#the-assistant-in-studio), and for a
 title that is hidden, that isn't for everybody, or that began as a copy of somebody else's. The models that people can choose are in
 `settings.ai.models` of `GET /api/config`.
@@ -106,7 +106,7 @@ fails or can't be used costs nothing. A request that has begun runs to its end, 
 
 ### Optional media
 
-`GET /api/workspaces/{workspaceId}/games/{gameId}/media-jobs` lists the operator's individual
+`GET /api/workspaces/{workspaceId}/works/{workId}/media-jobs` lists the operator's individual
 image, instrumental audio and synthetic voice offers. The creator approves rights and the
 specific offer for each job. Voice uses an approved voice and language and an exact non-empty
 line from a saved Markdown or text file. Editing that line invalidates the job. A candidate needs

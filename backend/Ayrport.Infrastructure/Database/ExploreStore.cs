@@ -1,5 +1,5 @@
 using Ayrport.Application.Access;
-using Ayrport.Application.Gamelets;
+using Ayrport.Application.Previews;
 using Ayrport.Domain.Access;
 using Jagveer.Platform.Runtime.Profiles;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +9,7 @@ namespace Ayrport.Infrastructure.Database;
 /// <summary>
 /// Shuffle reviewed previews with one preview per title in each round. The same seed gives the same shuffle on any
 /// replica, so a page only needs to know where the last one ended.
-/// Source documents never enter the query. The caller authenticates gameId before requesting a specific publication.
+/// Source documents never enter the query. The caller authenticates workId before requesting a specific publication.
 /// </summary>
 /// <remarks>
 /// The order is a weighted draw: a title comes before another as often as its weight says, so a new start is always a new feed. Plays
@@ -24,8 +24,8 @@ public sealed class ShuffledExploreSelector(AyrportDbContext db, ProfileDirector
     {
         var me = feed.Following ? await people.FindIdAsync(feed.Viewer, ct) : null;
         if (feed.Following && me is null) return [];
-        var single = feed.GameId.HasValue;
-        var game = feed.GameId.GetValueOrDefault();
+        var single = feed.WorkId.HasValue;
+        var work = feed.WorkId.GetValueOrDefault();
         // For a visitor there is nothing to hide. No subject is empty.
         var viewer = feed.Viewer ?? "";
         var (at, week, today) = (cursor.At, cursor.At.AddDays(-CatalogSorts.PopularDays), DateOnly.FromDateTime(cursor.At.UtcDateTime));
@@ -34,40 +34,40 @@ public sealed class ShuffledExploreSelector(AyrportDbContext db, ProfileDirector
         return await db.Database.SqlQuery<ExploreCandidate>($"""
             WITH open AS (
               SELECT g."Id", g."ActiveReleaseId", COALESCE(g."FirstPublishedAt", g."CreatedAt") AS "Since"
-              FROM "Games" g
-              JOIN "GameReleases" b ON b."Id" = g."ActiveReleaseId" AND b."GameId" = g."Id" AND b."IsValidated"
+              FROM "Works" g
+              JOIN "WorkReleases" b ON b."Id" = g."ActiveReleaseId" AND b."WorkId" = g."Id" AND b."IsValidated"
               WHERE g."IsPublished" AND g."HiddenAt" IS NULL AND g."RetiredAt" IS NULL AND g."Audience" = 'Public'
                 AND b."ArtifactJson"->>'schemaVersion' = '3'
                 AND (g."LiveSuitability" = 'general' OR {feed.IncludeMature})
-                AND (NOT {single} OR g."Id" = {game})
+                AND (NOT {single} OR g."Id" = {work})
                 AND (NOT {feed.Following} OR EXISTS (SELECT 1 FROM "ProfileRelations" f
                     WHERE f."SourceId" = {me ?? ""} AND f."Kind" = 'follow' AND f."TargetId" = g."WorkspaceId"))
             ), playable AS (
-              SELECT g."Id" AS "GameId", t."Id" AS "GameletId", t."ActiveRevisionId" AS "RevisionId"
+              SELECT g."Id" AS "WorkId", t."Id" AS "PreviewId", t."ActiveRevisionId" AS "RevisionId"
               FROM open g
-              JOIN "Gamelets" t ON t."GameId" = g."Id" AND t."RetiredAt" IS NULL
-              JOIN "GameletRevisions" active ON active."Id" = t."ActiveRevisionId" AND active."GameletId" = t."Id"
-              JOIN "ReleaseGamelets" d ON d."ReleaseId" = g."ActiveReleaseId" AND d."Slug" = t."Slug"
+              JOIN "Previews" t ON t."WorkId" = g."Id" AND t."RetiredAt" IS NULL
+              JOIN "PreviewRevisions" active ON active."Id" = t."ActiveRevisionId" AND active."PreviewId" = t."Id"
+              JOIN "ReleasePreviews" d ON d."ReleaseId" = g."ActiveReleaseId" AND d."Slug" = t."Slug"
                   AND d."Sha256" = active."Sha256"
               WHERE active."ReleaseId" = g."ActiveReleaseId" AND d."Mode" IN ('challenge', 'view', 'clip', 'continue')
                 AND EXISTS (SELECT 1 FROM "ReleaseFiles" f WHERE f."ReleaseId" = d."ReleaseId"
                     AND f."Path" = 'previews/' || d."Slug" || '/index.html' AND f."Bytes" > 0)
                 AND (NOT {feed.ChallengesOnly} OR d."Mode" = 'challenge')
-                AND NOT ({feed.HideWon} AND d."Mode" = 'challenge' AND EXISTS (SELECT 1 FROM "GameletCompletions" won
-                    WHERE won."Subject" = {viewer} AND won."GameletId" = t."Id" AND won."CompletedAt" <= {at}))
+                AND NOT ({feed.HideWon} AND d."Mode" = 'challenge' AND EXISTS (SELECT 1 FROM "PreviewCompletions" won
+                    WHERE won."Subject" = {viewer} AND won."PreviewId" = t."Id" AND won."CompletedAt" <= {at}))
             ), cards AS (
-              SELECT p.*, row_number() OVER (PARTITION BY p."GameId" ORDER BY
-                  hashtextextended(p."GameletId"::text, {cursor.Seed}), p."GameletId") AS "Round"
+              SELECT p.*, row_number() OVER (PARTITION BY p."WorkId" ORDER BY
+                  hashtextextended(p."PreviewId"::text, {cursor.Seed}), p."PreviewId") AS "Round"
               FROM playable p
               WHERE NOT ({feed.HideSeen} AND EXISTS (SELECT 1 FROM "SeenCards" seen
-                  WHERE seen."Subject" = {viewer} AND seen."CardId" = p."GameletId" AND seen."SeenAt" <= {at}))
+                  WHERE seen."Subject" = {viewer} AND seen."CardId" = p."PreviewId" AND seen."SeenAt" <= {at}))
             ), engagement AS (
               SELECT g."Id",
-                (SELECT count(*) FROM "GameLikes" l WHERE l."GameId" = g."Id" AND l."CreatedAt" > {week} AND l."CreatedAt" <= {at})
-                + (SELECT count(DISTINCT p."SubjectHash") FROM "GameDayPlayers" p
-                    WHERE p."GameId" = g."Id" AND p."Day" >= {firstDay} AND p."Day" < {today})
-                + (SELECT LEAST(COALESCE(sum(d."Plays" - d."SignedInPlays"), 0), {CatalogSorts.AnonymousPlaysCap}) FROM "GamePlayDays" d
-                    WHERE d."GameId" = g."Id" AND d."Day" >= {firstDay} AND d."Day" < {today}) AS "Score"
+                (SELECT count(*) FROM "WorkLikes" l WHERE l."WorkId" = g."Id" AND l."CreatedAt" > {week} AND l."CreatedAt" <= {at})
+                + (SELECT count(DISTINCT p."SubjectHash") FROM "WorkDayPlayers" p
+                    WHERE p."WorkId" = g."Id" AND p."Day" >= {firstDay} AND p."Day" < {today})
+                + (SELECT LEAST(COALESCE(sum(d."Plays" - d."SignedInPlays"), 0), {CatalogSorts.AnonymousPlaysCap}) FROM "WorkPlayDays" d
+                    WHERE d."WorkId" = g."Id" AND d."Day" >= {firstDay} AND d."Day" < {today}) AS "Score"
               FROM open g WHERE {feed.Sort} <> 'random'
             ), drawn AS MATERIALIZED (
               SELECT g."Id",
@@ -83,25 +83,25 @@ public sealed class ShuffledExploreSelector(AyrportDbContext db, ProfileDirector
               LEFT JOIN unnest({suited}, {taste}) AS s("Id", "Taste") ON s."Id" = g."Id"
             ), placed AS (
               SELECT c.*,
-                row_number() OVER (PARTITION BY c."Round" ORDER BY d."Luck" / d."Weight", c."GameId") AS "Place",
-                row_number() OVER (PARTITION BY c."Round" ORDER BY d."Luck", c."GameId") AS "Chance"
-              FROM cards c JOIN drawn d ON d."Id" = c."GameId"
+                row_number() OVER (PARTITION BY c."Round" ORDER BY d."Luck" / d."Weight", c."WorkId") AS "Place",
+                row_number() OVER (PARTITION BY c."Round" ORDER BY d."Luck", c."WorkId") AS "Chance"
+              FROM cards c JOIN drawn d ON d."Id" = c."WorkId"
             ), shuffled AS (
               -- Of every five cards of a round, four come by their weight and one by chance alone.
-              SELECT p.*, row_number() OVER (ORDER BY p."Round", LEAST(5 * p."Place", 20 * p."Chance"), p."GameId") AS "Turn"
+              SELECT p.*, row_number() OVER (ORDER BY p."Round", LEAST(5 * p."Place", 20 * p."Chance"), p."WorkId") AS "Turn"
               FROM placed p
             )
-            SELECT s."GameId", g."WorkspaceId", g."LiveTitle" AS "GameTitle", g."Slug" AS "GameSlug",
-                   s."GameletId", s."RevisionId", t."Slug", r."Title", r."Objective", r."DurationSeconds", r."AchievementId",
+            SELECT s."WorkId", g."WorkspaceId", g."LiveTitle" AS "WorkTitle", g."Slug" AS "WorkSlug",
+                   s."PreviewId", s."RevisionId", t."Slug", r."Title", r."Objective", r."DurationSeconds", r."AchievementId",
                    s."Turn", g."CreatorSale" AS "Paid", d."Mode", d."RouteId",
                    g."LiveColor" AS "Color", g."LiveSuitability" AS "Suitability", g."LiveContentNotes" AS "ContentNotes",
                    remix."Credit" AS "RemixCredit"
             FROM shuffled s
-            JOIN "Games" g ON g."Id" = s."GameId"
-            LEFT JOIN "RemixCopies" remix ON remix."GameId" = g."Id"
-            JOIN "Gamelets" t ON t."Id" = s."GameletId"
-            JOIN "GameletRevisions" r ON r."Id" = s."RevisionId" AND r."GameletId" = s."GameletId"
-            JOIN "ReleaseGamelets" d ON d."ReleaseId" = g."ActiveReleaseId" AND d."Slug" = t."Slug"
+            JOIN "Works" g ON g."Id" = s."WorkId"
+            LEFT JOIN "RemixCopies" remix ON remix."WorkId" = g."Id"
+            JOIN "Previews" t ON t."Id" = s."PreviewId"
+            JOIN "PreviewRevisions" r ON r."Id" = s."RevisionId" AND r."PreviewId" = s."PreviewId"
+            JOIN "ReleasePreviews" d ON d."ReleaseId" = g."ActiveReleaseId" AND d."Slug" = t."Slug"
             WHERE s."Turn" > {cursor.Turn}
             ORDER BY s."Turn"
             LIMIT {take}
@@ -120,24 +120,24 @@ public sealed class FeedTaste(AyrportDbContext db, ProfileDirectory people) : IF
 
     private const int Most = 2000;
 
-    private sealed record Suited(Guid GameId, double Taste);
+    private sealed record Suited(Guid WorkId, double Taste);
 
     public async Task<IReadOnlyDictionary<Guid, double>> ReadAsync(string viewer, DateTimeOffset at, CancellationToken ct)
     {
         var me = await people.FindIdAsync(viewer, ct) ?? "";
         return await db.Database.SqlQuery<Suited>($"""
             WITH history AS (
-              SELECT h."GameId", sum(h."Points") AS "Points" FROM (
-                SELECT "GameId", 3 AS "Points" FROM "GameLikes" WHERE "Subject" = {viewer} AND "CreatedAt" <= {at}
-                UNION ALL SELECT "GameId", 2 FROM "Bookmarks" WHERE "Owner" = {viewer} AND "SavedAt" <= {at}
-                UNION ALL SELECT "GameId", 1 FROM "PlayerRecentGames"
+              SELECT h."WorkId", sum(h."Points") AS "Points" FROM (
+                SELECT "WorkId", 3 AS "Points" FROM "WorkLikes" WHERE "Subject" = {viewer} AND "CreatedAt" <= {at}
+                UNION ALL SELECT "WorkId", 2 FROM "Bookmarks" WHERE "Owner" = {viewer} AND "SavedAt" <= {at}
+                UNION ALL SELECT "WorkId", 1 FROM "PlayerRecentWorks"
                   WHERE "Subject" = {viewer} AND ("LastPlayedAt" <= {at} OR "Plays" > 1)
-                UNION ALL SELECT DISTINCT "GameId", 1 FROM "GameletCompletions" WHERE "Subject" = {viewer} AND "CompletedAt" <= {at}
-              ) h GROUP BY h."GameId"
+                UNION ALL SELECT DISTINCT "WorkId", 1 FROM "PreviewCompletions" WHERE "Subject" = {viewer} AND "CompletedAt" <= {at}
+              ) h GROUP BY h."WorkId"
             ), followed AS (
               SELECT "TargetId" FROM "ProfileRelations" WHERE "SourceId" = {me} AND "Kind" = 'follow'
             ), open AS (
-              SELECT g."Id", g."WorkspaceId", g."LiveLabels" FROM "Games" g
+              SELECT g."Id", g."WorkspaceId", g."LiveLabels" FROM "Works" g
               WHERE g."IsPublished" AND g."HiddenAt" IS NULL AND g."RetiredAt" IS NULL AND g."Audience" = 'Public'
             ), labels AS (
               SELECT g."Id", l AS "Label" FROM open g CROSS JOIN LATERAL unnest(g."LiveLabels") l WHERE l NOT LIKE '%:false'
@@ -145,20 +145,20 @@ public sealed class FeedTaste(AyrportDbContext db, ProfileDirectory people) : IF
               SELECT "Label", 1.0::float8 / count(*) AS "Weight" FROM labels GROUP BY "Label"
             ), enjoyed AS (
               SELECT l AS "Label", sum(h."Points")::float8 AS "Points"
-              FROM history h JOIN "Games" g ON g."Id" = h."GameId" CROSS JOIN LATERAL unnest(g."LiveLabels") l GROUP BY l
+              FROM history h JOIN "Works" g ON g."Id" = h."WorkId" CROSS JOIN LATERAL unnest(g."LiveLabels") l GROUP BY l
             ), matched AS (
               SELECT l."Id", sum(COALESCE(e."Points", 0) * r."Weight") / sqrt(sum(r."Weight")) /
                 NULLIF((SELECT sqrt(sum(x."Points" ^ 2 * y."Weight")) FROM enjoyed x JOIN rarity y USING ("Label")), 0) AS "Match"
               FROM labels l JOIN rarity r USING ("Label") LEFT JOIN enjoyed e USING ("Label") GROUP BY l."Id"
             ), suited AS (
-              SELECT o."Id" AS "GameId", LEAST(1, COALESCE(m."Match", 0) +
+              SELECT o."Id" AS "WorkId", LEAST(1, COALESCE(m."Match", 0) +
                 CASE WHEN o."WorkspaceId" IN (SELECT "TargetId" FROM followed) THEN 0.5 ELSE 0 END)::float8 AS "Taste"
               FROM open o LEFT JOIN matched m ON m."Id" = o."Id"
-              WHERE NOT EXISTS (SELECT 1 FROM history h WHERE h."GameId" = o."Id")
+              WHERE NOT EXISTS (SELECT 1 FROM history h WHERE h."WorkId" = o."Id")
                 AND (SELECT count(*) FROM history) + (SELECT count(*) FROM followed) >= {Least}
             )
-            SELECT "GameId", "Taste" FROM suited WHERE "Taste" > 0 ORDER BY "Taste" DESC, "GameId" LIMIT {Most}
-            """).ToDictionaryAsync(row => row.GameId, row => row.Taste, ct);
+            SELECT "WorkId", "Taste" FROM suited WHERE "Taste" > 0 ORDER BY "Taste" DESC, "WorkId" LIMIT {Most}
+            """).ToDictionaryAsync(row => row.WorkId, row => row.Taste, ct);
     }
 }
 
@@ -166,8 +166,8 @@ public sealed class SeenCards(AyrportDbContext db) : ISeenCards
 {
     public Task AddAsync(string subject, Guid cardId, DateTimeOffset at, CancellationToken ct) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "SeenCards" ("Subject", "CardId", "GameId", "SeenAt")
-            SELECT {subject}, t."Id", t."GameId", {at} FROM "Gamelets" t WHERE t."Id" = {cardId}
+            INSERT INTO "SeenCards" ("Subject", "CardId", "WorkId", "SeenAt")
+            SELECT {subject}, t."Id", t."WorkId", {at} FROM "Previews" t WHERE t."Id" = {cardId}
             ON CONFLICT ("Subject", "CardId") DO NOTHING
             """, ct);
 
@@ -177,13 +177,13 @@ public sealed class SeenCards(AyrportDbContext db) : ISeenCards
 
 public sealed class ExploreViewerStore(AyrportDbContext db) : IExploreViewerStore
 {
-    public async Task<(HashSet<Guid> Liked, HashSet<Guid> Completed)> StateAsync(string subject, Guid[] games,
-        Guid[] gamelets, CancellationToken ct)
+    public async Task<(HashSet<Guid> Liked, HashSet<Guid> Completed)> StateAsync(string subject, Guid[] works,
+        Guid[] previews, CancellationToken ct)
     {
-        var likes = await db.GameLikes.Where(l => l.Subject == subject && games.Contains(l.GameId))
-            .Select(l => l.GameId).ToHashSetAsync(ct);
-        var completions = await db.GameletCompletions.Where(c => c.Subject == subject && gamelets.Contains(c.GameletId))
-            .Select(c => c.GameletId).ToHashSetAsync(ct);
+        var likes = await db.WorkLikes.Where(l => l.Subject == subject && works.Contains(l.WorkId))
+            .Select(l => l.WorkId).ToHashSetAsync(ct);
+        var completions = await db.PreviewCompletions.Where(c => c.Subject == subject && previews.Contains(c.PreviewId))
+            .Select(c => c.PreviewId).ToHashSetAsync(ct);
         return (likes, completions);
     }
 }

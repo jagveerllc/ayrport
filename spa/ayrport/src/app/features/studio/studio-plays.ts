@@ -4,8 +4,8 @@ import { firstValueFrom } from 'rxjs';
 import { type ChartColumn, type ChartSeries, ColumnChart } from '@jagveerllc/platform/charts';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { formatDate } from '@jagveerllc/platform/i18n';
-import { formatCount, formatDuration, type GamePlayStats, PLAY_WORDS } from './play-stats';
-import type { StudioGame } from './studio-game';
+import { formatCount, formatDuration, type WorkPlayStats, PLAY_WORDS } from './play-stats';
+import type { StudioWork } from './studio-work';
 import { StudioPlayDetails } from './studio-play-details';
 import { StudioSalesComponent } from './studio-sales';
 
@@ -102,7 +102,7 @@ export type PlayWindow = (typeof PLAY_WINDOWS)[number];
 
           @if (seller()) {
             <app-studio-sales
-              [gameId]="item().id"
+              [workId]="item().id"
               [days]="days()"
               [paid]="!!item().paid"
               [price]="item().price ?? 0"
@@ -159,10 +159,10 @@ export class StudioPlaysComponent {
   private readonly http = inject(HttpClient);
 
   readonly workspaceId = input.required<string>();
-  readonly item = input.required<Pick<StudioGame, 'id' | 'paid' | 'price'>>();
+  readonly item = input.required<Pick<StudioWork, 'id' | 'paid' | 'price'>>();
   /** Titles can have a price here, and this person is an owner. */
   readonly seller = input(false);
-  private readonly gameId = computed(() => this.item().id);
+  private readonly workId = computed(() => this.item().id);
 
   protected readonly windows = PLAY_WINDOWS;
   protected readonly words = PLAY_WORDS;
@@ -179,7 +179,7 @@ export class StudioPlaysComponent {
   protected readonly duration = formatDuration;
 
   protected readonly days = signal<PlayWindow>(30);
-  protected readonly stats = signal<GamePlayStats | null>(null);
+  protected readonly stats = signal<WorkPlayStats | null>(null);
   protected readonly loading = signal(false);
   protected readonly error = signal('');
   private request = 0;
@@ -194,19 +194,19 @@ export class StudioPlaysComponent {
 
   constructor() {
     effect(() => {
-      const [workspaceId, gameId, days] = [this.workspaceId(), this.gameId(), this.days()];
-      untracked(() => void this.load(workspaceId, gameId, days));
+      const [workspaceId, workId, days] = [this.workspaceId(), this.workId(), this.days()];
+      untracked(() => void this.load(workspaceId, workId, days));
     });
   }
 
-  private async load(workspaceId: string, gameId: string, days: number): Promise<void> {
+  private async load(workspaceId: string, workId: string, days: number): Promise<void> {
     const request = ++this.request;
     this.loading.set(true);
     this.error.set('');
     try {
       const stats = await firstValueFrom(
-        this.http.get<GamePlayStats>(
-          `/api/workspaces/${encodeURIComponent(workspaceId)}/games/${encodeURIComponent(gameId)}/stats`,
+        this.http.get<WorkPlayStats>(
+          `/api/workspaces/${encodeURIComponent(workspaceId)}/works/${encodeURIComponent(workId)}/stats`,
           { ...inlineErrors(), params: { days } }
         )
       );

@@ -31,7 +31,7 @@ public sealed class PublicationConcurrencyPostgresTests
             {
                 ["ConnectionStrings:Database"] = connection, ["Database:Migrate"] = "skip",
                 ["Storage:Mode"] = "disabled", ["Processing:Mode"] = "disabled",
-                ["GameDelivery:Enabled"] = "false"
+                ["WorkDelivery:Enabled"] = "false"
             }));
             builder.ConfigureServices(services => services.AddDbContext<AyrportDbContext>(options =>
                 options.AddInterceptors(barrier)));
@@ -42,48 +42,48 @@ public sealed class PublicationConcurrencyPostgresTests
         Assert.Equal(new Npgsql.NpgsqlConnectionStringBuilder(connection).Database, db.Database.GetDbConnection().Database);
         await db.Database.MigrateAsync();
         await db.KnowAsync(workspaceId);
-        var gameId = Guid.NewGuid();
+        var workId = Guid.NewGuid();
         var releaseId = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
-        db.Games.Add(new GameRecord
+        db.Works.Add(new WorkRecord
         {
-            Id = gameId, WorkspaceId = workspaceId, Slug = "race-" + gameId.ToString("N"),
-            Title = "Publication race", Description = "Test", Audience = GameAudience.Public,
+            Id = workId, WorkspaceId = workspaceId, Slug = "race-" + workId.ToString("N"),
+            Title = "Publication race", Description = "Test", Audience = WorkAudience.Public,
             IsPublished = false, ActiveReleaseId = releaseId, MetadataRevision = 1, CreatedAt = now, UpdatedAt = now
         });
-        db.GameReleases.Add(new GameReleaseRecord
+        db.WorkReleases.Add(new WorkReleaseRecord
         {
             ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
-            Id = releaseId, GameId = gameId, Sha256 = new string('a', 64),
+            Id = releaseId, WorkId = workId, Sha256 = new string('a', 64),
             StorageKey = "test", IsValidated = true, CreatedAt = now, ValidatedAt = now
         });
         await db.SaveChangesAsync();
         try
         {
-            var publish = client.PutAsJsonAsync($"/api/workspaces/{workspaceId}/games/{gameId}/publication",
-                PublicationBody.For(db.Games.Local.Single(g => g.Id == gameId)));
+            var publish = client.PutAsJsonAsync($"/api/workspaces/{workspaceId}/works/{workId}/publication",
+                PublicationBody.For(db.Works.Local.Single(g => g.Id == workId)));
             try
             {
                 await Task.WhenAny(publish, barrier.Started.Task).WaitAsync(TimeSpan.FromSeconds(30));
                 Assert.True(barrier.Started.Task.IsCompleted);
-                await factory.Services.DecideAsync("title", gameId, hidden: true);
+                await factory.Services.DecideAsync("title", workId, hidden: true);
             }
             finally
             {
                 barrier.Resume.TrySetResult();
             }
             Assert.Equal(HttpStatusCode.Conflict, (await publish).StatusCode);
-            var game = await db.Games.AsNoTracking().SingleAsync(g => g.Id == gameId);
-            Assert.NotNull(game.HiddenAt);
-            Assert.False(game.IsPublished);
+            var work = await db.Works.AsNoTracking().SingleAsync(g => g.Id == workId);
+            Assert.NotNull(work.HiddenAt);
+            Assert.False(work.IsPublished);
         }
         finally
         {
-            await db.Games.Where(g => g.Id == gameId).ExecuteDeleteAsync();
+            await db.Works.Where(g => g.Id == workId).ExecuteDeleteAsync();
         }
     }
 
-    // Pause the publisher after checking the game but before committing the change.
+    // Pause the publisher after checking the work but before committing the change.
     private sealed class PublicationBarrier : SaveChangesInterceptor
     {
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -92,7 +92,7 @@ public sealed class PublicationConcurrencyPostgresTests
         public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
             DbContextEventData eventData, InterceptionResult<int> result, CancellationToken ct = default)
         {
-            if (eventData.Context!.ChangeTracker.Entries<GameRecord>()
+            if (eventData.Context!.ChangeTracker.Entries<WorkRecord>()
                     .Any(e => e.State == EntityState.Modified && e.Entity.IsPublished))
             {
                 Started.TrySetResult();

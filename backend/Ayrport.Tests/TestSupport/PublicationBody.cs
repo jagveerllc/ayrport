@@ -4,13 +4,13 @@ namespace Ayrport.Tests;
 
 internal static class PublicationBody
 {
-    public static object For(IEditableGame game) => new
+    public static object For(IEditableWork work) => new
     {
         published = true,
         expected = new
         {
-            revision = game.MetadataRevision, liveRevision = game.LiveMetadataRevision,
-            audience = game.Audience.ToString(), game.ActiveReleaseId
+            revision = work.MetadataRevision, liveRevision = work.LiveMetadataRevision,
+            audience = work.Audience.ToString(), work.ActiveReleaseId
         }
     };
 }

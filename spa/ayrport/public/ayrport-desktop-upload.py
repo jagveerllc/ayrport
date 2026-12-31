@@ -69,11 +69,11 @@ def check_name(name, *, prebuilt=False):
 
 
 def reserved_path(path):
-    """Paths the processor writes or game hosts answer themselves (GamePackageInspector.ReservedPath)."""
+    """Paths the processor writes or game hosts answer themselves (WorkPackageInspector.ReservedPath)."""
     path = path.casefold()
     return path.partition("/")[0] in ("release-inventory.json", "package-rejection.json", "__launch", "__session") or any(
         path == folder or path.startswith(folder + "/")
-        for folder in ("api", "mcp", "health", "__gamelet", ".well-known/oauth-protected-resource"))
+        for folder in ("api", "mcp", "health", "__preview", ".well-known/oauth-protected-resource"))
 
 
 def display(value, limit):
@@ -466,17 +466,17 @@ def sign_in(resource, expected=None):
 
 
 def upload(resource, game, version, package, size, token, schema=None):
-    path = f"{resource}/games/{game}/uploads"
+    path = f"{resource}/works/{game}/uploads"
     query = "?" + urllib.parse.urlencode({"version": version}) if version else ""
     # A dropped response may still mean the upload succeeded. Never replay the POST.
     state = request(path + query, package, token=token, size=size, expected=202, timeout=300, schema=schema)
     upload_id = str(uuid.UUID(state["id"]))
     info(f"Ayrport is checking upload {upload_id}.")
     deadline, delay = time.monotonic() + 300, 2
-    while state.get("gameId") == game and state.get("id") == upload_id:
+    while state.get("workId") == game and state.get("id") == upload_id:
         status = state.get("status")
         if status == "Ready":
-            return dict(gameId=game, uploadId=upload_id, releaseId=str(uuid.UUID(state["releaseId"])), status=status)
+            return dict(workId=game, uploadId=upload_id, releaseId=str(uuid.UUID(state["releaseId"])), status=status)
         if status == "Failed":
             reason = state.get("detail")
             raise Refused("Package rejected. " + (reason if display(reason, 300) else "Creator studio shows why."))

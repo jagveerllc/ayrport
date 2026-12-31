@@ -9,7 +9,7 @@ const book = {
 const launch = {
   embedUrl: origin + '/index.html#ticket=example', contentOrigin: origin, bridgeNonce: 'nonce_0123456789abc', canSave: true,
 };
-const autosave = '**/api/games/book/saves/autosave';
+const autosave = '**/api/works/book/saves/autosave';
 
 /** A reading project that keeps the place when it loses the focus, over the bridge of every web release. */
 const reader = `<h1>The sea</h1><script>
@@ -36,11 +36,11 @@ async function setup(page: Page) {
     const path = new URL(route.request().url()).pathname;
     requests.push(path);
     if (path === '/api/config') return route.fulfill({ json: config() });
-    if (path === '/api/games/book') return route.fulfill({ json: book });
-    if (path === '/api/games/book/launch') return route.fulfill({ json: launch });
+    if (path === '/api/works/book') return route.fulfill({ json: book });
+    if (path === '/api/works/book/launch') return route.fulfill({ json: launch });
     if (path === '/api/jams') return route.fulfill({ json: { items: [], canManage: false } });
     if (path === '/api/explore/daily') return route.fulfill({ json: { day: '2026-12-20', challenge: null } });
-    if (path === '/api/games') return route.fulfill({ json: { items: [book], nextCursor: null } });
+    if (path === '/api/works') return route.fulfill({ json: { items: [book], nextCursor: null } });
     if (path.endsWith('/achievements')) return route.fulfill({ json: { total: 0, achievements: [] } });
     if (path.endsWith('/comments')) return route.fulfill({ json: { items: [], comments: 0, enabled: false } });
     return route.fulfill({ json: [] });
@@ -61,12 +61,12 @@ test('leaving a story shows its page at once, and its last bookmark still arrive
   await page.goto('/artifacts');
   await page.getByRole('link', { name: 'Crossings' }).first().click();
   await page.getByRole('link', { name: 'Read', exact: true }).click();
-  await expect(page.getByTestId('game-frame')).toBeVisible();
+  await expect(page.getByTestId('work-frame')).toBeVisible();
   await expect.poll(() => saves).toEqual(['one']);
 
   // The first frame may still belong to the story. After it there is only its page, however long the save takes.
   const seen = await goBack(page, () => ({
-    heading: document.querySelector('app-game-detail h1')?.textContent?.trim(),
+    heading: document.querySelector('app-work-detail h1')?.textContent?.trim(),
     player: getComputedStyle(document.querySelector('app-play')!).opacity,
     title: document.title,
   }));
@@ -75,7 +75,7 @@ test('leaving a story shows its page at once, and its last bookmark still arrive
   release();
   await expect(page.locator('app-play')).toHaveCount(0);
   expect(saves).toEqual(['one', 'two']);
-  expect(requests.filter((path) => path === '/api/games/book')).toHaveLength(2);
+  expect(requests.filter((path) => path === '/api/works/book')).toHaveLength(2);
 });
 
 test('the link out of a story goes back, so that Back doesn’t open the story again', async ({ page }) => {
@@ -83,7 +83,7 @@ test('the link out of a story goes back, so that Back doesn’t open the story a
   await page.goto('/artifacts');
   await page.getByRole('link', { name: 'Crossings' }).first().click();
   await page.getByRole('link', { name: 'Read', exact: true }).click();
-  await expect(page.getByTestId('game-frame')).toBeVisible();
+  await expect(page.getByTestId('work-frame')).toBeVisible();
   await page.getByRole('link', { name: 'Artifact details' }).click();
   await expect(page).toHaveURL('/artifacts/book');
   await page.goBack();
@@ -133,12 +133,12 @@ test('Back and Forward restore neighboring artifact pages without refetching', a
     if (path === '/api/config') return route.fulfill({ json: config() });
     if (path === '/api/jams') return route.fulfill({ json: { items: [], canManage: false } });
     if (path === '/api/explore/daily') return route.fulfill({ json: { day: '2026-12-20', challenge: null } });
-    if (path === '/api/games') return route.fulfill({
+    if (path === '/api/works') return route.fulfill({
       json: { items: route.request().url().includes('featured') ? [] : [one], nextCursor: null },
     });
     if (path.endsWith('/comments')) return route.fulfill({ json: { items: [], comments: 0, enabled: false } });
     if (path === '/api/explore') return route.fulfill({ json: { items: [], nextCursor: null } });
-    if (path === '/api/games/One' || path === '/api/games/Two')
+    if (path === '/api/works/One' || path === '/api/works/Two')
       return route.fulfill({ json: path.endsWith('One') ? one : two });
     if (path.endsWith('/similar')) return route.fulfill({ json: path.includes('One') ? [two] : [one] });
     if (path.endsWith('/achievements')) return route.fulfill({ json: { total: 0, achievements: [] } });
@@ -148,7 +148,7 @@ test('Back and Forward restore neighboring artifact pages without refetching', a
   await page.goto('/artifacts');
   await page.getByRole('link', { name: 'One', exact: true }).click();
   await expect(heading('One')).toBeVisible();
-  await page.getByTestId('similar-games').getByRole('link', { name: 'Two' }).first().click();
+  await page.getByTestId('similar-works').getByRole('link', { name: 'Two' }).first().click();
   await expect(heading('Two')).toBeVisible();
   await expect(heading('One')).toHaveCount(0);
 
@@ -161,5 +161,5 @@ test('Back and Forward restore neighboring artifact pages without refetching', a
   // The artifact link returns to the shared catalog.
   await page.getByRole('link', { name: 'Artifact', exact: true }).click();
   await expect(page).toHaveURL('/artifacts');
-  expect(requests.filter((path) => /games(\/(One|Two))?$/.test(path))).toEqual([]);
+  expect(requests.filter((path) => /works(\/(One|Two))?$/.test(path))).toEqual([]);
 });

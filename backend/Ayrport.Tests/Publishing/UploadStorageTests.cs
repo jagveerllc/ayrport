@@ -24,8 +24,8 @@ public sealed class UploadStorageTests
         var stored = await Storage(bucket).StoreAsync(id, new Trickle(bytes), size, CancellationToken.None);
 
         Assert.Equal(new StoredPackage(PackageStoreOutcome.Stored, size,
-            Convert.ToHexStringLower(SHA256.HashData(bytes)), GcsGameStorage.SourceKey(id)), stored);
-        Assert.Equal(bytes, bucket.Objects[GcsGameStorage.SourceKey(id)]);
+            Convert.ToHexStringLower(SHA256.HashData(bytes)), GcsWorkStorage.SourceKey(id)), stored);
+        Assert.Equal(bytes, bucket.Objects[GcsWorkStorage.SourceKey(id)]);
         Assert.False(bucket.Seekable);
     }
 
@@ -49,7 +49,7 @@ public sealed class UploadStorageTests
         var id = Guid.NewGuid();
         await Assert.ThrowsAsync<HttpRequestException>(() =>
             Storage(bucket).StorePartAsync(id, new MemoryStream([1]), 10, CancellationToken.None));
-        Assert.Equal([GcsGameStorage.PartKey(id)], bucket.Deleted);
+        Assert.Equal([GcsWorkStorage.PartKey(id)], bucket.Deleted);
     }
 
     [Fact]

@@ -106,7 +106,7 @@ expect_refused "no override in environment" "set it in config.foundingCatalog" -
 echo "# Labels and what is sold"
 
 catalog="$chart/examples/catalog"
-expect_has "arcade uses isolated origins" "$(rendered "${publishing[@]}" -f "$catalog/arcade.yaml")" "GameDelivery__RootDomain"
+expect_has "arcade uses isolated origins" "$(rendered "${publishing[@]}" -f "$catalog/arcade.yaml")" "WorkDelivery__RootDomain"
 expect_has "a private community has no public pages" "$(setting Features__PublicAccess -f "$catalog/private-community.yaml")" 'value: "false"'
 expect_has "Studio's own tools can be off" "$(setting Features__Authoring --set config.features.authoring=false)" 'value: "false"'
 for name in t-ayrport t-ayrport-migrate; do
@@ -187,32 +187,32 @@ storage_by_its_name /processor/storageAddresses/0 processor.storageAddresses={st
 END
 expect_refused "a processor never runs beside the app" "must not be the release's namespace" "${publishing[@]}" --set processor.serviceAccount.namespace=ns
 
-expect_has "assistants and scripts upload beside the tools' address" "$via_ingress" "/mcp/games prefix backend"
+expect_has "assistants and scripts upload beside the tools' address" "$via_ingress" "/mcp/works prefix backend"
 
 echo "# Games on origins of their own"
 
-expect_has "the API serves them, for the app's frame alone" "$backend" 'name: GameDelivery__RootDomain' 'value: "games.example.net"' \
-  'name: GameDelivery__AppOrigin' 'value: "https://ayrport.example.org"' 'name: GameDelivery__Scheme' 'value: "https"'
-expect_has "a Gateway sends every one of them to the API, through their own listener" "$(doc HTTPRoute t-ayrport-game-content <<<"$published")" \
+expect_has "the API serves them, for the app's frame alone" "$backend" 'name: WorkDelivery__RootDomain' 'value: "games.example.net"' \
+  'name: WorkDelivery__AppOrigin' 'value: "https://ayrport.example.org"' 'name: WorkDelivery__Scheme' 'value: "https"'
+expect_has "a Gateway sends every one of them to the API, through their own listener" "$(doc HTTPRoute t-ayrport-work-content <<<"$published")" \
   '*.games.example.net' "name: t-ayrport-backend" "sectionName: games-wildcard"
-games=(--set gameContent.enabled=true --set gameContent.rootDomain=games.example.net)
+games=(--set workContent.enabled=true --set workContent.rootDomain=games.example.net)
 expect_has "...and so does an Ingress" "$(rendered -f "$ci/ingress-values.yaml" "${games[@]}")" 'host: "*.games.example.net"'
-expect_has "the web app may frame them, at their port" "$(variable frontend CSP_GAME_SRC "${games[@]}" --set gameContent.port=8443)" 'value: "https://*.games.example.net:8443"'
-expect_has "...which the API knows" "$(setting GameDelivery__Port "${games[@]}" --set gameContent.port=8443)" 'value: "8443"'
-expect_lacks "there are none by default" "$default" GameDelivery__RootDomain game-content
-library() { echo "gameContent.sharedLibraries=[{\"name\":\"engine-v1\",\"kind\":\"${1:-wasm}\",\"sha256\":\"${2:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}\"}]"; }
-libraries=$(deployment backend "${games[@]}" --set-json "$(library)" --set gameContent.redirectSharedLibraries=false)
-expect_has "engines that games share come with their digest" "$libraries" "name: GameDelivery__SharedLibraries__0__Name" "name: GameDelivery__SharedLibraries__0__Sha256"
+expect_has "the web app may frame them, at their port" "$(variable frontend CSP_WORK_SRC "${games[@]}" --set workContent.port=8443)" 'value: "https://*.games.example.net:8443"'
+expect_has "...which the API knows" "$(setting WorkDelivery__Port "${games[@]}" --set workContent.port=8443)" 'value: "8443"'
+expect_lacks "there are none by default" "$default" WorkDelivery__RootDomain work-content
+library() { echo "workContent.sharedLibraries=[{\"name\":\"engine-v1\",\"kind\":\"${1:-wasm}\",\"sha256\":\"${2:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}\"}]"; }
+libraries=$(deployment backend "${games[@]}" --set-json "$(library)" --set workContent.redirectSharedLibraries=false)
+expect_has "engines that games share come with their digest" "$libraries" "name: WorkDelivery__SharedLibraries__0__Name" "name: WorkDelivery__SharedLibraries__0__Sha256"
 expect_has "...and can wait before games are sent to them" "$(grep -A1 RedirectSharedLibraries <<<"$libraries")" 'value: "false"'
-expect_refused "...a whole digest" "/gameContent/sharedLibraries/0/sha256" "${games[@]}" --set-json "$(library wasm abc)"
-expect_refused "...never a page" "/gameContent/sharedLibraries/0/kind" "${games[@]}" --set-json "$(library html)"
-expect_refused "...with games on" "sharedLibraries requires gameContent.enabled" --set-json "$(library)"
-expect_refused "...and one place" "set it in gameContent instead" "${games[@]}" --set 'config.extraAppSettings.GameDelivery.SharedLibraries[0].Name=x'
-expect_refused "games need a domain" "/gameContent" --set gameContent.enabled=true
-expect_refused "...by its name" "/gameContent/rootDomain" --set gameContent.rootDomain=https://games.example.net
-expect_refused "...over HTTPS" "gameContent.scheme must be https" "${games[@]}" --set gameContent.scheme=http
+expect_refused "...a whole digest" "/workContent/sharedLibraries/0/sha256" "${games[@]}" --set-json "$(library wasm abc)"
+expect_refused "...never a page" "/workContent/sharedLibraries/0/kind" "${games[@]}" --set-json "$(library html)"
+expect_refused "...with games on" "sharedLibraries requires workContent.enabled" --set-json "$(library)"
+expect_refused "...and one place" "set it in workContent instead" "${games[@]}" --set 'config.extraAppSettings.WorkDelivery.SharedLibraries[0].Name=x'
+expect_refused "games need a domain" "/workContent" --set workContent.enabled=true
+expect_refused "...by its name" "/workContent/rootDomain" --set workContent.rootDomain=https://games.example.net
+expect_refused "...over HTTPS" "workContent.scheme must be https" "${games[@]}" --set workContent.scheme=http
 for value in config.publicUrl=https://games.example.net config.publicUrl=https://app.games.example.net config.accounts.issuer=https://id.games.example.net/realms/a; do
-  expect_refused "...where nothing else is (${value%%=*})" "must not be gameContent.rootDomain or under it" "${games[@]}" --set "$value"
+  expect_refused "...where nothing else is (${value%%=*})" "must not be workContent.rootDomain or under it" "${games[@]}" --set "$value"
 done
 
 echo "# Retention, operators, the database and the web app"
@@ -220,7 +220,7 @@ echo "# Retention, operators, the database and the web app"
 expect_lacks "everything is kept by default" "$api" Retention__
 expect_has "...and else for as many days as you say" "$worker" "name: Retention__InactiveReleasesDays" 'value: "180"'
 expect_lacks "...the others still kept" "$worker" Retention__OrphanedUploadsDays
-for days in 0 3651; do expect_refused "...not $days" "/config/retention/hiddenGamesDays" --set "config.retention.hiddenGamesDays=$days"; done
+for days in 0 3651; do expect_refused "...not $days" "/config/retention/hiddenWorksDays" --set "config.retention.hiddenWorksDays=$days"; done
 expect_has "operators reach the API" "$backend" "name: Operator__Subjects__0"
 expect_refused "...as their exact subjects" "/config/operator/subjects" --set 'config.operator.subjects={ padded}'
 expect_has "the web app asks the API for the heads of public pages, with a Gateway too" "$(variable frontend PAGE_HEAD_UPSTREAM -f "$ci/hosted-values.yaml")" \

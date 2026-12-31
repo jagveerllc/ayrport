@@ -17,11 +17,11 @@ public sealed class JamRecord
     public DateTimeOffset VotingEndsAt { get; set; }
 }
 
-/// <summary>A game in a jam: one for each workspace. It goes when the game is deleted.</summary>
+/// <summary>A work in a jam: one for each workspace. It goes when the work is deleted.</summary>
 public sealed class JamEntryRecord
 {
     public Guid JamId { get; set; }
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
     public required string WorkspaceId { get; set; }
     public DateTimeOffset EnteredAt { get; set; }
 }
@@ -30,7 +30,7 @@ public sealed class JamEntryRecord
 public sealed class JamVoteRecord
 {
     public Guid JamId { get; set; }
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
     public required string Subject { get; set; }
     public DateTimeOffset VotedAt { get; set; }
 }
@@ -39,7 +39,7 @@ public sealed class JamStore(AyrportDbContext db, ProfileDirectory people) : IJa
 {
     public async Task<IReadOnlyList<(Jam Jam, int Entries)>> ListAsync(int take, CancellationToken ct = default) =>
         [.. (await db.Jams.AsNoTracking().OrderByDescending(j => j.StartsAt).ThenBy(j => j.Id).Take(take)
-            .Select(j => new { Row = j, Entries = db.JamEntries.Count(e => e.JamId == j.Id && Public.Any(g => g.Id == e.GameId)) })
+            .Select(j => new { Row = j, Entries = db.JamEntries.Count(e => e.JamId == j.Id && Public.Any(g => g.Id == e.WorkId)) })
             .ToListAsync(ct)).Select(found => (Of(found.Row), found.Entries))];
 
     public async Task<Jam?> FindAsync(Guid id, CancellationToken ct = default) =>
@@ -58,65 +58,65 @@ public sealed class JamStore(AyrportDbContext db, ProfileDirectory people) : IJa
         await db.Jams.Where(j => j.Id == id).ExecuteDeleteAsync(ct) > 0;
 
     public async Task<IReadOnlyList<StoredEntry>> EntriesAsync(Guid id, CancellationToken ct = default) =>
-        await db.JamEntries.AsNoTracking().Where(e => e.JamId == id).Select(e => new StoredEntry(e.GameId, e.WorkspaceId,
-            db.JamVotes.Count(v => v.JamId == id && v.GameId == e.GameId))).ToListAsync(ct);
+        await db.JamEntries.AsNoTracking().Where(e => e.JamId == id).Select(e => new StoredEntry(e.WorkId, e.WorkspaceId,
+            db.JamVotes.Count(v => v.JamId == id && v.WorkId == e.WorkId))).ToListAsync(ct);
 
-    public async Task<EntryChange> EnterAsync(Guid id, Guid gameId, string workspaceId, DateTimeOffset at,
+    public async Task<EntryChange> EnterAsync(Guid id, Guid workId, string workspaceId, DateTimeOffset at,
         CancellationToken ct = default)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await LockAsync($"jam:{id}", ct);
-        if (await db.JamEntries.AnyAsync(e => e.JamId == id && e.GameId == gameId, ct)) return EntryChange.Done;
+        if (await db.JamEntries.AnyAsync(e => e.JamId == id && e.WorkId == workId, ct)) return EntryChange.Done;
         var others = db.JamEntries.Where(e => e.JamId == id && e.WorkspaceId != workspaceId);
         if (await others.CountAsync(ct) >= Jam.MaxEntries) return EntryChange.Full;
         await db.JamEntries.Where(e => e.JamId == id && e.WorkspaceId == workspaceId).ExecuteDeleteAsync(ct);
-        db.JamEntries.Add(new JamEntryRecord { JamId = id, GameId = gameId, WorkspaceId = workspaceId, EnteredAt = at });
+        db.JamEntries.Add(new JamEntryRecord { JamId = id, WorkId = workId, WorkspaceId = workspaceId, EnteredAt = at });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return EntryChange.Done;
     }
 
-    public Task LeaveAsync(Guid id, Guid gameId, CancellationToken ct = default) =>
-        db.JamEntries.Where(e => e.JamId == id && e.GameId == gameId).ExecuteDeleteAsync(ct);
+    public Task LeaveAsync(Guid id, Guid workId, CancellationToken ct = default) =>
+        db.JamEntries.Where(e => e.JamId == id && e.WorkId == workId).ExecuteDeleteAsync(ct);
 
     public async Task<IReadOnlyList<Guid>> VotesAsync(Guid id, string subject, CancellationToken ct = default) =>
-        await db.JamVotes.Where(v => v.JamId == id && v.Subject == subject).Select(v => v.GameId).ToListAsync(ct);
+        await db.JamVotes.Where(v => v.JamId == id && v.Subject == subject).Select(v => v.WorkId).ToListAsync(ct);
 
-    public async Task<bool> VoteAsync(Guid id, Guid gameId, string subject, bool vote, DateTimeOffset at,
+    public async Task<bool> VoteAsync(Guid id, Guid workId, string subject, bool vote, DateTimeOffset at,
         CancellationToken ct = default)
     {
         var votes = db.JamVotes.Where(v => v.JamId == id && v.Subject == subject);
         if (!vote)
         {
-            await votes.Where(v => v.GameId == gameId).ExecuteDeleteAsync(ct);
+            await votes.Where(v => v.WorkId == workId).ExecuteDeleteAsync(ct);
             return true;
         }
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await LockAsync($"jam-votes:{id}:{subject}", ct);
-        if (await votes.AnyAsync(v => v.GameId == gameId, ct)) return true;
+        if (await votes.AnyAsync(v => v.WorkId == workId, ct)) return true;
         if (await votes.CountAsync(ct) >= Jam.MaxVotes) return false;
-        db.JamVotes.Add(new JamVoteRecord { JamId = id, GameId = gameId, Subject = subject, VotedAt = at });
+        db.JamVotes.Add(new JamVoteRecord { JamId = id, WorkId = workId, Subject = subject, VotedAt = at });
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return true;
     }
 
-    public async Task<IReadOnlyList<EnterableGame>> EnterableAsync(IReadOnlyCollection<string> workspaces,
+    public async Task<IReadOnlyList<EnterableWork>> EnterableAsync(IReadOnlyCollection<string> workspaces,
         DateTimeOffset since, CancellationToken ct = default)
     {
         var ids = workspaces.ToArray();
         return await Public.Where(g => ids.Contains(g.WorkspaceId) && g.CreatedAt >= since)
             .OrderByDescending(g => g.CreatedAt).Take(100)
-            .Select(g => new EnterableGame(g.Id, g.LiveTitle, g.WorkspaceId)).ToListAsync(ct);
+            .Select(g => new EnterableWork(g.Id, g.LiveTitle, g.WorkspaceId)).ToListAsync(ct);
     }
 
-    private IQueryable<GameRecord> Public
+    private IQueryable<WorkRecord> Public
     {
         get
         {
             var makers = people.VisibleTo(null);
-            return db.Games.AsNoTracking().PublishedArtifacts(db.GameReleases)
-                .Where(g => g.Audience == GameAudience.Public && makers.Any(p => p.Id == g.WorkspaceId));
+            return db.Works.AsNoTracking().PublishedArtifacts(db.WorkReleases)
+                .Where(g => g.Audience == WorkAudience.Public && makers.Any(p => p.Id == g.WorkspaceId));
         }
     }
 

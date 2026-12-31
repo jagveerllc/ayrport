@@ -30,8 +30,8 @@ import type { ExploreCard } from './explore-card';
           @if (byline(); as text) {
             <span class="source" [title]="text">{{ text }}</span>
           } @else {
-            <a [routerLink]="page()" class="source" [title]="card().gameTitle">{{
-              card().gameTitle
+            <a [routerLink]="page()" class="source" [title]="card().workTitle">{{
+              card().workTitle
             }}</a>
           }
           @if (hint()) {
@@ -92,14 +92,14 @@ export class FeedCaption {
     const card = this.card();
     return card.requiresAcknowledgement && card.author;
   });
-  protected readonly page = computed(() => '/artifacts/' + this.card().gameId);
+  protected readonly page = computed(() => '/artifacts/' + this.card().workId);
   protected readonly whole = computed<{ path: string; params?: Params }>(() => {
     const card = this.card();
     if (card.purchase || this.failed()) return { path: this.page() };
     return {
       path: this.page() + '/open',
       params:
-        card.mode === 'continue' ? { slot: card.gameletId, revision: card.revisionId } : undefined,
+        card.mode === 'continue' ? { slot: card.previewId, revision: card.revisionId } : undefined,
     };
   });
 }

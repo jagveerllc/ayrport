@@ -68,7 +68,7 @@ public sealed class CollectionCacheTests
         using var key = host.ClientFor(await TestKeys.MakeAsync(ada, people.Accounts.Personal("ada")));
 
         await using var db = people.Db();
-        var work = await PlayableGames.SeedAsync(db, people.Accounts.Personal("ada"), GameAudience.Public);
+        var work = await PlayableWorks.SeedAsync(db, people.Accounts.Personal("ada"), WorkAudience.Public);
         var first = await SaveAsync(ada, "First", work);
         foreach (var reader in new[] { ada, bea, key })
             Assert.Equal([first], await IdsAsync(reader));
@@ -132,7 +132,7 @@ public sealed class CollectionCacheTests
         using var guest = people.Anonymous();
         await using var db = people.Db();
         await db.KnowAsync(people.Accounts.Personal("ada"), "ada", people.Accounts.Handle("ada"));
-        var work = await PlayableGames.SeedAsync(db, people.Accounts.Personal("ada"), GameAudience.Public);
+        var work = await PlayableWorks.SeedAsync(db, people.Accounts.Personal("ada"), WorkAudience.Public);
         for (var i = 0; i < 30; i++)
             db.Set<ExhibitionRecord>().Add(new ExhibitionRecord
             {
@@ -159,7 +159,7 @@ public sealed class CollectionCacheTests
         var workspace = people.Accounts.Team("works", "ada");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var work = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
+        var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
         var id = await SaveAsync(ada, "First", work);
         using var gone = new CancellationTokenSource();
 
@@ -201,7 +201,7 @@ public sealed class CollectionCacheTests
         {
             var workspace = people.Accounts.Team(name, "ada");
             people.Accounts.Publish(workspace);
-            works.Add(await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: name));
+            works.Add(await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: name));
         }
         foreach (var title in new[] { "First", "Second" })
             await SaveAsync(ada, title, [.. works]);

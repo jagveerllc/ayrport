@@ -1,12 +1,12 @@
-// Game delivery without a browser (docs/contracts.md, "Game host and bridge"): the launch's one-use ticket, its
-// redemption on the launch's own origin for the game cookie, and file requests with that cookie.
+// Work delivery without a browser (docs/contracts.md, "Work host and bridge"): the launch's one-use ticket, its
+// redemption on the launch's own origin for the work cookie, and file requests with that cookie.
 import type { Api, Launch } from './api.ts';
-import { GAME_ROOT, HTTP_PORT } from './env.ts';
+import { WORK_ROOT, HTTP_PORT } from './env.ts';
 import { raw, setCookies, type RawResponse } from './http.ts';
 import { spend } from './pace.ts';
 
-/** The cookie the game origin sets (`__Host-ayrport-game` over HTTPS; compose's game origins are plain HTTP). */
-export const GAME_COOKIE = 'ayrport-game';
+/** The cookie the work origin sets (`__Host-ayrport-work` over HTTPS; compose's work origins are plain HTTP). */
+export const WORK_COOKIE = 'ayrport-work';
 
 export type Ticket = { origin: string; host: string; launchId: string; ticket: string };
 
@@ -18,17 +18,17 @@ export function ticketOf(launch: Launch): Ticket {
   return { origin: url.origin, host: url.host, launchId: url.hostname.split('.')[0]!.slice(3), ticket };
 }
 
-/** A game host for a launch id (32 hex digits) that the backend never issued. */
-export const gameHost = (launchId: string) => `g-l${launchId}.${GAME_ROOT}:${HTTP_PORT}`;
+/** A work host for a launch id (32 hex digits) that the backend never issued. */
+export const workHost = (launchId: string) => `g-l${launchId}.${WORK_ROOT}:${HTTP_PORT}`;
 
-/** Launches the game as `api` and returns its ticket; throws unless the launch is allowed. */
-export async function launchTicket(api: Api, gameId: string, preview = false): Promise<Ticket> {
-  const launch = await api.launch(gameId, preview);
-  if (launch.status !== 200) throw new Error(`${api.name}: launch ${gameId} → ${launch.status} ${launch.text}`);
+/** Launches the work as `api` and returns its ticket; throws unless the launch is allowed. */
+export async function launchTicket(api: Api, workId: string, preview = false): Promise<Ticket> {
+  const launch = await api.launch(workId, preview);
+  if (launch.status !== 200) throw new Error(`${api.name}: launch ${workId} → ${launch.status} ${launch.text}`);
   return ticketOf(launch.json);
 }
 
-/** POST /__session with the ticket on `host` (the launch's own by default); the game cookie when it's accepted. */
+/** POST /__session with the ticket on `host` (the launch's own by default); the work cookie when it's accepted. */
 export async function redeem(ticket: Ticket, host = ticket.host): Promise<{ status: number; cookie: string | null; response: RawResponse }> {
   await spend('launch');
   const response = await raw({
@@ -37,20 +37,20 @@ export async function redeem(ticket: Ticket, host = ticket.host): Promise<{ stat
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ticket: ticket.ticket }),
   });
-  const cookie = setCookies(response).find((c) => c.startsWith(`${GAME_COOKIE}=`)) ?? null;
+  const cookie = setCookies(response).find((c) => c.startsWith(`${WORK_COOKIE}=`)) ?? null;
   return { status: response.status, cookie, response };
 }
 
 /** A launched and redeemed session: the origin and its cookie. */
-export async function openSession(api: Api, gameId: string, preview = false): Promise<Ticket & { cookie: string }> {
-  const ticket = await launchTicket(api, gameId, preview);
+export async function openSession(api: Api, workId: string, preview = false): Promise<Ticket & { cookie: string }> {
+  const ticket = await launchTicket(api, workId, preview);
   const redeemed = await redeem(ticket);
   if (redeemed.status !== 204 || !redeemed.cookie) throw new Error(`redeem → ${redeemed.status} ${redeemed.response.text}`);
   return { ...ticket, cookie: redeemed.cookie };
 }
 
-/** A request on a game host, with the session cookie when given. */
-export function gameFile(
+/** A request on a work host, with the session cookie when given. */
+export function workFile(
   host: string,
   path: string,
   options: { cookie?: string | null; method?: 'GET' | 'HEAD'; range?: string; headers?: Record<string, string> } = {}

@@ -20,15 +20,15 @@ public static class ArtifactSalePolicy
     /// changes. What can change is asked each time: whether its files are there, and it and its previews are live.
     /// </param>
     /// <param name="opening">The title becomes public with the change that this check is for, so it needn't be public yet.</param>
-    public static async Task<string?> IssueAsync(AyrportDbContext db, IGameDeliveryConfig delivery, Guid gameId,
+    public static async Task<string?> IssueAsync(AyrportDbContext db, IWorkDeliveryConfig delivery, Guid workId,
         Guid releaseId, ArtifactProfile profile, bool live, CancellationToken ct, IMemoryCache? passed = null,
         bool opening = false)
     {
-        var release = await (from r in db.GameReleases.AsNoTracking()
-            join g in db.Games on r.GameId equals g.Id
-            where r.GameId == gameId && r.Id == releaseId && r.IsValidated && g.HiddenAt == null &&
+        var release = await (from r in db.WorkReleases.AsNoTracking()
+            join g in db.Works on r.WorkId equals g.Id
+            where r.WorkId == workId && r.Id == releaseId && r.IsValidated && g.HiddenAt == null &&
                 g.RetiredAt == null && (!live || g.ActiveReleaseId == releaseId && g.IsPublished &&
-                    (g.Audience == GameAudience.Public || opening))
+                    (g.Audience == WorkAudience.Public || opening))
             select new { r.Sha256, r.ArtifactJson }).SingleOrDefaultAsync(ct);
         if (release?.ArtifactJson == null || !delivery.Enabled || !delivery.CanServeFiles) return Inventory;
 
@@ -44,28 +44,28 @@ public static class ArtifactSalePolicy
 
         // All and only these slots must be live. Neither a stale revision with the same slug nor an
         // unapproved member of a hybrid title can borrow another preview's authorization.
-        var approved = await (from s in db.Gamelets.AsNoTracking()
-            join r in db.GameletRevisions on s.ActiveRevisionId equals r.Id
-            where s.GameId == gameId && s.RetiredAt == null && r.GameletId == s.Id
+        var approved = await (from s in db.Previews.AsNoTracking()
+            join r in db.PreviewRevisions on s.ActiveRevisionId equals r.Id
+            where s.WorkId == workId && s.RetiredAt == null && r.PreviewId == s.Id
             select new { s.Slug, r.ReleaseId, r.Sha256 }).ToArrayAsync(ct);
         return approved.Length == slots.Length && slots.All(s => approved.Any(a =>
             a.Slug == s.Slug && a.ReleaseId == releaseId && a.Sha256 == s.Sha256)) ? null : Review;
     }
 
-    private sealed record Content(string? Issue, string[] Files, ReleaseGameletRecord[] Slots);
+    private sealed record Content(string? Issue, string[] Files, ReleasePreviewRecord[] Slots);
 
     private static async Task<Content> ReadAsync(AyrportDbContext db, Guid releaseId, string sha256, string manifest,
-        ArtifactProfile profile, IGameDeliveryConfig delivery, CancellationToken ct)
+        ArtifactProfile profile, IWorkDeliveryConfig delivery, CancellationToken ct)
     {
         var files = await db.ReleaseFiles.AsNoTracking().Where(f => f.ReleaseId == releaseId)
             .Select(f => new ProcessedFile(f.Path, f.Bytes, f.Sha256)).ToArrayAsync(ct);
-        var slots = await db.Set<ReleaseGameletRecord>().AsNoTracking().Where(s => s.ReleaseId == releaseId)
+        var slots = await db.Set<ReleasePreviewRecord>().AsNoTracking().Where(s => s.ReleaseId == releaseId)
             .OrderBy(s => s.Position).ToArrayAsync(ct);
         try
         {
             var stored = ArtifactProfile.Read(manifest);
             if (stored is null || stored.ToJson() != profile.ToJson()) return new(Inventory, [], slots);
-            var samples = GamePackageManifest.ValidateStored(stored, files).Samples.ToArray();
+            var samples = WorkPackageManifest.ValidateStored(stored, files).Samples.ToArray();
             var verified = new ProcessedPackage("index.html", sha256, files, files.Sum(f => f.Bytes));
             if (samples.Length != slots.Length || samples.Where((d, i) => slots[i].Position != i ||
                 d with { Shared = null } != slots[i].Declaration() || slots[i].Sha256 != d.PreviewDigest(releaseId, verified)).Any())
@@ -90,7 +90,7 @@ public static class ArtifactSalePolicy
         var film = Tagged("video", "film", "movie") || profile.Action == "watch";
         var graphics = Tagged("graphic", "graphics", "gallery", "image", "illustration") || profile.Action == "view";
         var full = files.Where(f => !f.Path.StartsWith("previews/", StringComparison.Ordinal) && f.Bytes > 0).ToArray();
-        if (!full.Any(f => f.Path == GamePackageManifest.EntryPoint)) return Inventory;
+        if (!full.Any(f => f.Path == WorkPackageManifest.EntryPoint)) return Inventory;
         // What each preview gives away: its own folder and the files it shares.
         var samples = new PackageDeclarations(profile).Samples.ToDictionary(d => d.Slug,
             d => d.Files(files).Where(f => f.Bytes > 0).ToArray(), StringComparer.Ordinal);

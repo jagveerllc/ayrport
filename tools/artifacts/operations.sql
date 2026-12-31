@@ -20,7 +20,7 @@ WITH builds AS (
            AND "CreatedAt" < now() - interval '15 minutes') AS stuck,
          count(*) FILTER (WHERE "Status" = 'Failed' AND "FinishedAt" >= now() - interval '1 hour') AS failures,
          count(*) FILTER (WHERE "Status" = 'Ready' AND "FinishedAt" >= now() - interval '1 hour') AS ready
-  FROM "GameUploads"
+  FROM "WorkUploads"
 ), media AS (
   SELECT count(*) FILTER (WHERE "State" IN ('reserved','running','checking')) AS queue,
          count(*) FILTER (WHERE "State" IN ('reserved','running','checking','ready','accepted')
@@ -34,12 +34,12 @@ WITH builds AS (
 ), delivery AS (
   SELECT count(*) AS plays, count(*) FILTER (WHERE "Errors" > 0) AS with_error,
          percentile_disc(0.95) WITHIN GROUP (ORDER BY "LoadMilliseconds") AS p95_load_ms
-  FROM "GamePlays" WHERE "Day" >= current_date - 1
+  FROM "WorkPlays" WHERE "Day" >= current_date - 1
 ), launch AS (
   SELECT count(*) AS issued, count(*) FILTER (WHERE "RedeemedAt" IS NOT NULL AND "ServedAt" IS NULL
-         AND NOT EXISTS (SELECT 1 FROM "GamePlays" p WHERE p."LaunchId" = "GameLaunches"."Id")
+         AND NOT EXISTS (SELECT 1 FROM "WorkPlays" p WHERE p."LaunchId" = "WorkLaunches"."Id")
          AND "TicketExpiresAt" < now()) AS incomplete
-  FROM "GameLaunches" WHERE NOT "Preview" AND "TicketExpiresAt" >= now() - interval '1 hour'
+  FROM "WorkLaunches" WHERE NOT "Preview" AND "TicketExpiresAt" >= now() - interval '1 hour'
 ), storage AS (
   SELECT (SELECT coalesce(sum("Bytes"),0) FROM "ReleaseFiles") AS release_bytes,
          (SELECT coalesce(sum("Bytes"),0) FROM "ProjectSources") AS source_bytes,

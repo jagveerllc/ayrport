@@ -24,15 +24,15 @@ public sealed class InstanceSwitchTests
         await using var app = new AyrportApiFactory(new() { ["Features:publicAccess"] = "false" },
             configure: builder => builder.UseTestSubject(null));
         using var client = app.CreateClient();
-        var game = $"/api/games/{Guid.NewGuid()}";
-        foreach (var path in new[] { "/api/games?q=test", "/api/remixes", "/api/explore", "/api/explore/daily", "/api/jams", game,
-            $"{game}/media/{Guid.NewGuid()}/cover", game + "/comments" })
+        var work = $"/api/works/{Guid.NewGuid()}";
+        foreach (var path in new[] { "/api/works?q=test", "/api/remixes", "/api/explore", "/api/explore/daily", "/api/jams", work,
+            $"{work}/media/{Guid.NewGuid()}/cover", work + "/comments" })
         {
             using var response = await client.GetAsync(path);
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
             Assert.True(response.Headers.CacheControl?.NoStore);
         }
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync(game + "/launch", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync(work + "/launch", null)).StatusCode);
         using var report = await client.PostAsJsonAsync("/api/reports", new { kind = "profile", id = "member" });
         Assert.Equal(HttpStatusCode.Unauthorized, report.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/config")).StatusCode);
@@ -51,14 +51,14 @@ public sealed class InstanceSwitchTests
         var id = Guid.NewGuid();
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/workspaces/personal/api-keys",
             new { name = "Denied" })).StatusCode);
-        foreach (var route in new[] { "/api/games", $"/api/games/{id}", "/api/explore", "/.well-known/oauth-protected-resource" })
+        foreach (var route in new[] { "/api/works", $"/api/works/{id}", "/api/explore", "/.well-known/oauth-protected-resource" })
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(route)).StatusCode);
         Assert.Contains((await client.PostAsync("/mcp", null)).StatusCode,
             new[] { HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed });
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/games/{id}/launch", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync($"/api/games/{id}/services",
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/works/{id}/launch", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync($"/api/works/{id}/services",
             new { method = "player.get", payload = new { } })).StatusCode);
-        var response = await client.PutAsJsonAsync($"/api/workspaces/personal/games/{id}/publication", new { published = true });
+        var response = await client.PutAsJsonAsync($"/api/workspaces/personal/works/{id}/publication", new { published = true });
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
@@ -69,7 +69,7 @@ public sealed class InstanceSwitchTests
         await using var app = new AyrportApiFactory(new() { ["Features:publishing"] = "false" },
             configure: builder => builder.UseTestSubject("player"));
         using var client = app.CreateClient();
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync($"/api/games/{Guid.NewGuid()}/comments",
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync($"/api/works/{Guid.NewGuid()}/comments",
             new { clientRequestId = Guid.NewGuid(), text = "Hello" })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync($"/api/collections/{Guid.NewGuid()}",
             new { title = "Mine", introduction = "", visibility = "public", entries = Array.Empty<object>(), revision = 0 })).StatusCode);
@@ -83,15 +83,15 @@ public sealed class InstanceSwitchTests
             configure: builder => builder.UseTestSubject("player"));
         await using var scope = app.Services.CreateAsyncScope();
         var sender = scope.ServiceProvider.GetRequiredService<ISender>();
-        var game = Guid.NewGuid();
+        var work = Guid.NewGuid();
         foreach (IRequest<DiscussionResult> request in new IRequest<DiscussionResult>[]
         {
-            new ReadCommentsQuery(game, "player", null, null, 20), new ChangeDiscussionCommand(game, "player", new LikeComment(game, true))
+            new ReadCommentsQuery(work, "player", null, null, 20), new ChangeDiscussionCommand(work, "player", new LikeComment(work, true))
         })
             Assert.Equal(404, (await Assert.ThrowsAsync<RuleException>(() => sender.Send(request))).Status);
-        foreach (CommentAction action in new CommentAction[] { new WithdrawComment(game), new HideComment(game, true) })
+        foreach (CommentAction action in new CommentAction[] { new WithdrawComment(work), new HideComment(work, true) })
             Assert.IsNotType<RuleException>(await Record.ExceptionAsync(() =>
-                sender.Send(new ChangeDiscussionCommand(game, "player", action))));
+                sender.Send(new ChangeDiscussionCommand(work, "player", action))));
     }
 
     [Fact]
@@ -100,8 +100,8 @@ public sealed class InstanceSwitchTests
         await using var app = new AyrportApiFactory(new() { ["Features:delivery"] = "false" },
             configure: builder => builder.UseTestSubject("player"));
         using var client = app.CreateClient();
-        foreach (var route in new[] { "/api/games", "/api/explore", "/api/explore/daily", "/api/jams", "/api/continue",
-            "/api/me/recent-games" })
+        foreach (var route in new[] { "/api/works", "/api/explore", "/api/explore/daily", "/api/jams", "/api/continue",
+            "/api/me/recent-works" })
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(route)).StatusCode);
     }
 
@@ -127,9 +127,9 @@ public sealed class InstanceSwitchTests
         await using var scope = app.Services.CreateAsyncScope();
         var sender = scope.ServiceProvider.GetRequiredService<ISender>();
         using var draft = JsonDocument.Parse("""{"kit":"artifact-v1","recipe":"static-v1","files":[{"path":"index.html","text":"Low tide"}]}""");
-        var blank = new CreateGameCommand("creator", "personal", null, "Tide", "", RequestId: Guid.NewGuid());
+        var blank = new CreateWorkCommand("creator", "personal", null, "Tide", "", RequestId: Guid.NewGuid());
         // Past the switch, a request gets as far as its validation or the database.
-        async Task<bool> OfferedAsync(CreateGameCommand request) =>
+        async Task<bool> OfferedAsync(CreateWorkCommand request) =>
             await Record.ExceptionAsync(() => sender.Send(request)) is not RuleException { Status: StatusCodes.Status404NotFound };
         Assert.True(await OfferedAsync(blank));
         Assert.Equal(on, await OfferedAsync(blank with { InitialDraft = draft.RootElement }));

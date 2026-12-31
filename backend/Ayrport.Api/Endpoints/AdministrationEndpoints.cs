@@ -245,7 +245,7 @@ internal static class AdministrationEndpoints
                 Id = "jam-entries", Label = "Jam entries", Description = "Find entries by jam title and remove an entry by game ID.",
                 Columns = new[]
                 {
-                    new { Key = "jam", Label = "Jam" }, new { Key = "game", Label = "Game ID" },
+                    new { Key = "jam", Label = "Jam" }, new { Key = "work", Label = "Game ID" },
                     new { Key = "enteredAt", Label = "Entered at" }
                 },
                 Actions = new[]

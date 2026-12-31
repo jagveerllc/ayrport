@@ -22,8 +22,8 @@ internal static class AcceptedRemix
     {
         db.RemixCopies.Add(new RemixCopy
         {
-            GameId = id, WorkspaceId = workspace, RequestId = Guid.NewGuid(), Recipient = "recipient",
-            GrantId = Guid.NewGuid(), Grantor = "original", SourceGameId = Guid.NewGuid(), ReleaseId = Guid.NewGuid(),
+            WorkId = id, WorkspaceId = workspace, RequestId = Guid.NewGuid(), Recipient = "recipient",
+            GrantId = Guid.NewGuid(), Grantor = "original", SourceWorkId = Guid.NewGuid(), ReleaseId = Guid.NewGuid(),
             Credit = Credit, Digest = new string('a', 64), TermsVersion = "1", Terms = "Free with credit",
             Components = ["text"], CreatedAt = DateTimeOffset.UtcNow
         });
@@ -42,10 +42,10 @@ public sealed partial class CreatorMarketPostgresTests
         await using var db = people.Db();
         using var owner = people.As("owner");
         using var guest = people.Anonymous();
-        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Evening");
-        var original = db.Games.Local.Single().ActiveReleaseId!.Value;
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Evening");
+        var original = db.Works.Local.Single().ActiveReleaseId!.Value;
         await AcceptedRemix.AddAsync(db, id, workspace);
-        var titles = $"/api/workspaces/{workspace}/games";
+        var titles = $"/api/workspaces/{workspace}/works";
         var path = $"{titles}/{id}";
         var studio = await Read(await owner.GetAsync(path));
         Assert.Equal(AcceptedRemix.Credit, studio.GetProperty("remixCredit").GetString());
@@ -62,9 +62,9 @@ public sealed partial class CreatorMarketPostgresTests
         var updated = await Read(await owner.PutAsJsonAsync(path, details));
         Assert.Equal(AcceptedRemix.Credit, updated.GetProperty("remixCredit").GetString());
         var second = Guid.NewGuid();
-        db.GameReleases.Add(new GameReleaseRecord
+        db.WorkReleases.Add(new WorkReleaseRecord
         {
-            Id = second, GameId = id, CreatedAt = DateTimeOffset.UtcNow, ValidatedAt = DateTimeOffset.UtcNow,
+            Id = second, WorkId = id, CreatedAt = DateTimeOffset.UtcNow, ValidatedAt = DateTimeOffset.UtcNow,
             Sha256 = new string('a', 64), IsValidated = true, StorageKey = $"releases/{second:N}",
             ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest
         });
@@ -72,14 +72,14 @@ public sealed partial class CreatorMarketPostgresTests
         foreach (var releaseId in new[] { second, original })
         {
             await Read(await owner.PutAsJsonAsync(path + "/active-release", new { releaseId }));
-            var page = await Read(await guest.GetAsync($"/api/games/{id}"));
+            var page = await Read(await guest.GetAsync($"/api/works/{id}"));
             Assert.Equal(AcceptedRemix.Credit, page.GetProperty("remixCredit").GetString());
             Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync($"{path}/releases/{releaseId}/package")).StatusCode);
             foreach (var paid in new[] { true, false })
                 Assert.Equal(HttpStatusCode.Forbidden, (await PriceAsync(owner, workspace, id, paid)).StatusCode);
         }
         Assert.Equal(HttpStatusCode.NotFound,
-            (await owner.PostAsJsonAsync($"/api/games/{id}/listing", new { action = "offer" })).StatusCode);
+            (await owner.PostAsJsonAsync($"/api/works/{id}/listing", new { action = "offer" })).StatusCode);
         Assert.Empty(calls);
 
         using var key = people.Host(KeyHolder).ClientFor(await TestKeys.MakeAsync(owner, workspace, AgentScopes.All));
@@ -88,15 +88,15 @@ public sealed partial class CreatorMarketPostgresTests
         var stateToken = (await Read(await owner.GetAsync(path))).GetProperty("stateToken").GetString();
         Assert.Equal(HttpStatusCode.NotFound, (await key.PutAsJsonAsync(path + "/active-release",
             new { releaseId = second, stateToken })).StatusCode);
-        Assert.Equal(original, await db.Games.Where(g => g.Id == id).Select(g => g.ActiveReleaseId).SingleAsync());
+        Assert.Equal(original, await db.Works.Where(g => g.Id == id).Select(g => g.ActiveReleaseId).SingleAsync());
         Assert.Empty((await Read(await key.GetAsync(titles))).GetProperty("items").EnumerateArray());
-        Assert.Empty((await Read(await key.GetAsync("/api/games"))).GetProperty("items").EnumerateArray());
-        Assert.Equal(AcceptedRemix.Credit, (await Read(await guest.GetAsync("/api/games")))
+        Assert.Empty((await Read(await key.GetAsync("/api/works"))).GetProperty("items").EnumerateArray());
+        Assert.Equal(AcceptedRemix.Credit, (await Read(await guest.GetAsync("/api/works")))
             .GetProperty("items")[0].GetProperty("remixCredit").GetString());
     }
 
     [PostgresFact]
-    public async Task A_game_has_credit_even_without_work_metadata_and_cannot_export_a_zip()
+    public async Task A_work_has_credit_even_without_work_metadata_and_cannot_export_a_zip()
     {
         await using var people = await StartAsync();
         var workspace = people.Accounts.Team("works", "owner");
@@ -104,15 +104,15 @@ public sealed partial class CreatorMarketPostgresTests
         await using var db = people.Db();
         using var owner = people.As("owner");
         using var guest = people.Anonymous();
-        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, published: false);
-        var game = db.Games.Local.Single();
+        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, published: false);
+        var work = db.Works.Local.Single();
         await AcceptedRemix.AddAsync(db, id, workspace);
-        var path = $"/api/workspaces/{workspace}/games/{id}";
-        var live = await Read(await owner.PutAsJsonAsync(path + "/publication", PublicationBody.For(game)));
+        var path = $"/api/workspaces/{workspace}/works/{id}";
+        var live = await Read(await owner.PutAsJsonAsync(path + "/publication", PublicationBody.For(work)));
         Assert.Equal(AcceptedRemix.Credit, live.GetProperty("remixCredit").GetString());
-        var page = await Read(await guest.GetAsync($"/api/games/{id}"));
+        var page = await Read(await guest.GetAsync($"/api/works/{id}"));
         Assert.Equal(AcceptedRemix.Credit, page.GetProperty("remixCredit").GetString());
-        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync($"{path}/releases/{game.ActiveReleaseId}/package")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync($"{path}/releases/{work.ActiveReleaseId}/package")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await PriceAsync(owner, workspace, id, paid: false)).StatusCode);
         Assert.Empty(calls);
     }
@@ -128,21 +128,21 @@ public sealed class RemixEnforcementTests : ConnectorWorkshop
         var titleId = saved.GetProperty("titleId").GetGuid();
         var releaseId = saved.GetProperty("releaseId").GetGuid();
         await ReadyAsync(await Call("ayrport_save_artifact", new { titleId, files = Files("The sun") }));
-        var gameId = Guid.Empty;
+        var workId = Guid.Empty;
         await DbAsync(async db =>
         {
-            gameId = await PlayableGames.SeedAsync(db, ConnectorApi.Team, GameAudience.Public);
+            workId = await PlayableWorks.SeedAsync(db, ConnectorApi.Team, WorkAudience.Public);
             await AcceptedRemix.AddAsync(db, titleId, ConnectorApi.Team);
-            await AcceptedRemix.AddAsync(db, gameId, ConnectorApi.Team);
+            await AcceptedRemix.AddAsync(db, workId, ConnectorApi.Team);
         });
         Assert.Empty((await Call("ayrport_titles", new { })).GetProperty("items").EnumerateArray());
         await ConnectorApi.RefusalAsync(mcp, "ayrport_title", new { titleId });
         await ConnectorApi.RefusalAsync(mcp, "ayrport_read_version", new { titleId });
         await ConnectorApi.RefusalAsync(mcp, "ayrport_read_version", new { titleId, releaseId });
         await ConnectorApi.RefusalAsync(mcp, "ayrport_save_artifact", new { titleId, files = Files("A change") });
-        await ConnectorApi.RefusalAsync(mcp, "ayrport_play", new { gameId });
-        await ConnectorApi.RefusalAsync(mcp, "ayrport_read_version", new { titleId = gameId, paths = new[] { "index.html" } });
-        Assert.Equal(2, await CountAsync(db => db.GameReleases.Where(r => r.GameId == titleId)));
+        await ConnectorApi.RefusalAsync(mcp, "ayrport_play", new { workId });
+        await ConnectorApi.RefusalAsync(mcp, "ayrport_read_version", new { titleId = workId, paths = new[] { "index.html" } });
+        Assert.Equal(2, await CountAsync(db => db.WorkReleases.Where(r => r.WorkId == titleId)));
     }
 }
 
@@ -151,9 +151,9 @@ public sealed class RemixProviderTests
     [PostgresFact]
     public async Task A_remix_refuses_the_assistant_raw_builds_and_media_including_an_already_queued_job()
     {
-        await using var api = await GameMediaApi.StartAsync();
-        var game = await api.CreateGameAsync(GameAudience.Private, published: false);
-        var path = $"/api/workspaces/{api.WorkspaceId}/games/{game}";
+        await using var api = await WorkMediaApi.StartAsync();
+        var work = await api.CreateWorkAsync(WorkAudience.Private, published: false);
+        var path = $"/api/workspaces/{api.WorkspaceId}/works/{work}";
         var assistant = path + "/draft/assistant";
         var jobs = path + "/media-jobs";
         const string media = "StudioMedia:Jobs:";
@@ -171,7 +171,7 @@ public sealed class RemixProviderTests
             settings[$"ProviderBudget:{scope}Micros"] = settings[$"{media}{scope}:CostMicros"] = "1000";
         }
         await using var server = api.KeyServer(settings: settings);
-        await using var host = server.WithWebHostBuilder(b => b.UseTestSubject(GameMediaApi.Owner));
+        await using var host = server.WithWebHostBuilder(b => b.UseTestSubject(WorkMediaApi.Owner));
         using var client = host.CreateClient();
         var image = await client.GetFromJsonAsync<MediaOffers>(jobs);
         Assert.True((await client.GetFromJsonAsync<AssistantOffer>(assistant))!.Enabled);
@@ -180,7 +180,7 @@ public sealed class RemixProviderTests
         Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync(jobs, input)).StatusCode);
 
         // Simulate stale capabilities and a queued request from an older service.
-        await api.DbAsync(db => AcceptedRemix.AddAsync(db, game, api.WorkspaceId));
+        await api.DbAsync(db => AcceptedRemix.AddAsync(db, work, api.WorkspaceId));
         Assert.False((await client.GetFromJsonAsync<AssistantOffer>(assistant))!.Enabled);
         Assert.False((await client.GetFromJsonAsync<MediaOffers>(jobs))!.Capability.Enabled);
         var prompt = new AssistantBody(Guid.NewGuid(), "1", "A shore", [new("index.html")]);

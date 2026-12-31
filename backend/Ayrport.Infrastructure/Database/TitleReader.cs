@@ -6,7 +6,7 @@ namespace Ayrport.Infrastructure.Database;
 /// </summary>
 public sealed class TitleReader(Func<bool> isAgent)
 {
-    public IQueryable<GameRecord> Titles(AyrportDbContext db) => isAgent()
-        ? db.Games.Where(g => !db.RemixCopies.Any(c => c.GameId == g.Id))
-        : db.Games;
+    public IQueryable<WorkRecord> Titles(AyrportDbContext db) => isAgent()
+        ? db.Works.Where(g => !db.RemixCopies.Any(c => c.WorkId == g.Id))
+        : db.Works;
 }

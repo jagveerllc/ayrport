@@ -8,7 +8,7 @@ namespace Ayrport.Api.Storage;
 public sealed record ReleaseCleanupResult(int Releases, int Files, long Bytes);
 
 /// <summary>
-/// Finishes the deletion of invalidated releases (removed by an editor, a retired game, or the retention policy):
+/// Finishes the deletion of invalidated releases (removed by an editor, a retired work, or the retention policy):
 /// their files from storage first, then their file rows, which is what frees their retained bytes. Idempotent:
 /// deleting a missing file or object succeeds, and a release whose rows are gone isn't seen again.
 /// </summary>
@@ -24,7 +24,7 @@ public sealed class ReleaseFileCleanup(IServiceScopeFactory scopes, IOptions<Sto
     internal async Task<ReleaseCleanupResult> SweepAsync(IServiceProvider services, CancellationToken ct)
     {
         var db = services.GetRequiredService<AyrportDbContext>();
-        var releases = await db.GameReleases.AsNoTracking()
+        var releases = await db.WorkReleases.AsNoTracking()
             .Where(r => !r.IsValidated && db.ReleaseFiles.Any(f => f.ReleaseId == r.Id))
             .OrderBy(r => r.CreatedAt).Take(10).Select(r => r.Id).ToListAsync(ct);
         var result = new ReleaseCleanupResult(0, 0, 0);
@@ -37,13 +37,13 @@ public sealed class ReleaseFileCleanup(IServiceScopeFactory scopes, IOptions<Sto
                     .ToListAsync(ct);
                 if (storage.Value.Mode == StorageMode.Gcs)
                 {
-                    var gcs = services.GetRequiredService<GcsGameStorage>();
+                    var gcs = services.GetRequiredService<GcsWorkStorage>();
                     foreach (var file in files)
                     {
                         if (file.BrotliBytes is not null)
                             await gcs.DeleteAsync(gcs.ReleaseBucket, ReleaseEncodings.ObjectKey(releaseId, file.Path),
                                 ct);
-                        await gcs.DeleteAsync(gcs.ReleaseBucket, GcsGameStorage.ReleaseKey(releaseId, file.Path), ct);
+                        await gcs.DeleteAsync(gcs.ReleaseBucket, GcsWorkStorage.ReleaseKey(releaseId, file.Path), ct);
                     }
                 }
                 else if (storage.Value.Mode == StorageMode.Local)

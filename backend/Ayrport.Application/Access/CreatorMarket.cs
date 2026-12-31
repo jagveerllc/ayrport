@@ -57,13 +57,13 @@ public sealed record TitlePrice(PartForSale? Purchase, PartForSale? Tip)
 
 /// <summary>The signed service connection and product identity are the same ones used for workspace rights.</summary>
 public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, AccountLinks links,
-    InstanceConfiguration instance, CreatorSalesOptions settings, Purchases legacy, CommerceClient commerce, ILogger<CreatorMarket> logger, IGameDeliveryConfig delivery,
+    InstanceConfiguration instance, CreatorSalesOptions settings, Purchases legacy, CommerceClient commerce, ILogger<CreatorMarket> logger, IWorkDeliveryConfig delivery,
     ILaunchStore launches, IDeliveryMeter meter, IWorkspaceEntitlements entitlements, IMemoryCache cache, TimeProvider clock,
-    OperatorPasses passes, IStudioGameStore games)
+    OperatorPasses passes, IStudioWorkStore works)
 {
     public bool OperatorSale(Guid id) => legacy.Sells(id);
     // Share the decision within one catalog read. A pass may appear on several cards.
-    internal async Task<bool> OperatorOfferReadyAsync(Guid id, GameReadService? access, string? subject, CancellationToken ct,
+    internal async Task<bool> OperatorOfferReadyAsync(Guid id, WorkReadService? access, string? subject, CancellationToken ct,
         Dictionary<string, bool>? checkedPasses = null)
     {
         if (access == null || passes.For(id) is not { } resource) return false;
@@ -75,7 +75,7 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
 
     // An operator offer may open a whole collection. Resolve the configured resource in this app
     // and recheck each current release, without minting a quote or another checkout grant.
-    internal async Task<bool> OperatorReadyAsync(GameReadService access, string resource, string? subject, CancellationToken ct)
+    internal async Task<bool> OperatorReadyAsync(WorkReadService access, string resource, string? subject, CancellationToken ct)
     {
         if (TitleBinding.Title(resource) is not null) return false;
         var found = false;
@@ -83,13 +83,13 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
         {
             if (!Guid.TryParseExact(part, "D", out var id) || !OperatorSale(id)) return false;
             var read = await access.ReadNoticeAsync(id, subject, ct);
-            if (read.Game is not { Binding: null, Artifact: not null, Access.Audience: GameAudience.Public } game ||
+            if (read.Work is not { Binding: null, Artifact: not null, Access.Audience: WorkAudience.Public } work ||
                 read.Maker == null || await access.PlayReturnsAtAsync(read.Entitlement, null, ct) != null ||
                 await bindings.WaitingAsync(id, ct)) return false;
-            var current = await games.FindAsync(id, edit: false, ct);
+            var current = await works.FindAsync(id, edit: false, ct);
             if (current is not { ActiveReleaseId: { } release, CreatorProduct: null, CreatorSale: false,
-                    CreatorTips: false, IsHidden: false, IsPublished: true, Audience: GameAudience.Public } ||
-                current.WorkspaceId != game.Access.WorkspaceId) return false;
+                    CreatorTips: false, IsHidden: false, IsPublished: true, Audience: WorkAudience.Public } ||
+                current.WorkspaceId != work.Access.WorkspaceId) return false;
             var title = new TitleBinding(id, release, null, true, false, WorkspaceId: current.WorkspaceId);
             if (!await IsSampleEligibleAsync(title, ct) || !await CanStartAsync(title, subject, ct))
                 return false;
@@ -214,7 +214,7 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
     }
 
     /// <param name="action">offer, price or pause, on what <paramref name="status"/> says; null to ask for that.</param>
-    public async Task<CommerceListing> SendAsync(IEditableGame title, string subject, string? action, CommerceListing? status,
+    public async Task<CommerceListing> SendAsync(IEditableWork title, string subject, string? action, CommerceListing? status,
         CancellationToken ct, Guid? replacement = null)
     {
         // A draft can ask for the limits of a price before it has a release.
@@ -240,7 +240,7 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
     }
 
     /// <summary>What this person sold of a title, over the last days and altogether. Another owner of its workspace gets nothing.</summary>
-    public Task<IReadOnlyList<CommerceSales>> SalesAsync(IEditableGame title, string subject, int days, CancellationToken ct) =>
+    public Task<IReadOnlyList<CommerceSales>> SalesAsync(IEditableWork title, string subject, int days, CancellationToken ct) =>
         commerce.ReadSalesAsync(TitleBinding.Resource(title.Id), subject, title.WorkspaceId, days, ct);
 
     /// <summary>A takedown must succeed locally even when Accounts cannot acknowledge it yet.</summary>

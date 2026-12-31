@@ -11,26 +11,26 @@ namespace Ayrport.Infrastructure.Database;
 public sealed class PlayStatsStore(AyrportDbContext db, ILogger<PlayStatsStore> logger)
     : IPlayRecorder, IPlayStatsStore
 {
-    /// <summary>The key a signed-in player is counted by in a game's days: never their subject itself.</summary>
+    /// <summary>The key a signed-in player is counted by in a work's days: never their subject itself.</summary>
     public static string SubjectHash(string subject) => SecretTokens.Hash(subject);
 
     public async Task RecordAsync(StartedPlay play, CancellationToken ct = default)
     {
-        var (launchId, gameId, releaseId, subject, at) = play;
+        var (launchId, workId, releaseId, subject, at) = play;
         var (source, device) = (play.Source, play.Device);
         var day = DateOnly.FromDateTime(at.UtcDateTime);
         try
         {
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "GamePlays" ("LaunchId", "GameId", "ReleaseId", "Day", "Source", "Device", "Errors")
-                VALUES ({launchId}, {gameId}, {releaseId}, {day}, {source}, {device}, 0)
+                INSERT INTO "WorkPlays" ("LaunchId", "WorkId", "ReleaseId", "Day", "Source", "Device", "Errors")
+                VALUES ({launchId}, {workId}, {releaseId}, {day}, {source}, {device}, 0)
                 """, ct);
             if (subject is null)
             {
                 await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    INSERT INTO "GamePlayDays" ("GameId", "Day", "Plays", "SignedInPlays", "Players")
-                    VALUES ({gameId}, {day}, 1, 0, 0)
-                    ON CONFLICT ("GameId", "Day") DO UPDATE SET "Plays" = "GamePlayDays"."Plays" + 1
+                    INSERT INTO "WorkPlayDays" ("WorkId", "Day", "Plays", "SignedInPlays", "Players")
+                    VALUES ({workId}, {day}, 1, 0, 0)
+                    ON CONFLICT ("WorkId", "Day") DO UPDATE SET "Plays" = "WorkPlayDays"."Plays" + 1
                     """, ct);
                 return;
             }
@@ -39,38 +39,38 @@ public sealed class PlayStatsStore(AyrportDbContext db, ILogger<PlayStatsStore> 
             // does the day's player count go up.
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 WITH player AS (
-                    INSERT INTO "GameDayPlayers" ("GameId", "Day", "SubjectHash") VALUES ({gameId}, {day}, {hash})
+                    INSERT INTO "WorkDayPlayers" ("WorkId", "Day", "SubjectHash") VALUES ({workId}, {day}, {hash})
                     ON CONFLICT DO NOTHING
                     RETURNING 1
                 )
-                INSERT INTO "GamePlayDays" ("GameId", "Day", "Plays", "SignedInPlays", "Players")
-                VALUES ({gameId}, {day}, 1, 1, (SELECT count(*) FROM player)::integer)
-                ON CONFLICT ("GameId", "Day") DO UPDATE SET
-                    "Plays" = "GamePlayDays"."Plays" + 1,
-                    "SignedInPlays" = "GamePlayDays"."SignedInPlays" + 1,
-                    "Players" = "GamePlayDays"."Players" + EXCLUDED."Players"
+                INSERT INTO "WorkPlayDays" ("WorkId", "Day", "Plays", "SignedInPlays", "Players")
+                VALUES ({workId}, {day}, 1, 1, (SELECT count(*) FROM player)::integer)
+                ON CONFLICT ("WorkId", "Day") DO UPDATE SET
+                    "Plays" = "WorkPlayDays"."Plays" + 1,
+                    "SignedInPlays" = "WorkPlayDays"."SignedInPlays" + 1,
+                    "Players" = "WorkPlayDays"."Players" + EXCLUDED."Players"
                 """, ct);
             if (!play.Recent) return;
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO "PlayerRecentGames" ("Subject", "GameId", "LastPlayedAt", "Plays")
-                VALUES ({subject}, {gameId}, {at}, 1)
-                ON CONFLICT ("Subject", "GameId") DO UPDATE SET
-                    "LastPlayedAt" = GREATEST("PlayerRecentGames"."LastPlayedAt", EXCLUDED."LastPlayedAt"),
-                    "Plays" = "PlayerRecentGames"."Plays" + 1
+                INSERT INTO "PlayerRecentWorks" ("Subject", "WorkId", "LastPlayedAt", "Plays")
+                VALUES ({subject}, {workId}, {at}, 1)
+                ON CONFLICT ("Subject", "WorkId") DO UPDATE SET
+                    "LastPlayedAt" = GREATEST("PlayerRecentWorks"."LastPlayedAt", EXCLUDED."LastPlayedAt"),
+                    "Plays" = "PlayerRecentWorks"."Plays" + 1
                 """, ct);
         }
         catch (Exception error) when (error is not OperationCanceledException)
         {
-            // A play is never refused for its statistics (the game may also have been deleted meanwhile).
-            logger.LogWarning(error, "Could not record a play of game {GameId}", gameId);
+            // A play is never refused for its statistics (the work may also have been deleted meanwhile).
+            logger.LogWarning(error, "Could not record a play of work {WorkId}", workId);
         }
     }
 
     public async Task ReportAsync(ReportPlayCommand report, CancellationToken ct = default)
     {
         // The launch knows whose play it is, and goes when its session has ended.
-        var plays = db.GamePlays.Where(p => p.LaunchId == report.LaunchId && p.GameId == report.GameId &&
-            db.GameLaunches.Any(l => l.Id == p.LaunchId && (l.Subject == null || l.Subject == report.Subject)));
+        var plays = db.WorkPlays.Where(p => p.LaunchId == report.LaunchId && p.WorkId == report.WorkId &&
+            db.WorkLaunches.Any(l => l.Id == p.LaunchId && (l.Subject == null || l.Subject == report.Subject)));
         var counted = await plays.ExecuteUpdateAsync(set => set
             .SetProperty(p => p.Source, p => p.Source ?? report.Source)
             .SetProperty(p => p.Device, p => p.Device ?? report.Device)
@@ -81,16 +81,16 @@ public sealed class PlayStatsStore(AyrportDbContext db, ILogger<PlayStatsStore> 
             // Only files of the build count, and only so many errors of one play.
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 WITH play AS (
-                    UPDATE "GamePlays" p SET "Errors" = p."Errors" + 1
+                    UPDATE "WorkPlays" p SET "Errors" = p."Errors" + 1
                     WHERE p."LaunchId" = {report.LaunchId} AND p."Errors" < {ReportPlayCommand.MaxErrors} AND EXISTS (
                         SELECT 1 FROM "ReleaseFiles" f WHERE f."ReleaseId" = p."ReleaseId" AND f."Path" = {error.File})
-                    RETURNING p."GameId", p."ReleaseId", p."Day"
+                    RETURNING p."WorkId", p."ReleaseId", p."Day"
                 )
-                INSERT INTO "GameErrors" ("GameId", "ReleaseId", "Day", "Type", "File", "Line", "Column", "Plays")
-                SELECT "GameId", "ReleaseId", "Day", {error.KnownType}, {error.File}, {error.Line}, {error.Column}, 1
+                INSERT INTO "WorkErrors" ("WorkId", "ReleaseId", "Day", "Type", "File", "Line", "Column", "Plays")
+                SELECT "WorkId", "ReleaseId", "Day", {error.KnownType}, {error.File}, {error.Line}, {error.Column}, 1
                 FROM play
-                ON CONFLICT ("GameId", "Day", "ReleaseId", "File", "Line", "Column", "Type")
-                    DO UPDATE SET "Plays" = "GameErrors"."Plays" + 1
+                ON CONFLICT ("WorkId", "Day", "ReleaseId", "File", "Line", "Column", "Type")
+                    DO UPDATE SET "Plays" = "WorkErrors"."Plays" + 1
                 """, ct);
     }
 
@@ -106,17 +106,17 @@ public sealed class PlayStatsStore(AyrportDbContext db, ILogger<PlayStatsStore> 
         public static int? Whole(double? value) => value is { } number ? (int)Math.Round(number) : null;
     }
 
-    public async Task<GamePlayFacts> GetAsync(Guid gameId, DateOnly from, DateOnly to, CancellationToken ct = default)
+    public async Task<WorkPlayFacts> GetAsync(Guid workId, DateOnly from, DateOnly to, CancellationToken ct = default)
     {
-        var days = await db.GamePlayDays.AsNoTracking()
-            .Where(d => d.GameId == gameId && d.Day >= from && d.Day <= to)
+        var days = await db.WorkPlayDays.AsNoTracking()
+            .Where(d => d.WorkId == workId && d.Day >= from && d.Day <= to)
             .OrderBy(d => d.Day)
             .Select(d => new PlayDay(d.Day, d.Plays, d.SignedInPlays, d.Players))
             .ToListAsync(ct);
-        var players = db.GameDayPlayers.AsNoTracking()
-            .Where(p => p.GameId == gameId && p.Day >= from && p.Day <= to)
+        var players = db.WorkDayPlayers.AsNoTracking()
+            .Where(p => p.WorkId == workId && p.Day >= from && p.Day <= to)
             .GroupBy(p => p.SubjectHash);
-        var allTime = await db.GamePlayDays.AsNoTracking().Where(d => d.GameId == gameId)
+        var allTime = await db.WorkPlayDays.AsNoTracking().Where(d => d.WorkId == workId)
             .SumAsync(d => (long)d.Plays, ct);
         var groups = await db.Database.SqlQuery<PlayGroup>($"""
             SELECT GROUPING("ReleaseId", "Source", "Device") AS "Of", "ReleaseId", "Source", "Device",
@@ -128,22 +128,22 @@ public sealed class PlayStatsStore(AyrportDbContext db, ILogger<PlayStatsStore> 
                 percentile_cont(0.5) WITHIN GROUP (ORDER BY "Seconds") AS "TimeMedian",
                 sum("Seconds")::bigint AS "TimeTotal",
                 (count(*) FILTER (WHERE "Errors" > 0))::int AS "WithErrors"
-            FROM "GamePlays"
-            WHERE "GameId" = {gameId} AND "Day" BETWEEN {from} AND {to}
+            FROM "WorkPlays"
+            WHERE "WorkId" = {workId} AND "Day" BETWEEN {from} AND {to}
             GROUP BY GROUPING SETS ((), ("ReleaseId"), ("Source"), ("Device"))
             """).ToListAsync(ct);
         var all = groups.Single(g => g.Of == PlayGroup.All);
         var builds = groups.Where(g => g.Of == PlayGroup.Release).ToDictionary(g => g.ReleaseId!.Value);
-        var releases = await db.GameReleases.AsNoTracking().Where(r => builds.Keys.Contains(r.Id))
+        var releases = await db.WorkReleases.AsNoTracking().Where(r => builds.Keys.Contains(r.Id))
             .Select(r => new { r.Id, r.Version, r.CreatedAt }).ToDictionaryAsync(r => r.Id, ct);
-        var errors = await db.GameErrors.AsNoTracking()
-            .Where(e => e.GameId == gameId && e.Day >= from && e.Day <= to)
+        var errors = await db.WorkErrors.AsNoTracking()
+            .Where(e => e.WorkId == workId && e.Day >= from && e.Day <= to)
             .GroupBy(e => new { e.ReleaseId, e.Type, e.File, e.Line, e.Column })
             .Select(g => new { g.Key, Plays = g.Sum(e => e.Plays), LastDay = g.Max(e => e.Day) })
             .OrderByDescending(e => e.Plays).ThenByDescending(e => e.LastDay).ThenBy(e => e.Key.File)
             .ThenBy(e => e.Key.Line).Take(PlayStats.MaxRows)
             .ToListAsync(ct);
-        return new GamePlayFacts(days, await players.CountAsync(ct), await players.CountAsync(p => p.Count() > 1, ct),
+        return new WorkPlayFacts(days, await players.CountAsync(ct), await players.CountAsync(p => p.Count() > 1, ct),
             allTime,
             all.Loads == 0 ? null : new(all.Loads, all.MedianLoad!.Value, PlayGroup.Whole(all.LoadSlowest)!.Value),
             all.Times == 0 ? null : new(all.Times, all.MedianTime!.Value, all.TimeTotal!.Value),
@@ -165,12 +165,12 @@ public sealed class PlayStatsStore(AyrportDbContext db, ILogger<PlayStatsStore> 
     {
         // Discard unavailable versions before limiting the list. The query handler still
         // checks current audience and purchase rights for each returned candidate.
-        var published = db.Games.PublishedArtifacts(db.GameReleases);
-        return await db.PlayerRecentGames.AsNoTracking()
-            .Where(r => r.Subject == subject && published.Any(g => g.Id == r.GameId))
-            .OrderByDescending(r => r.LastPlayedAt).ThenBy(r => r.GameId)
+        var published = db.Works.PublishedArtifacts(db.WorkReleases);
+        return await db.PlayerRecentWorks.AsNoTracking()
+            .Where(r => r.Subject == subject && published.Any(g => g.Id == r.WorkId))
+            .OrderByDescending(r => r.LastPlayedAt).ThenBy(r => r.WorkId)
             .Take(take)
-            .Select(r => new RecentPlay(r.GameId, r.LastPlayedAt))
+            .Select(r => new RecentPlay(r.WorkId, r.LastPlayedAt))
             .ToListAsync(ct);
     }
 }

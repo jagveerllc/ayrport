@@ -14,16 +14,16 @@ internal static class ArtifactEvidence
         CancellationToken ct)
     {
         var live = await (
-            from title in db.Games.AsNoTracking()
-            join release in db.GameReleases on title.ActiveReleaseId equals release.Id
-            join slot in db.Gamelets on title.Id equals slot.GameId
-            join revision in db.GameletRevisions on slot.ActiveRevisionId equals revision.Id
-            join declaration in db.Set<ReleaseGameletRecord>()
+            from title in db.Works.AsNoTracking()
+            join release in db.WorkReleases on title.ActiveReleaseId equals release.Id
+            join slot in db.Previews on title.Id equals slot.WorkId
+            join revision in db.PreviewRevisions on slot.ActiveRevisionId equals revision.Id
+            join declaration in db.Set<ReleasePreviewRecord>()
                 on new { ReleaseId = release.Id, slot.Slug } equals new { declaration.ReleaseId, declaration.Slug }
             where releases.Contains(release.Id) && title.IsPublished && title.HiddenAt == null &&
-                  title.RetiredAt == null && title.Audience == GameAudience.Public &&
-                  release.GameId == title.Id && release.IsValidated && release.ArtifactJson != null &&
-                  slot.RetiredAt == null && revision.GameletId == slot.Id && revision.ReleaseId == release.Id &&
+                  title.RetiredAt == null && title.Audience == WorkAudience.Public &&
+                  release.WorkId == title.Id && release.IsValidated && release.ArtifactJson != null &&
+                  slot.RetiredAt == null && revision.PreviewId == slot.Id && revision.ReleaseId == release.Id &&
                   declaration.Mode != null && revision.Sha256 == declaration.Sha256 &&
                   db.ReleaseFiles.Any(f => f.ReleaseId == release.Id && f.Bytes > 0 &&
                       f.Path == "previews/" + slot.Slug + "/index.html")

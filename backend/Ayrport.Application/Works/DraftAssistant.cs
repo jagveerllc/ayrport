@@ -55,7 +55,7 @@ public static class DraftAssistant
         """;
 
     // Whoever moderates decides about these first, and the text of a copy is also its first maker's.
-    public static bool Helps(IEditableGame title) =>
+    public static bool Helps(IEditableWork title) =>
         title.RemixCredit is null && !title.IsHidden && title.Rating.Suitability == "general";
 
     /// <summary>Null when a part isn't there, is too much, or looks private.</summary>
@@ -129,26 +129,26 @@ public static class DraftAssistant
 }
 
 /// <summary>
-/// <c>GET /api/workspaces/{workspaceId}/games/{gameId}/draft/assistant</c>: whether the AI model helps with this title. Null:
+/// <c>GET /api/workspaces/{workspaceId}/works/{workId}/draft/assistant</c>: whether the AI model helps with this title. Null:
 /// the caller doesn't write it.
 /// </summary>
-public sealed record OffersAssistantQuery(string? Subject, string WorkspaceId, Guid GameId) : IRequest<bool?>;
+public sealed record OffersAssistantQuery(string? Subject, string WorkspaceId, Guid WorkId) : IRequest<bool?>;
 
 public sealed class OffersAssistantQueryHandler(DraftAccess access, AiModels models, FoundingCatalogOptions founding)
     : IRequestHandler<OffersAssistantQuery, bool?>
 {
     public async Task<bool?> Handle(OffersAssistantQuery request, CancellationToken cancellationToken) =>
-        await access.OpenAsync(request.WorkspaceId, request.GameId, request.Subject, cancellationToken) is { } title
+        await access.OpenAsync(request.WorkspaceId, request.WorkId, request.Subject, cancellationToken) is { } title
             ? models.Enabled && founding.Allows(request.Subject, request.WorkspaceId) && DraftAssistant.Helps(title)
             : null;
 }
 
 /// <summary>
-/// <c>POST /api/workspaces/{workspaceId}/games/{gameId}/draft/assistant</c>: asks the AI model to change selected text as
+/// <c>POST /api/workspaces/{workspaceId}/works/{workId}/draft/assistant</c>: asks the AI model to change selected text as
 /// <paramref name="Brief"/> says. <paramref name="Revision"/> and <paramref name="ReleaseRevision"/> are of the draft that the
 /// person sees. They compare the answer and save the draft themselves.
 /// </summary>
-public sealed record SuggestDraftEditsCommand(string? Subject, string WorkspaceId, Guid GameId, Guid Revision,
+public sealed record SuggestDraftEditsCommand(string? Subject, string WorkspaceId, Guid WorkId, Guid Revision,
     string ReleaseRevision, string Brief, IReadOnlyList<AssistantSelection> Files, string? Model)
     : IRequest<DraftResult<DraftSuggestion>>;
 
@@ -170,10 +170,10 @@ public sealed class SuggestDraftEditsCommandHandler(DraftAccess access, IDraftSt
 {
     public async Task<DraftResult<DraftSuggestion>> Handle(SuggestDraftEditsCommand request, CancellationToken cancellationToken)
     {
-        if (await access.OpenAsync(request.WorkspaceId, request.GameId, request.Subject, cancellationToken) is not { } title ||
+        if (await access.OpenAsync(request.WorkspaceId, request.WorkId, request.Subject, cancellationToken) is not { } title ||
             !models.Enabled || !DraftAssistant.Helps(title)) return DraftOutcome.NotFound;
         var model = models.Choose(request.Model);
-        var snapshot = await drafts.FindAsync(request.GameId, cancellationToken);
+        var snapshot = await drafts.FindAsync(request.WorkId, cancellationToken);
         if (snapshot?.Draft is not { } draft || draft.Revision != request.Revision || draft.ReleaseRevision != request.ReleaseRevision ||
             snapshot.ReleaseRevision.ToString(CultureInfo.InvariantCulture) != request.ReleaseRevision) return DraftOutcome.Conflict;
         if (DraftAssistant.Select(draft.Content, request.Files) is not { } files) return DraftOutcome.Invalid;

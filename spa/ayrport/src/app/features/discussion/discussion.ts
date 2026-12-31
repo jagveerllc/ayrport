@@ -24,7 +24,7 @@ import { type ProfileSummary, profileName } from '@jagveerllc/platform/profiles'
 import { ConfirmService } from '@jagveerllc/platform/ui';
 import { aboutOwnProfile } from '@/core/own-profile';
 import { onReturn } from '@/core/page-history';
-import { likesOf } from '../games/game-card';
+import { likesOf } from '../works/work-view';
 
 interface Comment extends CommentView {
   rootId: string | null;
@@ -70,8 +70,8 @@ function append(older: Comment[], page: Comment[]): Comment[] {
   styleUrl: './discussion.css',
 })
 export class DiscussionComponent {
-  readonly gameId = input.required<string>();
-  readonly gameTitle = input.required<string>();
+  readonly workId = input.required<string>();
+  readonly workTitle = input.required<string>();
   readonly management = input(false);
   readonly countChange = output<number>();
   protected readonly auth = inject(AuthService);
@@ -121,7 +121,7 @@ export class DiscussionComponent {
     });
     onReturn(() => void this.catchUp());
     effect((onCleanup) => {
-      this.gameId();
+      this.workId();
       this.auth.userId();
       onCleanup(() => ++this.epoch);
       untracked(() => {
@@ -137,7 +137,7 @@ export class DiscussionComponent {
   }
 
   private get base() {
-    return '/api/games/' + encodeURIComponent(this.gameId()) + '/comments';
+    return '/api/works/' + encodeURIComponent(this.workId()) + '/comments';
   }
 
   protected repliesLabel(count: number): string {
@@ -174,7 +174,7 @@ export class DiscussionComponent {
     this.countChange.emit(page.comments);
   }
 
-  /** Serialize mutations and ignore responses for a previous game or account. */
+  /** Serialize mutations and ignore responses for a previous work or account. */
   private async run(
     name: string,
     perform: (current: () => boolean) => Promise<void>

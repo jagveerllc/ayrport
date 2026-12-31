@@ -1,14 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { Api } from '../../lib/api.ts';
 import { APP } from '../../lib/env.ts';
-import { publishPublic, publishingWorkspace, unique } from '../../lib/games.ts';
+import { publishPublic, publishingWorkspace, unique } from '../../lib/works.ts';
 import { zip } from '../../lib/zip.ts';
 
 test('Explore grants only the approved preview, stops it in the background and opens its full title', async ({page}) => {
   const maker = new Api('publisher');
   const visitor = new Api();
   const workspace = await publishingWorkspace(maker);
-  const title = await maker.createGame(workspace, unique('pier'), 'A walk along the pier');
+  const title = await maker.createWork(workspace, unique('pier'), 'A walk along the pier');
   const category = 'pier-' + title.id.slice(0, 8);
   const manifest = {
     schemaVersion: 3, runtime: 'web', entrypoint: 'index.html', action: 'read',
@@ -25,21 +25,21 @@ test('Explore grants only the approved preview, stops it in the background and o
   const upload = await maker.upload(workspace,title.id,bytes,{'Ayrport-Release-Schema':'3'});
   expect(upload.status, upload.errorCode ?? '').toBe('Ready');
   await maker.activate(workspace,title.id,upload.releaseId!);
-  const path = '/workspaces/' + workspace + '/games/' + title.id + '/gamelets';
+  const path = '/workspaces/' + workspace + '/works/' + title.id + '/previews';
   const draft = await maker.post<{id:string;stateToken:string;revisions:{id:string}[]}>(path, {
     entry:'project', slug:'walk', releaseId:upload.releaseId
   });
   const revisionId = draft.revisions[0]!.id;
-  const find = () => visitor.get<{items:{id:string}[]}>('/games?category=' + category);
+  const find = () => visitor.get<{items:{id:string}[]}>('/works?category=' + category);
   expect((await find()).items).toHaveLength(0);
-  await publishPublic(maker, await maker.game(workspace,title.id));
-  expect(await visitor.get('/games/' + title.id + '/gamelets')).toEqual([]);
+  await publishPublic(maker, await maker.work(workspace,title.id));
+  expect(await visitor.get('/works/' + title.id + '/previews')).toEqual([]);
   const live = await maker.put<{stateToken:string}>(path + '/' + draft.id + '/publication',{stateToken:draft.stateToken,revisionId});
   expect((await find()).items).toMatchObject([{id:title.id, artifact:{action:'read',categories:manifest.categories}}]);
-  const items = await visitor.get('/games/' + title.id + '/gamelets');
+  const items = await visitor.get('/works/' + title.id + '/previews');
   expect(items).toMatchObject([{revisionId, mode:'continue', routeId:'sunset'}]);
-  await page.goto(APP + '/explore?game=' + title.id + '&gamelet=' + draft.id);
-  const frame = page.locator('app-gamelet-frame iframe');
+  await page.goto(APP + '/explore?work=' + title.id + '&preview=' + draft.id);
+  const frame = page.locator('app-preview-frame iframe');
   const heading = frame.contentFrame().getByRole('heading');
   await expect(heading).toHaveText('First steps at dusk',{timeout:30000});
   const first = await heading.evaluate(() => location.origin);
@@ -49,7 +49,7 @@ test('Explore grants only the approved preview, stops it in the background and o
   await page.getByTestId('explore-pause').click();
   await expect(heading).toHaveText('First steps at dusk');
   expect(await heading.evaluate(() => location.origin)).not.toBe(first);
-  expect((await visitor.call('POST','/games/' + title.id + '/launch?slot=' + draft.id + '&revision=' + title.id)).status).toBe(404);
+  expect((await visitor.call('POST','/works/' + title.id + '/launch?slot=' + draft.id + '&revision=' + title.id)).status).toBe(404);
   const open = page.getByTestId('full-title');
   await expect(open).toHaveAttribute('href', '/artifacts/' + title.id + '/open?slot=' + draft.id + '&revision=' + revisionId);
   await open.click();
@@ -63,6 +63,6 @@ test('Explore grants only the approved preview, stops it in the background and o
   ].map(async response => (await response).status)))).toEqual([404,404,200]);
   expect(await full.evaluate(() => location.hash)).toContain('ayrport_route=sunset');
   await maker.put(path + '/' + draft.id + '/publication', {stateToken:live.stateToken, revisionId:null});
-  expect(await visitor.get('/games/' + title.id + '/gamelets')).toEqual([]);
-  expect((await visitor.call('POST','/games/' + title.id + '/launch?slot=' + draft.id + '&revision=' + revisionId)).status).toBe(404);
+  expect(await visitor.get('/works/' + title.id + '/previews')).toEqual([]);
+  expect((await visitor.call('POST','/works/' + title.id + '/launch?slot=' + draft.id + '&revision=' + revisionId)).status).toBe(404);
 });

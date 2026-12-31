@@ -9,7 +9,7 @@
     <ProjectReference Include="../Ayrport.Application/Ayrport.Application.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Image decoding and WebP encoding for game media (MIT). Only this isolated process loads the native codecs;
+    <!-- Image decoding and WebP encoding for the pictures of works (MIT). Only this isolated process loads the native codecs;
          the NoDependencies Linux build needs no fontconfig or other system libraries. -->
     <PackageReference Include="SkiaSharp" Version="4.159.0" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />

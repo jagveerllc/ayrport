@@ -17,7 +17,7 @@ import { firstValueFrom } from 'rxjs';
 import type { Workspace } from '@/api/types';
 import { Instance } from '@/core/instance';
 import { blankProject, ferryProject } from '../artifact/starter';
-import { studioPath, type StudioTitle } from './studio-game';
+import { studioPath, type StudioTitle } from './studio-work';
 import { StudioStart, zipProblem } from './studio-start';
 
 type Mode = 'blank' | 'example' | 'idea' | 'import';
@@ -123,7 +123,7 @@ export class StudioDraftComponent implements OnDestroy {
         this.attempt = { body: fingerprint, key: crypto.randomUUID() };
       const item = await firstValueFrom(
         this.http.post<StudioTitle>(
-          `/api/workspaces/${encodeURIComponent(workspace.id)}/games`,
+          `/api/workspaces/${encodeURIComponent(workspace.id)}/works`,
           body,
           { ...inlineErrors(), headers: { 'Idempotency-Key': this.attempt.key } }
         )

@@ -81,7 +81,7 @@ import type { StudioMediaList } from './studio-media';
 })
 export class StudioColorComponent {
   private readonly http = inject(HttpClient);
-  /** `/api/workspaces/{id}/games/{id}`: its images are there. */
+  /** `/api/workspaces/{id}/works/{id}`: its images are there. */
   readonly base = input.required<string>();
   readonly title = input('');
   readonly disabled = input(false);

@@ -30,7 +30,7 @@ public sealed partial class ConnectorTools
     private const string LivePictures = " On a published title they are visible as soon as Ayrport has checked them, and that also needs publishing permission.";
 
     [McpServerTool(Name = "ayrport_save_artwork", Title = "Add cover art, screenshots or a logo", ReadOnly = false, Destructive = true, OpenWorld = true)]
-    [McpMeta("securitySchemes", JsonValue = Write), McpMeta("ui", JsonValue = Ui), McpMeta("openai/outputTemplate", GamesResource.Uri)]
+    [McpMeta("securitySchemes", JsonValue = Write), McpMeta("ui", JsonValue = Ui), McpMeta("openai/outputTemplate", WorksResource.Uri)]
     [McpMeta("openai/fileParams", JsonValue = """["logo","files"]""")]
     [Description("Add pictures to the page of an artifact: a logo, which replaces the one before, and up to 8 gallery pictures. The first gallery picture is the cover, and lists show the logo when there is one. Describe every picture. Draw one as SVG, or use PNG, JPEG or WebP files of at least 320 by 180 pixels, a logo of at least 128 by 128, and up to 16 MiB. Files from this chat go to the pictures without svg, in order." + LivePictures + Missing)]
     public Task<CallToolResult> SaveArtwork(Guid titleId, [Description("The gallery pictures to add, the cover first")] ArtworkInput[]? pictures = null,
@@ -49,7 +49,7 @@ public sealed partial class ConnectorTools
         if (pictures.Length > room)
             throw new McpException($"The gallery has room for {room} more. Ask the person which pictures to remove, with ayrport_edit_artwork.");
 
-        List<WorkFile> wanted = [.. pictures.Select(picture => Picture(picture.AltText, picture.Caption) with { Role = GalleryKind(picture.Kind) })];
+        List<VersionFile> wanted = [.. pictures.Select(picture => Picture(picture.AltText, picture.Caption) with { Role = GalleryKind(picture.Kind) })];
         var contents = PictureContents([.. pictures.Select(picture => picture.Svg)], files);
         if (withLogo)
         {
@@ -57,7 +57,7 @@ public sealed partial class ConnectorTools
             contents.Insert(0, logo);
         }
         if (contents.Any(content => content is not null)) Count(grant);
-        return await SendFilesAsync(grant, title, new WorkPlan([.. wanted], DraftOnly: !grant.CanPublish, Artwork: true), contents, ct);
+        return await SendFilesAsync(grant, title, new VersionPlan([.. wanted], DraftOnly: !grant.CanPublish, Artwork: true), contents, ct);
     });
 
     [McpServerTool(Name = "ayrport_edit_artwork", Title = "Edit a title's pictures", ReadOnly = false, Destructive = true, OpenWorld = true)]
@@ -87,18 +87,18 @@ public sealed partial class ConnectorTools
             if (item.Kind == "logo" && (change.Kind is not null || !string.IsNullOrWhiteSpace(change.Caption)))
                 throw new McpException("A logo has no caption and stays a logo.");
             var text = Picture(change.AltText ?? item.AltText, change.Caption ?? item.Caption);
-            return new UpdateGameMediaCommand(grant.Subject, grant.WorkspaceId, titleId, item.Id, text.AltText, text.Caption,
+            return new UpdateWorkMediaCommand(grant.Subject, grant.WorkspaceId, titleId, item.Id, text.AltText, text.Caption,
                 item.Kind == "logo" ? null : GalleryKind(change.Kind ?? item.Kind), !grant.CanPublish);
         }).ToArray();
 
         foreach (var change in changes) Value(await sender.Send(change, ct));
         foreach (var id in gone)
-            Value(await sender.Send(new DeleteGameMediaCommand(grant.Subject, grant.WorkspaceId, titleId, id, !grant.CanPublish), ct));
+            Value(await sender.Send(new DeleteWorkMediaCommand(grant.Subject, grant.WorkspaceId, titleId, id, !grant.CanPublish), ct));
         if (first.Length > 0)
         {
             var rest = items.Values.Where(item => item.Kind != "logo" && !gone.Contains(item.Id) && !first.Contains(item.Id))
                 .OrderBy(item => item.Position).Select(item => item.Id);
-            Value(await sender.Send(new ReorderGameMediaCommand(grant.Subject, grant.WorkspaceId, titleId, [.. first, .. rest], !grant.CanPublish), ct));
+            Value(await sender.Send(new ReorderWorkMediaCommand(grant.Subject, grant.WorkspaceId, titleId, [.. first, .. rest], !grant.CanPublish), ct));
         }
         return Result(new
         {
@@ -109,13 +109,13 @@ public sealed partial class ConnectorTools
     private static T Value<T>(MediaResult<T> result) =>
         result.Outcome == MediaOutcome.Ok && result.Value is { } value ? value
             : throw (result.Outcome is MediaOutcome.Conflict or MediaOutcome.InvalidOrder ? new McpException(Changed)
-                : ApiProblems.Of(GameMediaEndpoints.Problem(result)));
+                : ApiProblems.Of(WorkMediaEndpoints.Problem(result)));
 
     private async Task<StudioMediaListView> ArtworkAsync(AgentGrant grant, Guid titleId, CancellationToken ct) =>
         Value(await sender.Send(new ListStudioMediaQuery(grant.Subject, grant.WorkspaceId, titleId), ct));
 
     private static int Room(IEnumerable<StudioMediaView> items) =>
-        GameMediaLimits.MaxGalleryImages - items.Count(item => item.Kind != "logo" && item.Status != Domain.Media.GameMediaStatus.Failed);
+        WorkMediaLimits.MaxGalleryImages - items.Count(item => item.Kind != "logo" && item.Status != Domain.Media.WorkMediaStatus.Failed);
 
     /// <summary>The logo, then the gallery in its order. Where a logo is being replaced, both are there.</summary>
     private static object Artwork(IReadOnlyList<StudioMediaView> items) => new

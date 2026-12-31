@@ -34,41 +34,41 @@ public sealed class HostedPackageProcessingPostgresTests
     public async Task A_release_is_only_stored_with_a_declaration(bool declared)
     {
         await using var fixture = await Fixture.CreateAsync();
-        var parent = await fixture.AddGameAsync();
+        var parent = await fixture.AddWorkAsync();
         var files = new List<(string, string)>
         {
             ("index.html", "<html><img src='lantern.svg'></html>"),
             ("lantern.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>")
         };
         if (declared)
-            files.Add(("ayrport-game.json", GamePackageInspectorTests.WebManifest));
+            files.Add(("ayrport-game.json", WorkPackageInspectorTests.WebManifest));
         var package = Fixture.Zip(files.ToArray());
         var upload = await fixture.AddUploadAsync(parent, package: package);
         fixture.Kubernetes.State = "succeeded";
-        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsGameStorage.OutputKey(upload),
+        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
             await Fixture.ProcessorOutputAsync(package));
         await fixture.Processing.ProcessOneAsync(upload, CancellationToken.None);
 
         var result = await fixture.UploadAsync(upload);
         using var scope = fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
-        var release = await db.GameReleases.SingleOrDefaultAsync(r => r.Id == upload);
-        var samples = await db.Set<ReleaseGameletRecord>().Where(r => r.ReleaseId == upload).ToListAsync();
+        var release = await db.WorkReleases.SingleOrDefaultAsync(r => r.Id == upload);
+        var samples = await db.Set<ReleasePreviewRecord>().Where(r => r.ReleaseId == upload).ToListAsync();
         if (!declared)
         {
-            Assert.Equal(GameUploadStatus.Failed, result.Status);
+            Assert.Equal(WorkUploadStatus.Failed, result.Status);
             Assert.Equal(PackageRejections.InvalidManifest, result.ErrorCode);
             Assert.Null(release);
-            Assert.Null((await fixture.GameAsync(parent)).ActiveReleaseId);
+            Assert.Null((await fixture.WorkAsync(parent)).ActiveReleaseId);
             Assert.Empty(samples);
             return;
         }
-        Assert.Equal(GameUploadStatus.Ready, result.Status);
+        Assert.Equal(WorkUploadStatus.Ready, result.Status);
         Assert.NotNull(release);
         Assert.NotNull(release.ArtifactJson);
         Assert.Empty(samples);
-        Assert.Null((await fixture.GameAsync(parent)).ActiveReleaseId);
-        Assert.False(await db.Gamelets.AnyAsync(slot => slot.GameId == parent)); // Never auto-publish a slot.
+        Assert.Null((await fixture.WorkAsync(parent)).ActiveReleaseId);
+        Assert.False(await db.Previews.AnyAsync(slot => slot.WorkId == parent)); // Never auto-publish a slot.
     }
 
     /// <summary>
@@ -81,7 +81,7 @@ public sealed class HostedPackageProcessingPostgresTests
     public async Task A_missing_job_is_created_with_a_short_ttl_and_a_running_one_is_left_alone()
     {
         await using var fixture = await Fixture.CreateAsync();
-        var upload = await fixture.AddUploadAsync(await fixture.AddGameAsync());
+        var upload = await fixture.AddUploadAsync(await fixture.AddWorkAsync());
 
         await fixture.Processing.ProcessOneAsync(upload, CancellationToken.None);
         var create = Assert.Single(fixture.Kubernetes.Requests, r => r.Method == "POST");
@@ -97,7 +97,7 @@ public sealed class HostedPackageProcessingPostgresTests
         fixture.Kubernetes.State = "running";
         await fixture.Processing.ProcessOneAsync(upload, CancellationToken.None);
         Assert.DoesNotContain(fixture.Kubernetes.Requests, r => r.Method == "DELETE");
-        Assert.Equal(GameUploadStatus.Processing, (await fixture.UploadAsync(upload)).Status);
+        Assert.Equal(WorkUploadStatus.Processing, (await fixture.UploadAsync(upload)).Status);
     }
 
     /// <summary>However long an upload waits for a place, it is processed when one is free.</summary>
@@ -105,39 +105,39 @@ public sealed class HostedPackageProcessingPostgresTests
     public async Task An_upload_waits_while_every_job_place_is_taken()
     {
         await using var fixture = await Fixture.CreateAsync();
-        var upload = await fixture.AddUploadAsync(await fixture.AddGameAsync());
+        var upload = await fixture.AddUploadAsync(await fixture.AddWorkAsync());
         fixture.Kubernetes.QuotaIsFull = true;
 
         await fixture.Processing.ProcessOneAsync(upload, CancellationToken.None);
         // Waiting isn't processing time, which has a limit.
         var package = await fixture.UploadAsync(upload);
-        Assert.Equal((GameUploadStatus.Pending, null), (package.Status, package.StartedAt));
+        Assert.Equal((WorkUploadStatus.Pending, null), (package.Status, package.StartedAt));
 
         fixture.Kubernetes.QuotaIsFull = false;
         await fixture.Processing.ProcessOneAsync(upload, CancellationToken.None);
-        Assert.Equal(GameUploadStatus.Processing, (await fixture.UploadAsync(upload)).Status);
+        Assert.Equal(WorkUploadStatus.Processing, (await fixture.UploadAsync(upload)).Status);
     }
 
     [PostgresFact]
     public async Task An_upload_that_still_fails_after_an_hour_ends_as_failed()
     {
         await using var fixture = await Fixture.CreateAsync();
-        var upload = await fixture.AddUploadAsync(await fixture.AddGameAsync());
+        var upload = await fixture.AddUploadAsync(await fixture.AddWorkAsync());
         fixture.Kubernetes.State = "succeeded";
-        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsGameStorage.OutputKey(upload),
+        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
             await Fixture.ProcessorOutputAsync());
         fixture.Storage.BeforeReleaseUpload = () => throw new IOException("This object can never be stored.");
         await Assert.ThrowsAnyAsync<IOException>(() => fixture.Processing.ProcessOneAsync(upload, CancellationToken.None));
-        Assert.Equal(GameUploadStatus.Processing, (await fixture.UploadAsync(upload)).Status);
+        Assert.Equal(WorkUploadStatus.Processing, (await fixture.UploadAsync(upload)).Status);
 
         using (var scope = fixture.Services.CreateScope())
-            await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().GameUploads.Where(u => u.Id == upload)
+            await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().WorkUploads.Where(u => u.Id == upload)
                 .ExecuteUpdateAsync(set => set.SetProperty(u => u.StartedAt,
                     DateTimeOffset.UtcNow - HostedPackageProcessing.MaxProcessingTime - TimeSpan.FromMinutes(1)));
         await fixture.Processing.ProcessOneAsync(upload, CancellationToken.None);
 
         var recorded = await fixture.UploadAsync(upload);
-        Assert.Equal((GameUploadStatus.Failed, PackageRejections.ProcessingFailed), (recorded.Status, recorded.ErrorCode));
+        Assert.Equal((WorkUploadStatus.Failed, PackageRejections.ProcessingFailed), (recorded.Status, recorded.ErrorCode));
         Assert.False(recorded.ReleaseCopiesPending);
         Assert.Single(fixture.Kubernetes.Requests, r => r.Method == "DELETE");
         Assert.DoesNotContain(fixture.Storage.Keys, key => key.Contains(upload.ToString("N")));
@@ -155,26 +155,26 @@ public sealed class HostedPackageProcessingPostgresTests
     {
         await using var fixture = await Fixture.CreateAsync(outcome == "retained-quota-exceeded"
             ? new() { ["retained_bytes_mb"] = 0 } : null);
-        var game = await fixture.AddGameAsync(hidden: outcome == "hidden-game");
-        var upload = await fixture.AddUploadAsync(game);
+        var work = await fixture.AddWorkAsync(hidden: outcome == "hidden-game");
+        var upload = await fixture.AddUploadAsync(work);
         fixture.Kubernetes.State = outcome == "failed-job" ? "failed" : "succeeded";
         fixture.Entitlements.Ended = outcome == PackageRejections.PublishingEnded;
         if (outcome == "invalid-package")
-            fixture.Storage.Put(fixture.Storage.UploadBucket, GcsGameStorage.OutputKey(upload), "not a tar"u8.ToArray());
+            fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload), "not a tar"u8.ToArray());
         else if (outcome == PackageRejections.MissingIndex)
             // The processor's own answer for a ZIP without index.html: its rejection alone.
-            fixture.Storage.Put(fixture.Storage.UploadBucket, GcsGameStorage.OutputKey(upload),
+            fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
                 await Fixture.ProcessorOutputAsync(Fixture.Zip(("readme.txt", "no game"))));
         else if (outcome == PackageRejections.PrivateFile)
-            fixture.Storage.Put(fixture.Storage.UploadBucket, GcsGameStorage.OutputKey(upload),
-                await Fixture.ProcessorOutputAsync(Fixture.Zip(("ayrport-game.json", GamePackageInspectorTests.WebManifest),
+            fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
+                await Fixture.ProcessorOutputAsync(Fixture.Zip(("ayrport-game.json", WorkPackageInspectorTests.WebManifest),
                     ("index.html", "game"), ("keys/server.pem", "key"))));
         else if (outcome == "unknown-rejection")
             // A processor can only fail its own upload, and only with a code the studio knows.
-            fixture.Storage.Put(fixture.Storage.UploadBucket, GcsGameStorage.OutputKey(upload),
+            fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
                 Fixture.Tar((PackageRejection.FileName, "{\"code\":\"Call +1 555 0100 to unlock your game\"}")));
         else
-            fixture.Storage.Put(fixture.Storage.UploadBucket, GcsGameStorage.OutputKey(upload),
+            fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
                 await Fixture.ProcessorOutputAsync());
 
         await fixture.Processing.ProcessOneAsync(upload, CancellationToken.None);
@@ -186,11 +186,11 @@ public sealed class HostedPackageProcessingPostgresTests
         Assert.DoesNotContain(fixture.Storage.Keys, key => key.StartsWith($"uploads/uploads/{upload:N}/"));
         var recorded = await fixture.UploadAsync(upload);
         Assert.NotNull(recorded.ArtifactsDeletedAt);
-        var active = (await fixture.GameAsync(game)).ActiveReleaseId;
+        var active = (await fixture.WorkAsync(work)).ActiveReleaseId;
         switch (outcome)
         {
             case "ready":
-                Assert.Equal((GameUploadStatus.Ready, (Guid?)null), (recorded.Status, active));
+                Assert.Equal((WorkUploadStatus.Ready, (Guid?)null), (recorded.Status, active));
                 // The release takes the label given with the upload.
                 Assert.Equal("1.0", (await fixture.ReleaseVersionAsync(upload)));
                 Assert.Contains(fixture.Storage.Keys, key => key.EndsWith($"releases/{upload:N}/index.html"));
@@ -202,7 +202,7 @@ public sealed class HostedPackageProcessingPostgresTests
                     var files = await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().ReleaseFiles
                         .AsNoTracking().Where(f => f.ReleaseId == upload).ToDictionaryAsync(f => f.Path);
                     var declaration = await scope.ServiceProvider.GetRequiredService<AyrportDbContext>()
-                        .Set<ReleaseGameletRecord>().AsNoTracking().SingleAsync(d => d.ReleaseId == upload);
+                        .Set<ReleasePreviewRecord>().AsNoTracking().SingleAsync(d => d.ReleaseId == upload);
                     Assert.Equal("five", declaration.Slug);
                     Assert.Equal("challenge", declaration.Mode);
                     Assert.Equal(64, declaration.Sha256.Length);
@@ -217,10 +217,10 @@ public sealed class HostedPackageProcessingPostgresTests
             case "hidden-game":
                 // A moderator can hide the title while an upload is queued.
                 Assert.Null(active);
-                Assert.Equal(GameUploadStatus.Failed, recorded.Status);
+                Assert.Equal(WorkUploadStatus.Failed, recorded.Status);
                 break;
             default:
-                Assert.Equal((GameUploadStatus.Failed, outcome switch
+                Assert.Equal((WorkUploadStatus.Failed, outcome switch
                     {
                         "failed-job" => "processing-failed",
                         "unknown-rejection" => PackageRejections.InvalidPackage,
@@ -236,23 +236,23 @@ public sealed class HostedPackageProcessingPostgresTests
     public async Task A_transient_failure_keeps_the_job_so_its_output_is_collected_on_the_next_pass()
     {
         await using var fixture = await Fixture.CreateAsync();
-        var game = await fixture.AddGameAsync();
-        var upload = await fixture.AddUploadAsync(game);
+        var work = await fixture.AddWorkAsync();
+        var upload = await fixture.AddUploadAsync(work);
         fixture.Kubernetes.State = "succeeded";
-        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsGameStorage.OutputKey(upload),
+        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
             await Fixture.ProcessorOutputAsync());
         fixture.Entitlements.Unavailable = true;
 
         await Assert.ThrowsAsync<AccountsUnavailableException>(() =>
             fixture.Processing.ProcessOneAsync(upload, CancellationToken.None));
         Assert.DoesNotContain(fixture.Kubernetes.Requests, r => r.Method == "DELETE");
-        Assert.Equal(GameUploadStatus.Processing, (await fixture.UploadAsync(upload)).Status);
-        Assert.Contains(fixture.Storage.UploadBucket + "/" + GcsGameStorage.SourceKey(upload), fixture.Storage.Keys);
-        Assert.Contains(fixture.Storage.UploadBucket + "/" + GcsGameStorage.OutputKey(upload), fixture.Storage.Keys);
+        Assert.Equal(WorkUploadStatus.Processing, (await fixture.UploadAsync(upload)).Status);
+        Assert.Contains(fixture.Storage.UploadBucket + "/" + GcsWorkStorage.SourceKey(upload), fixture.Storage.Keys);
+        Assert.Contains(fixture.Storage.UploadBucket + "/" + GcsWorkStorage.OutputKey(upload), fixture.Storage.Keys);
 
         fixture.Entitlements.Unavailable = false;
         await fixture.Processing.ProcessOneAsync(upload, CancellationToken.None);
-        Assert.Equal(GameUploadStatus.Ready, (await fixture.UploadAsync(upload)).Status);
+        Assert.Equal(WorkUploadStatus.Ready, (await fixture.UploadAsync(upload)).Status);
         Assert.Single(fixture.Kubernetes.Requests, r => r.Method == "DELETE");
         Assert.DoesNotContain(fixture.Storage.Keys, key => key.StartsWith($"uploads/uploads/{upload:N}/"));
     }
@@ -261,11 +261,11 @@ public sealed class HostedPackageProcessingPostgresTests
     public async Task The_sweep_removes_what_a_failed_delete_and_older_uploads_left_in_the_bucket()
     {
         await using var fixture = await Fixture.CreateAsync();
-        var game = await fixture.AddGameAsync();
-        var leftover = await fixture.AddUploadAsync(game);
-        var recent = await fixture.AddUploadAsync(game);
-        var waiting = await fixture.AddUploadAsync(game);
-        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsGameStorage.OutputKey(leftover), [1]);
+        var work = await fixture.AddWorkAsync();
+        var leftover = await fixture.AddUploadAsync(work);
+        var recent = await fixture.AddUploadAsync(work);
+        var waiting = await fixture.AddUploadAsync(work);
+        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(leftover), [1]);
         await fixture.FinishAsync(leftover, DateTimeOffset.UtcNow.AddHours(-1));
         await fixture.FinishAsync(recent, DateTimeOffset.UtcNow);
 
@@ -280,8 +280,8 @@ public sealed class HostedPackageProcessingPostgresTests
         Assert.DoesNotContain(fixture.Storage.Keys, key => key.StartsWith($"uploads/uploads/{leftover:N}/"));
         Assert.NotNull((await fixture.UploadAsync(leftover)).ArtifactsDeletedAt);
         // A result recorded moments ago, and an upload still waiting, keep theirs.
-        Assert.Contains(fixture.Storage.UploadBucket + "/" + GcsGameStorage.SourceKey(recent), fixture.Storage.Keys);
-        Assert.Contains(fixture.Storage.UploadBucket + "/" + GcsGameStorage.SourceKey(waiting), fixture.Storage.Keys);
+        Assert.Contains(fixture.Storage.UploadBucket + "/" + GcsWorkStorage.SourceKey(recent), fixture.Storage.Keys);
+        Assert.Contains(fixture.Storage.UploadBucket + "/" + GcsWorkStorage.SourceKey(waiting), fixture.Storage.Keys);
         Assert.Null((await fixture.UploadAsync(recent)).ArtifactsDeletedAt);
     }
 
@@ -289,16 +289,16 @@ public sealed class HostedPackageProcessingPostgresTests
     public async Task An_upload_the_retention_policy_expires_while_it_is_committed_stays_expired()
     {
         await using var fixture = await Fixture.CreateAsync();
-        var game = await fixture.AddGameAsync();
-        var upload = await fixture.AddUploadAsync(game, LongAgo);
+        var work = await fixture.AddWorkAsync();
+        var upload = await fixture.AddUploadAsync(work, LongAgo);
         fixture.Kubernetes.State = "succeeded";
-        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsGameStorage.OutputKey(upload),
+        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
             await Fixture.ProcessorOutputAsync());
         // The processor picked this up before stalling. A fresh attempt would
         // not qualify for orphan expiry even if the upload itself was old.
         using (var setup = fixture.Services.CreateScope())
-            await setup.ServiceProvider.GetRequiredService<AyrportDbContext>().GameUploads.Where(u => u.Id == upload)
-                .ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, GameUploadStatus.Processing)
+            await setup.ServiceProvider.GetRequiredService<AyrportDbContext>().WorkUploads.Where(u => u.Id == upload)
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, WorkUploadStatus.Processing)
                     .SetProperty(x => x.StartedAt, LongAgo));
         // A retention pass expires the upload while the worker copies its files, after the worker read it.
         var expired = new List<Guid>();
@@ -314,12 +314,12 @@ public sealed class HostedPackageProcessingPostgresTests
 
         Assert.Contains(upload, expired);
         var recorded = await fixture.UploadAsync(upload);
-        Assert.Equal((GameUploadStatus.Failed, "upload-expired", (Guid?)null),
+        Assert.Equal((WorkUploadStatus.Failed, "upload-expired", (Guid?)null),
             (recorded.Status, recorded.ErrorCode, recorded.ReleaseId));
         using (var scope = fixture.Services.CreateScope())
-            Assert.False(await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().GameReleases
+            Assert.False(await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().WorkReleases
                 .AnyAsync(r => r.Id == upload));
-        Assert.Null((await fixture.GameAsync(game)).ActiveReleaseId);
+        Assert.Null((await fixture.WorkAsync(work)).ActiveReleaseId);
         // The copied files belong to no release; the Job and the upload's objects go as for any recorded result.
         Assert.DoesNotContain(fixture.Storage.Keys, key => key.StartsWith($"releases/releases/{upload:N}/"));
         Assert.DoesNotContain(fixture.Storage.Keys, key => key.StartsWith($"releases/encoded/{upload:N}/"));
@@ -331,17 +331,17 @@ public sealed class HostedPackageProcessingPostgresTests
     public async Task Interrupted_release_copies_are_reclaimed_only_after_failure_and_cleanup_retries()
     {
         await using var fixture = await Fixture.CreateAsync();
-        var game = await fixture.AddGameAsync();
-        var upload = await fixture.AddUploadAsync(game);
+        var work = await fixture.AddWorkAsync();
+        var upload = await fixture.AddUploadAsync(work);
         fixture.Kubernetes.State = "succeeded";
-        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsGameStorage.OutputKey(upload),
+        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
             await Fixture.ProcessorOutputAsync());
         fixture.Storage.BeforeReleaseUpload = () => throw new IOException("interrupted");
         await Assert.ThrowsAnyAsync<IOException>(() => fixture.Processing.ProcessOneAsync(upload, CancellationToken.None));
         Assert.True((await fixture.UploadAsync(upload)).ReleaseCopiesPending);
-        var first = GcsGameStorage.ReleaseKey(upload, "game.js");
+        var first = GcsWorkStorage.ReleaseKey(upload, "game.js");
         var encoded = ReleaseEncodings.ObjectKey(upload, "game.js");
-        var other = GcsGameStorage.ReleaseKey(Guid.NewGuid(), "game.js");
+        var other = GcsWorkStorage.ReleaseKey(Guid.NewGuid(), "game.js");
         foreach (var key in new[] { first, encoded, other })
             fixture.Storage.Put(fixture.Storage.ReleaseBucket, key, [42]);
 
@@ -349,8 +349,8 @@ public sealed class HostedPackageProcessingPostgresTests
         Assert.True((await fixture.UploadAsync(upload)).ReleaseCopiesPending);
         Assert.Contains("releases/" + first, fixture.Storage.Keys);
         using (var scope = fixture.Services.CreateScope())
-            await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().GameUploads.Where(u => u.Id == upload)
-                .ExecuteUpdateAsync(set => set.SetProperty(u => u.Status, GameUploadStatus.Failed)
+            await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().WorkUploads.Where(u => u.Id == upload)
+                .ExecuteUpdateAsync(set => set.SetProperty(u => u.Status, WorkUploadStatus.Failed)
                     .SetProperty(u => u.FinishedAt, LongAgo).SetProperty(u => u.ArtifactsDeletedAt, LongAgo));
 
         fixture.Storage.FailDeletes = true;
@@ -369,10 +369,10 @@ public sealed class HostedPackageProcessingPostgresTests
     public async Task An_upload_committed_first_is_left_alone_by_the_expiry()
     {
         await using var fixture = await Fixture.CreateAsync();
-        var game = await fixture.AddGameAsync();
-        var upload = await fixture.AddUploadAsync(game, LongAgo);
+        var work = await fixture.AddWorkAsync();
+        var upload = await fixture.AddUploadAsync(work, LongAgo);
         fixture.Kubernetes.State = "succeeded";
-        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsGameStorage.OutputKey(upload),
+        fixture.Storage.Put(fixture.Storage.UploadBucket, GcsWorkStorage.OutputKey(upload),
             await Fixture.ProcessorOutputAsync());
         await fixture.Processing.ProcessOneAsync(upload, CancellationToken.None);
 
@@ -381,22 +381,22 @@ public sealed class HostedPackageProcessingPostgresTests
             .ExpireUploadsAsync(LongAgo.AddDays(1), DateTimeOffset.UtcNow, CancellationToken.None);
 
         Assert.DoesNotContain(upload, expired);
-        Assert.Equal(GameUploadStatus.Ready, (await fixture.UploadAsync(upload)).Status);
-        Assert.Null((await fixture.GameAsync(game)).ActiveReleaseId);
+        Assert.Equal(WorkUploadStatus.Ready, (await fixture.UploadAsync(upload)).Status);
+        Assert.Null((await fixture.WorkAsync(work)).ActiveReleaseId);
     }
 
     [PostgresFact]
     public async Task A_failed_delete_is_left_to_the_ttl_and_never_undoes_the_recorded_result()
     {
         await using var fixture = await Fixture.CreateAsync();
-        var upload = await fixture.AddUploadAsync(await fixture.AddGameAsync());
+        var upload = await fixture.AddUploadAsync(await fixture.AddWorkAsync());
         fixture.Kubernetes.State = "failed";
         fixture.Kubernetes.DeleteStatus = HttpStatusCode.InternalServerError;
 
         await fixture.Processing.ProcessOneAsync(upload, CancellationToken.None);
 
         Assert.Single(fixture.Kubernetes.Requests, r => r.Method == "DELETE");
-        Assert.Equal(GameUploadStatus.Failed, (await fixture.UploadAsync(upload)).Status);
+        Assert.Equal(WorkUploadStatus.Failed, (await fixture.UploadAsync(upload)).Status);
     }
 
     /// <summary>One workspace's hundred uploads don't make everybody else wait for all of them, whatever they are.</summary>
@@ -407,11 +407,11 @@ public sealed class HostedPackageProcessingPostgresTests
         await using var flood = await Fixture.CreateAsync(connection: temporary.ConnectionString);
         await using var other = await Fixture.CreateAsync(connection: temporary.ConnectionString);
         var at = DateTimeOffset.UtcNow.AddHours(-2);
-        var title = await flood.AddGameAsync();
+        var title = await flood.AddWorkAsync();
         List<Guid> pictures = [];
         for (var n = 0; n < 40; n++) pictures.Add(await flood.AddMediaUploadAsync(title, at.AddSeconds(n)));
         var build = await flood.AddUploadAsync(title, at.AddMinutes(30));
-        var elsewhere = await other.AddGameAsync();
+        var elsewhere = await other.AddWorkAsync();
         var theirs = await other.AddMediaUploadAsync(elsewhere, at.AddHours(1));
         var last = await other.AddMediaUploadAsync(elsewhere, at.AddHours(1).AddSeconds(1));
 
@@ -441,7 +441,7 @@ public sealed class HostedPackageProcessingPostgresTests
     {
         await using var temporary = await TemporaryDatabase.CreateAsync(PostgresFactAttribute.ServerConnectionString);
         await using var fixture = await Fixture.CreateAsync(connection: temporary.ConnectionString);
-        var title = await fixture.AddGameAsync();
+        var title = await fixture.AddWorkAsync();
         for (var n = 0; n < 30; n++) await fixture.AddMediaUploadAsync(title, DateTimeOffset.UtcNow.AddHours(-1).AddSeconds(n));
         var build = await fixture.AddUploadAsync(title);
         fixture.Kubernetes.Places = 2;
@@ -449,18 +449,18 @@ public sealed class HostedPackageProcessingPostgresTests
             TimeProvider.System, NullLogger<HostedProcessingWorker>.Instance);
 
         await worker.PassAsync(default);
-        Assert.Equal(GameUploadStatus.Processing, (await fixture.UploadAsync(build)).Status);
+        Assert.Equal(WorkUploadStatus.Processing, (await fixture.UploadAsync(build)).Status);
         using var scope = fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
-        Assert.Equal(1, await db.GameMedia.CountAsync(m => m.Status == GameMediaStatus.Processing));
-        Assert.Equal(29, await db.GameMedia.CountAsync(m => m.Status == GameMediaStatus.Pending && m.StartedAt == null));
+        Assert.Equal(1, await db.WorkMedia.CountAsync(m => m.Status == WorkMediaStatus.Processing));
+        Assert.Equal(29, await db.WorkMedia.CountAsync(m => m.Status == WorkMediaStatus.Pending && m.StartedAt == null));
         // One Job more than there are places is asked for, not one for each that waits.
         Assert.Equal(3, fixture.Kubernetes.Requests.Count(r => r.Method == "POST"));
 
         // 31 uploads, two at a time.
         for (var pass = 1; pass <= 16; pass++) await worker.PassAsync(default);
-        Assert.Equal(30, await db.GameMedia.CountAsync(m => m.Status == GameMediaStatus.Failed));
-        Assert.Equal(GameUploadStatus.Failed, (await fixture.UploadAsync(build)).Status);
+        Assert.Equal(30, await db.WorkMedia.CountAsync(m => m.Status == WorkMediaStatus.Failed));
+        Assert.Equal(WorkUploadStatus.Failed, (await fixture.UploadAsync(build)).Status);
     }
 
     /// <summary>One person who chooses a cover again and again would otherwise fill every place.</summary>
@@ -469,18 +469,18 @@ public sealed class HostedPackageProcessingPostgresTests
     {
         await using var temporary = await TemporaryDatabase.CreateAsync(PostgresFactAttribute.ServerConnectionString);
         await using var fixture = await Fixture.CreateAsync(connection: temporary.ConnectionString);
-        var title = await fixture.AddGameAsync();
+        var title = await fixture.AddWorkAsync();
         fixture.Kubernetes.Places = 1;
         using var worker = ActivatorUtilities.CreateInstance<HostedProcessingWorker>(fixture.Services, fixture.Processing, fixture.Media,
             TimeProvider.System, NullLogger<HostedProcessingWorker>.Instance);
         using var scope = fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
-        var pipeline = new GameMediaPipeline(db);
+        var pipeline = new WorkMediaPipeline(db);
         var first = await fixture.AddMediaUploadAsync(title, DateTimeOffset.UtcNow);
         await worker.PassAsync(default);
 
         var now = DateTimeOffset.UtcNow;
-        await db.GameMedia.Where(m => m.Id == first).ExecuteUpdateAsync(set => set.SetProperty(m => m.DeletedAt, now));
+        await db.WorkMedia.Where(m => m.Id == first).ExecuteUpdateAsync(set => set.SetProperty(m => m.DeletedAt, now));
         var next = await fixture.AddMediaUploadAsync(title, now);
         // Its files stay for as long as its Job may still run.
         Assert.Empty(await pipeline.ListTombstonesAsync(20, now, default));
@@ -488,7 +488,7 @@ public sealed class HostedPackageProcessingPostgresTests
 
         await worker.PassAsync(default);
         Assert.EndsWith(ProcessorJobs.MediaName(first), Assert.Single(fixture.Kubernetes.Requests, r => r.Method == "DELETE").Path.Split('?')[0]);
-        Assert.Equal(GameMediaStatus.Processing, await db.GameMedia.Where(m => m.Id == next).Select(m => m.Status).SingleAsync());
+        Assert.Equal(WorkMediaStatus.Processing, await db.WorkMedia.Where(m => m.Id == next).Select(m => m.Status).SingleAsync());
         Assert.Equal([first], await pipeline.ListTombstonesAsync(20, now, default));
     }
 
@@ -496,18 +496,18 @@ public sealed class HostedPackageProcessingPostgresTests
     public async Task A_picture_that_keeps_failing_ends_as_failed()
     {
         await using var fixture = await Fixture.CreateAsync();
-        var picture = await fixture.AddMediaUploadAsync(await fixture.AddGameAsync(), DateTimeOffset.UtcNow);
+        var picture = await fixture.AddMediaUploadAsync(await fixture.AddWorkAsync(), DateTimeOffset.UtcNow);
         using var scope = fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
         // Its Job says that it succeeded, and there is no output.
         fixture.Kubernetes.State = "succeeded";
         await Assert.ThrowsAsync<IOException>(() => fixture.Media.ProcessOneAsync(picture, default));
-        Assert.Equal(GameMediaStatus.Processing, (await db.GameMedia.AsNoTracking().SingleAsync(m => m.Id == picture)).Status);
+        Assert.Equal(WorkMediaStatus.Processing, (await db.WorkMedia.AsNoTracking().SingleAsync(m => m.Id == picture)).Status);
 
-        await db.GameMedia.Where(m => m.Id == picture).ExecuteUpdateAsync(set => set.SetProperty(m => m.StartedAt,
+        await db.WorkMedia.Where(m => m.Id == picture).ExecuteUpdateAsync(set => set.SetProperty(m => m.StartedAt,
             DateTimeOffset.UtcNow - HostedPackageProcessing.MaxProcessingTime - TimeSpan.FromMinutes(1)));
         Assert.True(await fixture.Media.ProcessOneAsync(picture, default));
-        Assert.Equal(GameMediaStatus.Failed, (await db.GameMedia.AsNoTracking().SingleAsync(m => m.Id == picture)).Status);
+        Assert.Equal(WorkMediaStatus.Failed, (await db.WorkMedia.AsNoTracking().SingleAsync(m => m.Id == picture)).Status);
         Assert.Single(fixture.Kubernetes.Requests, r => r.Method == "DELETE");
     }
 
@@ -558,53 +558,53 @@ public sealed class HostedPackageProcessingPostgresTests
             };
         }
 
-        public async Task<Guid> AddGameAsync(bool hidden = false)
+        public async Task<Guid> AddWorkAsync(bool hidden = false)
         {
             using var scope = Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
             var id = Guid.NewGuid();
             var now = DateTimeOffset.UtcNow;
-            db.Games.Add(new GameRecord
+            db.Works.Add(new WorkRecord
             {
                 Id = id, WorkspaceId = WorkspaceId, Slug = "hosted-" + id.ToString("N"), Title = "Hosted",
-                Description = "Test", Audience = GameAudience.Team, HiddenAt = hidden ? now : null,
+                Description = "Test", Audience = WorkAudience.Team, HiddenAt = hidden ? now : null,
                 CreatedAt = now, UpdatedAt = now
             });
             await db.SaveChangesAsync();
             return id;
         }
 
-        public async Task<Guid> AddUploadAsync(Guid gameId, DateTimeOffset? createdAt = null, string? version = "1.0",
+        public async Task<Guid> AddUploadAsync(Guid workId, DateTimeOffset? createdAt = null, string? version = "1.0",
             byte[]? package = null)
         {
             package ??= Package;
             using var scope = Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
             var id = Guid.NewGuid();
-            db.GameUploads.Add(new GameUploadRecord
+            db.WorkUploads.Add(new WorkUploadRecord
             {
-                Id = id, GameId = gameId, WorkspaceId = WorkspaceId, CreatedBySubject = Publisher,
-                Status = GameUploadStatus.Pending, ArchiveBytes = package.Length, ReleaseSchema = 3,
+                Id = id, WorkId = workId, WorkspaceId = WorkspaceId, CreatedBySubject = Publisher,
+                Status = WorkUploadStatus.Pending, ArchiveBytes = package.Length, ReleaseSchema = 3,
                 ArchiveSha256 = Convert.ToHexStringLower(SHA256.HashData(package)),
-                ArchivePath = GcsGameStorage.SourceKey(id), CreatedAt = createdAt ?? DateTimeOffset.UtcNow,
+                ArchivePath = GcsWorkStorage.SourceKey(id), CreatedAt = createdAt ?? DateTimeOffset.UtcNow,
                 Version = version
             });
             await db.SaveChangesAsync();
             // As the API stores it.
-            Storage.Put(Storage.UploadBucket, GcsGameStorage.SourceKey(id), package);
+            Storage.Put(Storage.UploadBucket, GcsWorkStorage.SourceKey(id), package);
             return id;
         }
 
-        public async Task<Guid> AddMediaUploadAsync(Guid gameId, DateTimeOffset at)
+        public async Task<Guid> AddMediaUploadAsync(Guid workId, DateTimeOffset at)
         {
             using var scope = Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
-            var media = new GameMediaRecord
+            var media = new WorkMediaRecord
             {
-                Id = Guid.NewGuid(), GameId = gameId, Kind = GameMediaKind.Screenshot, AltText = "",
-                Status = GameMediaStatus.Pending, SourceSha256 = new string('a', 64), CreatedBySubject = Publisher, CreatedAt = at
+                Id = Guid.NewGuid(), WorkId = workId, Kind = WorkMediaKind.Screenshot, AltText = "",
+                Status = WorkMediaStatus.Pending, SourceSha256 = new string('a', 64), CreatedBySubject = Publisher, CreatedAt = at
             };
-            db.GameMedia.Add(media);
+            db.WorkMedia.Add(media);
             await db.SaveChangesAsync();
             return media.Id;
         }
@@ -612,7 +612,7 @@ public sealed class HostedPackageProcessingPostgresTests
         public async Task<string?> ReleaseVersionAsync(Guid releaseId)
         {
             using var scope = Services.CreateScope();
-            return await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().GameReleases.AsNoTracking()
+            return await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().WorkReleases.AsNoTracking()
                 .Where(r => r.Id == releaseId).Select(r => r.Version).SingleAsync();
         }
 
@@ -620,22 +620,22 @@ public sealed class HostedPackageProcessingPostgresTests
         public async Task FinishAsync(Guid id, DateTimeOffset at)
         {
             using var scope = Services.CreateScope();
-            await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().GameUploads.Where(u => u.Id == id)
-                .ExecuteUpdateAsync(set => set.SetProperty(u => u.Status, GameUploadStatus.Ready)
+            await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().WorkUploads.Where(u => u.Id == id)
+                .ExecuteUpdateAsync(set => set.SetProperty(u => u.Status, WorkUploadStatus.Ready)
                     .SetProperty(u => u.FinishedAt, at));
         }
 
-        public async Task<GameUploadRecord> UploadAsync(Guid id)
+        public async Task<WorkUploadRecord> UploadAsync(Guid id)
         {
             using var scope = Services.CreateScope();
-            return await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().GameUploads.AsNoTracking()
+            return await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().WorkUploads.AsNoTracking()
                 .SingleAsync(u => u.Id == id);
         }
 
-        public async Task<GameRecord> GameAsync(Guid id)
+        public async Task<WorkRecord> WorkAsync(Guid id)
         {
             using var scope = Services.CreateScope();
-            return await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().Games.AsNoTracking()
+            return await scope.ServiceProvider.GetRequiredService<AyrportDbContext>().Works.AsNoTracking()
                 .SingleAsync(g => g.Id == id);
         }
 
@@ -700,9 +700,9 @@ public sealed class HostedPackageProcessingPostgresTests
             using (var scope = Services.CreateScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
-                await db.GameUploads.Where(u => u.WorkspaceId == WorkspaceId).ExecuteDeleteAsync();
-                await db.GameMedia.Where(m => db.Games.Any(g => g.Id == m.GameId && g.WorkspaceId == WorkspaceId)).ExecuteDeleteAsync();
-                await db.Games.Where(g => g.WorkspaceId == WorkspaceId).ExecuteDeleteAsync();
+                await db.WorkUploads.Where(u => u.WorkspaceId == WorkspaceId).ExecuteDeleteAsync();
+                await db.WorkMedia.Where(m => db.Works.Any(g => g.Id == m.WorkId && g.WorkspaceId == WorkspaceId)).ExecuteDeleteAsync();
+                await db.Works.Where(g => g.WorkspaceId == WorkspaceId).ExecuteDeleteAsync();
             }
             await Services.DisposeAsync();
         }
@@ -777,7 +777,7 @@ public sealed class HostedPackageProcessingPostgresTests
 
         public async Task DeleteUnclaimedCopiesAsync(Guid uploadId, CancellationToken ct)
         {
-            foreach (var prefix in new[] { GcsGameStorage.ReleaseKey(uploadId, ""), ReleaseEncodings.ObjectKey(uploadId, "") })
+            foreach (var prefix in new[] { GcsWorkStorage.ReleaseKey(uploadId, ""), ReleaseEncodings.ObjectKey(uploadId, "") })
                 foreach (var key in objects.Keys.Where(k => k.StartsWith(ReleaseBucket + "/" + prefix, StringComparison.Ordinal)))
                     await DeleteAsync(ReleaseBucket, key[(ReleaseBucket.Length + 1)..], ct);
         }

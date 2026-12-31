@@ -9,15 +9,15 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
 import { PageTitle } from '@jagveerllc/platform/shell';
 import { ConfirmService, LoadErrorComponent, ShareButton } from '@jagveerllc/platform/ui';
 import { TitleName } from '@/shared/titles/title-name';
-import { GameTile } from '../games/game-tile';
+import { CatalogTile } from '../works/catalog-tile';
 import { type Jam, type JamDetails, type JamEntry, entriesOf, votesOf, whenOf } from './jam';
 import { JamForm } from './jam-form';
 
-/** A game jam: its theme and dates, the games in it, and entering, voting or the result, by its phase. */
+/** A work jam: its theme and dates, the works in it, and entering, voting or the result, by its phase. */
 @Component({
   selector: 'app-jam',
   imports: [
-    GameTile,
+    CatalogTile,
     JamForm,
     LoadErrorComponent,
     RegionDatePipe,
@@ -92,11 +92,11 @@ import { JamForm } from './jam-form';
             } @else if (enterable().length) {
               <form
                 class="flex flex-wrap items-end gap-3"
-                (submit)="$event.preventDefault(); enter(game.value)"
+                (submit)="$event.preventDefault(); enter(work.value)"
               >
                 <label class="min-w-0 text-sm font-medium">
                   <ng-container i18n>Your game</ng-container>
-                  <select #game class="select mt-1 block max-w-full">
+                  <select #work class="select mt-1 block max-w-full">
                     @for (option of enterable(); track option.id) {
                       <option [value]="option.id">{{ option.title }}</option>
                     }
@@ -135,8 +135,8 @@ import { JamForm } from './jam-form';
             </div>
             @if (details.entries.length) {
               <div class="tiles">
-                @for (entry of details.entries; track entry.game.id) {
-                  <app-game-tile [game]="entry.game">
+                @for (entry of details.entries; track entry.work.id) {
+                  <app-catalog-tile [work]="entry.work">
                     @if (jam.phase === 'over') {
                       <p class="text-sm font-semibold" data-testid="jam-votes">
                         {{ votes(entry.votes ?? 0) }}
@@ -157,7 +157,7 @@ import { JamForm } from './jam-form';
                         (click)="vote(entry)"
                       >
                         {{ voteWord(entry) }}
-                        <span class="sr-only">&ngsp;{{ entry.game.title }}</span>
+                        <span class="sr-only">&ngsp;{{ entry.work.title }}</span>
                       </button>
                     }
                     @if (canLeave(entry)) {
@@ -168,10 +168,10 @@ import { JamForm } from './jam-form';
                         (click)="leave(entry)"
                       >
                         <ng-container i18n>Take out of the jam</ng-container>
-                        <span class="sr-only">&ngsp;{{ entry.game.title }}</span>
+                        <span class="sr-only">&ngsp;{{ entry.work.title }}</span>
                       </button>
                     }
-                  </app-game-tile>
+                  </app-catalog-tile>
                 }
               </div>
             } @else {
@@ -209,8 +209,8 @@ export class JamPage {
     voted ? $localize`Voted` : $localize`Vote`;
   /** What they can enter that isn't in it yet. */
   protected readonly enterable = computed(() => {
-    const entered = new Set(this.details()?.entries.map((entry) => entry.game.id));
-    return (this.details()?.enterable ?? []).filter((game) => !entered.has(game.id));
+    const entered = new Set(this.details()?.entries.map((entry) => entry.work.id));
+    return (this.details()?.enterable ?? []).filter((work) => !entered.has(work.id));
   });
   protected readonly votesLeft = computed(() => {
     const left = this.details()?.votesLeft ?? 0;
@@ -252,22 +252,22 @@ export class JamPage {
     }
   }
 
-  /** An editor changes their entry while the jam takes entries; an operator can take any game out. */
-  protected canLeave({ game }: JamEntry): boolean {
+  /** An editor changes their entry while the jam takes entries; an operator can take any work out. */
+  protected canLeave({ work }: JamEntry): boolean {
     const details = this.details()!;
-    return details.canManage || details.enterable.some((mine) => mine.id === game.id);
+    return details.canManage || details.enterable.some((mine) => mine.id === work.id);
   }
 
-  protected enter(gameId: string): Promise<void> {
-    return this.change(this.http.put(`${this.url()}/entries/${gameId}`, null));
+  protected enter(workId: string): Promise<void> {
+    return this.change(this.http.put(`${this.url()}/entries/${workId}`, null));
   }
 
-  protected leave({ game }: JamEntry): Promise<void> {
-    return this.change(this.http.delete(`${this.url()}/entries/${game.id}`));
+  protected leave({ work }: JamEntry): Promise<void> {
+    return this.change(this.http.delete(`${this.url()}/entries/${work.id}`));
   }
 
-  protected vote({ game, voted }: JamEntry): Promise<void> {
-    const url = `${this.url()}/votes/${game.id}`;
+  protected vote({ work, voted }: JamEntry): Promise<void> {
+    const url = `${this.url()}/votes/${work.id}`;
     return this.change(voted ? this.http.delete(url) : this.http.put(url, null));
   }
 

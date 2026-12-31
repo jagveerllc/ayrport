@@ -2,10 +2,10 @@ import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { firstValueFrom } from 'rxjs';
-import { WORDS } from './studio-game';
+import { WORDS } from './studio-work';
 
 /** A validated release as the studio lists it (`GET .../releases`). */
-export interface GameRelease {
+export interface WorkRelease {
   id: string;
   createdAt: string;
   sha256: string;
@@ -110,13 +110,13 @@ export const MAX_RELEASE_NOTES = 2000;
   `,
 })
 export class StudioReleaseDetailsComponent {
-  /** The game's studio route, `/api/workspaces/{workspaceId}/games/{gameId}`. */
+  /** The work's studio route, `/api/workspaces/{workspaceId}/works/{workId}`. */
   readonly base = input.required<string>();
-  readonly release = input.required<GameRelease>();
-  /** The workspace may publish now and the game isn't suspended. */
+  readonly release = input.required<WorkRelease>();
+  /** The workspace may publish now and the work isn't suspended. */
   readonly canEdit = input(false);
   /** The release as saved. */
-  readonly saved = output<GameRelease>();
+  readonly saved = output<WorkRelease>();
 
   private readonly http = inject(HttpClient);
   protected readonly words = WORDS;
@@ -154,7 +154,7 @@ export class StudioReleaseDetailsComponent {
     this.error.set('');
     try {
       const release = await firstValueFrom(
-        this.http.patch<GameRelease>(
+        this.http.patch<WorkRelease>(
           `${this.base()}/releases/${encodeURIComponent(this.release().id)}`,
           { version: this.version(), notes: this.notes() },
           inlineErrors()

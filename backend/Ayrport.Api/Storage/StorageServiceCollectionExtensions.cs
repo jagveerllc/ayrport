@@ -27,23 +27,23 @@ public static class StorageServiceCollectionExtensions
         Bind<RetentionOptions>(services, configuration, RetentionOptions.SectionName);
         services.AddSingleton<IValidateOptions<RetentionOptions>, RetentionOptionsValidator>();
 
-        // Game media uses the same storage. Uploads need processing as well, exactly as game packages do.
+        // Work media uses the same storage. Uploads need processing as well, exactly as work packages do.
         if (storage.Mode == StorageMode.Gcs)
         {
-            services.AddSingleton<GcsGameStorage>();
-            services.AddSingleton<IProcessingStorage>(sp => sp.GetRequiredService<GcsGameStorage>());
-            services.AddSingleton<IGameMediaStorage>(sp => new GcsGameMediaStorage(
-                sp.GetRequiredService<GcsGameStorage>(), processing.Mode == ProcessingMode.Job));
+            services.AddSingleton<GcsWorkStorage>();
+            services.AddSingleton<IProcessingStorage>(sp => sp.GetRequiredService<GcsWorkStorage>());
+            services.AddSingleton<IWorkMediaStorage>(sp => new GcsWorkMediaStorage(
+                sp.GetRequiredService<GcsWorkStorage>(), processing.Mode == ProcessingMode.Job));
         }
         else if (storage.Mode == StorageMode.Local && environment.IsDevelopment())
         {
             services.AddSingleton<StoragePaths>();
-            services.AddSingleton(sp => new LocalGameMediaStorage(
+            services.AddSingleton(sp => new LocalWorkMediaStorage(
                 sp.GetRequiredService<StoragePaths>(), processing.Mode == ProcessingMode.Local));
-            services.AddSingleton<IGameMediaStorage>(sp => sp.GetRequiredService<LocalGameMediaStorage>());
+            services.AddSingleton<IWorkMediaStorage>(sp => sp.GetRequiredService<LocalWorkMediaStorage>());
         }
         else
-            services.AddSingleton<IGameMediaStorage, DisabledGameMediaStorage>();
+            services.AddSingleton<IWorkMediaStorage, DisabledWorkMediaStorage>();
         var processUploads = instance.Enabled("processing");
         services.AddSingleton<ReleaseStorage>();
         services.AddSingleton<DraftFileStorage>();
@@ -74,12 +74,12 @@ public static class StorageServiceCollectionExtensions
         {
             services.AddSingleton<ReleaseFileCleanup>();
             services.AddHostedService<ReleaseCleanupWorker>();
-            services.AddSingleton<GameMediaCleanup>();
+            services.AddSingleton<WorkMediaCleanup>();
             services.AddSingleton<DraftFileCleanup>();
             services.AddHostedService<MediaCleanupWorker>();
         }
         // On the API only; replicas take turns (an advisory lock). With no period set
-        // it removes nothing, but still retires the games of workspaces a control plane deleted.
+        // it removes nothing, but still retires the works of workspaces a control plane deleted.
         services.AddSingleton<RetentionSweep>();
         services.AddHostedService<RetentionWorker>();
         return services;

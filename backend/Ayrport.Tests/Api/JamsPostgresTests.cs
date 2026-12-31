@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Tests.Api;
 
-/// <summary>A game jam from its announcement to its result.</summary>
+/// <summary>A work jam from its announcement to its result.</summary>
 public sealed class JamsPostgresTests
 {
     private const string Operator = "operator";
@@ -49,7 +49,7 @@ public sealed class JamsPostgresTests
     }
 
     [PostgresFact]
-    public async Task A_workspace_enters_one_public_game_that_it_made_during_the_jam()
+    public async Task A_workspace_enters_one_public_work_that_it_made_during_the_jam()
     {
         await using var people = await StartAsync();
         using var host = people.As(Operator);
@@ -58,11 +58,11 @@ public sealed class JamsPostgresTests
         var workspace = people.Accounts.Team("works", "editor", ("viewer", WorkspaceRole.Viewer));
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var old = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Made last year");
-        await db.Games.Where(g => g.Id == old).ExecuteUpdateAsync(s => s.SetProperty(g => g.CreatedAt, DateTimeOffset.UtcNow.AddYears(-1)));
-        var team = await PlayableGames.SeedAsync(db, workspace, GameAudience.Team, title: "For the team");
-        var first = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Lantern");
-        var second = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Lighthouse");
+        var old = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Made last year");
+        await db.Works.Where(g => g.Id == old).ExecuteUpdateAsync(s => s.SetProperty(g => g.CreatedAt, DateTimeOffset.UtcNow.AddYears(-1)));
+        var team = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Team, title: "For the team");
+        var first = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Lantern");
+        var second = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: "Lighthouse");
         var jam = await CreateAsync(host, 1, 2, 3);
 
         await TeamPeople.AssertProblemAsync(await EnterAsync(editor, jam, first), HttpStatusCode.Conflict, "jam-phase");
@@ -77,17 +77,17 @@ public sealed class JamsPostgresTests
         {
             Assert.Equal(HttpStatusCode.NoContent, (await EnterAsync(editor, jam, id)).StatusCode);
             var entry = Assert.Single((await PageAsync(editor, jam)).Entries);
-            Assert.Equal((id, true, false, null), (entry.Game.Id, entry.Mine, entry.Voted, entry.Votes));
+            Assert.Equal((id, true, false, null), (entry.Work.Id, entry.Mine, entry.Voted, entry.Votes));
         }
         Assert.Equal(1, Assert.Single((await viewer.GetFromJsonAsync<JamListView>("/api/jams"))!.Items).Entries);
 
         // What the catalog doesn't show isn't in the jam either, and comes back with it.
-        await db.Games.Where(g => g.Id == second).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
+        await db.Works.Where(g => g.Id == second).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
         Assert.Empty((await PageAsync(editor, jam)).Entries);
         Assert.Equal(0, Assert.Single((await viewer.GetFromJsonAsync<JamListView>("/api/jams"))!.Items).Entries);
-        await db.Games.Where(g => g.Id == second).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, (DateTimeOffset?)null));
+        await db.Works.Where(g => g.Id == second).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, (DateTimeOffset?)null));
         Assert.Single((await PageAsync(editor, jam)).Entries);
-        await db.GameReleases.Where(r => r.GameId == second).ExecuteUpdateAsync(s => s.SetProperty(r => r.IsValidated, false));
+        await db.WorkReleases.Where(r => r.WorkId == second).ExecuteUpdateAsync(s => s.SetProperty(r => r.IsValidated, false));
         Assert.Empty((await PageAsync(editor, jam)).Entries);
         Assert.Equal(0, Assert.Single((await viewer.GetFromJsonAsync<JamListView>("/api/jams"))!.Items).Entries);
         Assert.DoesNotContain(second, (await PageAsync(editor, jam)).Enterable.Select(g => g.Id));
@@ -98,7 +98,7 @@ public sealed class JamsPostgresTests
     }
 
     [PostgresFact]
-    public async Task People_vote_for_three_games_of_others_and_see_the_result_when_the_voting_is_over()
+    public async Task People_vote_for_three_works_of_others_and_see_the_result_when_the_voting_is_over()
     {
         await using var people = await StartAsync();
         using var host = people.As(Operator);
@@ -106,66 +106,66 @@ public sealed class JamsPostgresTests
         using var guest = people.Anonymous();
         await using var db = people.Db();
         var jam = await CreateAsync(host, -1, 2, 3);
-        var games = new List<Guid>();
+        var works = new List<Guid>();
         foreach (var name in new[] { "one", "two", "three", "four" })
         {
             var workspace = people.Accounts.Team(name, name);
             people.Accounts.Publish(workspace);
-            games.Add(await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: name));
+            works.Add(await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: name));
             using var maker = people.As(name);
-            Assert.Equal(HttpStatusCode.NoContent, (await EnterAsync(maker, jam, games[^1])).StatusCode);
+            Assert.Equal(HttpStatusCode.NoContent, (await EnterAsync(maker, jam, works[^1])).StatusCode);
         }
 
-        await TeamPeople.AssertProblemAsync(await VoteAsync(voter, jam, games[0]), HttpStatusCode.Conflict, "jam-phase");
+        await TeamPeople.AssertProblemAsync(await VoteAsync(voter, jam, works[0]), HttpStatusCode.Conflict, "jam-phase");
         await MoveAsync(host, jam, -2, -1, 1);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await VoteAsync(guest, jam, games[0])).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await VoteAsync(guest, jam, works[0])).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await VoteAsync(voter, jam, Guid.NewGuid())).StatusCode);
         using (var maker = people.As("one"))
         {
-            await TeamPeople.AssertProblemAsync(await VoteAsync(maker, jam, games[0]), HttpStatusCode.Conflict, "own-entry");
-            Assert.Equal(HttpStatusCode.NoContent, (await VoteAsync(maker, jam, games[2])).StatusCode);
+            await TeamPeople.AssertProblemAsync(await VoteAsync(maker, jam, works[0]), HttpStatusCode.Conflict, "own-entry");
+            Assert.Equal(HttpStatusCode.NoContent, (await VoteAsync(maker, jam, works[2])).StatusCode);
         }
         // An entry that isn't public any more isn't on the page, and takes no votes from those who can still open it.
-        await db.Games.Where(g => g.Id == games[0]).ExecuteUpdateAsync(s => s.SetProperty(g => g.Audience, GameAudience.Unlisted));
-        Assert.Equal(HttpStatusCode.NotFound, (await VoteAsync(voter, jam, games[0])).StatusCode);
-        await db.Games.Where(g => g.Id == games[0]).ExecuteUpdateAsync(s => s.SetProperty(g => g.Audience, GameAudience.Public));
-        foreach (var id in new[] { games[0], games[1], games[1], games[2] })
+        await db.Works.Where(g => g.Id == works[0]).ExecuteUpdateAsync(s => s.SetProperty(g => g.Audience, WorkAudience.Unlisted));
+        Assert.Equal(HttpStatusCode.NotFound, (await VoteAsync(voter, jam, works[0])).StatusCode);
+        await db.Works.Where(g => g.Id == works[0]).ExecuteUpdateAsync(s => s.SetProperty(g => g.Audience, WorkAudience.Public));
+        foreach (var id in new[] { works[0], works[1], works[1], works[2] })
             Assert.Equal(HttpStatusCode.NoContent, (await VoteAsync(voter, jam, id)).StatusCode);
-        await TeamPeople.AssertProblemAsync(await VoteAsync(voter, jam, games[3]), HttpStatusCode.Conflict, "no-votes-left");
-        Assert.Equal(HttpStatusCode.NoContent, (await voter.DeleteAsync(Votes(jam, games[0]))).StatusCode);
+        await TeamPeople.AssertProblemAsync(await VoteAsync(voter, jam, works[3]), HttpStatusCode.Conflict, "no-votes-left");
+        Assert.Equal(HttpStatusCode.NoContent, (await voter.DeleteAsync(Votes(jam, works[0]))).StatusCode);
         var page = await PageAsync(voter, jam);
         Assert.Equal(1, page.VotesLeft);
-        Assert.Equal([games[1], games[2]], page.Entries.Where(e => e.Voted).Select(e => e.Game.Id).Order(Comparer<Guid>.Create(
-            (a, b) => games.IndexOf(a) - games.IndexOf(b))));
+        Assert.Equal([works[1], works[2]], page.Entries.Where(e => e.Voted).Select(e => e.Work.Id).Order(Comparer<Guid>.Create(
+            (a, b) => works.IndexOf(a) - works.IndexOf(b))));
         Assert.All(page.Entries, entry => Assert.Null(entry.Votes));
-        Assert.Equal(page.Entries.Select(e => e.Game.Id), (await PageAsync(guest, jam)).Entries.Select(e => e.Game.Id));
+        Assert.Equal(page.Entries.Select(e => e.Work.Id), (await PageAsync(guest, jam)).Entries.Select(e => e.Work.Id));
 
         await MoveAsync(host, jam, -3, -2, -1);
-        await TeamPeople.AssertProblemAsync(await VoteAsync(voter, jam, games[3]), HttpStatusCode.Conflict, "jam-phase");
+        await TeamPeople.AssertProblemAsync(await VoteAsync(voter, jam, works[3]), HttpStatusCode.Conflict, "jam-phase");
         var result = (await PageAsync(guest, jam)).Entries;
         Assert.Equal([2, 1, 0, 0], result.Select(e => e.Votes!.Value));
-        Assert.Equal([games[2], games[1]], result.Take(2).Select(e => e.Game.Id));
+        Assert.Equal([works[2], works[1]], result.Take(2).Select(e => e.Work.Id));
 
-        // A deleted game leaves with its votes, and so do the votes of someone who deletes their player data.
+        // A deleted work leaves with its votes, and so do the votes of someone who deletes their player data.
         using (var maker = people.As("two"))
         {
-            var workspace = (await db.Games.AsNoTracking().SingleAsync(g => g.Id == games[1])).WorkspaceId;
-            var slug = (await db.Games.AsNoTracking().SingleAsync(g => g.Id == games[1])).Slug;
-            (await maker.PostAsJsonAsync($"/api/workspaces/{workspace}/games/{games[1]}/delete", new { confirm = slug }))
+            var workspace = (await db.Works.AsNoTracking().SingleAsync(g => g.Id == works[1])).WorkspaceId;
+            var slug = (await db.Works.AsNoTracking().SingleAsync(g => g.Id == works[1])).Slug;
+            (await maker.PostAsJsonAsync($"/api/workspaces/{workspace}/works/{works[1]}/delete", new { confirm = slug }))
                 .EnsureSuccessStatusCode();
         }
-        Assert.Equal([games[2]], await db.JamVotes.Where(v => v.Subject == "voter").Select(v => v.GameId).ToListAsync());
+        Assert.Equal([works[2]], await db.JamVotes.Where(v => v.Subject == "voter").Select(v => v.WorkId).ToListAsync());
         Assert.Equal(3, await db.JamEntries.CountAsync());
-        Assert.Equal(HttpStatusCode.NoContent, (await host.DeleteAsync(Entry(jam, games[3]))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await host.DeleteAsync(Entry(jam, works[3]))).StatusCode);
         Assert.Equal(2, await db.JamEntries.CountAsync());
     }
 
-    private static string Entry(Guid jam, Guid game) => $"/api/jams/{jam}/entries/{game}";
-    private static string Votes(Guid jam, Guid game) => $"/api/jams/{jam}/votes/{game}";
-    private static Task<HttpResponseMessage> EnterAsync(HttpClient client, Guid jam, Guid game) =>
-        client.PutAsync(Entry(jam, game), null);
-    private static Task<HttpResponseMessage> VoteAsync(HttpClient client, Guid jam, Guid game) =>
-        client.PutAsync(Votes(jam, game), null);
+    private static string Entry(Guid jam, Guid work) => $"/api/jams/{jam}/entries/{work}";
+    private static string Votes(Guid jam, Guid work) => $"/api/jams/{jam}/votes/{work}";
+    private static Task<HttpResponseMessage> EnterAsync(HttpClient client, Guid jam, Guid work) =>
+        client.PutAsync(Entry(jam, work), null);
+    private static Task<HttpResponseMessage> VoteAsync(HttpClient client, Guid jam, Guid work) =>
+        client.PutAsync(Votes(jam, work), null);
 
     /// <summary>A jam whose three dates are this many days from now.</summary>
     private static object Dates(int starts, int ends, int votingEnds) => new

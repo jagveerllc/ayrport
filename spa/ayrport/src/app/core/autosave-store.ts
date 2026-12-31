@@ -1,8 +1,8 @@
-import { invalidPreferences, withinPreferenceLimits } from './game-services-bridge';
+import { invalidPreferences, withinPreferenceLimits } from './work-services-bridge';
 
 /**
- * The trusted player outlives the game's per-launch origin. One browser-only slot and one set of settings per guest
- * game.
+ * The trusted player outlives the work's per-launch origin. One browser-only slot and one set of settings per guest
+ * work.
  * Signed-in entries are unconfirmed, revision-guarded writes, never a source of save data for a frame.
  */
 export const AUTOSAVE = 'autosave';
@@ -26,7 +26,7 @@ interface Entry {
   leftBy?: string;
 }
 
-/** A game's settings, as `loadPreferences` and `updatePreferences` answer them. */
+/** A work's settings, as `loadPreferences` and `updatePreferences` answer them. */
 export interface Preferences {
   data: Record<string, unknown>;
   revision: number;
@@ -107,10 +107,10 @@ function identifier(): string {
 const conflict = { code: 'conflict', message: 'This save changed in another tab.' };
 
 export class AutosaveStore {
-  /** This browser's guest save of a game; null where the browser has no storage. */
-  static forGuest(gameId: string): AutosaveStore | null {
+  /** This browser's guest save of a work; null where the browser has no storage. */
+  static forGuest(workId: string): AutosaveStore | null {
     try {
-      return window.indexedDB ? new AutosaveStore(window.indexedDB, gameId, null, false) : null;
+      return window.indexedDB ? new AutosaveStore(window.indexedDB, workId, null, false) : null;
     } catch {
       return null;
     }
@@ -144,7 +144,7 @@ export class AutosaveStore {
   }
 
   readonly guest: boolean;
-  private readonly gameId: string;
+  private readonly workId: string;
   private readonly key: string[];
   private readonly ready: Promise<boolean>;
   private windowStart = Date.now();
@@ -152,16 +152,16 @@ export class AutosaveStore {
 
   constructor(
     private readonly factory: IDBFactory,
-    gameId: string,
+    workId: string,
     subject: string | null,
     preview: boolean
   ) {
-    this.gameId = gameId;
+    this.workId = workId;
     this.guest = subject === null;
     this.key =
       subject === null
-        ? ['guest', gameId]
-        : ['pending', subject, gameId, preview ? 'preview' : 'play'];
+        ? ['guest', workId]
+        : ['pending', subject, workId, preview ? 'preview' : 'play'];
     this.ready = transaction<boolean>(factory, this.guest ? 'device' : 'cache', (store, done) => {
       // The expiry index contains pending writes only. Never scan players' save data.
       const expired = store.index('expires').openKeyCursor(IDBKeyRange.upperBound(Date.now()));
@@ -201,14 +201,14 @@ export class AutosaveStore {
   }
 
   /**
-   * A guest's settings for this game, after `patch` when there is one. The rules are the server's (`GamePreferences`):
+   * A guest's settings for this work, after `patch` when there is one. The rules are the server's (`WorkPreferences`):
    * null removes a setting, a patch that changes nothing keeps the revision, and the merged settings keep the limits.
    * The bridge has already checked the patch itself.
    */
   async guestPreferences(patch?: Record<string, unknown>): Promise<Preferences> {
     if (!this.guest) throw new Error('Invalid device settings');
     this.countRequest();
-    const key = ['settings', this.gameId];
+    const key = ['settings', this.workId];
     const result = await this.edit<Preferences | null, Preferences>((stored, store) => {
       const current = stored ?? { data: {}, revision: 0, updatedAt: null };
       const data = { ...current.data };
@@ -318,7 +318,7 @@ export class AutosaveStore {
     ).catch(() => undefined);
   }
 
-  async forgetGame(): Promise<void> {
+  async forgetWork(): Promise<void> {
     if (!this.guest) await forgetAutosaves(this.key[1], this.key[2]);
   }
 
@@ -331,10 +331,10 @@ export class AutosaveStore {
 }
 
 /** Successful player deletion also cancels any local replay, including preview writes. */
-export async function forgetAutosaves(subject: string | null, gameId?: string): Promise<void> {
+export async function forgetAutosaves(subject: string | null, workId?: string): Promise<void> {
   if (!subject) return;
   try {
-    const key = gameId ? ['pending', subject, gameId] : ['pending', subject];
+    const key = workId ? ['pending', subject, workId] : ['pending', subject];
     await transaction<void>(window.indexedDB, 'cache', (store, done) => {
       store.delete(IDBKeyRange.bound(key, [...key, []]));
       done();

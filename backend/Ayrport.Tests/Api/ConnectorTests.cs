@@ -68,7 +68,7 @@ public sealed class ConnectorTests
         Assert.Equal(("ayrport", "Ayrport"), (client.ServerInfo?.Name, client.ServerInfo?.Title));
         // Claude shows only an icon that comes with the answer.
         Assert.StartsWith("data:image/jpeg;base64,", client.ServerInfo?.Icons?.First().Source);
-        foreach (var path in new[] { "/api/workspaces", $"/api/workspaces/{Team}/games", $"/api/workspaces/{Team}/api-keys", "/api/me/data", "/api/collections" })
+        foreach (var path in new[] { "/api/workspaces", $"/api/workspaces/{Team}/works", $"/api/workspaces/{Team}/api-keys", "/api/me/data", "/api/collections" })
             await TeamPeople.AssertProblemAsync(await http.GetAsync(path), HttpStatusCode.Forbidden, "insufficient-scope");
 
         // Without connections, the address still takes API keys, and this token opens nothing.
@@ -154,7 +154,7 @@ public sealed class ConnectorTests
         await RefusalAsync(client, "ayrport_unpublish", new { titleId, stateToken = "unused" });
         api.Scopes = "ayrport.read";
         Assert.Equal(7, (await client.ListToolsAsync()).Count);
-        Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsync($"/mcp/games/{titleId}/uploads", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await http.PostAsync($"/mcp/works/{titleId}/uploads", null)).StatusCode);
     }
 
     [Fact]
@@ -163,9 +163,9 @@ public sealed class ConnectorTests
         using var app = api.Server();
         using var http = app.CreateClient();
         await using var client = await ConnectAsync(http);
-        Assert.Equal("ui://ayrport/games.html", Assert.Single(await client.ListResourcesAsync()).Uri);
+        Assert.Equal("ui://ayrport/works.html", Assert.Single(await client.ListResourcesAsync()).Uri);
         var widget = Assert.IsType<TextResourceContents>(Assert.Single(
-            (await client.ReadResourceAsync("ui://ayrport/games.html")).Contents));
+            (await client.ReadResourceAsync("ui://ayrport/works.html")).Contents));
         Assert.Equal("text/html;profile=mcp-app", widget.MimeType);
         Assert.Contains("ui/notifications/tool-result", widget.Text);
         Assert.Contains($"url.origin==='{Origin}'", widget.Text);
@@ -173,9 +173,9 @@ public sealed class ConnectorTests
         Assert.DoesNotContain("innerHTML", widget.Text);
         // The rule for addresses lets through what the tools answer: a title, its page to open, a version's preview, Studio.
         var rule = new Regex(Regex.Match(widget.Text, @"/(\^.+?\$)/\.test\(url\.pathname\)").Groups[1].Value);
-        foreach (var path in new[] { "/artifacts/{0}", "/artifacts/{0}/open", "/w/harbor-lab/games/{0}" })
+        foreach (var path in new[] { "/artifacts/{0}", "/artifacts/{0}/open", "/w/harbor-lab/works/{0}" })
             Assert.Matches(rule, string.Format(CultureInfo.InvariantCulture, path, Guid.NewGuid()));
-        Assert.DoesNotMatch(rule, $"/games/{Guid.NewGuid()}");
+        Assert.DoesNotMatch(rule, $"/works/{Guid.NewGuid()}");
         Assert.Contains($"\"connectDomains\":[\"{Origin}\"]", widget.Meta!.ToJsonString());
     }
 
@@ -259,15 +259,15 @@ public sealed class ConnectorTests
     public void A_release_gets_the_sdk_in_a_few_places_and_counts_it()
     {
         static string Loading(int places) => string.Concat(Enumerable.Range(0, places).Select(i => $"<script src=\"{i}/ayrport.v2.js\"></script>"));
-        static string Refusal(params GameFile[] files) => Assert.Throws<McpException>(() => GameFiles.Complete(files)).Message;
+        static string Refusal(params WorkFile[] files) => Assert.Throws<McpException>(() => WorkFiles.Complete(files)).Message;
 
-        var files = GameFiles.Complete([new("index.html", Loading(GameFiles.MaxSdkCopies) + Loading(2))]);
+        var files = WorkFiles.Complete([new("index.html", Loading(WorkFiles.MaxSdkCopies) + Loading(2))]);
         Assert.Equal(["index.html", "ayrport-game.json", "0/ayrport.v2.js", "1/ayrport.v2.js", "2/ayrport.v2.js", "3/ayrport.v2.js"],
             files.Select(file => file.Path));
-        Assert.Contains("at most 4 places", Refusal(new GameFile("index.html", Loading(20_000))));
+        Assert.Contains("at most 4 places", Refusal(new WorkFile("index.html", Loading(20_000))));
         // What is added counts like what was sent.
         Assert.Contains("1 MiB", Refusal(new("index.html", Loading(1)), new("data.txt", new string('a', 1024 * 1024 - 1000))));
-        Assert.Contains("96 text files", Refusal([new("index.html", Loading(1)), .. Enumerable.Range(0, 95).Select(i => new GameFile($"{i}.txt", "a"))]));
+        Assert.Contains("96 text files", Refusal([new("index.html", Loading(1)), .. Enumerable.Range(0, 95).Select(i => new WorkFile($"{i}.txt", "a"))]));
     }
 
     [PostgresFact]
@@ -294,14 +294,14 @@ public sealed class ConnectorTests
             Assert.Equal(("artifact", "Pending", false), (saved.GetProperty("kind").GetString(), saved.GetProperty("status").GetString(),
                 saved.GetProperty("isPublished").GetBoolean()));
             Assert.Contains("as many titles as its plan allows", await RefusalAsync(mcp, "ayrport_save_artifact", new { title = "Over limit", files }));
-            var uploadId = await db.GameUploads.Select(u => u.Id).SingleAsync();
+            var uploadId = await db.WorkUploads.Select(u => u.Id).SingleAsync();
             var path = app.Services.GetRequiredService<StoragePaths>().Upload(uploadId);
             await using (var archive = File.OpenRead(path))
-                Assert.Equal(3, GamePackageInspector.Inspect(archive).Files.Count);
+                Assert.Equal(3, WorkPackageInspector.Inspect(archive).Files.Count);
 
             async Task<JsonElement> Read() => (await CallAsync(mcp, "ayrport_title", new { titleId })).GetProperty("title");
             async Task<string> Version() => (await Read()).GetProperty("stateToken").GetString()!;
-            Assert.Equal(("Private", "tide"), ((await Read()).GetProperty("audience").GetString(), await db.Games.Select(g => g.Slug).SingleAsync()));
+            Assert.Equal(("Private", "tide"), ((await Read()).GetProperty("audience").GetString(), await db.Works.Select(g => g.Slug).SingleAsync()));
             var labels = (await CallAsync(mcp, "ayrport_context", new { })).GetProperty("labelTypes").EnumerateArray().ToArray();
             Assert.Equal(["Genre", "Style", "Multiplayer"], labels.Select(type => type.GetProperty("name").GetString()));
             Assert.Equal(("genre", """{"key":"action","name":"Action"}""", true), (labels[0].GetProperty("key").GetString(),
@@ -318,7 +318,7 @@ public sealed class ConnectorTests
             Assert.Equal("Send the title's stateToken. ayrport_title gives it.",
                 await RefusalAsync(mcp, "ayrport_edit_title", new { titleId, stateToken = "", title = "No token" }));
 
-            var basePath = $"/mcp/games/{titleId}/uploads";
+            var basePath = $"/mcp/works/{titleId}/uploads";
             using var zip = new ByteArrayContent(await File.ReadAllBytesAsync(path));
             zip.Headers.ContentType = new("application/zip");
             zip.Headers.Add("Ayrport-Release-Schema", "3");
@@ -340,9 +340,9 @@ public sealed class ConnectorTests
             // Seed only the isolated processor's validated candidates.
             var (releaseId, second) = (Guid.NewGuid(), Guid.NewGuid());
             var now = DateTimeOffset.UtcNow;
-            db.GameReleases.AddRange(new[] { releaseId, second }.Select((id, i) => new GameReleaseRecord
+            db.WorkReleases.AddRange(new[] { releaseId, second }.Select((id, i) => new WorkReleaseRecord
             {
-                Id = id, GameId = titleId, Sha256 = new string("ab"[i], 64),
+                Id = id, WorkId = titleId, Sha256 = new string("ab"[i], 64),
                 ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
                 StorageKey = "releases/fixture" + i, IsValidated = true, CreatedAt = now, ValidatedAt = now
             }));
@@ -371,7 +371,7 @@ public sealed class ConnectorTests
                 var changed = await CallAsync(mcp, "ayrport_publish", new { titleId, stateToken = await Version(), audience });
                 Assert.Equal((audience, true), (changed.GetProperty("audience").GetString(), changed.GetProperty("isPublished").GetBoolean()));
             }
-            var play = await CallAsync(mcp, "ayrport_play", new { gameId = titleId });
+            var play = await CallAsync(mcp, "ayrport_play", new { workId = titleId });
             Assert.Equal($"{Origin}/artifacts/{titleId}/open", play.GetProperty("items")[0].GetProperty("url").GetString());
             var found = await CallAsync(mcp, "ayrport_catalog", new { labels = new[] { "genre:arcade", "multiplayer:false" } });
             Assert.Equal("Arcade · touch", Assert.Single(found.GetProperty("items").EnumerateArray()).GetProperty("subtitle").GetString());
@@ -387,7 +387,7 @@ public sealed class ConnectorTests
             var switched = await CallAsync(mcp, "ayrport_publish", new { titleId, stateToken = await Version(), releaseId = second });
             Assert.Equal((second, true), (switched.GetProperty("activeReleaseId").GetGuid(), switched.GetProperty("isPublished").GetBoolean()));
             await CallAsync(mcp, "ayrport_unpublish", new { titleId, stateToken = await Version() });
-            await RefusalAsync(mcp, "ayrport_play", new { gameId = titleId });
+            await RefusalAsync(mcp, "ayrport_play", new { workId = titleId });
         }
         finally { scratch.Delete(recursive: true); }
     }

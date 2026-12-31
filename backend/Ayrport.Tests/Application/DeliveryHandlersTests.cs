@@ -19,72 +19,72 @@ public sealed class DeliveryHandlersTests
     private readonly FakeUsage usage = new();
     private readonly FakeMeter meter = new();
     private readonly FakeLaunches launches = new();
-    private readonly FakeStudioGames store = new();
+    private readonly FakeStudioWorks store = new();
     private readonly FakeReleases releases = new();
     private readonly FakeUnitOfWork unitOfWork = new();
-    private readonly FakeGames games = new();
+    private readonly FakeWorks works = new();
     private readonly FakeMemberships memberships = new FakeMemberships().With(Workspace, "editor", WorkspaceRole.Member);
     private readonly FakeEntitlements entitlements = new FakeEntitlements()
         .With(new PublishingEntitlement(Workspace, true, Now.AddDays(1),
             Limits: new Dictionary<string, int?> { ["monthly_delivery_mb"] = 50 }));
     private readonly FixedClock clock = new(Now);
 
-    private GameReadService Access() => new(games, new FakeGrants(), entitlements, memberships, new FakeMakers(), clock, usage);
+    private WorkReadService Access() => new(works, new FakeGrants(), entitlements, memberships, new FakeMakers(), clock, usage);
 
-    /// <summary>A published public game with an active release, as players' access and the studio's row see it.</summary>
-    private EditableGame PlayableGame(bool published = true)
+    /// <summary>A published public work with an active release, as players' access and the studio's row see it.</summary>
+    private EditableWork PlayableWork(bool published = true)
     {
-        var game = store.Add(new EditableGame(Workspace, GameAudience.Public)
+        var work = store.Add(new EditableWork(Workspace, WorkAudience.Public)
         {
             IsPublished = published, ActiveReleaseId = Guid.NewGuid(), MetadataRevision = 2
         });
-        releases.Releases.Add(new EditableRelease(game.Id) { Id = game.ActiveReleaseId!.Value });
-        games.With(new GameSnapshot(game.Id, Workspace, GameAudience.Public, published, true, false));
-        return game;
+        releases.Releases.Add(new EditableRelease(work.Id) { Id = work.ActiveReleaseId!.Value });
+        works.With(new WorkSnapshot(work.Id, Workspace, WorkAudience.Public, published, true, false));
+        return work;
     }
 
-    private LaunchGameCommandHandler Launch() =>
+    private LaunchWorkCommandHandler Launch() =>
         new(delivery, Access(), store, releases, launches, unitOfWork, meter, clock);
     private readonly FakePlays plays = new();
     private RedeemLaunchCommandHandler Redeem() =>
         new(Access(), store, releases, launches, plays);
-    private FindGameFileSessionQueryHandler FileSessions() => new(delivery, launches, clock);
-    private GetGameFileQueryHandler Files() => new(delivery, Access(), launches);
+    private FindWorkFileSessionQueryHandler FileSessions() => new(delivery, launches, clock);
+    private GetWorkFileQueryHandler Files() => new(delivery, Access(), launches);
 
     /// <summary>A file request as the endpoint makes it: the session first, then the file.</summary>
-    private async Task<DeliveryResult<GameFileGrant>> FileAsync(Guid? launchId, string? path, string? session)
+    private async Task<DeliveryResult<WorkFileGrant>> FileAsync(Guid? launchId, string? path, string? session)
     {
-        var found = await FileSessions().Handle(new FindGameFileSessionQuery(launchId, path, session),
+        var found = await FileSessions().Handle(new FindWorkFileSessionQuery(launchId, path, session),
             CancellationToken.None);
         if (found.Outcome != DeliveryOutcome.Ok)
             return found.Outcome;
-        return await Files().Handle(new GetGameFileQuery(found.Value!), CancellationToken.None);
+        return await Files().Handle(new GetWorkFileQuery(found.Value!), CancellationToken.None);
     }
 
     [Fact]
     public async Task A_release_without_an_artifact_profile_cannot_launch_or_preview()
     {
-        var game = PlayableGame();
-        var legacy = new EditableRelease(game.Id) { ArtifactJson = null };
+        var work = PlayableWork();
+        var legacy = new EditableRelease(work.Id) { ArtifactJson = null };
         releases.Releases.Add(legacy);
-        game.ActiveReleaseId = legacy.Id;
+        work.ActiveReleaseId = legacy.Id;
         Assert.Equal(DeliveryOutcome.NotFound, (await Launch().Handle(
-            new LaunchGameCommand("player", game.Id, false), CancellationToken.None)).Outcome);
+            new LaunchWorkCommand("player", work.Id, false), CancellationToken.None)).Outcome);
         Assert.Equal(DeliveryOutcome.NotFound, (await Launch().Handle(
-            new LaunchGameCommand("editor", game.Id, true, legacy.Id), CancellationToken.None)).Outcome);
+            new LaunchWorkCommand("editor", work.Id, true, legacy.Id), CancellationToken.None)).Outcome);
     }
 
     [Fact]
     public async Task A_launch_is_a_one_use_one_minute_ticket_for_the_active_release()
     {
-        var game = PlayableGame();
+        var work = PlayableWork();
 
-        var result = await Launch().Handle(new LaunchGameCommand("player", game.Id, false), CancellationToken.None);
+        var result = await Launch().Handle(new LaunchWorkCommand("player", work.Id, false), CancellationToken.None);
 
         Assert.Equal(DeliveryOutcome.Ok, result.Outcome);
         var issued = result.Value!;
         var added = Assert.Single(launches.Added);
-        Assert.Equal(new NewLaunch(issued.LaunchId, game.Id, game.ActiveReleaseId!.Value, "player", false,
+        Assert.Equal(new NewLaunch(issued.LaunchId, work.Id, work.ActiveReleaseId!.Value, "player", false,
             LaunchTokens.Hash(issued.Ticket), Now.AddMinutes(1)), added);
         Assert.Matches("^[A-Za-z0-9_-]{43}$", issued.Ticket);
         Assert.Matches("^[A-Za-z0-9_-]{43}$", issued.BridgeNonce);
@@ -92,44 +92,44 @@ public sealed class DeliveryHandlersTests
         Assert.Equal((Now.AddMinutes(1), true), (issued.ExpiresAt, issued.CanSave));
         Assert.Equal(1, unitOfWork.Saved);
 
-        var anonymous = await Launch().Handle(new LaunchGameCommand(null, game.Id, false), CancellationToken.None);
+        var anonymous = await Launch().Handle(new LaunchWorkCommand(null, work.Id, false), CancellationToken.None);
         Assert.False(anonymous.Value!.CanSave);
     }
 
     [Fact]
     public async Task A_launch_needs_delivery_access_the_allowance_and_an_active_release()
     {
-        var game = PlayableGame();
-        var draft = PlayableGame(published: false);
+        var work = PlayableWork();
+        var draft = PlayableWork(published: false);
 
         delivery.Enabled = false;
-        Assert.Equal(DeliveryOutcome.Unavailable, (await Launch().Handle(new LaunchGameCommand("player", game.Id, false),
+        Assert.Equal(DeliveryOutcome.Unavailable, (await Launch().Handle(new LaunchWorkCommand("player", work.Id, false),
             CancellationToken.None)).Outcome);
-        Assert.Equal(0, games.Reads);
+        Assert.Equal(0, works.Reads);
         delivery.Enabled = true;
 
-        Assert.Equal(DeliveryOutcome.NotFound, (await Launch().Handle(new LaunchGameCommand("player", draft.Id, false),
+        Assert.Equal(DeliveryOutcome.NotFound, (await Launch().Handle(new LaunchWorkCommand("player", draft.Id, false),
             CancellationToken.None)).Outcome);
-        Assert.Equal(DeliveryOutcome.NotFound, (await Launch().Handle(new LaunchGameCommand("player", Guid.NewGuid(),
+        Assert.Equal(DeliveryOutcome.NotFound, (await Launch().Handle(new LaunchWorkCommand("player", Guid.NewGuid(),
             false), CancellationToken.None)).Outcome);
         // A draft's preview is for its editors.
-        Assert.Equal(DeliveryOutcome.Ok, (await Launch().Handle(new LaunchGameCommand("editor", draft.Id, true),
+        Assert.Equal(DeliveryOutcome.Ok, (await Launch().Handle(new LaunchWorkCommand("editor", draft.Id, true),
             CancellationToken.None)).Outcome);
         Assert.True(Assert.Single(launches.Added).Preview);
 
         usage.Bytes = 50L * 1024 * 1024;
         Assert.Equal(DeliveryOutcome.DownloadLimit, (await Launch().Handle(
-            new LaunchGameCommand("player", game.Id, false), CancellationToken.None)).Outcome);
+            new LaunchWorkCommand("player", work.Id, false), CancellationToken.None)).Outcome);
         // The workspace's own people go on to twice the limit.
-        Assert.Equal(DeliveryOutcome.Ok, (await Launch().Handle(new LaunchGameCommand("editor", draft.Id, true),
+        Assert.Equal(DeliveryOutcome.Ok, (await Launch().Handle(new LaunchWorkCommand("editor", draft.Id, true),
             CancellationToken.None)).Outcome);
         usage.Bytes *= 2;
         Assert.Equal(DeliveryOutcome.DownloadLimit, (await Launch().Handle(
-            new LaunchGameCommand("editor", draft.Id, true), CancellationToken.None)).Outcome);
+            new LaunchWorkCommand("editor", draft.Id, true), CancellationToken.None)).Outcome);
         usage.Bytes = 0;
 
-        game.ActiveReleaseId = null;
-        Assert.Equal(DeliveryOutcome.NotFound, (await Launch().Handle(new LaunchGameCommand("player", game.Id, false),
+        work.ActiveReleaseId = null;
+        Assert.Equal(DeliveryOutcome.NotFound, (await Launch().Handle(new LaunchWorkCommand("player", work.Id, false),
             CancellationToken.None)).Outcome);
         Assert.Equal(2, launches.Added.Count);
     }
@@ -172,8 +172,8 @@ public sealed class DeliveryHandlersTests
     [Fact]
     public async Task A_players_ticket_redeems_once_for_two_hours_while_access_and_the_release_hold()
     {
-        var game = PlayableGame();
-        var launch = new LaunchRow(Guid.NewGuid(), game.Id, game.ActiveReleaseId!.Value, "player", false);
+        var work = PlayableWork();
+        var launch = new LaunchRow(Guid.NewGuid(), work.Id, work.ActiveReleaseId!.Value, "player", false);
 
         var redeemed = await Redeem().Handle(new RedeemLaunchCommand(new LaunchTicket(launch, Now)), CancellationToken.None);
 
@@ -185,22 +185,22 @@ public sealed class DeliveryHandlersTests
         Assert.Equal(DeliveryOutcome.LaunchExpired, (await Redeem().Handle(new RedeemLaunchCommand(
             new LaunchTicket(launch, Now)), CancellationToken.None)).Outcome);
         launches.Redeems = true;
-        game.ActiveReleaseId = Guid.NewGuid();
+        work.ActiveReleaseId = Guid.NewGuid();
         Assert.Equal(DeliveryOutcome.ReleaseChanged, (await Redeem().Handle(new RedeemLaunchCommand(
             new LaunchTicket(launch, Now)), CancellationToken.None)).Outcome);
-        var hidden = PlayableGame(published: false);
+        var hidden = PlayableWork(published: false);
         Assert.Equal(DeliveryOutcome.NotFound, (await Redeem().Handle(new RedeemLaunchCommand(new LaunchTicket(
-            launch with { GameId = hidden.Id }, Now)), CancellationToken.None)).Outcome);
+            launch with { WorkId = hidden.Id }, Now)), CancellationToken.None)).Outcome);
         Assert.Single(launches.Redeemed);
         // One play: the redeemed ticket, not the refused ones.
-        Assert.Equal([(game.Id, (string?)"player", Now)], plays.Recorded);
+        Assert.Equal([(work.Id, (string?)"player", Now)], plays.Recorded);
     }
 
     [Fact]
     public async Task A_publishers_preview_is_not_a_play()
     {
-        var game = PlayableGame();
-        var preview = new LaunchRow(Guid.NewGuid(), game.Id, game.ActiveReleaseId!.Value, "editor", true);
+        var work = PlayableWork();
+        var preview = new LaunchRow(Guid.NewGuid(), work.Id, work.ActiveReleaseId!.Value, "editor", true);
 
         Assert.Equal(DeliveryOutcome.Ok, (await Redeem().Handle(new RedeemLaunchCommand(new LaunchTicket(preview, Now)),
             CancellationToken.None)).Outcome);
@@ -208,33 +208,33 @@ public sealed class DeliveryHandlersTests
         var anonymous = preview with { Id = Guid.NewGuid(), Subject = null, Preview = false };
         Assert.Equal(DeliveryOutcome.Ok, (await Redeem().Handle(new RedeemLaunchCommand(
             new LaunchTicket(anonymous, Now)), CancellationToken.None)).Outcome);
-        Assert.Equal([(game.Id, (string?)null, Now)], plays.Recorded);
+        Assert.Equal([(work.Id, (string?)null, Now)], plays.Recorded);
     }
 
     [Fact]
-    public async Task An_editor_previews_any_validated_release_of_the_game_before_activating_it()
+    public async Task An_editor_previews_any_validated_release_of_the_work_before_activating_it()
     {
-        var game = PlayableGame();
-        var update = new EditableRelease(game.Id);
-        var deleted = new EditableRelease(game.Id, validated: false);
-        var otherGames = new EditableRelease(PlayableGame().Id);
-        releases.Releases.AddRange([update, deleted, otherGames]);
+        var work = PlayableWork();
+        var update = new EditableRelease(work.Id);
+        var deleted = new EditableRelease(work.Id, validated: false);
+        var otherWorks = new EditableRelease(PlayableWork().Id);
+        releases.Releases.AddRange([update, deleted, otherWorks]);
         Task<DeliveryResult<IssuedLaunch>> LaunchAsync(string subject, bool preview, Guid release) =>
-            Launch().Handle(new LaunchGameCommand(subject, game.Id, preview, release), CancellationToken.None);
+            Launch().Handle(new LaunchWorkCommand(subject, work.Id, preview, release), CancellationToken.None);
 
         Assert.Equal(DeliveryOutcome.Ok, (await LaunchAsync("editor", true, update.Id)).Outcome);
         var added = Assert.Single(launches.Added);
-        Assert.Equal((game.Id, update.Id, true), (added.GameId, added.ReleaseId, added.Preview));
-        // Only a preview chooses its release, only an editor previews, and only a validated release of this game.
+        Assert.Equal((work.Id, update.Id, true), (added.WorkId, added.ReleaseId, added.Preview));
+        // Only a preview chooses its release, only an editor previews, and only a validated release of this work.
         Assert.Equal(DeliveryOutcome.NotFound, (await LaunchAsync("editor", false, update.Id)).Outcome);
         Assert.Equal(DeliveryOutcome.NotFound, (await LaunchAsync("player", true, update.Id)).Outcome);
         Assert.Equal(DeliveryOutcome.NotFound, (await LaunchAsync("editor", true, deleted.Id)).Outcome);
-        Assert.Equal(DeliveryOutcome.NotFound, (await LaunchAsync("editor", true, otherGames.Id)).Outcome);
+        Assert.Equal(DeliveryOutcome.NotFound, (await LaunchAsync("editor", true, otherWorks.Id)).Outcome);
         Assert.Equal(DeliveryOutcome.NotFound, (await LaunchAsync("editor", true, Guid.NewGuid())).Outcome);
         Assert.Single(launches.Added);
 
         // The preview redeems while its release stays validated, active or not, and serves that release's files.
-        var preview = new LaunchRow(added.Id, game.Id, update.Id, "editor", true);
+        var preview = new LaunchRow(added.Id, work.Id, update.Id, "editor", true);
         Assert.Equal(DeliveryOutcome.Ok, (await Redeem().Handle(new RedeemLaunchCommand(new LaunchTicket(preview, Now)),
             CancellationToken.None)).Outcome);
         update.IsValidated = false;
@@ -246,8 +246,8 @@ public sealed class DeliveryHandlersTests
     [Fact]
     public async Task A_file_request_checks_host_path_storage_and_session_before_access()
     {
-        var game = PlayableGame();
-        var launch = new LaunchRow(Guid.NewGuid(), game.Id, game.ActiveReleaseId!.Value, "player", false);
+        var work = PlayableWork();
+        var launch = new LaunchRow(Guid.NewGuid(), work.Id, work.ActiveReleaseId!.Value, "player", false);
         launches.BySession = launch;
         launches.Files[(launch.ReleaseId, "index.html")] = new ReleaseFile(120, new string('c', 64));
         var session = new string('s', 43);
@@ -263,15 +263,15 @@ public sealed class DeliveryHandlersTests
         Assert.Equal(DeliveryOutcome.NotFound, await Get(launch.Id, "index.html", null));
         Assert.Equal(DeliveryOutcome.NotFound, await Get(launch.Id, "index.html", "short"));
         Assert.Empty(launches.SessionLookups);
-        Assert.Equal(0, games.Reads);
+        Assert.Equal(0, works.Reads);
 
-        // Finding the session reads nothing about the game, so the endpoint can count the request before access.
-        var found = await FileSessions().Handle(new FindGameFileSessionQuery(launch.Id, null, session),
+        // Finding the session reads nothing about the work, so the endpoint can count the request before access.
+        var found = await FileSessions().Handle(new FindWorkFileSessionQuery(launch.Id, null, session),
             CancellationToken.None);
-        Assert.Equal(new GameFileSession(launch, "index.html", Now), found.Value);
-        Assert.Equal(0, games.Reads);
-        var granted = await Files().Handle(new GetGameFileQuery(found.Value!), CancellationToken.None);
-        Assert.Equal(new GameFileGrant(launch.ReleaseId, "index.html", 120, new string('c', 64), Workspace, 50, launch.Subject),
+        Assert.Equal(new WorkFileSession(launch, "index.html", Now), found.Value);
+        Assert.Equal(0, works.Reads);
+        var granted = await Files().Handle(new GetWorkFileQuery(found.Value!), CancellationToken.None);
+        Assert.Equal(new WorkFileGrant(launch.ReleaseId, "index.html", 120, new string('c', 64), Workspace, 50, launch.Subject),
             granted.Value);
         Assert.Equal([(launch.Id, LaunchTokens.Hash(session), Now)], launches.SessionLookups);
     }
@@ -279,8 +279,8 @@ public sealed class DeliveryHandlersTests
     [Fact]
     public async Task Every_file_request_rechecks_access_and_the_launched_releases_inventory()
     {
-        var game = PlayableGame();
-        var launch = new LaunchRow(Guid.NewGuid(), game.Id, game.ActiveReleaseId!.Value, null, false);
+        var work = PlayableWork();
+        var launch = new LaunchRow(Guid.NewGuid(), work.Id, work.ActiveReleaseId!.Value, null, false);
         launches.BySession = launch;
         launches.Files[(launch.ReleaseId, "game.mjs")] = new ReleaseFile(10, new string('d', 64));
         async Task<DeliveryOutcome> Get(string path = "game.mjs") =>
@@ -291,18 +291,18 @@ public sealed class DeliveryHandlersTests
         delivery.Missing.Add((launch.ReleaseId, "game.mjs"));
         Assert.Equal(DeliveryOutcome.FileUnavailable, await Get());
         delivery.Missing.Clear();
-        // The publisher activates another release: the game in progress keeps loading the one it launched...
-        game.ActiveReleaseId = Guid.NewGuid();
+        // The publisher activates another release: the work in progress keeps loading the one it launched...
+        work.ActiveReleaseId = Guid.NewGuid();
         Assert.Equal(DeliveryOutcome.Ok, await Get());
         // ...until that release is deleted (by its publisher or the retention policy).
         launches.Invalidated.Add(launch.ReleaseId);
         Assert.Equal(DeliveryOutcome.NotFound, await Get());
         launches.Invalidated.Clear();
-        Assert.All(launches.FileLookups, lookup => Assert.Equal(game.Id, lookup.Item1));
-        game.ActiveReleaseId = launch.ReleaseId;
+        Assert.All(launches.FileLookups, lookup => Assert.Equal(work.Id, lookup.Item1));
+        work.ActiveReleaseId = launch.ReleaseId;
         launches.BySession = null;
         Assert.Equal(DeliveryOutcome.NotFound, await Get());
-        launches.BySession = launch with { GameId = PlayableGame(published: false).Id };
+        launches.BySession = launch with { WorkId = PlayableWork(published: false).Id };
         Assert.Equal(DeliveryOutcome.NotFound, await Get());
         entitlements.Error = new InvalidOperationException("control plane down");
         launches.BySession = launch;
@@ -312,8 +312,8 @@ public sealed class DeliveryHandlersTests
     [Fact]
     public async Task Preview_file_delivery_counts_towards_the_workspace_limit()
     {
-        var game = PlayableGame(published: false);
-        var launch = new LaunchRow(Guid.NewGuid(), game.Id, game.ActiveReleaseId!.Value, "editor", true);
+        var work = PlayableWork(published: false);
+        var launch = new LaunchRow(Guid.NewGuid(), work.Id, work.ActiveReleaseId!.Value, "editor", true);
         launches.BySession = launch;
         launches.Files[(launch.ReleaseId, "index.html")] = new ReleaseFile(5, new string('e', 64));
 
@@ -330,9 +330,9 @@ public sealed class DeliveryHandlersTests
         var redeemed = Now.AddHours(-1.5);
         var launch = new LaunchRow(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "player", false,
             redeemed, redeemed.Add(LaunchTokens.PlaySession));
-        var handler = new RenewGameSessionCommandHandler(launches);
+        var handler = new RenewWorkSessionCommandHandler(launches);
         Task<DateTimeOffset?> Renew(LaunchRow row, DateTimeOffset at) =>
-            handler.Handle(new RenewGameSessionCommand(new GameFileSession(row, "index.html", at)),
+            handler.Handle(new RenewWorkSessionCommand(new WorkFileSession(row, "index.html", at)),
                 CancellationToken.None);
 
         // Half an hour left: another two hours from now.
@@ -356,7 +356,7 @@ public sealed class DeliveryHandlersTests
     [Fact]
     public async Task Served_bytes_count_as_downloads()
     {
-        var grant = new GameFileGrant(Guid.NewGuid(), "index.html", 100, "sha", Workspace, 7, "player");
+        var grant = new WorkFileGrant(Guid.NewGuid(), "index.html", 100, "sha", Workspace, 7, "player");
         var handler = new ReserveDeliveryCommandHandler(meter);
 
         Assert.Equal(DownloadRoom.Counted, await handler.Handle(new ReserveDeliveryCommand(grant, 16), CancellationToken.None));
@@ -365,7 +365,7 @@ public sealed class DeliveryHandlersTests
         Assert.Equal([(Workspace, 7, "player", 16L), (Workspace, 7, "player", 100L)], meter.Counted);
     }
 
-    private sealed class FakeDelivery : IGameDeliveryConfig
+    private sealed class FakeDelivery : IWorkDeliveryConfig
     {
         public bool Enabled { get; set; } = true;
         public bool CanServeFiles { get; set; } = true;
@@ -407,7 +407,7 @@ public sealed class DeliveryHandlersTests
 
         public Task RecordAsync(StartedPlay play, CancellationToken ct = default)
         {
-            Recorded.Add((play.GameId, play.Subject, play.At));
+            Recorded.Add((play.WorkId, play.Subject, play.At));
             return Task.CompletedTask;
         }
 
@@ -461,10 +461,10 @@ public sealed class DeliveryHandlersTests
             return Task.FromResult(Renews);
         }
 
-        public Task<ReleaseFile?> FindFileAsync(Guid gameId, Guid releaseId, string path,
+        public Task<ReleaseFile?> FindFileAsync(Guid workId, Guid releaseId, string path,
             CancellationToken ct = default)
         {
-            FileLookups.Add((gameId, releaseId, path));
+            FileLookups.Add((workId, releaseId, path));
             return Task.FromResult(Invalidated.Contains(releaseId) ? null : Files.GetValueOrDefault((releaseId, path)));
         }
     }

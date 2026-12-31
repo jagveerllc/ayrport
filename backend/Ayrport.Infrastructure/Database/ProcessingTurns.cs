@@ -21,11 +21,11 @@ public static class ProcessingTurns
     public static async Task<IReadOnlyList<ProcessingTurn>> NextAsync(AyrportDbContext db, int waiting, CancellationToken ct) =>
         await db.Database.SqlQuery<ProcessingTurn>($"""
             WITH active AS (
-                SELECT {(int)ProcessingKind.Package} AS "Kind", "Id", "WorkspaceId", "Status", "CreatedAt" FROM "GameUploads"
+                SELECT {(int)ProcessingKind.Package} AS "Kind", "Id", "WorkspaceId", "Status", "CreatedAt" FROM "WorkUploads"
                 WHERE "Status" IN ('Pending', 'Processing')
                 UNION ALL
                 SELECT {(int)ProcessingKind.Media}, m."Id", COALESCE(g."WorkspaceId", m."CreatedBySubject"), m."Status", m."CreatedAt"
-                FROM "GameMedia" m LEFT JOIN "Games" g ON g."Id" = m."GameId"
+                FROM "WorkMedia" m LEFT JOIN "Works" g ON g."Id" = m."WorkId"
                 WHERE m."DeletedAt" IS NULL AND m."Status" IN ('Pending', 'Processing')
             ), turns AS (
                 SELECT *, "Status" = 'Processing' AS "Started", row_number() OVER (PARTITION BY "WorkspaceId"

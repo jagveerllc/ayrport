@@ -4,11 +4,11 @@ import { firstValueFrom, timeout } from 'rxjs';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import {
   BridgeRefusal,
-  GameServicesBridge,
+  WorkServicesBridge,
   SERVICE_FIELDS,
   callDeadline,
   servicePayloadError,
-} from './game-services-bridge';
+} from './work-services-bridge';
 
 const PROTOCOL = 'ayrport.bridge';
 const VERSION = 2;
@@ -18,7 +18,7 @@ const MAX_PENDING = 32;
 const SLOT = /^[A-Za-z0-9_-]{1,64}$/;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const NONCE = /^[A-Za-z0-9_-]{16,128}$/;
-/** The server's room limits (GameRooms); BridgeCapabilitiesTests keeps this copy equal. */
+/** The server's room limits (WorkRooms); BridgeCapabilitiesTests keeps this copy equal. */
 const MULTIPLAYER = {
   durableMessages: true,
   realtime: true,
@@ -47,19 +47,19 @@ interface BridgeRequest {
 }
 
 /**
- * What the game reports about its start through `Ayrport.game`: loading progress from 0 to 1, and that it
+ * What the work reports about its start through `Ayrport.work`: loading progress from 0 to 1, and that it
  * can be played. The bridge passes progress on only while it goes up and before ready, and ready only once, whatever
- * the game sends.
+ * the work sends.
  */
-export interface GameLifecycle {
+export interface WorkLifecycle {
   redeemed?(): void;
   /** Only the host observes storage, including completion after IndexedDB commits or the API replies. */
   saveStarted?(slot: string, method: string, local: boolean): (result: SaveOutcome) => void;
   loadingProgress?(fraction: number): void;
   ready?(): void;
-  /** A script of the game failed at a place in its files. The text of the error stays in the game. */
+  /** A script of the work failed at a place in its files. The text of the error stays in the work. */
   failed?(error: { type: string; file: string; line: number; column: number }): void;
-  /** The game unlocked one of its achievements for the player, for the first time (the server's answer says so). */
+  /** The work unlocked one of its achievements for the player, for the first time (the server's answer says so). */
   achievementUnlocked?(achievement: { id: string; name: string }): void;
   /** The room of the invitation link the player opened, or null. */
   invitation?(): string | null;
@@ -79,7 +79,7 @@ type LifecycleSignal =
 const isPlace = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 2_000_000_000;
 
-/** A lifecycle signal from the game frame (fire and forget, never answered), or null for anything else. */
+/** A lifecycle signal from the work frame (fire and forget, never answered), or null for anything else. */
 export function parseLifecycle(value: unknown, nonce: string): LifecycleSignal | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const message = value as Record<string, unknown>;
@@ -128,7 +128,7 @@ export function parseLifecycle(value: unknown, nonce: string): LifecycleSignal |
   return null;
 }
 
-/** The launch's ID: the 32 hex digits of its origin's `g-l` label (`g-l<id>.<GameDelivery:RootDomain>`). */
+/** The launch's ID: the 32 hex digits of its origin's `g-l` label (`g-l<id>.<WorkDelivery:RootDomain>`). */
 export function launchIdOf(launch: LaunchResponse): string | null {
   const label = /^g-l([0-9a-f]{32})\./.exec(new URL(launch.contentOrigin).hostname)?.[1];
   return label
@@ -164,7 +164,7 @@ export function prepareEmbedUrl(launch: LaunchResponse, appOrigin: string): URL 
 const invalid = (message: string): BridgeRefusal => ({ code: 'invalid-request', message });
 
 /**
- * A request from the game frame, or why it is refused: `too-large`, `unsupported-method`, the service method's own
+ * A request from the work frame, or why it is refused: `too-large`, `unsupported-method`, the service method's own
  * code (`invalid-score`, `invalid-board`, `invalid-message`, ...) or `invalid-request`.
  */
 export function parseRequest(value: unknown): BridgeRequest | BridgeRefusal {
@@ -271,11 +271,11 @@ const undecided = (error: unknown): boolean =>
   [0, 408, 429, 502, 503, 504].includes(error.status) ||
   error.error?.code === 'save-write-conflict';
 
-/** A game frame can request only its own game's services. The app owns authentication. */
+/** A work frame can request only its own work's services. The app owns authentication. */
 export class PlayerBridge {
   private active = true;
   private pending = 0;
-  private services: GameServicesBridge | null = null;
+  private services: WorkServicesBridge | null = null;
   private readonly listener = (event: MessageEvent) => void this.receive(event);
   private progress = -1;
   private gameReady = false;
@@ -288,11 +288,11 @@ export class PlayerBridge {
     private readonly frame: HTMLIFrameElement,
     private readonly appWindow: Window,
     private readonly http: HttpClient,
-    private readonly gameId: string,
+    private readonly workId: string,
     private readonly launch: LaunchResponse,
     private readonly sameSession: () => boolean,
     private readonly preview = false,
-    private readonly lifecycle: GameLifecycle = {},
+    private readonly lifecycle: WorkLifecycle = {},
     private readonly storage?: AutosaveStore
   ) {
     appWindow.addEventListener('message', this.listener);
@@ -348,7 +348,7 @@ export class PlayerBridge {
     if (message?.nonce !== this.launch.bridgeNonce) return;
     const request = parseRequest(message);
     if ('code' in request) {
-      // Only reply to an authenticated envelope with a safe correlation ID; the game gets the reason at once
+      // Only reply to an authenticated envelope with a safe correlation ID; the work gets the reason at once
       // rather than waiting for its own timeout.
       if (
         message.protocol === PROTOCOL &&
@@ -402,7 +402,7 @@ export class PlayerBridge {
     }
   }
 
-  // A normal game can report its own challenges. Neither a publication ID nor
+  // A normal work can report its own challenges. Neither a publication ID nor
   // an achievement is accepted from content. The server resolves the slug in
   // the exact release authorized for this player and launch.
   private recordWin(slug: string): void {
@@ -417,7 +417,7 @@ export class PlayerBridge {
       return;
     const launchId = launchIdOf(this.launch);
     if (!launchId) return;
-    const path = `/api/games/${encodeURIComponent(this.gameId)}/launches/${launchId}/gamelets/${slug}/complete`;
+    const path = `/api/works/${encodeURIComponent(this.workId)}/launches/${launchId}/previews/${slug}/complete`;
     this.wins.add(slug);
     this.pending++;
     // Fire and forget. A confirmed win can outlive this frame. Its response
@@ -508,7 +508,7 @@ export class PlayerBridge {
     }
   }
 
-  /** Tells the page about a first unlock, by the name the server answered (never one the game chose). */
+  /** Tells the page about a first unlock, by the name the server answered (never one the work chose). */
   private noticeUnlock(result: unknown): void {
     if (!this.active || !result || typeof result !== 'object') return;
     const unlock = result as Record<string, unknown>;
@@ -546,9 +546,9 @@ export class PlayerBridge {
       return { opened: true };
     }
     if (Object.hasOwn(SERVICE_FIELDS, request.method)) {
-      this.services ??= new GameServicesBridge(
+      this.services ??= new WorkServicesBridge(
         this.http,
-        this.gameId,
+        this.workId,
         this.preview,
         this.appWindow.location.origin,
         (event, data) => {
@@ -560,7 +560,7 @@ export class PlayerBridge {
       if (request.method === 'unlockAchievement') this.noticeUnlock(result);
       return result;
     }
-    const base = `/api/games/${encodeURIComponent(this.gameId)}/saves`;
+    const base = `/api/works/${encodeURIComponent(this.workId)}/saves`;
     const query = this.preview ? '?preview=true' : '';
     const context = inlineErrors().context;
     const deadline = callDeadline();
@@ -596,7 +596,7 @@ export class PlayerBridge {
               );
             } catch (error) {
               this.checkSession();
-              // Without an answer the game may ask again, and gets the newer progress then. It asks in vain only
+              // Without an answer the work may ask again, and gets the newer progress then. It asks in vain only
               // once: the save that was read is safe, and the interrupted write stays for the next launch.
               if (undecided(error)) {
                 if (!this.replayUndecided) {
@@ -618,7 +618,7 @@ export class PlayerBridge {
           }
         }
         // Only a completed check consumes this launch's retry. A PUT without an answer leaves
-        // the original pending update eligible when the game retries loadSave.
+        // the original pending update eligible when the work retries loadSave.
         this.checkedPending = true;
       }
       return save;
@@ -636,7 +636,7 @@ export class PlayerBridge {
     await firstValueFrom(
       this.http.delete(url, { headers, context }).pipe(timeout({ first: deadline }))
     );
-    if (slot === AUTOSAVE) await this.storage?.forgetGame();
+    if (slot === AUTOSAVE) await this.storage?.forgetWork();
     return { deleted: true };
   }
 

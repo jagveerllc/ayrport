@@ -7,9 +7,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
-import { Api, type Problem, type StudioGame } from '../../lib/api.ts';
+import { Api, type Problem, type StudioWork } from '../../lib/api.ts';
 import { APP, ROOT, RUN } from '../../lib/env.ts';
-import { markedZip, publishingWorkspace, readyGame } from '../../lib/games.ts';
+import { markedZip, publishingWorkspace, readyWork } from '../../lib/works.ts';
 import { spend } from '../../lib/pace.ts';
 import { signIn } from '../../lib/session.ts';
 
@@ -19,7 +19,7 @@ const publisher = new Api('publisher');
 const name = `Pipeline ${RUN}`;
 let workspaceId = '';
 let workspaceSlug = '';
-let game: StudioGame;
+let work: StudioWork;
 let key = '';
 let zipPath = '';
 let notesPath = '';
@@ -30,7 +30,7 @@ async function uploadScript(...args: string[]) {
   try {
     const { stdout, stderr } = await promisify(execFile)(
       process.execPath,
-      [`${ROOT}sdk/upload/ayrport-upload.mjs`, '--url', APP, '--game', game.id, ...args, zipPath],
+      [`${ROOT}sdk/upload/ayrport-upload.mjs`, '--url', APP, '--game', work.id, ...args, zipPath],
       { env: { PATH: process.env['PATH'] ?? '', AYRPORT_API_KEY: key }, timeout: 150_000 }
     );
     return { code: 0, stdout, stderr };
@@ -43,7 +43,7 @@ async function uploadScript(...args: string[]) {
 test.beforeAll(async () => {
   workspaceId = await publishingWorkspace(publisher);
   workspaceSlug = (await publisher.personal()).slug;
-  game = await readyGame(publisher, workspaceId, 'pipeline-game');
+  work = await readyWork(publisher, workspaceId, 'pipeline-work');
   const folder = mkdtempSync(join(tmpdir(), 'ayrport-upload-'));
   zipPath = join(folder, 'game.zip');
   writeFileSync(zipPath, markedZip(`pipeline-${RUN}`));
@@ -78,15 +78,15 @@ test('the upload script sends a release with the key, names it and makes it the 
   expect(run.code, run.stderr).toBe(0);
   const result = JSON.parse(run.stdout.trim()) as { uploadId: string; releaseId: string; activated: boolean };
   expect(result.activated).toBe(true);
-  expect(result.releaseId).not.toBe(game.activeReleaseId);
-  expect((await publisher.game(workspaceId, game.id)).activeReleaseId).toBe(result.releaseId);
-  const release = (await publisher.releases(workspaceId, game.id)).find((r) => r.id === result.releaseId);
+  expect(result.releaseId).not.toBe(work.activeReleaseId);
+  expect((await publisher.work(workspaceId, work.id)).activeReleaseId).toBe(result.releaseId);
+  const release = (await publisher.releases(workspaceId, work.id)).find((r) => r.id === result.releaseId);
   expect([release?.version, release?.notes]).toEqual([`ci-${RUN}`, 'Built by the pipeline.\n- Faster loading']);
 
   // The key opens its own workspace, and nothing about the person.
   const as = (path: string) => new Api().call<Problem>('GET', path, undefined, { Authorization: `Bearer ${key}` });
-  expect((await as(`/workspaces/${workspaceId}/games`)).status).toBe(200);
-  expect((await as(`/workspaces/not-${workspaceId}/games`)).status).toBe(404);
+  expect((await as(`/workspaces/${workspaceId}/works`)).status).toBe(200);
+  expect((await as(`/workspaces/not-${workspaceId}/works`)).status).toBe(404);
   const elsewhere = await as('/me/saves');
   expect([elsewhere.status, elsewhere.json.code]).toEqual([403, 'insufficient-scope']);
 });

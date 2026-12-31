@@ -20,7 +20,7 @@ public static class JamPhases
     public const string Over = "over";
 }
 
-/// <summary>A game jam: a theme, a time to make a game for it, and a time to vote. Operators run them.</summary>
+/// <summary>A work jam: a theme, a time to make a work for it, and a time to vote. Operators run them.</summary>
 public sealed record Jam(Guid Id, string Title, string Theme, string Description, DateTimeOffset StartsAt,
     DateTimeOffset EndsAt, DateTimeOffset VotingEndsAt)
 {
@@ -34,7 +34,7 @@ public sealed record Jam(Guid Id, string Title, string Theme, string Description
         : now < VotingEndsAt ? JamPhases.Voting : JamPhases.Over;
 }
 
-public sealed record StoredEntry(Guid GameId, string WorkspaceId, int Votes);
+public sealed record StoredEntry(Guid WorkId, string WorkspaceId, int Votes);
 
 public enum EntryChange { Done, Full }
 
@@ -53,19 +53,19 @@ public interface IJamStore
 
     Task<IReadOnlyList<StoredEntry>> EntriesAsync(Guid id, CancellationToken ct = default);
 
-    /// <summary>Enters the game in place of the workspace's earlier entry.</summary>
-    Task<EntryChange> EnterAsync(Guid id, Guid gameId, string workspaceId, DateTimeOffset at, CancellationToken ct = default);
+    /// <summary>Enters the work in place of the workspace's earlier entry.</summary>
+    Task<EntryChange> EnterAsync(Guid id, Guid workId, string workspaceId, DateTimeOffset at, CancellationToken ct = default);
 
-    Task LeaveAsync(Guid id, Guid gameId, CancellationToken ct = default);
+    Task LeaveAsync(Guid id, Guid workId, CancellationToken ct = default);
 
     /// <summary>The entries that the person voted for.</summary>
     Task<IReadOnlyList<Guid>> VotesAsync(Guid id, string subject, CancellationToken ct = default);
 
     /// <summary>Adds or takes back a vote (both idempotent). False when the person has no vote left.</summary>
-    Task<bool> VoteAsync(Guid id, Guid gameId, string subject, bool vote, DateTimeOffset at, CancellationToken ct = default);
+    Task<bool> VoteAsync(Guid id, Guid workId, string subject, bool vote, DateTimeOffset at, CancellationToken ct = default);
 
-    /// <summary>The workspaces' public games that were made since then, latest first.</summary>
-    Task<IReadOnlyList<EnterableGame>> EnterableAsync(IReadOnlyCollection<string> workspaces, DateTimeOffset since,
+    /// <summary>The workspaces' public works that were made since then, latest first.</summary>
+    Task<IReadOnlyList<EnterableWork>> EnterableAsync(IReadOnlyCollection<string> workspaces, DateTimeOffset since,
         CancellationToken ct = default);
 }
 
@@ -86,14 +86,14 @@ public sealed record JamListView(IReadOnlyList<JamView> Items, bool CanManage);
 
 /// <param name="Mine">The person belongs to its workspace, so they can't vote for it.</param>
 /// <param name="Votes">Null until the voting is over.</param>
-public sealed record JamEntryView(GameCardView Game, bool Mine, bool Voted, int? Votes);
+public sealed record JamEntryView(WorkView Work, bool Mine, bool Voted, int? Votes);
 
-public sealed record EnterableGame(Guid Id, string Title, string WorkspaceId);
+public sealed record EnterableWork(Guid Id, string Title, string WorkspaceId);
 
 /// <param name="Entries">The most votes first once the voting is over, and until then in another order each day.</param>
 /// <param name="Enterable">What the person can enter now, their entries included.</param>
 public sealed record JamPageView(JamView Jam, bool CanManage, IReadOnlyList<JamEntryView> Entries,
-    IReadOnlyList<EnterableGame> Enterable, int VotesLeft);
+    IReadOnlyList<EnterableWork> Enterable, int VotesLeft);
 
 /// <summary><c>GET /api/jams</c>, the one that starts last first.</summary>
 public sealed record ListJamsQuery(string? Subject) : IRequest<JamListView>
@@ -122,8 +122,8 @@ public sealed class ListJamsQueryHandler(IJamStore jams, JamManagers managers, T
 /// <summary><c>GET /api/jams/{id}</c>: the jam with the entries that the catalog would show now.</summary>
 public sealed record GetJamQuery(string? Subject, Guid Id) : IRequest<JamPageView?>;
 
-public sealed class GetJamQueryHandler(IJamStore jams, GameCatalogService catalog, IGameMediaRepository media,
-    IGameLikes likes, IWorkspaceDirectory directory, JamManagers managers, TimeProvider clock)
+public sealed class GetJamQueryHandler(IJamStore jams, CatalogService catalog, IWorkMediaRepository media,
+    IWorkLikes likes, IWorkspaceDirectory directory, JamManagers managers, TimeProvider clock)
     : IRequestHandler<GetJamQuery, JamPageView?>
 {
     public async Task<JamPageView?> Handle(GetJamQuery request, CancellationToken cancellationToken)
@@ -135,7 +135,7 @@ public sealed class GetJamQueryHandler(IJamStore jams, GameCatalogService catalo
         var voted = request.Subject is { } voter ? await jams.VotesAsync(jam.Id, voter, cancellationToken) : [];
         var entries = await EntriesAsync(jam, request.Subject, mine, voted, now, cancellationToken);
         var editing = mine.Where(w => w.Role != nameof(WorkspaceRole.Viewer)).Select(w => w.Id).ToArray();
-        IReadOnlyList<EnterableGame> enterable = jam.PhaseAt(now) == JamPhases.Open && editing.Length > 0
+        IReadOnlyList<EnterableWork> enterable = jam.PhaseAt(now) == JamPhases.Open && editing.Length > 0
             ? await jams.EnterableAsync(editing, jam.StartsAt, cancellationToken) : [];
         return new(JamView.Of(jam, entries.Count, now, canManage), canManage, entries, enterable,
             Math.Max(0, Jam.MaxVotes - voted.Count));
@@ -144,11 +144,11 @@ public sealed class GetJamQueryHandler(IJamStore jams, GameCatalogService catalo
     private async Task<IReadOnlyList<JamEntryView>> EntriesAsync(Jam jam, string? viewer, IReadOnlyList<WorkspaceView> mine,
         IReadOnlyList<Guid> voted, DateTimeOffset now, CancellationToken ct)
     {
-        var stored = (await jams.EntriesAsync(jam.Id, ct)).ToDictionary(entry => entry.GameId);
+        var stored = (await jams.EntriesAsync(jam.Id, ct)).ToDictionary(entry => entry.WorkId);
         if (stored.Count == 0) return [];
-        var games = (await catalog.ListAsync(viewer, Jam.MaxEntries, search: new CatalogSearch([], IncludeMature: true, Jam: jam.Id),
-            sort: CatalogSorts.New, ct: ct)).Select(found => found.Game).Where(game => stored.ContainsKey(game.Access.Id)).ToList();
-        var cards = await GameCards.CatalogAsync(games, media, likes, ct);
+        var works = (await catalog.ListAsync(viewer, Jam.MaxEntries, search: new CatalogSearch([], IncludeMature: true, Jam: jam.Id),
+            sort: CatalogSorts.New, ct: ct)).Select(found => found.Work).Where(work => stored.ContainsKey(work.Access.Id)).ToList();
+        var cards = await WorkViews.CatalogAsync(works, media, likes, ct);
         var over = jam.PhaseAt(now) == JamPhases.Over;
         var views = cards.Select(card => new JamEntryView(card,
             mine.Any(workspace => workspace.Id == stored[card.Id].WorkspaceId), voted.Contains(card.Id),
@@ -156,7 +156,7 @@ public sealed class GetJamQueryHandler(IJamStore jams, GameCatalogService catalo
         // Nobody's entry is always on top while people vote.
         var day = DateOnly.FromDateTime(now.UtcDateTime).DayNumber;
         return [.. over ? views.OrderByDescending(view => view.Votes)
-            : views.OrderBy(view => Shuffled(view.Game.Id, day))];
+            : views.OrderBy(view => Shuffled(view.Work.Id, day))];
     }
 
     private static ulong Shuffled(Guid id, int day)
@@ -208,7 +208,7 @@ public sealed class SaveJamCommandHandler(IJamStore jams, JamManagers managers, 
     }
 }
 
-/// <summary><c>DELETE /api/jams/{id}</c>, for operators. The games stay; the entries and votes go.</summary>
+/// <summary><c>DELETE /api/jams/{id}</c>, for operators. The works stay; the entries and votes go.</summary>
 public sealed record DeleteJamCommand(string? Subject, Guid Id) : IRequest<bool>;
 
 public sealed class DeleteJamCommandHandler(IJamStore jams, JamManagers managers)
@@ -226,7 +226,7 @@ public enum JamOutcome
     /// <summary>Not the time for it: the jam takes no entries, or no votes, now.</summary>
     WrongPhase,
 
-    /// <summary>Not a public game made since the jam started.</summary>
+    /// <summary>Not a public work made since the jam started.</summary>
     NotEnterable,
     Full,
     OwnEntry,
@@ -234,74 +234,74 @@ public enum JamOutcome
 }
 
 /// <summary>
-/// <c>PUT /api/jams/{id}/entries/{gameId}</c>: an editor enters a public game that was made since the jam started, in place
+/// <c>PUT /api/jams/{id}/entries/{workId}</c>: an editor enters a public work that was made since the jam started, in place
 /// of their workspace's earlier entry.
 /// </summary>
-public sealed record EnterJamCommand(string? Subject, Guid Id, Guid GameId) : IRequest<JamOutcome>;
+public sealed record EnterJamCommand(string? Subject, Guid Id, Guid WorkId) : IRequest<JamOutcome>;
 
-public sealed class EnterJamCommandHandler(IJamStore jams, IStudioGameStore games, IWorkspaceMemberships memberships,
+public sealed class EnterJamCommandHandler(IJamStore jams, IStudioWorkStore works, IWorkspaceMemberships memberships,
     TimeProvider clock) : IRequestHandler<EnterJamCommand, JamOutcome>
 {
     public async Task<JamOutcome> Handle(EnterJamCommand request, CancellationToken cancellationToken)
     {
         if (await jams.FindAsync(request.Id, cancellationToken) is not { } jam ||
-            await games.FindAsync(request.GameId, edit: false, cancellationToken) is not { } game ||
-            !await StudioAccess.IsEditorAsync(memberships, game.WorkspaceId, request.Subject, cancellationToken))
+            await works.FindAsync(request.WorkId, edit: false, cancellationToken) is not { } work ||
+            !await StudioAccess.IsEditorAsync(memberships, work.WorkspaceId, request.Subject, cancellationToken))
             return JamOutcome.NotFound;
         var now = clock.GetUtcNow();
         if (jam.PhaseAt(now) != JamPhases.Open) return JamOutcome.WrongPhase;
-        if (!(await jams.EnterableAsync([game.WorkspaceId], jam.StartsAt, cancellationToken)).Any(g => g.Id == game.Id))
+        if (!(await jams.EnterableAsync([work.WorkspaceId], jam.StartsAt, cancellationToken)).Any(g => g.Id == work.Id))
             return JamOutcome.NotEnterable;
-        return await jams.EnterAsync(jam.Id, game.Id, game.WorkspaceId, now, cancellationToken) == EntryChange.Full
+        return await jams.EnterAsync(jam.Id, work.Id, work.WorkspaceId, now, cancellationToken) == EntryChange.Full
             ? JamOutcome.Full : JamOutcome.Done;
     }
 }
 
 /// <summary>
-/// <c>DELETE /api/jams/{id}/entries/{gameId}</c>: an editor of the game takes it out at any time, or an operator does. Its
+/// <c>DELETE /api/jams/{id}/entries/{workId}</c>: an editor of the work takes it out at any time, or an operator does. Its
 /// votes go with it.
 /// </summary>
-public sealed record LeaveJamCommand(string? Subject, Guid Id, Guid GameId) : IRequest<JamOutcome>;
+public sealed record LeaveJamCommand(string? Subject, Guid Id, Guid WorkId) : IRequest<JamOutcome>;
 
 public sealed class LeaveJamCommandHandler(IJamStore jams, IWorkspaceMemberships memberships, JamManagers managers)
     : IRequestHandler<LeaveJamCommand, JamOutcome>
 {
     public async Task<JamOutcome> Handle(LeaveJamCommand request, CancellationToken cancellationToken)
     {
-        var entry = (await jams.EntriesAsync(request.Id, cancellationToken)).FirstOrDefault(e => e.GameId == request.GameId);
+        var entry = (await jams.EntriesAsync(request.Id, cancellationToken)).FirstOrDefault(e => e.WorkId == request.WorkId);
         if (entry is null || !managers.Include(request.Subject) &&
             !await StudioAccess.IsEditorAsync(memberships, entry.WorkspaceId, request.Subject, cancellationToken))
             return JamOutcome.NotFound;
-        await jams.LeaveAsync(request.Id, request.GameId, cancellationToken);
+        await jams.LeaveAsync(request.Id, request.WorkId, cancellationToken);
         return JamOutcome.Done;
     }
 }
 
 /// <summary>
-/// <c>PUT</c> (vote) or <c>DELETE</c> (take back) <c>/api/jams/{id}/votes/{gameId}</c>, while the jam's voting is on: up to
+/// <c>PUT</c> (vote) or <c>DELETE</c> (take back) <c>/api/jams/{id}/votes/{workId}</c>, while the jam's voting is on: up to
 /// <see cref="Jam.MaxVotes"/> entries for each person, none of them from a workspace of their own.
 /// </summary>
-public sealed record VoteInJamCommand(string Subject, Guid Id, Guid GameId, bool Vote) : IRequest<JamOutcome>;
+public sealed record VoteInJamCommand(string Subject, Guid Id, Guid WorkId, bool Vote) : IRequest<JamOutcome>;
 
-public sealed class VoteInJamCommandHandler(IJamStore jams, GameReadService access, IWorkspaceMemberships memberships,
+public sealed class VoteInJamCommandHandler(IJamStore jams, WorkReadService access, IWorkspaceMemberships memberships,
     TimeProvider clock) : IRequestHandler<VoteInJamCommand, JamOutcome>
 {
     public async Task<JamOutcome> Handle(VoteInJamCommand request, CancellationToken cancellationToken)
     {
         if (await jams.FindAsync(request.Id, cancellationToken) is not { } jam ||
-            (await jams.EntriesAsync(jam.Id, cancellationToken)).FirstOrDefault(e => e.GameId == request.GameId) is not { } entry)
+            (await jams.EntriesAsync(jam.Id, cancellationToken)).FirstOrDefault(e => e.WorkId == request.WorkId) is not { } entry)
             return JamOutcome.NotFound;
         var now = clock.GetUtcNow();
         if (jam.PhaseAt(now) != JamPhases.Voting) return JamOutcome.WrongPhase;
         if (request.Vote)
         {
-            var read = await access.ReadAsync(request.GameId, request.Subject, preview: false, cancellationToken);
+            var read = await access.ReadAsync(request.WorkId, request.Subject, preview: false, cancellationToken);
             // Only what everybody finds on the jam's page: not an entry that its publisher shares with a few people now.
-            if (read.Game is not { Access.Audience: GameAudience.Public }) return JamOutcome.NotFound;
+            if (read.Work is not { Access.Audience: WorkAudience.Public }) return JamOutcome.NotFound;
             if (await memberships.GetAsync(entry.WorkspaceId, request.Subject, cancellationToken) is not null)
                 return JamOutcome.OwnEntry;
         }
-        return await jams.VoteAsync(jam.Id, request.GameId, request.Subject, request.Vote, now, cancellationToken)
+        return await jams.VoteAsync(jam.Id, request.WorkId, request.Subject, request.Vote, now, cancellationToken)
             ? JamOutcome.Done : JamOutcome.NoVotesLeft;
     }
 }

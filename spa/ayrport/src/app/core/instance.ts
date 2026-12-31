@@ -12,9 +12,9 @@ export interface Settings {
     publishable: boolean;
     labels: readonly ConfiguredLabelType[];
   };
-  /** Addresses of public files that most games start with, such as their engine. */
-  gameLibraries: readonly string[];
-  /** The operator accepts editable game projects alongside uploaded builds. */
+  /** Addresses of public files that most works start with, such as their engine. */
+  workLibraries: readonly string[];
+  /** The operator accepts editable work projects alongside uploaded builds. */
   projectsEnabled?: boolean;
   artifactStudioEnabled?: boolean;
   managedBuilds?: boolean;
@@ -51,7 +51,7 @@ export class Instance {
   readonly remixesEnabled = this.config.settings.remixesEnabled === true;
   /** Titles can be made in Studio. Without it, people write or upload what they made elsewhere. */
   readonly authoring = this.has('authoring');
-  readonly gameLibraries = this.config.settings.gameLibraries;
+  readonly workLibraries = this.config.settings.workLibraries;
   readonly canRemix =
     this.remixesEnabled && this.lists && this.opens && this.publishes && this.projectsEnabled;
 

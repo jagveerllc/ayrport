@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readableKey, StudioBoard, StudioBoardsComponent } from './studio-boards';
 
-const url = '/api/workspaces/ws_1/games/g-1/boards';
+const url = '/api/workspaces/ws_1/works/g-1/boards';
 
 function board(key: string, extra: Partial<StudioBoard> = {}): StudioBoard {
   return {
@@ -30,7 +30,7 @@ describe('StudioBoardsComponent', () => {
     });
     const fixture = TestBed.createComponent(StudioBoardsComponent);
     fixture.componentRef.setInput('workspaceId', 'ws_1');
-    fixture.componentRef.setInput('gameId', 'g-1');
+    fixture.componentRef.setInput('workId', 'g-1');
     fixture.componentRef.setInput('canEdit', canEdit);
     fixture.detectChanges();
     const http = TestBed.inject(HttpTestingController);

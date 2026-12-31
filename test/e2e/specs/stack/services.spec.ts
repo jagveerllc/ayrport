@@ -1,30 +1,30 @@
-// Game services over the bridge and the app's WebSocket (docs/game-services.md): one signed-in player invites another
+// Work services over the bridge and the app's WebSocket (docs/game-services.md): one signed-in player invites another
 // into a room with a link, they exchange durable messages and live events and submit scores to one leaderboard, and a
 // player whose access is revoked mid-session loses the live connection and every further call while the other plays on.
 import { expect, test, type FrameLocator, type Page } from '@playwright/test';
 import { subjectOf } from '../../lib/accounts.ts';
-import { Api, type StudioGame } from '../../lib/api.ts';
+import { Api, type StudioWork } from '../../lib/api.ts';
 import { APP } from '../../lib/env.ts';
-import { publishingWorkspace, publishTo, readyGame, shareWith } from '../../lib/games.ts';
+import { publishingWorkspace, publishTo, readyWork, shareWith } from '../../lib/works.ts';
 import { spend } from '../../lib/pace.ts';
 import { catchRocket, play, serviceAction, serviceStatus } from '../../lib/player.ts';
 import { signIn } from '../../lib/session.ts';
 
 const publisher = new Api('publisher');
-let game: StudioGame;
+let work: StudioWork;
 let friendSubject = '';
 let friendShare = '';
 
 test.beforeAll(async () => {
   const workspaceId = await publishingWorkspace(publisher);
-  game = await readyGame(publisher, workspaceId, 'services');
-  await publisher.ok('PUT', `/workspaces/${workspaceId}/games/${game.id}/boards/rockets`,
+  work = await readyWork(publisher, workspaceId, 'services');
+  await publisher.ok('PUT', `/workspaces/${workspaceId}/works/${work.id}/boards/rockets`,
     { title: 'Rockets', order: 'descending', format: 'integer' });
   // People audience: exactly these two players, so one of them can lose access mid-session.
-  game = await publishTo(publisher, game, 'People');
+  work = await publishTo(publisher, work, 'People');
   friendSubject = await subjectOf('friend');
-  await shareWith(publisher, game, new Api('player'));
-  friendShare = await shareWith(publisher, game, new Api('friend'));
+  await shareWith(publisher, work, new Api('player'));
+  friendShare = await shareWith(publisher, work, new Api('friend'));
 });
 
 const events = (frame: FrameLocator) => frame.locator('#events');
@@ -43,7 +43,7 @@ test('two players share a room: durable messages, live events both ways, scores,
     contexts.push(session.context);
     players.push(session.page);
   }
-  const a = await play(players[0]!, game.id);
+  const a = await play(players[0]!, work.id);
   await expect(serviceStatus(a)).toContainText('Ayrport connected.');
 
   // A room by its unguessable id: the first player creates it and sends the link that Ayrport's dialog copies.
@@ -56,12 +56,12 @@ test('two players share a room: durable messages, live events both ways, scores,
   await invitation.getByRole('button', { name: 'Share link' }).click();
   await expect(invitation).toContainText('Link copied');
   const copied = await players[0]!.evaluate(() => navigator.clipboard.readText());
-  expect(copied).toBe(`Play ${game.title} with me: ${APP}/artifacts/${game.id}/open?room=${roomId}`);
+  expect(copied).toBe(`Play ${work.title} with me: ${APP}/artifacts/${work.id}/open?room=${roomId}`);
   await invitation.getByRole('button', { name: 'Back to game' }).click();
   await expect(invitation).toBeHidden();
 
-  // The second opens it, and the game joins the room by itself.
-  const b = await play(players[1]!, game.id, { link: copied.slice(copied.indexOf(APP)) });
+  // The second opens it, and the work joins the room by itself.
+  const b = await play(players[1]!, work.id, { link: copied.slice(copied.indexOf(APP)) });
   await expect(b.locator('#room')).toHaveValue(roomId);
   await expect(events(b)).toContainText('"players"');
   const joined = JSON.parse((await events(b).textContent())!.split('\n')[0]!) as { players: { playerId: string }[] };
@@ -83,7 +83,7 @@ test('two players share a room: durable messages, live events both ways, scores,
   await b.locator('#rocket').click();
   await expect(events(a)).toContainText('"data":{"kind":"catch","launches":1}');
 
-  // Best scores on one leaderboard, by game-scoped player ids; no account subject reaches the game.
+  // Best scores on one leaderboard, by work-scoped player ids; no account subject reaches the work.
   expect(await serviceAction(a, '#submit-score')).toBe('Ready.');
   expect(await serviceAction(b, '#submit-score')).toBe('Ready.');
   expect(await serviceAction(b, '#leaderboard')).toBe('Ready.');
@@ -93,9 +93,9 @@ test('two players share a room: durable messages, live events both ways, scores,
   expect(await b.locator('body').textContent()).not.toContain(friendSubject);
 
   // The publisher removes the second player. A live socket rechecks access at most every 5 seconds
-  // (GameRealtimeRelay.MembershipRecheck, docs/contracts.md), so after that the next live event is not delivered to
+  // (WorkRealtimeRelay.MembershipRecheck, docs/contracts.md), so after that the next live event is not delivered to
   // them: their connection ends and every call they make is refused, while the first player plays on.
-  await publisher.unshare(game.workspaceId, game.id, friendShare);
+  await publisher.unshare(work.workspaceId, work.id, friendShare);
   await players[0]!.waitForTimeout(6_000);
   await a.locator('#rocket').click();
   await expect(events(a)).toContainText('"data":{"kind":"catch","launches":4}');

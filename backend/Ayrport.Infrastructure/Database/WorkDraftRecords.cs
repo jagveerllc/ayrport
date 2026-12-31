@@ -3,7 +3,7 @@ namespace Ayrport.Infrastructure.Database;
 /// <summary>What the editors of a title are writing and no version has yet (<c>Ayrport.Application.Works.WorkDraft</c>).</summary>
 public sealed class WorkDraftRecord
 {
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
 
     /// <summary>JSON as the Studio sent it.</summary>
     public required string Content { get; set; }
@@ -24,7 +24,7 @@ public sealed class WorkDraftRecord
 public sealed class WorkDraftFileRecord
 {
     public Guid Id { get; set; }
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
     public required string Sha256 { get; set; }
     public long Bytes { get; set; }
 
@@ -38,7 +38,7 @@ public sealed class WorkDraftFileRecord
 /// <summary>Advanced by the database in each release transaction. No row means zero.</summary>
 public sealed class ReleaseRevisionRecord
 {
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
     public long Revision { get; set; }
 }
 
@@ -46,7 +46,7 @@ public sealed class ReleaseRevisionRecord
 public sealed class ProjectSourceRecord
 {
     public Guid Id { get; set; }
-    public Guid GameId { get; set; }
+    public Guid WorkId { get; set; }
     public Guid Revision { get; set; }
     public long ReleaseRevision { get; set; }
     public Guid? BaseReleaseId { get; set; }

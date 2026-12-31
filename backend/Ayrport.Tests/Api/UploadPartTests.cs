@@ -37,19 +37,19 @@ public sealed class UploadPartTests
             await using var first = new AyrportApiFactory(settings) { Accounts = people.Accounts };
             await using var second = new AyrportApiFactory(settings) { Accounts = people.Accounts };
             using var owner = people.As("publisher");
-            var workspace = await PlayableGames.PersonalAsync(owner);
+            var workspace = await PlayableWorks.PersonalAsync(owner);
             var root = $"/api/workspaces/{workspace}";
             await using var db = people.Db();
             people.Accounts.Publish(workspace);
-            var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
-            var other = await PlayableGames.SeedAsync(db, workspace, GameAudience.Private);
-            var path = $"{root}/games/{game}/upload-parts";
+            var work = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public);
+            var other = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Private);
+            var path = $"{root}/works/{work}/upload-parts";
             using var writer = first.ClientFor(await TestKeys.MakeAsync(owner, workspace, AgentScopes.Read, AgentScopes.Write));
             using var peer = second.ClientFor(await TestKeys.MakeAsync(owner, workspace, AgentScopes.Read, AgentScopes.Write));
             using var reader = first.ClientFor(await TestKeys.MakeAsync(owner, workspace));
             Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsync(path, Chunk([1]))).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await writer.PostAsync(
-                $"/api/workspaces/unrelated/games/{game}/upload-parts", Chunk([1]))).StatusCode);
+                $"/api/workspaces/unrelated/works/{work}/upload-parts", Chunk([1]))).StatusCode);
             Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await writer.PostAsync(path, new StringContent("a"))).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, (await writer.PostAsync(path, Chunk([]))).StatusCode);
             Assert.Equal(HttpStatusCode.RequestEntityTooLarge,
@@ -68,26 +68,26 @@ public sealed class UploadPartTests
             var right = await Part(peer, [4, 5]);
             byte[] archive = [1, 2, 3, 4, 5];
             var good = new { partIds = new[] { left, right }, sha256 = Hash(archive), version = "1.2.3" };
-            Assert.False(await db.GameUploads.AnyAsync());
+            Assert.False(await db.WorkUploads.AnyAsync());
             var complete = path + "/complete";
             Assert.Equal(HttpStatusCode.BadRequest, (await writer.PostAsJsonAsync(complete, good)).StatusCode);
             foreach (var client in new[] { writer, peer, reader })
                 client.DefaultRequestHeaders.Add("Ayrport-Release-Schema", "3");
             Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync(complete, good)).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, (await writer.PostAsJsonAsync(
-                $"{root}/games/{other}/upload-parts/complete", good)).StatusCode);
+                $"{root}/works/{other}/upload-parts/complete", good)).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, (await writer.PostAsJsonAsync(complete,
                 new { partIds = new[] { right, left }, good.sha256 })).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, (await writer.PostAsJsonAsync(complete,
                 new { good.partIds, sha256 = Hash([7]) })).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, (await peer.PostAsJsonAsync(complete,
                 new { partIds = new[] { left, left }, good.sha256 })).StatusCode);
-            Assert.False(await db.GameUploads.AnyAsync());
+            Assert.False(await db.WorkUploads.AnyAsync());
 
             using var accepted = await peer.PostAsJsonAsync(complete, good);
             Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
             var upload = await accepted.Content.ReadFromJsonAsync<UploadView>();
-            Assert.Equal($"{root}/games/{game}/uploads/{upload!.Id}", accepted.Headers.Location!.OriginalString);
+            Assert.Equal($"{root}/works/{work}/uploads/{upload!.Id}", accepted.Headers.Location!.OriginalString);
             Assert.Equal("Pending", upload.Status);
             Assert.Equal(archive.Length, upload.ArchiveBytes);
             var paths = second.Services.GetRequiredService<StoragePaths>();
@@ -96,7 +96,7 @@ public sealed class UploadPartTests
             using var replay = await peer.PostAsJsonAsync(complete, good);
             Assert.Equal(HttpStatusCode.Accepted, replay.StatusCode);
             Assert.Equal(upload, await replay.Content.ReadFromJsonAsync<UploadView>());
-            var row = await db.GameUploads.SingleAsync();
+            var row = await db.WorkUploads.SingleAsync();
             Assert.Equal("1.2.3", row.Version);
             Assert.Equal(3, row.ReleaseSchema);
             Assert.Equal(good.sha256, row.ArchiveSha256);

@@ -1,7 +1,7 @@
 import { formatDate } from '@jagveerllc/platform/i18n';
-import type { GameCard } from '../games/game-card';
+import type { WorkView } from '../works/work-view';
 
-/** A game jam (`GET /api/jams`): a theme, a time to make a game for it, and a time to vote. */
+/** A work jam (`GET /api/jams`): a theme, a time to make a work for it, and a time to vote. */
 export interface Jam {
   id: string;
   title: string;
@@ -22,7 +22,7 @@ export interface JamList {
 }
 
 export interface JamEntry {
-  game: GameCard;
+  work: WorkView;
   /** Its workspace is one of theirs, so they can't vote for it. */
   mine: boolean;
   voted: boolean;
