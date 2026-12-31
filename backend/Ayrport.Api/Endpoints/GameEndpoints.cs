@@ -123,11 +123,12 @@ public static class GameEndpoints
         }
 
         app.MapGet("/api/games", async (string? cursor, string? q, string[]? label, string? sort, string? mobile,
-            string? controller, bool? includeMature, bool? featured, string? category, HttpContext http, IMediator mediator,
+            string? controller, bool? includeMature, bool? featured, bool? following, string? category, HttpContext http, IMediator mediator,
             CancellationToken ct) =>
         {
             var games = await mediator.Send(new ListCatalogQuery(http.User.Subject(), cursor, q, label, sort, mobile,
-                Controller: controller, IncludeMature: includeMature == true, Featured: featured == true, Category: category), ct);
+                Controller: controller, IncludeMature: includeMature == true, Featured: featured == true,
+                Following: following == true, Category: category), ct);
             return games is null
                 ? ApiProblems.Problem(503, "catalog-unavailable", "Games are unavailable right now. Try again later.")
                 : Results.Ok(games);

@@ -72,7 +72,7 @@ export class ExploreWarmup {
 
   navigate(url: string): void {
     const path = url.split(/[?#]/)[0];
-    this.onHome = path === '/games' || path === '/';
+    this.onHome = path === '/artifacts';
     if (this.onHome) this.refresh();
     else if (path !== '/explore') this.discard();
   }

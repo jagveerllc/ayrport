@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { team } from '../../lib/accounts.ts';
 import { Api } from '../../lib/api.ts';
 import { signIn } from '../../lib/session.ts';
 
@@ -84,7 +85,7 @@ test('an assistant proposal changes only the selected text after review, then un
     editor.focus();
     editor.setSelectionRange(at, at + 'Hello, world.'.length);
   }, start);
-  await button('Ask OpenCode').click();
+  await button('Ask the Assistant').click();
   await page.locator('#studio-request').fill('Welcome the passenger');
   await page.getByRole('checkbox', { name: /I agree to send/ }).check();
   await button('Request proposal').click();
@@ -100,4 +101,43 @@ test('an assistant proposal changes only the selected text after review, then un
   await page.reload();
   await expect(code).toHaveValue(before);
   await context.close();
+});
+
+test('a change on top of somebody else’s is compared with it first, and nobody’s text is lost', async ({ browser }) => {
+  const owner = new Api('publisher');
+  const { id, slug } = await team('two-editors', 'Two editors', owner.name, { 'second-editor': 'Member' });
+  const initialDraft = { kit: 'artifact-v1', recipe: 'static-v1', files: [{ path: 'index.html', text: '<p>Low tide</p>' }] };
+  const title = await owner.post<{ id: string }>(`/workspaces/${id}/games`, { title: 'Harbour', initialDraft });
+  const open = async (person: string) => {
+    const { page, context } = await signIn(browser, person, { path: `/w/${slug}/games/${title.id}/edit` });
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    const code = page.getByLabel('Edit index.html', { exact: true });
+    await expect(code).toHaveValue('<p>Low tide</p>');
+    return { page, context, button, code };
+  };
+  const [mine, theirs] = [await open(owner.name), await open('second-editor')];
+
+  await theirs.code.fill('<p>High tide</p>');
+  await theirs.button('Save draft').click();
+  await expect(theirs.page.getByText('Saved', { exact: true })).toBeVisible();
+
+  await mine.code.fill('<p>Spring tide</p>');
+  await mine.button('Save draft').click();
+  const changed = mine.page.getByRole('alert').filter({ hasText: 'The shared project changed' });
+  await expect(changed).toBeVisible();
+  await expect(mine.code).toHaveValue('<p>Spring tide</p>');
+  await expect(mine.button('Save draft')).toBeDisabled();
+  await changed.getByRole('button', { name: 'Compare' }).click();
+  await expect(changed).toContainText('index.html');
+  await changed.getByRole('button', { name: 'Use my draft for the team' }).click();
+  await expect(changed).toBeHidden();
+  await expect(mine.page.getByText('Saved', { exact: true })).toBeVisible();
+
+  await theirs.code.fill('<p>Neap tide</p>');
+  await theirs.button('Save draft').click();
+  const answer = theirs.page.getByRole('alert').filter({ hasText: 'The shared project changed' });
+  await answer.getByRole('button', { name: 'Compare' }).click();
+  await answer.getByRole('button', { name: 'Replace my edits with the latest draft' }).click();
+  await expect(theirs.code).toHaveValue('<p>Spring tide</p>');
+  await Promise.all([mine.context.close(), theirs.context.close()]);
 });

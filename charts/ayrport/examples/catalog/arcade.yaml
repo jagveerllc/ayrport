@@ -7,6 +7,6 @@ config:
   catalog:
     enabledKinds: [game]
   navigation:
-    landingPage: games
+    landingPage: artifacts
   features:
     processing: true

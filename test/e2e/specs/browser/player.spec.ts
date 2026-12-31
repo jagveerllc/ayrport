@@ -70,7 +70,7 @@ test('the canvas gets the first key after an illustrated launch without clicking
         report({ event: 'loading', progress: 1 });
       </script>`,
   }));
-  await page.goto('/games/orbit/play');
+  await page.goto('/artifacts/orbit/open');
   const coverArt = page.getByTestId('game-illustration');
   const canvas = page.frameLocator('iframe').locator('canvas');
   await expect(coverArt).toBeVisible();
@@ -91,7 +91,7 @@ test.describe('touch player', () => {
     await page.route('**/api/games/orbit/saves/autosave', route => route.fulfill({
       json: { updatedAt: '2026-01-01T02:15:00Z', revision: '"1"' },
     }));
-    await page.goto('/games/orbit/play');
+    await page.goto('/artifacts/orbit/open');
     const tab = page.getByRole('button', { name: /Ayrport controls/ });
     await expect(tab).toBeVisible();
     for (const [width, height] of [[844, 390], [320, 568], [740, 360], [390, 844]]) {
@@ -105,7 +105,7 @@ test.describe('touch player', () => {
     await expect(tab).toHaveAccessibleName(/Saved to your account/);
     await tab.tap();
     await expect(page.getByTestId('save-status')).toContainText('Saved to your account');
-    await expect(page.getByRole('link', { name: 'All games' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'All artifacts' })).toBeVisible();
     await fillsScreen(page, 390, 844);
     await page.getByRole('button', { name: 'Move tab left' }).tap();
     await expect.poll(async () => (await tab.boundingBox())?.x).toBe(0);
@@ -122,7 +122,7 @@ test.describe('touch player', () => {
 
   test('can return a landscape touch tablet to Fill without rotating', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
-    await page.goto('/games/orbit/play');
+    await page.goto('/artifacts/orbit/open');
     const tab = page.getByRole('button', { name: /Ayrport controls/ });
     await tab.tap();
     await page.getByRole('button', { name: 'Use original 16:9 frame' }).tap();
@@ -141,7 +141,7 @@ test.describe('touch player', () => {
     await page.route('**/api/games/orbit/saves/autosave', route => route.fulfill({ status: 503, json: {} }));
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, bottom: 34 } });
-    await page.goto('/games/orbit/play');
+    await page.goto('/artifacts/orbit/open');
     const tab = page.getByRole('button', { name: /Ayrport controls/ });
     await expect(tab).toBeVisible();
     const frame = page.getByTestId('game-frame');
@@ -160,7 +160,7 @@ test.describe('touch player', () => {
     await expect(page.getByTestId('save-status')).toHaveText('Not saved');
     await page.getByRole('button', { name: 'Exit fullscreen' }).tap();
     await tab.tap();
-    await page.getByRole('link', { name: 'All games' }).tap();
+    await page.getByRole('link', { name: 'All artifacts' }).tap();
     await page.getByRole('button', { name: 'Stay' }).tap();
     await page.getByRole('button', { name: 'Close' }).tap();
     await expect(page.frameLocator('iframe').locator('body')).toHaveText('Move 1');
@@ -168,7 +168,7 @@ test.describe('touch player', () => {
 });
 
 test('a desktop frame returns to its original size after a small window', async ({ page }) => {
-  await page.goto('/games/orbit/play');
+  await page.goto('/artifacts/orbit/open');
   const frame = page.getByTestId('game-frame');
   await expect(frame).toBeVisible();
   const initial = await frame.boundingBox();
@@ -186,7 +186,7 @@ test('the whole title is readable at every size, and a save never moves the game
     if (route.request().method() !== 'GET') await new Promise<void>(resolve => { saved = resolve; });
     await route.fulfill({ json: { updatedAt: '2026-01-01T02:15:00Z', revision: '"1"' } });
   });
-  await page.goto('/games/orbit/play');
+  await page.goto('/artifacts/orbit/open');
   const heading = page.getByRole('heading', { name: title });
   const status = page.getByTestId('save-status');
   const frame = page.getByTestId('game-frame');
@@ -224,7 +224,7 @@ test.describe('the name on a phone', () => {
   test('is whole in the controls and above the original frame', async ({ page }) => {
     const title = 'Wick Against the Rain';
     await page.route('**/api/games/orbit', route => route.fulfill({ json: { ...game, title } }));
-    await page.goto('/games/orbit/play');
+    await page.goto('/artifacts/orbit/open');
     const heading = page.getByRole('heading', { name: title });
     const whole = () => heading.evaluate(name => name.clientWidth > 0 && name.scrollWidth <= name.clientWidth);
     await page.getByRole('button', { name: /Ayrport controls/ }).tap();

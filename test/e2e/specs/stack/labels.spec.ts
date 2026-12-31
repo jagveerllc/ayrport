@@ -15,17 +15,17 @@ test('a game labelled in the Studio is found by its labels, and an unknown label
   await labels.getByLabel('Genre').selectOption('Puzzle');
   await labels.getByLabel('Style').selectOption('2D');
   await labels.getByLabel('Multiplayer').check();
-  await studio.page.getByRole('button', { name: 'Save', exact: true }).click();
+  await studio.page.getByRole('button', { name: 'Update live listing' }).click();
   await expect.poll(async () => (await publisher.game(game.workspaceId, game.id)).labels)
     .toEqual({ genre: 'puzzle', style: '2d', multiplayer: true });
   await studio.context.close();
 
-  await page.goto(`/games?q=${encodeURIComponent(game.title)}&label=genre:puzzle&label=multiplayer:true`);
+  await page.goto(`/artifacts?q=${encodeURIComponent(game.title)}&label=genre:puzzle&label=multiplayer:true`);
   await page.getByRole('link', { name: game.title }).first().click();
-  // Its page says what kind of game it is, and leads to the others like it.
+  // Its page says what kind of title it is, and leads to the others like it.
   await page.getByRole('link', { name: 'Puzzle', exact: true }).click();
-  await expect(page).toHaveURL(/\/games\?label=genre:puzzle$/);
-  await page.goto(`/games?q=${encodeURIComponent(game.title)}&label=genre:racing`);
-  await expect(page.getByText('No games match')).toBeVisible();
+  await expect(page).toHaveURL(/\/artifacts\?label=genre:puzzle$/);
+  await page.goto(`/artifacts?q=${encodeURIComponent(game.title)}&label=genre:racing`);
+  await expect(page.getByText('No artifacts match')).toBeVisible();
   expect((await page.request.get('/api/games?label=genre:other')).status()).toBe(400);
 });

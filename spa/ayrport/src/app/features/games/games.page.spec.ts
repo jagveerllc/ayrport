@@ -25,9 +25,12 @@ function route(params: Params) {
   return { snapshot: { queryParamMap: queryParamMap.value }, queryParamMap };
 }
 
-/** Every request was expected, besides those for the day's challenge, the game jams and saved titles, which have tests of their own. */
+const FEATURED = '/api/games?featured=true&sort=new';
+
+/** Every request was expected, besides those for what has tests of its own. */
 function verify() {
   const http = TestBed.inject(HttpTestingController);
+  http.match(FEATURED);
   http.match('/api/explore/daily');
   http.match('/api/jams');
   http.match('/api/bookmarks');
@@ -84,6 +87,46 @@ describe('GamesPage', () => {
       expect(music.getAttribute('aria-pressed')).toBe('true');
       expect(element.querySelectorAll('app-game-tile')).toHaveLength(1);
     });
+  });
+
+  it('starts with what the operators chose, until something is looked for', async () => {
+    const element = await render([{ id: 'g-1', title: 'Foam' }]);
+    const http = TestBed.inject(HttpTestingController);
+    const items = Array.from({ length: 9 }, (_, i) => ({ id: `f-${i}`, title: `Chosen ${i}` }));
+    http.expectOne(FEATURED).flush({ items });
+    TestBed.tick();
+    const featured = element.querySelector('[data-testid="featured"]')!;
+    expect(featured.querySelectorAll('app-game-tile')).toHaveLength(8);
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    [...element.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Music')!.click();
+    TestBed.tick();
+    http.expectOne('/api/games?category=music').flush(NONE);
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(element.querySelector('[data-testid="featured"]')).toBeNull();
+    });
+  });
+
+  it('shows the titles of whom a person follows, and offers it to nobody else', async () => {
+    const element = await render([], []);
+    const http = TestBed.inject(HttpTestingController);
+    const chip = [...element.querySelectorAll('button')].find(
+      (b) => b.textContent.trim() === 'Following'
+    )!;
+    expect(chip.getAttribute('aria-pressed')).toBe('false');
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    chip.click();
+    TestBed.tick();
+    http.expectOne('/api/games?following=true').flush(NONE);
+    await vi.waitFor(() => {
+      TestBed.tick();
+      expect(element.textContent).toContain('Nothing here from anyone you follow.');
+    });
+    expect(chip.getAttribute('aria-pressed')).toBe('true');
+    expect(navigate.mock.lastCall![1]!.queryParams).toMatchObject({ following: 'true' });
+
+    TestBed.resetTestingModule();
+    expect((await render([])).textContent).not.toContain('Following');
   });
 
   it('lists games with mature themes, with their notes, only for someone who asks', async () => {

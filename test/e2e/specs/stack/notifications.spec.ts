@@ -15,7 +15,7 @@ test('a comment reaches the publisher, and the answer its author', async ({ brow
     text: 'The last level is great', clientRequestId: crypto.randomUUID(),
   });
 
-  const studio = await signIn(browser, publisher.username!, { path: '/games' });
+  const studio = await signIn(browser, publisher.username!, { path: '/artifacts' });
   const entry = studio.page.getByRole('banner').getByRole('link', { name: /^Notifications/ });
   // The upload that was checked, and the comment.
   await expect(entry).toContainText('2');
@@ -24,7 +24,7 @@ test('a comment reaches the publisher, and the answer its author', async ({ brow
   await expect(entry).not.toContainText('2');
   await expect(studio.page.getByText(`The new version of ${game.title} is ready`)).toBeVisible();
   await studio.page.getByRole('link', { name: `@${player.username} commented on ${game.title}` }).click();
-  await expect(studio.page).toHaveURL(new RegExp(`/games/${game.id}#comments$`));
+  await expect(studio.page).toHaveURL(new RegExp(`/artifacts/${game.id}#comments$`));
   await expect(studio.page.getByText('The last level is great')).toBeInViewport();
   await studio.context.close();
 

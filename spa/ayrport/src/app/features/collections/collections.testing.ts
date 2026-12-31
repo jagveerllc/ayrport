@@ -1,7 +1,7 @@
 import type { Card } from '../works/works';
 import type { Collection, CollectionCard } from './collections';
 
-/** A poem inside a collection. */
+/** A title inside a collection. */
 export const testWork = (id: string, more: Partial<Card> = {}): Card =>
   ({ id, kind: 'game', title: `Title ${id}`, description: '', ...more }) as Card;
 

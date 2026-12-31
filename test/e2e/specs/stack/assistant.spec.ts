@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { Api } from '../../lib/api.ts';
-import { Assistant } from '../../lib/assistant.ts';
+import { Assistant, type ToolResult } from '../../lib/assistant.ts';
 import { APP, RUN } from '../../lib/env.ts';
 import { markedZip, publishingWorkspace } from '../../lib/games.ts';
 import { movingCircle, screenshot } from '../../lib/images.ts';
@@ -50,6 +50,17 @@ test('an assistant edits an approved project and the creator opens the exact rev
   await context.close();
 });
 
+test('a connection that may only read is offered no tool that changes something, and refused one it remembers', async () => {
+  const reader = await Assistant.of(publisher, ['ayrport.read']);
+  const { tools } = await reader.send<{ tools: { name: string; annotations: { readOnlyHint: boolean } }[] }>('tools/list', {});
+  expect(tools.map((tool) => tool.name)).toContain('ayrport_context');
+  expect(tools.filter((tool) => !tool.annotations.readOnlyHint)).toEqual([]);
+  for (const name of ['ayrport_save_artifact', 'ayrport_save_artwork', 'ayrport_create_project', 'ayrport_save_project', 'ayrport_publish']) {
+    const refusal = await reader.send<ToolResult<unknown>>('tools/call', { name, arguments: {} });
+    expect(refusal, name).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('unavailable to this connection') }] });
+  }
+});
+
 test('a small game is played, and a larger one comes from the assistant’s shell', async ({ browser }) => {
   await spend('upload', 2);
   const title = `Gates ${RUN}`;
@@ -62,7 +73,7 @@ test('a small game is played, and a larger one comes from the assistant’s shel
   await assistant.publish(await assistant.ready(first));
   const { context, page } = await visitor(browser);
   await spend('launch', 2);
-  await page.goto(`${APP}/games/${first.titleId}/play`);
+  await page.goto(`${APP}/artifacts/${first.titleId}/open`);
   await expect(page.frameLocator('iframe[data-testid="game-frame"]').locator('#boat')).toHaveText('The boat floats.', { timeout: 30_000 });
 
   // Without files the tool asks for a ZIP. The published version stays until the new one is published.
@@ -99,7 +110,7 @@ test('the logo, cover and screenshot of a game go to its page', async ({ browser
   await assistant.ready(saved);
 
   await assistant.publish(game);
-  const listing = await publicPage(browser, `/games/${game.titleId}`, title);
+  const listing = await publicPage(browser, `/artifacts/${game.titleId}`, title);
   // The cover moves, but not on the page.
   await expect(listing.locator('.title-picture')).toHaveAttribute('src', /\/preview$/);
   await expect(listing.locator('.title-picture')).toHaveAttribute('alt', 'A ferry between two moons.');

@@ -149,7 +149,8 @@ public sealed record CatalogSimilar(Guid GameId, LabelFilter Label);
 /// </summary>
 public sealed record CatalogSearch(IReadOnlyList<string> Words, IReadOnlyList<LabelFilter>? Labels = null, bool MobileFriendly = false,
     CatalogSimilar? Similar = null, bool Controller = false,
-    bool Close = false, bool IncludeMature = false, bool Featured = false, Guid? Jam = null, string? Category = null)
+    bool Close = false, bool IncludeMature = false, bool Featured = false, Guid? Jam = null, string? Category = null,
+    bool Following = false)
 {
     public const int MaxLength = 100;
     public const int MaxWords = 5;

@@ -65,7 +65,7 @@ test('the newcomer opens it signed out, signs in with that address, accepts and 
   const row = page.getByTestId(`share-${invitationId()}`);
   await expect(row).toContainText(game.title);
   await row.getByTestId('accept').click();
-  await page.waitForURL(`${APP}/games/${game.id}`);
+  await page.waitForURL(`${APP}/artifacts/${game.id}`);
   await expect(page.getByRole('heading', { name: game.title })).toBeVisible();
   await play(page, game.id);
   await context.close();
@@ -117,7 +117,7 @@ test('whoever an expired link was for asks for a new one, and Renew makes the sa
 
   await page.reload();
   await row.getByTestId('accept').click();
-  await page.waitForURL(`${APP}/games/${game.id}`);
+  await page.waitForURL(`${APP}/artifacts/${game.id}`);
   await expect(page.getByRole('heading', { name: game.title })).toBeVisible();
   await context.close();
 });

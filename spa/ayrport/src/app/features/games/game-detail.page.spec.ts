@@ -281,11 +281,13 @@ describe('GameDetailPage', () => {
     expect(document.activeElement).toBe(element.querySelector('app-discussion'));
   });
 
-  it('follows preview changes, and a private build has no report button', async () => {
+  it('follows preview changes, and a private build can be neither reported nor collected', async () => {
     const { query, http, settle, element } = setup(true);
     http.expectOne(`/api/games/${game.id}`).flush(game);
     await settle();
     expect(element.querySelector('app-report-button')).not.toBeNull();
+    const collect = `a[href="/collections?mine=true&add=${game.id}"]`;
+    expect(element.querySelector(collect)?.textContent?.trim()).toBe('Add to collection');
     query.next(convertToParamMap({ preview: 'true', release: 'r2' }));
     http.expectOne(`/api/games/${game.id}?preview=true`).flush(game);
     await settle();
@@ -294,6 +296,7 @@ describe('GameDetailPage', () => {
     );
     expect(element.textContent).toContain('Previews share your saves');
     expect(element.querySelector('app-report-button')).toBeNull();
+    expect(element.querySelector(collect)).toBeNull();
     query.next(convertToParamMap({}));
     http.expectOne(`/api/games/${game.id}`).flush(game);
     await settle();

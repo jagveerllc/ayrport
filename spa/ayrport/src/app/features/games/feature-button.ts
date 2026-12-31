@@ -3,7 +3,7 @@ import { Component, inject, input, linkedSignal, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { GameCard } from './game-card';
 
-/** On the page of a game or story, for operators only: choose it for the first page, or take it out. */
+/** On a title's page, for operators only: put it at the top of the list (`FeaturedTitles`), or take it out. */
 @Component({
   selector: 'app-feature-button',
   host: { class: 'contents' },

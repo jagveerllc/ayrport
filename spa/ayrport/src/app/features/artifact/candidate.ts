@@ -87,6 +87,8 @@ export class ArtifactCandidate {
   private readonly active = signal<ArtifactPreviewSession | null>(null);
   readonly preview = this.active.asReadonly();
   readonly busy = signal(false);
+  /** The tested files are on their way to be a version. The server ends the test once it has them. */
+  readonly saving = signal(false);
   private staged?: Candidate;
   private generation = 0;
 
@@ -127,7 +129,7 @@ export class ArtifactCandidate {
     const previous = this.staged;
     this.staged = undefined;
     this.active.set(null);
-    if (previous) await this.revoke(previous.snapshot.base, previous.session);
+    if (previous && !this.saving()) await this.revoke(previous.snapshot.base, previous.session);
   }
 
   async start(): Promise<ArtifactPreviewSession> {
@@ -194,6 +196,7 @@ export class ArtifactCandidate {
     const { base, revision, releaseRevision } = candidate.snapshot;
     const path = base + '/uploads';
     this.busy.set(true);
+    this.saving.set(true);
     try {
       const submitted = await firstValueFrom(
         this.http.post<GameUpload>(path, candidate.file, {
@@ -231,6 +234,7 @@ export class ArtifactCandidate {
       await this.cancel();
       return result.releaseId;
     } finally {
+      this.saving.set(false);
       this.busy.set(false);
     }
   }

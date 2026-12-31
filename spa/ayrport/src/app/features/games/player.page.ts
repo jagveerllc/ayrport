@@ -153,7 +153,7 @@ import { DISPLAY_MODES, type GameCard, needsNotice } from './game-card';
                 <circle cx="12" cy="12" r="9" />
                 <path d="M12 7v2m0 2v6" />
               </svg>
-              <span class="player-label" i18n>Artifact details</span>
+              <span class="player-label" i18n>Details</span>
             </a>
             @if (immersive() && screen.filled()) {
               <ng-container [ngTemplateOutlet]="exitButton" />
@@ -655,14 +655,15 @@ export class PlayPage implements OnInit, OnDestroy {
 
   /**
    * Keyboard input goes to the game: arrow keys and space would otherwise scroll this page until the player clicks
-   * into the frame. Only when nothing else on the page has focus, or after one of the player's own buttons.
+   * into the frame. Only when nothing else on the page has focus, or after one of the player's own buttons. After a
+   * navigation the app's layout has put it on <main>, which nobody chose.
    */
   private focusGame(force = true): void {
     const frame = this.frame?.nativeElement;
     if (!frame || !this.ready() || this.commentsOpen() || this.inviting() || this.destroyed) return;
     const active = this.document.activeElement;
     // Re-focusing an already active frame can clear the engine's inner keyboard target.
-    if (active === frame || (!force && active && active !== this.document.body)) return;
+    if (active === frame || (!force && active && !active.matches('body, main'))) return;
     frame.focus({ preventScroll: true });
   }
 

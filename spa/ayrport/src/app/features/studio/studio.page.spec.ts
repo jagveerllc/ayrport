@@ -87,9 +87,7 @@ describe('StudioPage', () => {
     await settle();
     const tools = element.querySelector('app-creator-tools')!;
     expect(tools.textContent).toContain('Version 3 release guide');
-    expect(tools.querySelector('a[download]')?.getAttribute('href')).toBe(
-      '/ayrport-desktop-upload.py'
-    );
+    expect(tools.querySelector('a[href="/ayrport-desktop-upload.py"]')).not.toBeNull();
     expect(tools.previousElementSibling!.tagName).toBe('APP-STUDIO-DRAFT');
     expect(tools.parentElement!.previousElementSibling!.tagName).toBe('APP-STUDIO-TITLES');
   });

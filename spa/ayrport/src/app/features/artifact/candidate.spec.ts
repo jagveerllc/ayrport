@@ -159,9 +159,20 @@ describe('Private candidate review', () => {
       await sha256(await buildStatic(project(), async () => new Blob()))
     );
     upload.flush({ status: 'Ready', releaseId: 'saved' });
-    await stop();
     await expect(call).resolves.toBe('saved');
     expect(accepted).toHaveBeenCalledTimes(1);
     expect(candidate.preview()).toBeNull();
+  });
+  it('leaves the test to the server while its version is saved, also when the page closes', async () => {
+    await launch();
+    const call = candidate.saveVersion();
+    expect(candidate.saving()).toBe(true);
+    await candidate.cancel();
+    http.expectNone({ method: 'DELETE' });
+    http
+      .expectOne({ method: 'POST', url: base + '/uploads' })
+      .flush({ status: 'Failed', detail: 'No' });
+    await expect(call).rejects.toThrow();
+    expect(candidate.saving()).toBe(false);
   });
 });

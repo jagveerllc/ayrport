@@ -26,16 +26,16 @@ test('publishing for everyone waits for a handle, which people choose when they 
 
   const context = await browser.newContext();
   const page = await context.newPage();
-  await page.goto(`${APP}/games`);
+  await page.goto(`${APP}/artifacts`);
   await page.getByTestId('sign-in').first().click();
   await fillForm(page, maker.username!);
   await page.waitForURL((url) => url.href.startsWith(`${ACCOUNTS}/welcome`));
   await page.getByLabel('Handle').fill(maker.username!);
   await page.getByRole('button').click();
-  await expect(page).toHaveURL(`${APP}/games`);
+  await expect(page).toHaveURL(`${APP}/artifacts`);
 
   game = await publishPublic(maker, game);
-  await page.goto(`${APP}/games/${game.id}`);
+  await page.goto(`${APP}/artifacts/${game.id}`);
   const byline = page.getByTestId('game-maker').getByRole('link');
   await expect(byline).toContainText(`@${maker.username}`);
   await byline.click();
@@ -43,14 +43,14 @@ test('publishing for everyone waits for a handle, which people choose when they 
   // The name of their account is theirs alone.
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`@${maker.username}`);
   await expect(page.locator('body')).not.toContainText('Their Full Name');
-  await expect(page.locator('app-maker-works').getByRole('link', { name: game.title })).toHaveAttribute('href', `/games/${game.id}`);
+  await expect(page.locator('app-maker-works').getByRole('link', { name: game.title })).toHaveAttribute('href', `/artifacts/${game.id}`);
   await context.close();
 });
 
 test('a Team stands by its name, and has a page once it has something public', async ({ browser }) => {
   const crew = await team('profile-crew', 'Profile crew', maker.username!);
   let own = await publishTo(maker, await readyGame(maker, crew.id, 'profile-crew-game'), 'Unlisted');
-  const { context, page } = await visitor(browser, `/games/${own.id}`);
+  const { context, page } = await visitor(browser, `/artifacts/${own.id}`);
   const byline = page.getByTestId('game-maker');
   await expect(byline).toContainText(crew.name);
   await expect(byline.getByRole('link')).toHaveCount(0);
@@ -58,7 +58,7 @@ test('a Team stands by its name, and has a page once it has something public', a
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`There is no @${crew.slug} here`);
 
   own = await publishTo(maker, own, 'Public');
-  await page.goto(`${APP}/games/${own.id}`);
+  await page.goto(`${APP}/artifacts/${own.id}`);
   await byline.getByRole('link').click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(crew.name);
   await context.close();
@@ -69,13 +69,13 @@ test('people follow a maker, comment under their handle, and show their name on 
   const { context, page } = await signIn(browser, fan.username!, { path: `/u/${maker.username}` });
   await page.getByRole('button', { name: 'Follow', exact: true }).click();
   await expect(page.getByRole('button', { name: '1 follower' })).toBeVisible();
-  await page.goto(`${APP}/works`);
-  await page.getByRole('link', { name: 'Following', exact: true }).click();
-  await expect(page).toHaveURL(`${APP}/works?following=true`);
-  await expect(page.locator('app-work-card').getByRole('link', { name: game.title })).toBeVisible();
-  expect((await fan.get<{ items: unknown[] }>('/works?following=true')).items).toHaveLength(1);
+  await page.goto(`${APP}/artifacts`);
+  await page.getByRole('button', { name: 'Following', exact: true }).click();
+  await expect(page).toHaveURL(`${APP}/artifacts?following=true`);
+  await expect(page.locator('app-game-tile').getByRole('link', { name: game.title }).first()).toBeVisible();
+  expect((await fan.get<{ items: unknown[] }>('/games?following=true')).items).toHaveLength(1);
 
-  await page.goto(`${APP}/games/${game.id}`);
+  await page.goto(`${APP}/artifacts/${game.id}`);
   await page.getByLabel('Comment', { exact: true }).fill('The last level is great');
   await page.getByRole('button', { name: 'Post comment' }).click();
   await expect(page.locator('app-comment-row')).toContainText(`@${fan.username}`);
@@ -87,7 +87,7 @@ test('people follow a maker, comment under their handle, and show their name on 
   await page.goto(`${APP}/me/data`);
   await page.getByRole('switch', { name: 'Show my name' }).click();
   await expect(page.getByTestId('player-name')).toContainText(`Players see @${fan.username}.`);
-  const seen = await visitor(browser, `/games/${game.id}`);
+  const seen = await visitor(browser, `/artifacts/${game.id}`);
   await expect(seen.page.getByTestId('game-boards').getByRole('link')).toHaveAttribute('href', `/u/${fan.username}`);
   await seen.context.close();
   await context.close();

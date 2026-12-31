@@ -6,6 +6,7 @@ import { Api } from '../../lib/api.ts';
 import { gameFile, openSession } from '../../lib/delivery.ts';
 import { APP, RUN } from '../../lib/env.ts';
 import { markedZip, publishingWorkspace, sampleZipPath, unique } from '../../lib/games.ts';
+import { oldLinks } from '../../lib/old-links.ts';
 import { spend } from '../../lib/pace.ts';
 import { GAME_FRAME, catchRocket, play, serviceStatus } from '../../lib/player.ts';
 import { signIn, visitor } from '../../lib/session.ts';
@@ -55,7 +56,7 @@ test('the publisher creates a game, uploads the sample until it is Ready and pre
   await spend('launch', 2);
   await page.getByRole('link', { name: 'Open private preview' }).click();
   // The active release needs no release in the link, so the player shows no "release players may not have" note.
-  await expect(page).toHaveURL(new RegExp(`/games/${gameId}/play\\?preview=true$`));
+  await expect(page).toHaveURL(new RegExp(`/artifacts/${gameId}/open\\?preview=true$`));
   await expect(page.getByTestId('preview-release')).toHaveCount(0);
   const frame = page.frameLocator(GAME_FRAME);
   await catchRocket(frame, 3);
@@ -69,16 +70,16 @@ test('the creator publishes a validated build directly for everyone', async ({ b
   await expect(page.locator('#who')).toHaveValue('Public');
   // Publishing saves what is typed in the details too.
   await page.getByLabel('Description').fill('Catch the rocket ten times.');
-  await expect(page.getByRole('button', { name: 'Publish game' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Publish artifact' })).toBeEnabled();
   expect((await anonymous.details(gameId)).status).toBe(404);
-  await page.getByRole('button', { name: 'Publish game' }).click();
+  await page.getByRole('button', { name: 'Publish artifact' }).click();
   await expect(page.getByTestId('title-status')).toHaveText('Published');
-  await expect(page.getByRole('button', { name: 'Take game offline' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Take artifact offline' })).toBeVisible();
   await context.close();
 });
 
 test('the catalog lists the game, and the player and an anonymous visitor play it', async ({ browser }) => {
-  const guest = await visitor(browser, '/games');
+  const guest = await visitor(browser, '/artifacts');
   await guest.page.getByRole('link', { name: title, exact: true }).click();
   await expect(guest.page.getByRole('heading', { name: title })).toBeVisible();
   await spend('launch', 2);
@@ -90,7 +91,7 @@ test('the catalog lists the game, and the player and an anonymous visitor play i
   await guest.context.close();
 
   const { context, page } = await signIn(browser, 'player');
-  await page.goto(`${APP}/games`);
+  await page.goto(`${APP}/artifacts`);
   await expect(page.getByRole('link', { name: title, exact: true })).toBeVisible();
   const frame = await play(page, gameId);
   await catchRocket(frame, 1);
@@ -99,19 +100,19 @@ test('the catalog lists the game, and the player and an anonymous visitor play i
 });
 
 test('a link to the public game shows what it is, and search engines find it', async ({ request }) => {
-  const page = await (await request.get(`${APP}/games/${gameId}`)).text();
+  const page = await (await request.get(`${APP}/artifacts/${gameId}`)).text();
   expect(page).toContain(`<title>${title} · Ayrport</title>`);
-  expect(page).toContain(`<link rel="canonical" href="${APP}/games/${gameId}">`);
+  expect(page).toContain(`<link rel="canonical" href="${APP}/artifacts/${gameId}">`);
   expect(page).toContain('<meta property="og:description"');
   expect(page).toContain('<script type="application/ld+json">');
   expect(page).toContain('<main class="public-title-preview">');
   expect(page).toContain(`<h1 dir="auto">${title}</h1>`);
-  const alias = await request.get(`${APP}/games/rocket-run--${gameId}?utm_source=guide`, { maxRedirects: 0 });
+  const alias = await request.get(`${APP}/artifacts/rocket-run--${gameId}?utm_source=guide`, { maxRedirects: 0 });
   expect(alias.status()).toBe(308);
-  expect(new URL(alias.headers()['location']!, APP).href).toBe(`${APP}/games/${gameId}?utm_source=guide`);
+  expect(new URL(alias.headers()['location']!, APP).href).toBe(`${APP}/artifacts/${gameId}?utm_source=guide`);
   expect(page).not.toContain('content="noindex');
   // The app's own head is for every other page, a title that isn't public included.
-  for (const path of ['/', '/games', `/games/${crypto.randomUUID()}`]) {
+  for (const path of ['/', '/artifacts', `/artifacts/${crypto.randomUUID()}`]) {
     const fallback = await (await request.get(APP + path)).text();
     expect(fallback).toContain('<title>Games, stories and music in your browser | Ayrport</title>');
     expect(fallback).toContain('content="noindex, follow"');
@@ -121,11 +122,19 @@ test('a link to the public game shows what it is, and search engines find it', a
   expect((await request.get(`${APP}/sitemap.xml`)).headers()['content-type']).toContain('application/xml');
 });
 
+test('an old address leads to the titles that are like it, for whoever doesn’t run the app too', async ({ request }) => {
+  for (const [to, addresses] of Object.entries(oldLinks))
+    for (const from of addresses) {
+      const answer = await request.get(APP + from, { maxRedirects: 0 });
+      expect([answer.status(), new URL(answer.headers()['location'] ?? '', APP).href], from).toEqual([308, APP + to]);
+    }
+});
+
 test('another site can frame the card of the public game, which opens it here, and nothing else', async ({ page, context }) => {
   // A server of its own: the browser keeps a page that a route makes up away from local addresses.
   const blog = createServer((_, response) =>
     response.setHeader('Content-Type', 'text/html').end(
-      [`/api/pages/titles/${gameId}/card`, `/games/${gameId}`].map((path) => `<iframe src="${APP}${path}"></iframe>`).join('')
+      [`/api/pages/titles/${gameId}/card`, `/artifacts/${gameId}`].map((path) => `<iframe src="${APP}${path}"></iframe>`).join('')
     )
   );
   await new Promise<void>((ready) => blog.listen(0, '127.0.0.1', ready));
@@ -135,7 +144,7 @@ test('another site can frame the card of the public game, which opens it here, a
   await expect.poll(() => page.frames().at(-1)!.url()).toContain('chrome-error:');
   const opened = context.waitForEvent('page');
   await shown.getByRole('link', { name: 'Play on Ayrport' }).click();
-  await expect(await opened).toHaveURL(`${APP}/games/${gameId}`);
+  await expect(await opened).toHaveURL(`${APP}/artifacts/${gameId}`);
   blog.close();
 });
 
@@ -155,7 +164,7 @@ test('the creator publishes a newer version without interrupting existing sessio
   // The game's page in the studio says that it waits, and puts it live in one step.
   const { context, page } = await signIn(browser, 'publisher', { path: `/w/${workspaceSlug}/games/${gameId}` });
   const waiting = page.getByTestId('newer-version');
-  await expect(waiting).toContainText('Players still get the one you published.');
+  await expect(waiting).toContainText('Visitors still get the one you published.');
   await waiting.getByRole('button', { name: 'Publish this version' }).click();
   await expect(page.getByText('This version is live.')).toBeVisible();
   await expect(waiting).toHaveCount(0);

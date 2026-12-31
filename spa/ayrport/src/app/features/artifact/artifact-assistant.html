@@ -1,8 +1,10 @@
-<section class="card mb-4 min-w-0" aria-label="OpenCode assistant">
+<section class="card mb-4 min-w-0" aria-label="Assistant">
   <div class="flex flex-wrap justify-between gap-3 items-center">
     <div>
       <span class="eyebrow">Studio assistant</span>
-      <h2 class="section-title">{{ proposal() ? 'Review proposed changes' : 'Ask OpenCode' }}</h2>
+      <h2 class="section-title">
+        {{ proposal() ? 'Review proposed changes' : 'Ask the Assistant' }}
+      </h2>
     </div>
     <button class="btn btn-secondary btn-sm" (click)="back.emit()">Files &amp; code</button>
   </div>
@@ -100,7 +102,8 @@
           <div class="min-w-0">
             <h3 class="font-semibold">Choose text to share</h3>
             <p class="mt-1 text-sm text-fg-2">
-              To share part of a file, highlight text in Files &amp; code and choose Ask OpenCode.
+              To share part of a file, highlight text in Files &amp; code and choose Ask the
+              Assistant.
             </p>
             <div class="my-3 max-h-72 space-y-1 overflow-auto">
               @for (item of choices(); track item.path) {
@@ -169,8 +172,8 @@
                 (change)="approved.set(!approved())"
               />
               <span
-                >I agree to send this request and the checked text to {{ info.provider }} through
-                OpenCode once.</span
+                >I agree to send this request and the checked text to
+                {{ info.provider }} once.</span
               >
             </label>
             @if (!request()) {
@@ -191,8 +194,8 @@
         }
       } @else {
         <p class="my-3 text-fg-2">
-          OpenCode is off for this project. Continue in Files &amp; code or start from Examples.
-          Your server operator can check whether text suggestions are available.
+          The Assistant is off for this project. Continue in Files &amp; code or start from
+          Examples. Your server operator can check whether text suggestions are available.
         </p>
         <button class="btn btn-secondary btn-sm" (click)="refresh()">Reload settings</button>
       }

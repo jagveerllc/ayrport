@@ -11,7 +11,7 @@ import { zip } from '../../lib/zip.ts';
 
 async function guideFerry(page: Page, gameId: string, mode: 'preview' | 'public') {
   await spend('launch', 2);
-  await page.goto(`${APP}/games/${gameId}/play${mode === 'preview' ? '?preview=true' : ''}`);
+  await page.goto(`${APP}/artifacts/${gameId}/open${mode === 'preview' ? '?preview=true' : ''}`);
   const frame = gameFrame(page);
   const press = (name: string) => {
     const button = frame.getByRole('button', { name, exact: true });

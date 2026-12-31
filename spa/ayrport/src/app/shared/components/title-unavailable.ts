@@ -10,7 +10,7 @@ export function isOffline(failure: unknown): boolean {
 
 /**
  * Says why a title's page, or its play, can't open and what the person can do about it. The page puts its own links
- * inside: `<app-title-unavailable [failure]="error()"><a class="btn" …>Story details</a></…>`.
+ * inside: `<app-title-unavailable [failure]="error()"><a class="btn" …>Artifact details</a></…>`.
  */
 @Component({
   selector: 'app-title-unavailable',

@@ -98,8 +98,8 @@ test('People: the named people and the workspace’s editors, nobody else', asyn
   await studio.page.getByRole('button', { name: 'Invite', exact: true }).click();
   const link = new URL(await studio.page.getByTestId('share-link-value').inputValue());
   await expect(studio.page.getByTestId('share-invitations').getByRole('listitem').filter({ hasText: emailOf(player) })).toBeVisible();
-  await studio.page.getByRole('button', { name: 'Publish game' }).click();
-  await expect(studio.page.getByRole('button', { name: 'Take game offline' })).toBeVisible();
+  await studio.page.getByRole('button', { name: 'Publish artifact' }).click();
+  await expect(studio.page.getByRole('button', { name: 'Take artifact offline' })).toBeVisible();
   await studio.context.close();
   const accepted = await player.acceptShare(link.pathname.split('/').pop()!, new URLSearchParams(link.hash.slice(1)).get('token'));
   expect(accepted.status, accepted.text).toBe(200);
@@ -114,11 +114,11 @@ test('People: the named people and the workspace’s editors, nobody else', asyn
   const named = await signIn(browser, 'player');
   await play(named.page, game.id);
   await named.context.close();
-  const stranger = await signIn(browser, 'stranger', { path: `/games/${game.id}` });
+  const stranger = await signIn(browser, 'stranger', { path: `/artifacts/${game.id}` });
   await expect(stranger.page.getByRole('heading', { name: 'This title is unavailable' })).toBeVisible();
   await expectUnplayable(stranger.page, game.id);
   await stranger.context.close();
-  const guest = await visitor(browser, `/games/${game.id}`);
+  const guest = await visitor(browser, `/artifacts/${game.id}`);
   await expect(guest.page.getByRole('button', { name: 'Sign in to check access' })).toBeVisible();
   await guest.context.close();
 
@@ -140,10 +140,10 @@ test('Team: every member of the workspace, Viewers included, and nobody else', a
 test('Unlisted: anyone with the link, signed in or not, and it is in no list', async ({ browser }) => {
   const studio = await signIn(browser, 'publisher', { path: `/w/${teamSlug}/games/${game.id}` });
   await studio.page.locator('#who').selectOption('Unlisted');
-  await studio.page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(studio.page.getByRole('alertdialog')).toContainText('Anyone with the link can play.');
+  await studio.page.getByRole('button', { name: 'Update live listing' }).click();
+  await expect(studio.page.getByRole('alertdialog')).toContainText('Anyone with the link can open it.');
   await studio.page.getByRole('button', { name: 'Save and change it' }).click();
-  await expect(studio.page.getByRole('button', { name: 'Take game offline' })).toBeVisible();
+  await expect(studio.page.getByRole('button', { name: 'Take artifact offline' })).toBeVisible();
   await studio.context.close();
 
   await expectAccess(['owner', 'member', 'viewer', 'named', 'stranger', 'anonymous'], { publicMedia: false });
@@ -169,16 +169,16 @@ test('Public access for everyone at once, and the game stays live', async ({ bro
 test('Mature themes: the catalog lists the game on request, and its page opens after its content notes', async ({ browser }) => {
   const studio = await signIn(browser, 'publisher', { path: `/w/${teamSlug}/games/${game.id}` });
   await studio.page.getByLabel('Audience suitability').selectOption('Mature themes');
-  await expect(studio.page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await expect(studio.page.getByRole('button', { name: 'Update live listing' })).toBeDisabled();
   await studio.page.getByLabel('Content notes').fill('Rockets are lost.');
   await studio.page.getByTestId('more-details').locator('summary').click();
   await studio.page.getByLabel('Support link').fill('https://ko-fi.com/rockets');
-  await studio.page.getByRole('button', { name: 'Save', exact: true }).click();
+  await studio.page.getByRole('button', { name: 'Update live listing' }).click();
   await expect(studio.page.getByText('Saved.', { exact: true })).toBeVisible();
   await studio.context.close();
   expect((await actors.stranger.launch(game.id)).status, 'a launch without the choice to see it').toBe(404);
 
-  const guest = await visitor(browser, `/games?q=${encodeURIComponent(game.title)}`);
+  const guest = await visitor(browser, `/artifacts?q=${encodeURIComponent(game.title)}`);
   const mature = guest.page.getByLabel('Include titles with mature themes');
   const listed = guest.page.getByRole('link', { name: game.title, exact: true });
   await guest.page.getByRole('button', { name: 'Filters' }).click();
@@ -190,7 +190,7 @@ test('Mature themes: the catalog lists the game on request, and its page opens a
   await listed.click();
   await expect(guest.page.getByText('Rockets are lost.')).toBeVisible();
   await expect(guest.page.getByRole('link', { name: 'Play', exact: true })).toHaveCount(0);
-  await guest.page.getByRole('button', { name: 'Show this game' }).click();
+  await guest.page.getByRole('button', { name: 'Show this artifact' }).click();
   await expect(guest.page.getByRole('link', { name: 'Play', exact: true })).toBeVisible();
   await expect(guest.page.getByRole('link', { name: 'Support the creator on ko-fi.com' }))
     .toHaveAttribute('href', 'https://ko-fi.com/rockets');
@@ -199,8 +199,8 @@ test('Mature themes: the catalog lists the game on request, and its page opens a
 
   // Another visitor who follows a link to the player meets the notes there.
   await spend('launch', 2);
-  const other = await visitor(browser, `/games/${game.id}/play`);
-  await other.page.getByRole('button', { name: 'Show this game' }).click();
+  const other = await visitor(browser, `/artifacts/${game.id}/open`);
+  await other.page.getByRole('button', { name: 'Show this artifact' }).click();
   await expect(gameFrame(other.page).locator('#rocket')).toBeVisible({ timeout: 30_000 });
   await other.context.close();
 });

@@ -83,7 +83,7 @@ export class ArtifactWorkspacePage {
     return session ? this.sanitizer.bypassSecurityTrustResourceUrl(session.embedUrl) : null;
   });
   constructor() {
-    trackUnsavedChanges(() => this.importing());
+    trackUnsavedChanges(() => this.importing() || this.candidate.saving());
     const info = inject(Router).currentNavigation()?.extras.info;
     if (info instanceof StudioStart)
       this.brief.set(info.takeBrief(this.session.author, this.session.id));

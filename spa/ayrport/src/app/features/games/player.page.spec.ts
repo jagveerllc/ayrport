@@ -167,7 +167,7 @@ describe('PlayPage release previews', () => {
     expect(page.textContent).toContain('Previews share your saves');
     expect(
       [...page.querySelectorAll('a')]
-        .find((a) => a.textContent.trim() === 'Artifact details')
+        .find((a) => a.textContent.trim() === 'Details')
         ?.getAttribute('href')
     ).toContain('preview=true&release=release-2');
     expect(note?.textContent).toContain('They play the live one');

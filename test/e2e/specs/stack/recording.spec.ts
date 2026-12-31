@@ -11,8 +11,8 @@ test('only the top-level recorder can ask for microphone permission', async ({ p
   expect(recording.headers['permissions-policy']).toContain('microphone=(self)');
   expect(recording.headers['content-security-policy']).toContain("frame-ancestors 'none'");
   expect(recording.headers['content-security-policy']).toContain("connect-src 'none'");
-  const practice = await raw({ url: `http://practice.${GAME_ROOT}:${HTTP_PORT}/record.html` });
-  expect(practice.status).toBe(404);
+  const elsewhere = await raw({ url: `http://shared.${GAME_ROOT}:${HTTP_PORT}/record.html` });
+  expect(elsewhere.status).toBe(404);
 
   await context.addInitScript(() => {
     let attempts = 0;

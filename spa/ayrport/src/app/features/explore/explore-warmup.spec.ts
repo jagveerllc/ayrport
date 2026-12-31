@@ -8,7 +8,7 @@ import { provideTestInstance } from '@/core/instance.testing';
 import { ExploreWarmup, feedWarmCount, FIRST_PAGE } from './explore-warmup';
 import { GameletLaunchService, MAX_AGE } from './gamelet-launch';
 
-function setup(mixed = false) {
+function setup() {
   const auth = new StubAuthProvider();
   TestBed.configureTestingModule({
     providers: [
@@ -23,7 +23,7 @@ function setup(mixed = false) {
   const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
   const http = TestBed.inject(HttpTestingController);
   const warmup = TestBed.inject(ExploreWarmup);
-  warmup.navigate(mixed ? '/' : '/games');
+  warmup.navigate('/artifacts');
   TestBed.tick();
   return {
     auth,
@@ -44,7 +44,7 @@ describe('Explore prefetch budget', () => {
   });
 });
 
-describe('Explore preparation on Home and Games', () => {
+describe('Explore preparation on the list of titles', () => {
   afterEach(() => {
     localStorage.clear();
     vi.restoreAllMocks();
@@ -52,7 +52,7 @@ describe('Explore preparation on Home and Games', () => {
   });
 
   it('respects the publisher delivery cutoff without removing the playable card', () => {
-    const { http, warmup, feed } = setup(true);
+    const { http, warmup, feed } = setup();
     const cover = { public: true, renditions: { full: { url: '/project.webp' } } };
     const first = {
       kind: 'game',
@@ -74,7 +74,7 @@ describe('Explore preparation on Home and Games', () => {
   });
 
   it('only warms the first preview', () => {
-    const { http, warmup, feed } = setup(true);
+    const { http, warmup, feed } = setup();
     Object.assign(document.body, { moveBefore: () => undefined });
     try {
       const prepare = vi.spyOn(TestBed.inject(GameletLaunchService), 'prepare').mockReturnValue();
@@ -95,10 +95,10 @@ describe('Explore preparation on Home and Games', () => {
 
   it('preserves a pending shuffle across filters and cancels on leaving for another page', () => {
     const { warmup, feed, http } = setup();
-    warmup.navigate('/games?q=moon');
+    warmup.navigate('/artifacts?q=moon');
     http.expectNone(FIRST_PAGE);
     expect(feed.cancelled).toBe(false);
-    warmup.navigate('/games/moon/play');
+    warmup.navigate('/artifacts/moon/open');
     expect(feed.cancelled).toBe(true);
     expect(warmup.take()).toBeNull();
   });

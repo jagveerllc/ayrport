@@ -22,8 +22,23 @@ export function artifactSlug(raw: string | null): string | null {
   return raw && raw.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(raw) ? raw : null;
 }
 
+const NAMES: Record<string, string> = {
+  game: $localize`Game`,
+  story: $localize`Story`,
+  music: $localize`Music`,
+  illustration: $localize`Illustration`,
+  animation: $localize`Animation`,
+  poem: $localize`Poem`,
+  film: $localize`Film`,
+};
+
+/** The categories that the list always offers. A creator may use others too. */
+export const CATEGORIES: readonly string[] = Object.keys(NAMES);
+
 export const categoryName = (slug: string) =>
-  slug.charAt(0).toUpperCase() + slug.slice(1).replaceAll('-', ' ');
+  Object.hasOwn(NAMES, slug)
+    ? NAMES[slug]
+    : slug.charAt(0).toUpperCase() + slug.slice(1).replaceAll('-', ' ');
 
 export const artifactLine = (profile: PublicArtifact, label?: string) =>
   [actionLabel(profile), ...profile.categories.slice(0, 2).map(categoryName), label]

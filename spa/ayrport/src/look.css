@@ -30,9 +30,6 @@
   /* The open page in the tab bar, and the dot on the bell. */
   --tab-open: var(--accent-fg);
 
-  /* The part of a track that is still to come. */
-  --seek-rest: #48484a;
-
   /* What a page keeps from the window's edges, the height of the bar on top, and of the one below (tab-bar.ts). */
   --gutter: clamp(1rem, 3.4vw, 3rem);
   --appbar: 4.25rem;
@@ -53,7 +50,6 @@
   --color-fg-4: #636363;
   --jv-shadow-pop: 0 12px 40px rgb(0 0 0 / 0.18);
   --inverse: #000000;
-  --seek-rest: #dedede;
   --on-inverse: #ffffff;
   --color-danger: #b84300;
   --color-danger-fg: #a33b00;

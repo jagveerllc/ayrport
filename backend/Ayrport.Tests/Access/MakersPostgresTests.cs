@@ -123,10 +123,15 @@ public sealed class MakersPostgresTests
         Assert.Equal([elsewhere], await TitlesAsync(guest, $"/api/works?maker={other}"));
 
         // Only the titles of those one follows, and nobody's without following anyone.
-        Assert.Empty(await TitlesAsync(player, "/api/works?following=true"));
+        string[] lists = ["/api/works?following=true", "/api/games?following=true"];
+        foreach (var list in lists)
+            Assert.Empty(await TitlesAsync(player, list));
         await db.RelateAsync(people.Accounts.Personal(Player), RelationKinds.Follow, team);
-        Assert.Equal([game], await TitlesAsync(player, "/api/works?following=true"));
-        Assert.Empty(await TitlesAsync(guest, "/api/works?following=true"));
+        foreach (var list in lists)
+        {
+            Assert.Equal([game], await TitlesAsync(player, list));
+            Assert.Empty(await TitlesAsync(guest, list));
+        }
     }
 
     [PostgresFact]
