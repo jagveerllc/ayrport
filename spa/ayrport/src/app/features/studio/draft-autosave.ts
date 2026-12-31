@@ -2,11 +2,13 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DOCUMENT, DestroyRef, computed, inject, signal } from '@angular/core';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { errorMessage, inlineErrors, problemCode } from '@jagveerllc/platform/http';
-import { firstValueFrom } from 'rxjs';
+import { type Observable, firstValueFrom } from 'rxjs';
 import type { WorkRelease } from './studio-work';
 
 const SAVE_AFTER_MS = 2000;
 const TRY_AGAIN_AFTER_MS = 15_000;
+/** The server takes so many files a minute. A game that somebody opens can have more. */
+const WAIT_MS = 10_000;
 
 export interface Draft {
   content: object;
@@ -48,6 +50,8 @@ export class DraftAutosave {
   readonly state = signal<'none' | 'saving' | 'saved' | 'failed' | 'conflict'>('none');
   readonly problem = signal('');
   readonly unsaved = computed(() => !['none', 'saved'].includes(this.state()));
+  /** The pictures and sounds that are still on their way to the server. */
+  readonly sending = signal(0);
 
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
@@ -149,9 +153,24 @@ export class DraftAutosave {
   file(sha256: string): Promise<Blob> {
     if (!this.active() || !/^[a-f0-9]{64}$/.test(sha256))
       return Promise.reject(new Error('This file could not be opened.'));
-    return firstValueFrom(
+    return this.patiently(() =>
       this.http.get(`${this.address}/files/${sha256}`, { ...inlineErrors(), responseType: 'blob' })
     );
+  }
+
+  /** Asks again after a while when it was too much at once. */
+  private async patiently<T>(request: () => Observable<T>): Promise<T> {
+    const generation = this.generation;
+    for (;;) {
+      try {
+        return await firstValueFrom(request());
+      } catch (error) {
+        const busy = error instanceof HttpErrorResponse && error.status === 429;
+        if (!busy || !this.active(generation)) throw error;
+        await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
+        if (!this.active(generation)) throw error;
+      }
+    }
   }
 
   changed(): void {
@@ -167,8 +186,14 @@ export class DraftAutosave {
     return this.flush();
   }
 
-  /** Each successful build/edition advances the counter once. A concurrent release still gives 409. */
-  acceptOwnRelease(): void {
+  /**
+   * A version was made of this draft, so the counter goes up once. Another version at the same time still gives 409. `adopt`
+   * makes it the version that the draft starts from, as the server did.
+   */
+  acceptOwnRelease(adopt: () => void): void {
+    const clean = this.text(this.read()) === this.kept;
+    adopt();
+    if (clean) this.kept = this.text(this.read());
     if (this.releaseRevision !== null)
       this.releaseRevision = (BigInt(this.releaseRevision) + 1n).toString();
   }
@@ -374,11 +399,18 @@ export class DraftAutosave {
     const { content, releaseId, files } = draft;
     // Capture the condition before asynchronous file transfers.
     const options = this.conditions();
-    for (const [sha256, file] of files ?? []) {
-      if (this.sent.has(sha256)) continue;
-      await firstValueFrom(this.http.put(`${this.address}/files/${sha256}`, file, inlineErrors()));
-      if (!this.active(generation)) return;
-      this.sent.add(sha256);
+    const waiting = [...(files ?? [])].filter(([sha256]) => !this.sent.has(sha256));
+    try {
+      for (const [index, [sha256, file]] of waiting.entries()) {
+        this.sending.set(waiting.length - index);
+        await this.patiently(() =>
+          this.http.put(`${this.address}/files/${sha256}`, file, inlineErrors())
+        );
+        if (!this.active(generation)) return;
+        this.sent.add(sha256);
+      }
+    } finally {
+      this.sending.set(0);
     }
     const { revision } = await firstValueFrom(
       this.http.put<{ revision: string }>(

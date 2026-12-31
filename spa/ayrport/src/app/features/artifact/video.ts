@@ -1,3 +1,4 @@
+import { StudioProblem } from './problem';
 import { type ArtifactProject, validPath } from './project';
 
 const timing = /^(?:([0-9]{2,6}):)?([0-5][0-9]):([0-5][0-9])\.([0-9]{3})$/;
@@ -27,7 +28,7 @@ export function hasCue(text: string) {
 export function videoSnippet(project: ArtifactProject, clip: string, cues: string, poster: string) {
   const file = (path: string, pattern: RegExp) => {
     if (!validPath(path) || !pattern.test(path) || !project.files.some((f) => f.path === path))
-      throw new Error('Choose files from this project.');
+      throw new StudioProblem('Choose files from this project.');
     return path.replaceAll(' ', '%20');
   };
   const src = file(clip, /\.(webm|mp4|mov)$/i);
@@ -36,7 +37,7 @@ export function videoSnippet(project: ArtifactProject, clip: string, cues: strin
   if (cues) {
     const source = project.files.find((f) => f.path === cues);
     if (!source || !('text' in source) || !hasCue(source.text))
-      throw new Error('Start your .vtt file with WEBVTT and include a timed cue.');
+      throw new StudioProblem('Start your .vtt file with WEBVTT and include a timed cue.');
     track =
       '\n  <track default kind="captions" label="Captions" src="' + file(cues, /\.vtt$/i) + '">\n';
   }

@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { Api, type Launch, type Upload } from '../../lib/api.ts';
+import { Api, type Launch } from '../../lib/api.ts';
 import { redeem, ticketOf, workFile } from '../../lib/delivery.ts';
-import { publishingWorkspace, textProject, unique } from '../../lib/works.ts';
+import { packProject, publishingWorkspace, textProject, unique } from '../../lib/works.ts';
 
 test('open an exact private revision, revoke it, then make an inactive version of it', async () => {
   const publisher = new Api('publisher');
@@ -12,7 +12,8 @@ test('open an exact private revision, revoke it, then make an inactive version o
     'index.html': '<!doctype html><html lang="en"><title>Sea light</title><main>Opening</main><script src="scene.js"></script></html>',
     'scene.js': 'document.querySelector("main").textContent = "Sea light";',
   };
-  const created = await publisher.createWork(workspace, unique('Sea light'), textProject('Sea light', files));
+  const project = textProject('Sea light', files);
+  const created = await publisher.createWork(workspace, unique('Sea light'), project);
   const base = `/workspaces/${workspace}/works/${created.id}`;
   const { revision } = await publisher.get<{ revision: string }>(base + '/draft');
   const revisions = { revision, releaseRevision: '0' };
@@ -39,7 +40,7 @@ test('open an exact private revision, revoke it, then make an inactive version o
   expect(await publisher.releases(workspace, created.id)).toHaveLength(0);
 
   const second = await open();
-  const version = await publisher.checked(workspace, await publisher.post<Upload>(base + '/versions', revisions));
+  const version = await publisher.upload(workspace, await packProject(project), created.id, revision);
   expect(version.status, version.detail ?? '').toBe('Ready');
   expect(version.workId).toBe(created.id);
   expect((await second.get('/index.html')).status, 'a test ends with the next version').toBe(404);

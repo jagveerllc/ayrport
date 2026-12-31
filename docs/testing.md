@@ -68,10 +68,10 @@ check them on your own cluster before accepting uploads ([self-hosting](self-hos
 (cd spa/ayrport && npm run downloads -- --check)
 ```
 
-The download of Creator Studio in `spa/ayrport/public/sdk` is generated. After changing
-the [sample game](../examples/README.md), run `npm run downloads` in `spa/ayrport`.
-The stack tests `artifact-workspace.spec.ts`, `artifact-test.spec.ts`, `artifact-preview.spec.ts`
-and `multimedia.spec.ts` exercise editable projects, version review, preview isolation and playback.
+The sample in `spa/ayrport/public/sdk` and Studio's templates in `spa/ayrport/public/templates` are generated. After changing
+the [sample game](../examples/README.md) or the format's packages, run `npm run downloads` in `spa/ayrport`.
+The stack tests `artifact-workspace.spec.ts`, `artifact-test.spec.ts` and `artifact-preview.spec.ts` write, publish, download
+and open works in Studio, and check that private tests and previews stay apart.
 
 What a title calls is tested with the format's SDK in the format's repository, and so is the command that publishes. The end-to-end `pipeline` spec runs
 `ayrport publish` against the stack.

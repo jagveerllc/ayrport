@@ -222,10 +222,10 @@ export class Api {
     return this.put<StudioWork>(`/workspaces/${workspaceId}/works/${workId}/active-release`, { releaseId, stateToken });
   }
 
-  /** Uploads an .ayr file, as a version of `workId` when that is given, and waits until it is checked. */
-  async upload(workspaceId: string, file: Buffer, workId?: string): Promise<Upload> {
-    const path = `/workspaces/${workspaceId}/uploads`;
-    return this.checked(workspaceId, await this.ok<Upload>('POST', path + (workId ? `?work=${workId}` : ''), file));
+  /** Uploads an .ayr file, as a version of `work` when that is given, and waits until it is checked. `draft` is what it was packed from. */
+  async upload(workspaceId: string, file: Buffer, work?: string, draft?: string): Promise<Upload> {
+    const query = new URLSearchParams({ ...(work && { work }), ...(draft && { draft }) });
+    return this.checked(workspaceId, await this.ok<Upload>('POST', `/workspaces/${workspaceId}/uploads?${query}`, file));
   }
 
   /** The upload as it ends. */

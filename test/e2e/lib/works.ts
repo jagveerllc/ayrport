@@ -34,11 +34,17 @@ const packed = async (contents: Contents, files: Files): Promise<Buffer> => {
 export const ayrFile = (contents: Contents, files: Files) =>
   packed({ ...LEAST, id: crypto.randomUUID(), ...contents }, { 'cover.webp': sampleFiles['cover.webp']!, ...files });
 
-/** A small work as the studio's editor keeps it. The server adds its id and a plain cover. */
-export function textProject(title: string, files: Record<string, string>) {
-  const { cover: _, ...contents } = LEAST;
-  const all = { ...files, 'ayr.json': JSON.stringify({ ...contents, title }) };
-  return { kit: 'artifact-v1', recipe: 'static-v1', files: Object.entries(all).map(([path, text]) => ({ path, text })) };
+/** A small work as a draft keeps it: an .ayr file, unpacked. It has no cover, because that isn't text. */
+export function textProject(title: string, files: Record<string, string>, given: Contents = {}) {
+  const { cover: _, ...least } = LEAST;
+  const contents = { ...least, id: crypto.randomUUID(), title, ...given };
+  return { files: Object.entries({ 'ayr.json': JSON.stringify(contents), ...files }).map(([path, text]) => ({ path, text })) };
+}
+
+/** The file of such a draft, with the sample's cover. */
+export function packProject({ files }: ReturnType<typeof textProject>): Promise<Buffer> {
+  const { 'ayr.json': list, ...rest } = Object.fromEntries(files.map(({ path, text }) => [path, text]));
+  return ayrFile(JSON.parse(list!) as Contents, rest);
 }
 
 /** The sample with another id, and `data-build="<marker>"` on its <main>, so a player can tell which version it runs. */

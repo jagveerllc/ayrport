@@ -64,17 +64,17 @@ test('a poem goes on in another browser as a draft, and its studio counts who re
   const base = `/workspaces/${workspaceId}/works/${poem.id}`;
   const draft = await publisher.call('GET', base + '/draft');
   expect(draft.status).toBe(204);
-  const project = { kit: 'artifact-v1', recipe: 'static-v1', files: Object.entries({ ...files, 'ayr.json': JSON.stringify({ ...contents, id: poem.fileId }) }).map(([path, text]) => ({ path, text })) };
+  const project = { files: Object.entries({ ...files, 'ayr.json': JSON.stringify({ ...contents, id: poem.fileId }) }).map(([path, text]) => ({ path, text })) };
   await publisher.ok('PUT', base + '/draft', { content: project, files: [] },
     { 'If-Ayrport-Release-Revision': draft.headers.get('X-Ayrport-Release-Revision')! });
 
-  const first = await signIn(browser, 'publisher', { path: path + '/edit' });
+  const first = await signIn(browser, 'publisher', { path });
   const updated = '<main><pre>The waves turn\n  and turn</pre></main>';
   await first.page.getByLabel('Edit index.html', { exact: true }).fill(updated);
-  await first.page.getByRole('button', { name: 'Save draft', exact: true }).click();
-  await expect(first.page.getByText('Saved', { exact: true })).toBeVisible();
+  await expect(first.page.getByTestId('draft-state')).toHaveText('Saving…');
+  await expect(first.page.getByTestId('draft-state')).toHaveText('Saved');
   await first.context.close();
-  const second = await signIn(browser, 'publisher', { path: path + '/edit' });
+  const second = await signIn(browser, 'publisher', { path });
   await expect(second.page.getByLabel('Edit index.html', { exact: true })).toHaveValue(updated);
 
   // The public player always sees the active release, even while the creator edits a newer draft.

@@ -12,11 +12,11 @@ film, music visualizer, game and branching story can share a single title, relea
 
 ## What it does
 
-- Edit source files, add assets and restore private project versions in [Studio](docs/native-studio.md).
-  Manual editing and static tests need no model credentials. With an AI model, an [assistant](docs/native-studio.md#ask-the-assistant)
+- Write a title in the browser in [Studio](docs/native-studio.md), see it play while you do, check it and publish it, all on one page.
+  This needs no model credentials. With an AI model, an [assistant](docs/native-studio.md#ask-the-assistant)
   proposes changes to the text you select.
-- Start from a blank page, an idea or an `.ayr` file that you made with [any tool](docs/engines.md).
-  Managed builds need a separate isolated worker.
+- Start from a template, a folder or an `.ayr` file that you made with [any tool](docs/engines.md), and take your work out again as an `.ayr` file.
+  Building Godot and web projects from their source needs a separate isolated worker.
 - Check each upload in an isolated processor. Launch the verified site on a separate origin.
   Add [saves, scores, achievements or rooms](docs/game-services.md) with the format's SDK.
 - Publish [free previews](docs/gamelets.md) and let people find your work through

@@ -6,7 +6,7 @@
         {{ proposal() ? 'Review proposed changes' : 'Ask the Assistant' }}
       </h2>
     </div>
-    <button class="btn btn-secondary btn-sm" (click)="back.emit()">Files &amp; code</button>
+    <button class="btn btn-secondary btn-sm" (click)="back.emit()">Files</button>
   </div>
   @if (problem()) {
     <p class="mt-3 text-danger-fg" role="alert">{{ problem() }}</p>
@@ -50,8 +50,6 @@
       <p class="mb-3 text-danger-fg" role="alert">
         This proposal is out of date. Discard it and select the current text.
       </p>
-    } @else if (change.next.recipe !== 'static-v1') {
-      <p class="mb-3 text-fg-2">Editing clears the generated output. Rebuild before testing.</p>
     }
     <div class="flex flex-wrap gap-2">
       <button
@@ -69,17 +67,6 @@
     @if (undo(); as previous) {
       @if (current(previous.snapshot)) {
         <div class="my-3 flex flex-wrap gap-2 items-center">
-          @if (previous.project.recipe === 'static-v1') {
-            <button
-              class="btn btn-primary btn-sm"
-              [disabled]="disabled() || request()"
-              (click)="test.emit()"
-            >
-              Test changes
-            </button>
-          } @else {
-            <button class="btn btn-primary btn-sm" (click)="back.emit()">Return to build</button>
-          }
           <button
             class="btn btn-secondary btn-sm"
             [disabled]="disabled() || request()"
@@ -102,8 +89,7 @@
           <div class="min-w-0">
             <h3 class="font-semibold">Choose text to share</h3>
             <p class="mt-1 text-sm text-fg-2">
-              To share part of a file, highlight text in Files &amp; code and choose Ask the
-              Assistant.
+              To share part of a file, highlight text in Files and choose Ask the Assistant.
             </p>
             <div class="my-3 max-h-72 space-y-1 overflow-auto">
               @for (item of choices(); track item.path) {

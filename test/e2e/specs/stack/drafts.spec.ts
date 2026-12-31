@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { team } from '../../lib/accounts.ts';
 import { Api, type Problem } from '../../lib/api.ts';
-import { sampleFile, textProject, unique } from '../../lib/works.ts';
+import { packProject, sampleFile, textProject, unique } from '../../lib/works.ts';
 
 const project = (text: string) => textProject('Shore', { 'index.html': text });
 
@@ -33,13 +33,14 @@ test('a request to create that is sent twice makes one title, with a draft that 
 test('a version from elsewhere stops one that was made without it, and leaves the draft alone', async () => {
   const owner = new Api('publisher');
   const { id } = await team('conflict', 'Concurrent versions', owner.name);
-  const created = await owner.createWork(id, unique('Shore'), project('<p>My draft</p>'));
+  const mine = project('<p>My draft</p>');
+  const created = await owner.createWork(id, unique('Shore'), mine);
   const title = `/workspaces/${id}/works/${created.id}`;
   const saved = await owner.get<{ revision: string; releaseRevision: string; content: unknown }>(title + '/draft');
   expect(saved.releaseRevision).toBe('0');
   await owner.ready(id, await sampleFile({ title: created.title }), created.id);
 
-  const stale = await owner.call<Problem>('POST', title + '/versions', { revision: saved.revision, releaseRevision: 0 });
+  const stale = await owner.call<Problem>('POST', `/workspaces/${id}/uploads?work=${created.id}&draft=${saved.revision}`, await packProject(mine));
   expect(stale).toMatchObject({ status: 409, json: { code: 'draft-conflict' } });
   expect(await owner.releases(id, created.id)).toHaveLength(1);
   expect(await owner.get(title + '/draft')).toMatchObject({ revision: saved.revision, content: saved.content });

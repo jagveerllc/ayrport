@@ -12,21 +12,34 @@ import {
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '@jagveerllc/platform/auth';
-import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { inlineErrors } from '@jagveerllc/platform/http';
 import { MyProfile } from '@jagveerllc/platform/profiles';
+import { ToastService } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import type { Workspace } from '@/api/types';
 import { Instance } from '@/core/instance';
+import { textIn, parseList } from '../artifact/contents';
+import { Packer } from '../artifact/packer';
+import type { NamedFile, Opened } from '../artifact/packing';
+import { reasonOf } from '../artifact/reason';
+import { CONTENTS, textOf } from '../artifact/project';
+import { OpenedWork, inFolder, leftOutText, openFrom } from '../artifact/project-session';
 import { blankProject, makerOf } from '../artifact/starter';
-import { StudioBuildUploadComponent, type WorkUpload } from './studio-build-upload';
-import { StudioStart } from './studio-start';
+import { TEMPLATES, loadTemplate } from '../artifact/templates';
+import { StudioBuildUploadComponent } from './studio-build-upload';
 import { studioPath, type StudioTitle } from './studio-work';
+import type { WorkUpload } from './uploads';
 
-type Mode = 'blank' | 'idea' | 'file';
+const MODES = [
+  { mode: 'template', label: 'From a template' },
+  { mode: 'open', label: 'From files' },
+  { mode: 'upload', label: 'Upload a finished file' },
+] as const;
+type Mode = (typeof MODES)[number]['mode'];
 
 /**
- * Starts a title: with a page to write on, or with a finished `.ayr` file. Only then does it use a title slot. A private note
- * never becomes a project file.
+ * Starts a title: from a template, from files that somebody has already, or with a finished `.ayr` file. Only then does it use a
+ * title slot.
  */
 @Component({
   selector: 'app-studio-draft',
@@ -39,24 +52,32 @@ export class StudioDraftComponent implements OnDestroy {
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
   private readonly me = inject(MyProfile);
+  private readonly packer = inject(Packer);
+  private readonly toast = inject(ToastService);
+  private readonly instance = inject(Instance);
   private readonly author = this.auth.userId();
   private readonly card = viewChild.required<ElementRef<HTMLElement>>('card');
   private readonly titleField = viewChild<ElementRef<HTMLInputElement>>('draftTitle');
   private readonly upload = viewChild(StudioBuildUploadComponent);
-  protected readonly authoring = inject(Instance).artifactStudioEnabled;
-  protected readonly saving = signal(false);
+  protected readonly authoring = this.instance.artifactStudioEnabled;
+  protected readonly templates = TEMPLATES.filter(
+    ({ built }) => !built || this.instance.managedBuilds
+  );
+  protected readonly modes = MODES;
+  protected readonly saving = signal('');
   protected readonly error = signal('');
-  protected readonly mode = signal<Mode>(this.authoring ? 'blank' : 'file');
+  protected readonly mode = signal<Mode>(this.authoring ? 'template' : 'upload');
+  protected readonly template = signal(TEMPLATES[0]);
   protected title = '';
-  protected idea = '';
   private created = false;
   private destroyed = false;
-  private attempt?: { body: string; key: string };
+  /** What was sent, so that a second try after an error makes no second title. */
+  private attempt?: { from: string; key: string; opened: Opened };
 
   constructor() {
     effect(() => {
       if (this.auth.userId() !== this.author) {
-        this.idea = this.title = '';
+        this.title = '';
         this.attempt = undefined;
       }
     });
@@ -67,7 +88,7 @@ export class StudioDraftComponent implements OnDestroy {
   }
 
   hasEdits(): boolean {
-    return !this.created && !!(this.idea || this.title || this.upload()?.hasEdits());
+    return !this.created && !!(this.title || this.upload()?.hasEdits());
   }
 
   focus(): void {
@@ -80,8 +101,72 @@ export class StudioDraftComponent implements OnDestroy {
     this.error.set('');
   }
 
-  protected get ready(): boolean {
-    return !this.saving() && !!this.title.trim() && (this.mode() !== 'idea' || !!this.idea.trim());
+  private about(title: string) {
+    return { title, maker: makerOf(this.workspace(), this.me.profile()) };
+  }
+
+  protected create(): void {
+    const title = this.title.trim();
+    const template = this.template();
+    if (!title) return;
+    const about = this.about(title);
+    void this.make(
+      'Creating',
+      async () =>
+        template.file
+          ? this.packer.run('openTemplate', await loadTemplate(template), about)
+          : {
+              project: blankProject(title, about.maker),
+              attachments: new Map(),
+              leftOut: [],
+            },
+      JSON.stringify([template.file, about])
+    );
+  }
+
+  protected choose(field: HTMLInputElement, folder: boolean): void {
+    const { files } = field;
+    if (!files?.length) return;
+    const chosen: File | NamedFile[] = folder ? inFolder(files) : files[0];
+    const name = folder ? files[0].webkitRelativePath.split('/')[0] : '';
+    field.value = '';
+    void this.make('Opening', () => openFrom(this.packer, chosen, this.about(name || 'Untitled')));
+  }
+
+  /** Makes the title with the texts of what it starts from. Its page brings the pictures and sounds. */
+  private async make(doing: string, open: () => Promise<Opened>, from = ''): Promise<void> {
+    if (this.saving() || this.auth.userId() !== this.author) return;
+    const workspace = this.workspace();
+    this.saving.set(doing);
+    this.error.set('');
+    try {
+      if (!from || this.attempt?.from !== from)
+        this.attempt = { from, key: crypto.randomUUID(), opened: await open() };
+      const { key, opened } = this.attempt;
+      const { files } = opened.project;
+      const list = parseList(textOf(opened.project, CONTENTS) ?? '');
+      const body = {
+        title: textIn(list, 'title').trim() || 'Untitled',
+        initialDraft: { files: files.filter((file) => 'text' in file) },
+      };
+      const item = await firstValueFrom(
+        this.http.post<StudioTitle>(
+          `/api/workspaces/${encodeURIComponent(workspace.id)}/works`,
+          body,
+          { ...inlineErrors(), headers: { 'Idempotency-Key': key } }
+        )
+      );
+      if (this.destroyed || this.auth.userId() !== this.author) return;
+      this.created = true;
+      if (opened.leftOut.length) this.toast.info(leftOutText(opened.leftOut));
+      await this.router.navigate(studioPath(workspace.slug, item), {
+        info: new OpenedWork(item.id, opened),
+      });
+    } catch (error) {
+      this.error.set(reasonOf(error));
+    } finally {
+      this.saving.set('');
+    }
   }
 
   /** The file is a new title, or another version of one that has its `id`. */
@@ -91,39 +176,5 @@ export class StudioDraftComponent implements OnDestroy {
     await this.router.navigate(studioPath(this.workspace().slug, { id: workId }), {
       queryParams: { release: releaseId },
     });
-  }
-
-  protected async create(): Promise<void> {
-    if (!this.ready || this.auth.userId() !== this.author) return;
-    const workspace = this.workspace();
-    const title = this.title.trim();
-    this.saving.set(true);
-    this.error.set('');
-    try {
-      const initialDraft = blankProject(title, makerOf(workspace, this.me.profile()));
-      const body = { title, initialDraft };
-      const fingerprint = JSON.stringify(body);
-      if (this.attempt?.body !== fingerprint)
-        this.attempt = { body: fingerprint, key: crypto.randomUUID() };
-      const item = await firstValueFrom(
-        this.http.post<StudioTitle>(
-          `/api/workspaces/${encodeURIComponent(workspace.id)}/works`,
-          body,
-          { ...inlineErrors(), headers: { 'Idempotency-Key': this.attempt.key } }
-        )
-      );
-      if (this.destroyed || this.auth.userId() !== this.author) return;
-      this.created = true;
-      const path = [...studioPath(workspace.slug, item), 'edit'];
-      if (this.mode() === 'idea')
-        await this.router.navigate(path, {
-          info: new StudioStart(this.author, item.id, this.idea),
-        });
-      else await this.router.navigate(path);
-    } catch (error) {
-      this.error.set(errorMessage(error));
-    } finally {
-      this.saving.set(false);
-    }
   }
 }

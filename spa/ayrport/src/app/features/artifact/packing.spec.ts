@@ -1,0 +1,246 @@
+import { strToU8, unzipSync, zipSync } from 'fflate';
+import { parseList } from './contents';
+import { blankProject } from './starter';
+import {
+  type NamedFile,
+  checkFiles,
+  openFile,
+  openFolder,
+  openTemplate,
+  packFiles,
+  withBuild,
+} from './packing';
+import { type ArtifactProject, BUILD, CONTENTS, SOURCE_LIST, buildOf, textOf } from './project';
+
+// jsdom has no streams of a Blob, which every browser has.
+Blob.prototype.stream ??= function (this: Blob) {
+  return new ReadableStream({
+    start: async (out) => {
+      out.enqueue(new Uint8Array(await this.arrayBuffer()));
+      out.close();
+    },
+  });
+};
+
+const about = { title: 'Waves', maker: 'Ada' };
+/** A black pixel. */
+const picture = Uint8Array.from(
+  atob(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR42mNgAAAAAgAB5Sfe/AAAAABJRU5ErkJggg=='
+  ),
+  (character) => character.charCodeAt(0)
+);
+const paths = (project: ArtifactProject) => project.files.map(({ path }) => path).sort();
+const list = (project: ArtifactProject, path = CONTENTS) => parseList(textOf(project, path)!)!;
+
+/** A work that has everything it needs. */
+const work = (changes: Record<string, unknown> = {}, more: NamedFile[] = []): NamedFile[] => [
+  ...blankProject('Waves', 'Ada').files.map((file) => ({
+    name: file.path,
+    content:
+      file.path === CONTENTS
+        ? JSON.stringify({
+            ...parseList((file as { text: string }).text),
+            description: 'The sea at night.',
+            cover: { file: 'art/sea.png', alt: 'Waves' },
+            ...changes,
+          })
+        : (file as { text: string }).text,
+  })),
+  { name: 'art/sea.png', content: new Blob([picture]) },
+  ...more,
+];
+
+describe('An .ayr file in Studio', () => {
+  it('is packed with what is wrong with it, and opened again with the same files', async () => {
+    const files = work({ 'example.org:mood': { kept: true } }, [
+      { name: 'source/source.json', content: '{"kind":"other"}' },
+      { name: 'source/notes.txt', content: 'Private notes' },
+    ]);
+    const packed = await packFiles(files, {});
+    expect(packed.problems.filter(({ level }) => level === 'error')).toEqual([]);
+    expect(packed.sourceFiles).toBe(1);
+    const opened = await openFile(packed.file!);
+    expect(paths(opened.project)).toEqual(files.map(({ name }) => name).sort());
+    expect(textOf(opened.project, 'source/notes.txt')).toBe('Private notes');
+    expect(list(opened.project)['example.org:mood']).toEqual({ kept: true });
+    const kept = opened.project.files.find(({ path }) => path === 'art/sea.png');
+    const bytes = opened.attachments.get((kept as { sha256: string }).sha256)!;
+    expect(new Uint8Array(await bytes.arrayBuffer())).toEqual(picture);
+
+    // Packed again without a change it is the same version, with its source or without.
+    const again = opened.project.files.map((file) => ({
+      name: file.path,
+      content: 'text' in file ? file.text : opened.attachments.get(file.sha256)!,
+    }));
+    expect((await checkFiles(again, {})).fingerprint).toBe(packed.fingerprint);
+    const bare = await packFiles(again, { withoutSource: true });
+    expect(bare.fingerprint).toBe(packed.fingerprint);
+    expect(paths((await openFile(bare.file!)).project)).not.toContain('source/notes.txt');
+  });
+
+  it('is refused with a reason for a person, when it isn’t one or breaks a rule', async () => {
+    await expect(openFile(new Blob(['Hello']))).rejects.toThrow('This file can’t be opened.');
+    const broken = zipSync(
+      { mimetype: strToU8('application/vnd.ayrport.ayr+zip'), '../evil.html': strToU8('x') },
+      { level: 0 }
+    );
+    await expect(openFile(new Blob([broken as BlobPart]))).rejects.toThrow(
+      /^This file can’t be opened\. (?!.*\[[A-Z]+-\d+\])/
+    );
+  });
+
+  it('isn’t packed while it has a mistake or looks like it has a password', async () => {
+    const missing = await packFiles(work({ entry: 'start.html' }), {});
+    expect(missing.file).toBeNull();
+    expect(missing.problems.some(({ level }) => level === 'error')).toBe(true);
+    const files = work({}, [
+      { name: 'config.js', content: `const key = "AKIA${'ABCDEFGHIJKLMNOP'}";` },
+    ]);
+    const secret = (await checkFiles(files, {})).problems.find(({ allow }) => allow)!;
+    expect(secret.level).toBe('error');
+    expect((await packFiles(files, { allow: [secret.allow!] })).file).not.toBeNull();
+  });
+});
+
+describe('A folder in Studio', () => {
+  it('becomes a work under its title and maker, without what a tool left in it', async () => {
+    const { project, leftOut } = await openFolder(
+      [
+        { name: 'start.html', content: '<h1>Waves</h1>' },
+        { name: '.git/config', content: 'x' },
+        { name: '.env', content: 'KEY=1' },
+      ],
+      about
+    );
+    expect(paths(project)).toEqual([CONTENTS, 'start.html']);
+    expect(list(project)).toMatchObject({
+      title: 'Waves',
+      creators: [{ name: 'Ada' }],
+      entry: 'start.html',
+      content: { audience: 'unknown' },
+    });
+    expect(leftOut.sort()).toEqual(['.env', '.git/config']);
+  });
+
+  it('keeps its own ayr.json, and says when there is nothing to play', async () => {
+    const { project } = await openFolder(work({ title: 'Its own' }), about);
+    expect(list(project)['title']).toBe('Its own');
+    await expect(openFolder([{ name: 'notes.txt', content: 'x' }], about)).rejects.toThrow(
+      'There is no page in this folder.'
+    );
+    await expect(
+      openFolder(
+        [
+          { name: 'index.html', content: '' },
+          { name: CONTENTS, content: '{' },
+        ],
+        about
+      )
+    ).rejects.toThrow('can’t be read as JSON');
+  });
+
+  it('puts what has to be built into source/, and what ayr.json names beside it', async () => {
+    const { project } = await openFolder(
+      [
+        {
+          name: CONTENTS,
+          content: JSON.stringify({ title: 'Reef', cover: { file: 'cover.png' } }),
+        },
+        { name: 'cover.png', content: new Blob([picture]) },
+        { name: 'project.godot', content: 'config_version=5' },
+        { name: 'art/.gdignore', content: '' },
+        { name: 'main.gd', content: 'extends Node' },
+      ],
+      about
+    );
+    expect(paths(project)).toEqual([
+      CONTENTS,
+      'cover.png',
+      'source/art/.gdignore',
+      'source/main.gd',
+      'source/project.godot',
+      SOURCE_LIST,
+    ]);
+    expect(buildOf(project)).toEqual({ kind: 'godot', made: [], from: null });
+    const web = await openFolder(
+      [
+        { name: 'index.html', content: '<script type="module" src="/src/main.ts"></script>' },
+        { name: 'src/main.ts', content: 'export {};' },
+        { name: 'package.json', content: '{}' },
+      ],
+      about
+    );
+    expect(buildOf(web.project)?.kind).toBe('ayrport.org:vite');
+    expect(web.leftOut).toEqual(['package.json']);
+  });
+
+  it('writes the title and the maker of a template so that each kind of file still works', async () => {
+    const [title, maker] = ['The title of the work', 'The name of its maker'];
+    const template = zipSync({
+      [CONTENTS]: strToU8(JSON.stringify({ title, creators: [{ name: maker }] })),
+      'project.godot': strToU8(`config/name="${title}"\n`),
+      'page.html': strToU8(`<h1>${title}</h1><p>${maker}</p>`),
+    });
+    const { project } = await openTemplate(new Blob([template as BlobPart]), {
+      title: 'A "wave" <b> $& more',
+      maker: 'Ada & Co',
+    });
+    expect(list(project)).toMatchObject({
+      title: 'A "wave" <b> $& more',
+      creators: [{ name: 'Ada & Co' }],
+    });
+    expect(textOf(project, 'source/project.godot')).toBe(
+      'config/name="A \\"wave\\" <b> $& more"\n'
+    );
+    expect(textOf(project, 'source/page.html')).toBe(
+      '<h1>A &#34;wave&#34; &#60;b&#62; $&#38; more</h1><p>Ada &#38; Co</p>'
+    );
+  });
+});
+
+describe('What a build made', () => {
+  const zip = (files: Record<string, string>, level: 0 | 1 = 0) =>
+    new Blob([
+      zipSync(
+        Object.fromEntries(Object.entries(files).map(([name, text]) => [name, strToU8(text)])),
+        { level }
+      ) as BlobPart,
+    ]);
+  const project = async () =>
+    (
+      await openFolder(
+        [
+          { name: 'project.godot', content: 'config_version=5' },
+          { name: 'main.gd', content: 'extends Node' },
+        ],
+        about
+      )
+    ).project;
+
+  it('takes the place of what the build before it made, and leaves the source alone', async () => {
+    const first = await withBuild(await project(), zip({ 'index.html': '1', 'old.js': '1' }), 'a');
+    expect(buildOf(first.project)).toMatchObject({ made: ['index.html', 'old.js'], from: 'a' });
+    const second = await withBuild(first.project, zip({ 'index.html': '2' }), 'b');
+    expect(paths(second.project)).toEqual([
+      CONTENTS,
+      'index.html',
+      'source/main.gd',
+      'source/project.godot',
+      SOURCE_LIST,
+    ]);
+    expect(textOf(second.project, 'index.html')).toBe('2');
+    expect(list(second.project, SOURCE_LIST)[BUILD]).toEqual({ from: 'b', files: ['index.html'] });
+  });
+
+  it('is refused when it is packed or reaches into the source', async () => {
+    const before = await project();
+    for (const output of [
+      zip({ 'index.html': 'x'.repeat(2000) }, 1),
+      zip({ 'source/main.gd': 'x' }),
+      zip({ '../index.html': 'x' }),
+    ])
+      await expect(withBuild(before, output, 'a')).rejects.toThrow('a work can’t have');
+    expect(unzipSync(new Uint8Array(await zip({ a: 'b' }).arrayBuffer()))).toHaveProperty('a');
+  });
+});

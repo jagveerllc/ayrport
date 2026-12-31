@@ -31,7 +31,7 @@ import { StudioSale } from './studio-sale';
     <form id="details-form" class="card grid min-w-0 gap-5" (ngSubmit)="submitted.emit()">
       <div>
         <h2 class="section-title">Price and audience</h2>
-        @if (work().isPublished) {
+        @if (work().isPublished && !work().isHidden) {
           <p class="mt-2 text-sm text-fg-2">What you save here is live at once.</p>
         }
       </div>

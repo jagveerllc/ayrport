@@ -9,7 +9,6 @@ const source = {
   components: ['Editable web project', 'Source files'], digest: 'b'.repeat(64),
 };
 const project = {
-  kit: 'artifact-v1', recipe: 'static-v1',
   files: [{ path: 'index.html', text: '<p>Rain on the jetty.</p>' }],
 };
 const team = { id: 'team', name: 'Arcade', slug: 'arcade', role: 'Owner', kind: 'Team', canPublish: true };
@@ -100,8 +99,7 @@ test('a phone editor reviews the release, consents per workspace and retries the
   await create.click();
   await expect(review.getByRole('alert').filter({ hasText: /unavailable/ })).toBeVisible();
   await create.click();
-  await expect(page).toHaveURL('/w/arcade/works/copy/edit');
-  await page.getByRole('button', { name: 'Files & code' }).click();
+  await expect(page).toHaveURL('/w/arcade/works/copy');
   const text = page.getByRole('textbox', { name: 'Edit index.html' });
   await expect(text).toHaveValue('<p>Rain on the jetty.</p>');
   expect(attempts).toHaveLength(2);
@@ -112,11 +110,9 @@ test('a phone editor reviews the release, consents per workspace and retries the
   });
   responses['/api/config'] = settings(false);
   await page.reload();
-  await page.getByRole('button', { name: 'Files & code' }).click();
   await expect(text).toHaveValue('<p>Rain on the jetty.</p>');
-  await page.getByRole('link', { name: 'Manage', exact: true }).first().click();
   await expect(page.getByText(/Permanent remix credit/)).toContainText(source.credit);
-  await page.getByRole('tab', { name: 'Details' }).click();
+  await page.getByRole('tab', { name: 'Publish' }).click();
   await expect(page.getByText('Support link', { exact: true })).toHaveCount(0);
   await expect(page.getByText('License', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Community remixes')).toHaveCount(0);
@@ -161,7 +157,7 @@ test('an owner reviews a web artifact and can still withdraw while new remixes a
       }
       return route.fulfill({ json: {
         offer: paused ? null : { ...source, grantId: grant, credit: grant ? 'Skyline' : source.credit },
-        activeGrantId: grant, sourcePreview: paused ? null : JSON.stringify(project),
+        activeGrantId: grant, files: paused ? null : ['ayr.json', 'index.html'],
       } });
     }
     expect(request.method()).toBe('GET');
@@ -169,8 +165,8 @@ test('an owner reviews a web artifact and can still withdraw while new remixes a
   });
   await page.goto('/w/arcade/works/origin#remix');
   await page.getByRole('button', { name: 'Review remix offer' }).click();
-  await page.getByText('Review editable source').click();
-  await expect(page.getByText(/artifact-v1/)).toBeVisible();
+  await page.getByText('Files that a copy gets').click();
+  await expect(page.getByText('index.html')).toBeVisible();
   const invite = page.getByRole('button', { name: 'Offer this release in Explore' });
   await expect(invite).toBeDisabled();
   const consent = page.getByRole('checkbox', { name: /right to share/ });

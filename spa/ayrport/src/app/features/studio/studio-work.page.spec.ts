@@ -85,8 +85,7 @@ describe('StudioWorkPage', () => {
     retention?: WorkRetention,
     role: 'Owner' | 'Admin' | 'Member' = 'Owner',
     canPublish = true,
-    deepLink?: { fragment: string; release?: string },
-    artifactStudioEnabled = false
+    deepLink?: { fragment: string; release?: string }
   ) {
     TestBed.configureTestingModule({
       imports: [StudioWorkPage],
@@ -94,7 +93,6 @@ describe('StudioWorkPage', () => {
         provideRouter([]),
         provideTestApi({ workspaces: () => TestBed.inject(WorkspaceService) }),
         provideTestInstance({
-          artifactStudioEnabled,
           labels: testLabels,
           catalog: publishing ? {} : { publishable: false },
         }),
@@ -120,7 +118,7 @@ describe('StudioWorkPage', () => {
     http.expectOne(base).flush(loaded);
     await fixture.whenStable();
     fixture.detectChanges();
-    http.expectOne(`${base}/releases`).flush(releases);
+    (await releasesRead(http)).flush(releases);
     http.expectOne(`${base}/media`).flush({ items: [], limits: undefined });
     await fixture.whenStable();
     fixture.detectChanges();
@@ -447,7 +445,7 @@ describe('StudioWorkPage', () => {
     expect(page.textContent).toContain('Take artifact offline');
   });
 
-  it('lists what is left before publishing, and opens the tab where each step is done', async () => {
+  it('lists what is left before publishing, and goes to where each step is done', async () => {
     const { fixture } = await render(
       true,
       {
@@ -464,11 +462,12 @@ describe('StudioWorkPage', () => {
     const steps = [...page.querySelectorAll('[data-testid="publish-steps"] button')];
     const shown = () => page.querySelector('[role="tabpanel"]:not([hidden])')?.id;
     expect(steps.map((step) => step.textContent?.trim())).toEqual([
-      'Upload your artifact',
+      'Upload its file',
       'Add artwork',
       'Set the price and who can open it , done',
     ]);
-    expect(shown()).toBe('work');
+    expect(shown()).toBe('publish');
+    expect(page.querySelector('#make-tab, #check-tab')).toBeNull();
     for (const [step, part] of [
       [2, 'audience'],
       [1, 'media'],
@@ -477,7 +476,6 @@ describe('StudioWorkPage', () => {
       (steps[step] as HTMLButtonElement).click();
       await fixture.whenStable();
       expect(document.activeElement?.id).toBe(part);
-      expect(shown()).toBe(part === 'upload' ? 'work' : 'details');
     }
     expect(page.querySelector('#statistics-tab')).toBeNull();
     expect(page.querySelector('#comments-tab')).toBeNull();
@@ -1401,14 +1399,5 @@ describe('StudioWorkPage', () => {
     expect(root.textContent).toContain('Comments');
     expect(root.textContent).not.toContain('Copy embed code');
     expect(editor.isPublic()).toBe(true);
-  });
-
-  it('links to the shared editor only when the instance enables private creation', async () => {
-    const { fixture } = await render(true, work, [], noRetention, 'Owner', true, undefined, true);
-    const page = fixture.nativeElement as HTMLElement;
-    expect(page.querySelector('a[href$="/works/g-1/edit"]')?.textContent).toContain(
-      'Open in Studio'
-    );
-    expect(page.querySelector('a[href$="/design"],a[href$="/write"]')).toBeNull();
   });
 });

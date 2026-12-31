@@ -19,7 +19,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, firstValueFrom, map, of, throwError } from 'rxjs';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { BackLink, PageHistory } from '@/core/page-history';
@@ -40,28 +40,49 @@ import { StudioAchievementsComponent } from './studio-achievements';
 import { StudioPreviewsComponent } from './studio-previews';
 import { StudioBoardsComponent } from './studio-boards';
 import { StudioPlaysComponent } from './studio-plays';
-import { StudioBuildUploadComponent, type WorkUpload } from './studio-build-upload';
+import { StudioBuildUploadComponent } from './studio-build-upload';
 import { StudioSale, StudioSaleComponent } from './studio-sale';
 import { StudioDeleteWorkComponent } from './studio-delete-work';
-import { WORDS, isOpen, studioStatus, type StudioWork } from './studio-work';
+import { WORDS, isOpen, studioStatus, type StudioWork, type WorkRelease } from './studio-work';
 import { StudioPeopleComponent } from './studio-people';
 import { StudioRemix } from './studio-remix';
 import { StudioPublicationComponent } from './studio-publication';
 import { StudioReleasesComponent } from './studio-releases';
 import { StudioStatementComponent } from './studio-statement';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
+import { StudioCheck } from '../artifact/check';
+import { ContentsForm } from '../artifact/contents-form';
+import { textIn } from '../artifact/contents';
+import { StudioMake } from '../artifact/make';
+import { MediaForm } from '../artifact/media-form';
+import { NewVersion } from '../artifact/new-version';
+import { DraftNotices } from '../artifact/notices';
+import { reasonOf } from '../artifact/reason';
+import { OpenedWork, ProjectSession } from '../artifact/project-session';
+import type { DraftPage } from './draft-guard';
+import type { WorkUpload } from './uploads';
 
-type Part = 'work' | 'details' | 'scores' | 'previews' | 'statistics' | 'comments';
+type Part = 'make' | 'check' | 'publish' | 'scores' | 'previews' | 'statistics' | 'comments';
 
 /** Where links to a smaller part of the page lead, by its id. */
-const SECTIONS: Record<string, Part> = {
-  upload: 'work',
-  releases: 'work',
-  statement: 'details',
-  audience: 'details',
-  media: 'details',
-  remix: 'details',
-};
+const SECTIONS: Record<string, Part> = Object.fromEntries(
+  [
+    'new-version',
+    'publication',
+    'listing',
+    'credits',
+    'before',
+    'pictures',
+    'statement',
+    'audience',
+    'media',
+    'upload',
+    'releases',
+    'remix',
+  ].map((id) => [id, 'publish'])
+);
+/** How long nobody changes anything before the draft is checked again. */
+const REST_MS = 600;
 
 /** What a tab shows. It stays in the page, so what is typed in it survives a change of tab. */
 @Directive({
@@ -84,11 +105,16 @@ export class StudioPartDirective {
   selector: 'app-studio-work',
   providers: [StudioSale],
   imports: [
+    ContentsForm,
+    DraftNotices,
+    MediaForm,
+    NewVersion,
     NgTemplateOutlet,
     RemixCredit,
+    StudioCheck,
+    StudioMake,
     RegionDatePipe,
     BackLink,
-    RouterLink,
     DiscussionComponent,
     StudioPartDirective,
     TabDirective,
@@ -123,9 +149,12 @@ export class StudioPartDirective {
         </div>
       } @else if (work(); as item) {
         <p class="eyebrow">{{ workspace()?.name }} · {{ words.name }}</p>
-        <h1 class="page-title page-title-small mt-1">{{ item.title }}</h1>
-        <p class="mt-2 text-sm text-fg-3" data-testid="title-status">
-          {{ status() }}
+        <h1 class="page-title page-title-small mt-1">{{ title() }}</h1>
+        <p class="mt-2 text-sm text-fg-3">
+          <span data-testid="title-status">{{ status() }}</span>
+          @if (draftState(); as state) {
+            · <span role="status" data-testid="draft-state">{{ state }}</span>
+          }
         </p>
         @if (item.remixCredit; as credit) {
           <app-remix-credit [credit]="credit" />
@@ -168,28 +197,8 @@ export class StudioPartDirective {
             }
           </div>
         }
-        @if (!item.isHidden) {
-          <app-studio-publication
-            class="mt-6 block"
-            [base]="base"
-            [work]="item"
-            [allowed]="canChange() && canWrite"
-            [busy]="busy()"
-            [unsaved]="unsaved()"
-            [issue]="publishIssue()"
-            [access]="details.access()"
-            [audience]="details.audience()"
-            [paid]="details.form.paid"
-            [save]="save"
-            [releases]="releaseList"
-            [media]="media()"
-            [canPreview]="canPreview()"
-            (updated)="display($event)"
-            (show)="show($event)"
-          />
-          @if (item.isPublished && item.price && canSell()) {
-            <app-studio-sale class="mt-6" [item]="item" (activate)="releaseList.publish($event)" />
-          }
+        @if (project(); as session) {
+          <app-draft-notices [session]="session" />
         }
 
         <div appTabList class="tabs mt-10" [attr.aria-label]="'Parts of this ' + words.name">
@@ -207,66 +216,69 @@ export class StudioPartDirective {
             </button>
           }
         </div>
-        <div appStudioPart="work" [open]="tab()">
-          @if (projectPath(); as path) {
-            <section class="card mb-6 flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h2 class="section-title">Private project</h2>
-                <p class="mt-2 text-sm text-fg-2">
-                  Edit files and test changes here before choosing a version to publish.
-                </p>
-              </div>
-              <a class="btn btn-primary min-h-11" [routerLink]="path"> Open in Studio </a>
-            </section>
-          }
-          <div class="grid items-start gap-6 lg:grid-cols-2">
-            @if (!item.isHidden && !item.remixCredit) {
-              <section id="upload" tabindex="-1" class="card scroll-mt-24">
-                <h2 class="section-title mb-2">Upload a version</h2>
-                <app-studio-build-upload
-                  [workspaceId]="workspaceId"
-                  [workId]="item.id"
-                  [canPublish]="canChange()"
-                  [available]="canWrite"
-                  (validated)="buildValidated($event)"
-                />
-              </section>
+        @if (project(); as session) {
+          <div appStudioPart="make" [open]="tab()">
+            @if (opened().has('make')) {
+              <app-studio-make
+                [session]="session"
+                [work]="item"
+                [versions]="releaseList.releases()"
+                [visible]="tab() === 'make'"
+                (show)="show($event)"
+              />
             }
-            <app-studio-releases
-              #releaseList
-              id="releases"
-              tabindex="-1"
-              class="block min-w-0 scroll-mt-24"
-              [base]="base"
-              [work]="item"
-              [canPublish]="canChange()"
-              [canWrite]="canWrite"
-              [canPreview]="canPreview()"
-              [linkedRelease]="linkedRelease"
-              [refreshWork]="reread"
-            />
           </div>
-        </div>
-        <div appStudioPart="details" [open]="tab()">
-          @if (
-            workspaces.isOwner() &&
-            !item.remixCredit &&
-            (item.hasRemixGrant ||
-              (item.isPublished &&
-                !item.isHidden &&
-                !item.price &&
-                !item.paid &&
-                item.content?.audience === 'everyone' &&
-                item.audience === 'Public' &&
-                instance.canRemix))
-          ) {
-            <app-studio-remix
-              id="remix"
+          <div appStudioPart="check" [open]="tab()">
+            @if (opened().has('check')) {
+              <app-studio-check [session]="session" (show)="show($event)" />
+            }
+          </div>
+        }
+        <div appStudioPart="publish" [open]="tab()" class="space-y-6">
+          @if (project(); as session) {
+            <app-new-version
+              class="block"
+              [session]="session"
+              [work]="item"
+              [versions]="releaseList.releases()"
+              [allowed]="canChange() && !releaseList.loading() && !busy()"
+              [blocked]="versionIssue()"
+              [open]="details.audience() === 'Public'"
+              [access]="details.access()"
+              (show)="show($event)"
+              (saved)="versionSaved($event)"
+            />
+          }
+          @if (!item.isHidden) {
+            <!-- Before the first version, the card above has all of it. -->
+            <app-studio-publication
+              id="publication"
               tabindex="-1"
-              class="scroll-mt-24"
+              class="block scroll-mt-24"
+              [hidden]="!item.hasVersion && !!project()?.project()"
               [base]="base"
               [work]="item"
+              [allowed]="canChange() && canWrite"
+              [busy]="busy()"
+              [unsaved]="unsaved()"
+              [issue]="publishIssue()"
+              [access]="details.access()"
+              [audience]="details.audience()"
+              [paid]="details.form.paid"
+              [save]="save"
+              [releases]="releaseList"
+              [media]="media()"
+              [canPreview]="canPreview()"
+              (updated)="display($event)"
+              (show)="show($event)"
             />
+            @if (item.isPublished && item.price && canSell()) {
+              <app-studio-sale
+                class="block"
+                [item]="item"
+                (activate)="releaseList.publish($event)"
+              />
+            }
           }
           <div class="grid items-start gap-6 lg:grid-cols-2">
             <app-studio-details
@@ -313,16 +325,72 @@ export class StudioPartDirective {
               />
             </div>
           </div>
-          <app-studio-statement
-            id="statement"
-            tabindex="-1"
-            class="mt-6 block scroll-mt-24"
-            [release]="releaseList.target()"
-            [edit]="projectPath()"
-          />
+          @if (project()?.project() && opened().has('publish')) {
+            <app-contents-form class="block" [session]="project()!" />
+            <app-media-form class="block" [session]="project()!" />
+          } @else if (!project() || item.hasVersion) {
+            <app-studio-statement
+              id="statement"
+              tabindex="-1"
+              class="block scroll-mt-24"
+              [release]="releaseList.target()"
+              [canMake]="!!project()"
+              (make)="show('make')"
+            />
+          }
+          <div class="grid items-start gap-6 lg:grid-cols-2">
+            <app-studio-releases
+              #releaseList
+              id="releases"
+              tabindex="-1"
+              class="block min-w-0 scroll-mt-24"
+              [base]="base"
+              [work]="item"
+              [canPublish]="canChange()"
+              [canWrite]="canWrite"
+              [canPreview]="canPreview()"
+              [linkedRelease]="linkedRelease"
+              [refreshWork]="reread"
+              [canOpen]="!!project() && !project()!.locked() && !item.remixCredit"
+              [replacesDraft]="!!project()?.project()"
+              (opened)="openVersion($event)"
+            />
+            @if (!item.isHidden && !item.remixCredit) {
+              <section id="upload" tabindex="-1" class="card scroll-mt-24">
+                <h2 class="section-title mb-2">Upload a version</h2>
+                <app-studio-build-upload
+                  [workspaceId]="workspaceId"
+                  [workId]="item.id"
+                  [canPublish]="canChange()"
+                  [available]="canWrite"
+                  (validated)="buildValidated($event)"
+                />
+              </section>
+            }
+          </div>
+          @if (
+            workspaces.isOwner() &&
+            !item.remixCredit &&
+            (item.hasRemixGrant ||
+              (item.isPublished &&
+                !item.isHidden &&
+                !item.price &&
+                !item.paid &&
+                item.content?.audience === 'everyone' &&
+                item.audience === 'Public' &&
+                instance.canRemix))
+          ) {
+            <app-studio-remix
+              id="remix"
+              tabindex="-1"
+              class="block scroll-mt-24"
+              [base]="base"
+              [work]="item"
+            />
+          }
           @if (workspaces.canManage() && !item.isHidden) {
             <app-studio-delete-work
-              class="mt-10 block"
+              class="block"
               [base]="base"
               [slug]="item.slug"
               [title]="item.title"
@@ -426,7 +494,7 @@ export class StudioPartDirective {
     }
   `,
 })
-export class StudioWorkPage implements OnInit, OnDestroy {
+export class StudioWorkPage implements OnInit, OnDestroy, DraftPage {
   protected readonly media = viewChild(StudioMediaEditorComponent);
   private readonly buildUpload = viewChild(StudioBuildUploadComponent);
   private readonly details = viewChild(StudioDetailsComponent);
@@ -449,6 +517,8 @@ export class StudioWorkPage implements OnInit, OnDestroy {
   private readonly injector = inject(Injector);
   protected readonly linkedRelease = this.route.snapshot.queryParamMap?.get('release') || null;
   private readonly router = inject(Router);
+  /** What somebody just made this title of. Only the navigation that leads here has it. */
+  private readonly handed = this.router.getCurrentNavigation()?.extras.info;
   private readonly history = inject(PageHistory);
   private readonly location = inject(Location);
   private readonly document = inject(DOCUMENT);
@@ -475,12 +545,21 @@ export class StudioWorkPage implements OnInit, OnDestroy {
   private readonly workId = this.route.snapshot.paramMap.get('workId') ?? '';
   protected readonly base = `/api/workspaces/${encodeURIComponent(this.workspaceId)}/works/${encodeURIComponent(this.workId)}`;
   protected readonly work = signal<StudioWork | null>(null);
-  /** Where the files of its project are edited. */
-  protected readonly projectPath = computed(() =>
-    this.instance.artifactStudioEnabled && this.canWrite && !this.work()?.isHidden
-      ? ['/w', this.workspace()?.slug ?? '', 'works', this.workId, 'edit']
-      : null
+  /** Its draft, where this Ayrport has the editor. */
+  private readonly session =
+    this.instance.artifactStudioEnabled && this.canWrite ? new ProjectSession() : null;
+  protected readonly project = computed(() => (this.work()?.isHidden ? null : this.session));
+  /** What the draft calls itself, which people see once it is a version. */
+  protected readonly title = computed(
+    () => textIn(this.project()?.list(), 'title') || (this.work()?.title ?? '')
   );
+  protected readonly draftState = computed(() => {
+    const draft = this.project()?.draft;
+    if (draft?.state() === 'saved') return 'Saved';
+    if (draft?.state() !== 'saving') return '';
+    const count = draft.sending();
+    return count ? `Saving, ${count} ${count === 1 ? 'file' : 'files'} to go…` : 'Saving…';
+  });
   protected readonly canSell = computed(
     () =>
       !!this.work()?.creatorSales &&
@@ -501,11 +580,15 @@ export class StudioWorkPage implements OnInit, OnDestroy {
     const work = this.work();
     if (!work) return [];
     const open = work.isPublished && isOpen(work.audience) && !work.isHidden;
-    const { name } = this.words;
     const statistics = { id: 'statistics' as const, label: 'Statistics' };
     return [
-      { id: 'work', label: name[0].toUpperCase() + name.slice(1) },
-      { id: 'details', label: 'Details' },
+      ...(this.project()
+        ? [
+            { id: 'make' as const, label: 'Make' },
+            { id: 'check' as const, label: 'Check' },
+          ]
+        : []),
+      { id: 'publish', label: 'Publish' },
       { id: 'scores', label: 'Scores' },
       { id: 'previews', label: 'Previews' },
       ...(work.isPublished || work.activeReleaseId ? [statistics] : []),
@@ -516,7 +599,7 @@ export class StudioWorkPage implements OnInit, OnDestroy {
   protected readonly opened = signal<ReadonlySet<Part>>(new Set());
   protected readonly tab = computed((): Part => {
     const current = [...this.opened()].at(-1);
-    return this.tabs().find((tab) => tab.id === current)?.id ?? 'details';
+    return this.tabs().find((tab) => tab.id === current)?.id ?? 'publish';
   });
   protected readonly loading = signal(true);
   protected readonly pageError = signal('');
@@ -537,6 +620,16 @@ export class StudioWorkPage implements OnInit, OnDestroy {
         this.work.set(null);
         this.pageError.set('Your access changed. Reopen this title from your studio.');
       }
+    });
+    effect((cleanup) => {
+      const session = this.project();
+      if (!session?.project() || session.checked() || session.locked()) return;
+      if (this.tab() !== 'check' && this.tab() !== 'publish') return;
+      const timer = setTimeout(
+        () => void session.check().catch((error) => session.problem.set(reasonOf(error))),
+        REST_MS
+      );
+      cleanup(() => clearTimeout(timer));
     });
     effect(() => {
       const work = this.work();
@@ -571,7 +664,13 @@ export class StudioWorkPage implements OnInit, OnDestroy {
         return;
       }
       this.display(work);
-      this.open(work.hasVersion ? 'details' : 'work');
+      const session = this.project();
+      const { handed } = this;
+      const opened =
+        handed instanceof OpenedWork && handed.work === work.id ? handed.opened : undefined;
+      await session?.run('Opening', () => session.open(work, opened));
+      // A finished file that was just uploaded has its version.
+      this.open(this.linkedRelease || !session || !session.project() ? 'publish' : 'make');
       // The router scrolled before the work was here.
       if (this.route.snapshot.fragment) this.show(this.route.snapshot.fragment);
     } catch (error) {
@@ -626,6 +725,7 @@ export class StudioWorkPage implements OnInit, OnDestroy {
     if (this.destroyed || work === this.work()) return;
     this.workRead++;
     this.work.set(work);
+    this.session?.work.set(work);
     this.pageTitle.set(`${work.title} · Studio`);
   }
 
@@ -635,6 +735,18 @@ export class StudioWorkPage implements OnInit, OnDestroy {
 
   protected publishIssue(): string {
     return this.work()?.isPublished ? '' : (this.details()?.publishIssue() ?? '');
+  }
+
+  /** Why the next version can't go live at once. */
+  protected versionIssue(): string {
+    if (!this.canWrite) return 'This Ayrport takes no new versions right now.';
+    if (this.releases()?.awaitsReview('new'))
+      return 'People may have bought it, so a new version is reviewed first. Save it, then send it for review.';
+    return this.publishIssue();
+  }
+
+  saveDraft(): Promise<void> {
+    return this.session?.draft.leave() ?? Promise.resolve();
   }
 
   protected saveNote(): string {
@@ -687,15 +799,33 @@ export class StudioWorkPage implements OnInit, OnDestroy {
     return work;
   };
 
-  /** Refresh the version list without discarding pending edits to the listing. */
+  /** A finished file became a version. The draft stays as it is. */
   protected async buildValidated(upload: WorkUpload): Promise<void> {
+    if (!(await this.releases()?.refreshAll(upload.releaseId))) return;
+    this.toast.success('Version saved. Nobody else gets it before you publish it.');
+    const session = this.project();
+    // A new version ends what others can save over it, so the draft is compared again.
+    if (session?.project() && !session.draft.unsaved()) await session.reopen();
+  }
+
+  /** The draft became a version, and with the same press goes live. */
+  protected async versionSaved({
+    release,
+    publish,
+  }: {
+    release: string;
+    publish: boolean;
+  }): Promise<void> {
     const releases = this.releases();
-    if (!(await releases?.refreshAll(upload.releaseId))) return;
-    this.toast.success(
-      upload.releaseId && this.work()?.activeReleaseId === upload.releaseId
-        ? 'Version saved. Open the private preview to try it.'
-        : 'Version saved. The live one stays until you publish this one.'
-    );
+    if (!(await releases?.refreshAll(release))) return;
+    if (!publish) this.toast.success('Version saved. Nobody else gets it before you publish it.');
+    else if (this.work()?.isPublished) await releases!.publishSelected();
+    else await this.publication()?.toggle();
+  }
+
+  protected async openVersion(version: WorkRelease): Promise<void> {
+    const session = this.project();
+    if (await session?.run('Opening', () => session.openVersion(version))) this.show('make');
   }
 
   /** The work was deleted: back to the studio, which no longer lists it. */

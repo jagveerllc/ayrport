@@ -70,7 +70,7 @@ export interface WorkRelease {
 /** Why everyone can't get this version yet: public titles say whom they are for. */
 export const contentIssue = (audience: Audience, release: WorkRelease | null | undefined) =>
   audience === 'Public' && release?.content.audience === 'unknown'
-    ? `Version ${release.version} doesn’t say whether it is for everyone or for adults. Write it into “content” in its ayr.json and save another version.`
+    ? `Version ${release.version} doesn’t say whether it is for everyone or for adults. Say it under “Before it starts”, or in its ayr.json, and make another version.`
     : '';
 
 /** A draft is private until it is published, so the audience it offers first is everyone. */

@@ -6,7 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Announcer } from '@jagveerllc/platform/ui';
-import { type TestInstance, provideTestInstance, withoutAuthoring } from '@/core/instance.testing';
+import { type TestInstance, provideTestInstance } from '@/core/instance.testing';
 import { testWorkspace } from '@/core/workspaces/workspace.testing';
 import { StudioTitles } from './studio-titles';
 
@@ -103,17 +103,6 @@ describe('StudioTitles', () => {
     TestBed.inject(HttpTestingController).verify();
   });
 
-  it.each([true, false])('leads straight to the editor only with authoring: %s', async (on) => {
-    const { element, answer } = await open('/', {
-      artifactStudioEnabled: on,
-      customization: on ? {} : withoutAuthoring,
-    });
-    await answer([title('a'), title('b', { isHidden: true })]);
-    expect(element.querySelector('a[href="/w/arcade/works/a"]')?.textContent).toContain('Manage');
-    expect(!!element.querySelector('a[href="/w/arcade/works/a/edit"]')).toBe(on);
-    expect(element.querySelector('a[href="/w/arcade/works/b/edit"]')).toBeNull();
-  });
-
   it('shows a page of the titles, how many there are, and links to the other pages', async () => {
     const { element, address, answer, shown } = await open();
     expect(await answer([title('a'), title('b')], 912)).toEqual({
@@ -122,7 +111,7 @@ describe('StudioTitles', () => {
     });
     expect(shown()).toEqual(['Title a', 'Title b']);
     expect(count(element)).toBe('1–2 of 912 titles');
-    expect(element.querySelector('a[href="/w/arcade/works/b"]')!.textContent).toContain('Manage');
+    expect(element.querySelector('a[href="/w/arcade/works/b"]')!.textContent).toContain('Open');
     const pagers = [...element.querySelectorAll('nav')];
     expect(pagers.map((nav) => nav.getAttribute('aria-label'))).toEqual([
       'Pages, above the titles',

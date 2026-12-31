@@ -218,7 +218,9 @@ describe('DraftAutosave', () => {
     expect(draft.isCurrent(snapshot, 'scene-2')).toBe(false);
     now = text('changed without notifying autosave');
     expect(draft.isCurrent(snapshot, 'scene-1')).toBe(false);
-    draft.acceptOwnRelease();
+    const adopt = vi.fn();
+    draft.acceptOwnRelease(adopt);
+    expect(adopt).toHaveBeenCalledTimes(1);
     write(null);
     await wait(2000);
     const remove = http.expectOne({ method: 'DELETE', url: url + '?revision=one' });

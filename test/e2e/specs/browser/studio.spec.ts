@@ -149,7 +149,7 @@ test('a slow, refused save retains the draft and Stay preserves the original his
     await route.fulfill({ status: 403, json: { code: 'publisher-role-required' } });
   });
   await page.goto('/w/arcade');
-  await page.getByRole('link', { name: 'Manage Orbit' }).click();
+  await page.getByRole('link', { name: 'Open Orbit' }).click();
   const link = page.locator('#support-url');
   await link.fill('https://shop.example/draft');
   await page.getByRole('button', { name: 'Update live listing' }).click();
@@ -165,7 +165,7 @@ test('a slow, refused save retains the draft and Stay preserves the original his
   await page.goBack();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).click();
   await expect(page).toHaveURL('/w/arcade');
-  await expect(page.getByRole('link', { name: 'Manage Orbit' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open Orbit' })).toBeVisible();
 });
 
 test('a long list of titles has pages, and is where it was after opening one', async ({ context, page }) => {

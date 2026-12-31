@@ -185,7 +185,6 @@ export class RemixesPage implements OnInit {
       if (this.ref.destroyed || this.auth.userId() !== author || this.workspace()?.id !== ws.id)
         return;
       const path = studioPath(ws.slug, result);
-      path.push('edit');
       this.created.set(path);
       this.attempt = undefined;
       await this.router.navigate(path);

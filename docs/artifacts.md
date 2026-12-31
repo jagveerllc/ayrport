@@ -1,12 +1,12 @@
 ---
 title: Files and projects
-description: "What a title is made of, how Studio keeps its project, and how a version comes from it."
+description: "What a title is made of, what a draft in Studio can have, and how a version comes from it."
 ---
 
 A title is one thing with one address, and each of its versions is one `.ayr` file of the [Ayrport format](https://ayrport.org/format/). The same file can
 have text, sound, film, pictures and interactive scenes together. It plays in Ayrport, and just as well anywhere else that plays the format.
 
-A version comes from a file that you [upload](publishing.md) or from a [project in Studio](native-studio.md), which Ayrport packs for you. [API v1](artifact-api.md)
+A version comes from a file that you [upload](publishing.md) or from a [draft in Studio](native-studio.md), which is such a file, unpacked. [API v1](artifact-api.md)
 is for programs.
 
 ## Access and storage
@@ -34,37 +34,33 @@ fine for a free title. Only a version with a type can [be sold](creator-marketpl
 
 ## Editing and recovering a project
 
-A project is a private set of files: text that you edit in Studio, and pictures, sound and films that you add. `ayr.json` is one of them. Ayrport adds
-to it only what a machine knows, which is the `id`, the format's version and the list of files. Without a cover the title gets a plain one in its `color`.
+A draft in Studio is an `.ayr` file, unpacked: `ayr.json`, the files of the work, and what it was made from in `source/`. Each has the name that it has in the file. Studio
+packs it in your browser, with the packer of the format's command, so a version is exactly what you wrote. The packer adds only what a machine knows: the list of files with
+their sizes and checksums. Studio writes the `id`, which is the same in every version of a title.
 
-Text and the project's own data share a limit of 2 MiB. A project has at most 1,000 files of up to 64 MiB. You can save it before it works.
+All texts together, with the list of files, can have 2 MiB. Text that doesn't fit when you open a file is kept as it is and plays the same, but can't be edited in Studio. A draft can have 1,000 files of up to 64 MiB each. For
+more, [upload the finished file](publishing.md). You can save a draft before it works.
 
-Editors of a workspace share the draft. When somebody else saved in the meantime, Studio shows what differs before anything is replaced. A version made
-in Studio keeps its project: **Restore source** in **History** makes a new draft of it, and the published version stays as it is. A version that was uploaded has only
-its file.
+When somebody else saved in the meantime, Studio shows what differs before anything is replaced ([working together](native-studio.md#working-together-and-going-back)).
 
-**Download source** gives you the project as a ZIP, which **Import source** reads again. It is for editing. What plays is the version's `.ayr` file, which
-**Download** under **Versions** gives you.
+Every version within these limits can be opened in Studio again, wherever it was made. It needs no other file: the `.ayr` file has everything, with its source if there is one.
 
 ## Testing a draft
 
-**Test** plays the saved draft at an address of its own, which only you can open and which ends after 15 minutes. It follows the rules of a published title: the same
+The preview under **Make** plays the saved draft at an address of its own, which only you can open and which ends after 15 minutes. It follows the rules of a published title: the same
 network, the same rights, the same player. It keeps nothing, so the work runs as in a player without saves, scores or rooms. To try those, save a version
 and open its [private preview](publishing.md#4-try-the-private-preview).
 
-**Save version** makes a version of exactly the files that you tested. When the draft changed since, test again.
-
 ## Building Web and Godot projects
 
-A Web or Godot project has a private source and a `dist` folder that is generated from it. A version has what is in `dist`, `ayr.json`, and the files that
-`ayr.json` names: the cover, the text of a license, a transcript, and the `files` of a [preview](gamelets.md). Changing the source empties `dist`, so
-build again before you test. **Build** needs a [builder](../deploy/artifact-builds/README.md) that your host has set up. Without one, download the source,
-export the `.ayr` file on your computer and upload it.
+Such a project has its source in `source/`, with a list in `source/source.json` whose `kind` is `godot` or `ayrport.org:vite`. **Build** sends the source to a
+[builder](../deploy/artifact-builds/README.md) that your host has set up, and puts what comes back in the place of what the last build made. A Godot project is exported by the
+[format's add-on](engines.md), as on your computer, and so gets its `ayr.json` completed. Without a builder, build the project on your computer and open the `.ayr` file in Studio.
 
 ## A short captioned film
 
-Add a video (prefer WebM), a `.vtt` file with captions and a poster picture to a project. Select the video in **Files & code**, choose the captions and the
-poster, and insert it into `index.html`. The browser's own controls play, pause, mute and seek. In `ayr.json`, use `"action": "watch"` and
+Add a video (prefer WebM), a `.vtt` file with captions and a poster picture to a project. Select the video under **Make**, choose the captions and the
+poster, and add it to `index.html`. The browser's own controls play, pause, mute and seek. In `ayr.json`, use `"action": "watch"` and
 `"categories": ["film"]`, and name `captions` in `accessibility.features`.
 
 ```text

@@ -49,8 +49,8 @@ Use the [multimedia guide](artifacts.md) for launch actions and category slugs.
 There are two ways, and both end in a version of a title:
 
 - **You have a build or an `.ayr` file.** Go on with step 2. The upload itself makes the title: its name, description and cover come from the file.
-- **You want to write it in Studio.** Choose **Start blank** or **My idea** in [Studio](native-studio.md), edit and test the project, and choose
-  **Save version**. Ayrport makes the file. Go on with step 4.
+- **You want to write it in Studio.** Start [from a template or from your files](native-studio.md), and choose **Save as a version** under **Publish**. Studio makes the file. Go on
+  with step 4.
 
 ## 2. Make the file
 
@@ -84,8 +84,8 @@ Anybody who can open the title can get at each file in it, so leave out private 
 
 ## 3. Upload it
 
-In **Studio**, choose **Upload a file** and your `.ayr` file. A new private title appears with what the file says. For the next version, open the title and
-choose the file under **Upload a version** in **Versions**. Uploading it on the first page does the same, because the file has the title's `id`.
+In **Studio**, choose **Upload a finished file** and your `.ayr` file. A new private title appears with what the file says. For the next version, open the title and
+choose the file under **Upload a version** in **Publish**. Uploading it on the first page does the same, because the file has the title's `id`.
 
 The upload shows its progress, then Ayrport checks the file in an isolated processor. This takes a few seconds for a small game and up to a minute or
 two for a large Godot export. You can leave the page: **Notifications** says when the version is ready, or why it was refused.
@@ -146,7 +146,7 @@ signed-in player. Use a separate editor account or a dedicated test slot to avoi
 
 **What the file says** in Studio shows what people read on the title's page: title, description, credits, license, controls, languages, content notes and
 accessibility. Ayrport shows all of it as the maker's own statement and changes nothing. To change it, change `ayr.json`, raise its `version` and
-upload the file again, or edit it in the title's [Studio project](native-studio.md).
+upload the file again, or [change it in Studio](native-studio.md).
 
 The rest belongs to Ayrport, and you set it in Studio at any time:
 
@@ -283,7 +283,7 @@ of your `ayr.json`: they are part of the work and start it at another place. Exp
 
 ## Delete a game
 
-An Owner or Admin can delete a game at the bottom of its **Details** in the studio: type its title to confirm, then
+An Owner or Admin can delete a game at the bottom of **Publish** in the studio: type its title to confirm, then
 select **Delete game**. The game goes offline for everyone at once; its versions and images are removed,
 and its shares and invitations end. Players keep their cloud saves. A deleted game no longer counts against your workspace's
 limit on games. A game that a moderator hides can't be deleted until they show it again. Deleting can't be undone.
@@ -340,7 +340,7 @@ this title if it is a new version of it.
 
 ### `package-remix`
 
-The title was made from somebody else's project under their terms. Its versions come from that project in Studio, so that the credit stays.
+The title was made from somebody else's project under their terms. Its people make its versions from its draft in Studio, and no other file becomes one.
 
 ### `package-version-exists`
 

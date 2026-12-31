@@ -1,12 +1,11 @@
-import { Component, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, input, output } from '@angular/core';
 import { WorkStatement } from '@/features/works/work-statement';
 import { WORDS, type WorkRelease } from './studio-work';
 
 /** What a title's page says about it, which comes from the selected version's file and changes only with another version. */
 @Component({
   selector: 'app-studio-statement',
-  imports: [RouterLink, WorkStatement],
+  imports: [WorkStatement],
   template: `
     <section class="card" aria-labelledby="from-file" data-testid="studio-statement">
       <h2 id="from-file" class="section-title">From the file</h2>
@@ -14,8 +13,8 @@ import { WORDS, type WorkRelease } from './studio-work';
         The title, the description, the credits and everything else that the {{ words.name }}’s page
         says are in the file’s <code>ayr.json</code>. To change them, change them there and make
         another version.
-        @if (edit(); as path) {
-          <a class="link" [routerLink]="path">Open the project</a>
+        @if (canMake()) {
+          <button type="button" class="link" (click)="make.emit()">Open the version in Make</button>
         }
       </p>
       @if (release(); as version) {
@@ -37,7 +36,8 @@ import { WORDS, type WorkRelease } from './studio-work';
 export class StudioStatementComponent {
   /** The version that is chosen: the live one, or the one that goes live. */
   readonly release = input<WorkRelease | null>();
-  /** Where its project is edited. */
-  readonly edit = input<string[] | null>(null);
+  /** Its files can be edited here. */
+  readonly canMake = input(false);
+  readonly make = output();
   protected readonly words = WORDS;
 }

@@ -185,7 +185,7 @@ function listing(discoverable: boolean) {
 it('keeps a project mounted only for the same workspace and title', () => {
   TestBed.configureTestingModule({ providers: [provideRouter([])] });
   const reuse = TestBed.inject(KeptPages);
-  const routeConfig = { path: 'works/:workId/edit', data: { project: true } };
+  const routeConfig = { path: 'works/:workId', data: { project: true } };
   const page = (workId: string, slug = 'personal') =>
     ({
       routeConfig,

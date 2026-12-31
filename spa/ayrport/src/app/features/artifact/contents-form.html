@@ -1,0 +1,540 @@
+@if (list(); as said) {
+  <div class="grid gap-6">
+    <section
+      id="listing"
+      tabindex="-1"
+      class="card grid scroll-mt-24 gap-5"
+      aria-label="What people read"
+    >
+      <div>
+        <h2 class="section-title">What people read</h2>
+        <p class="mt-1 text-sm text-fg-2">
+          All of this is in the file. People see it on every page that shows the work.
+        </p>
+      </div>
+      <div class="grid gap-5 lg:grid-cols-2">
+        <div class="grid content-start gap-5">
+          <div>
+            <label class="block text-sm font-medium text-fg" [for]="id + 'title'">Title</label>
+            <input
+              #title
+              class="input mt-2"
+              maxlength="120"
+              [id]="id + 'title'"
+              [disabled]="locked()"
+              [value]="textIn(said, 'title')"
+              (input)="write({ title: title.value })"
+            />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-fg" [for]="id + 'about'"
+              >What it is about</label
+            >
+            <textarea
+              #about
+              class="textarea mt-2"
+              rows="5"
+              maxlength="5000"
+              [id]="id + 'about'"
+              [disabled]="locked()"
+              [value]="textIn(said, 'description')"
+              (input)="write({ description: about.value })"
+            ></textarea>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-fg" [for]="id + 'language'"
+              >Language</label
+            >
+            <select
+              #language
+              class="select mt-2"
+              [id]="id + 'language'"
+              [disabled]="locked()"
+              (change)="write({ language: language.value })"
+            >
+              @for (one of languages(textIn(said, 'language')); track one.code) {
+                <option [value]="one.code" [selected]="one.code === textIn(said, 'language')">
+                  {{ one.name }}
+                </option>
+              }
+              @if (textIn(said, 'language') !== 'zxx') {
+                <option value="zxx">It has no words</option>
+              }
+            </select>
+          </div>
+        </div>
+        <div class="grid content-start gap-3">
+          <label class="block text-sm font-medium text-fg" [for]="id + 'cover'">Cover</label>
+          @if (coverHash(); as hash) {
+            <app-kept-media
+              [path]="textIn(cover(), 'file')"
+              [hash]="hash"
+              [read]="session().read"
+              [alt]="textIn(cover(), 'alt')"
+            />
+          }
+          <select
+            #picture
+            class="select"
+            [id]="id + 'cover'"
+            [disabled]="locked()"
+            (change)="chooseCover(picture.value)"
+          >
+            <option value="">Choose a picture of the work</option>
+            @for (path of pictures(); track path) {
+              <option [value]="path" [selected]="path === textIn(cover(), 'file')">
+                {{ path }}
+              </option>
+            }
+          </select>
+          <div class="flex flex-wrap gap-2">
+            <input
+              #upload
+              hidden
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              (change)="addCover(upload)"
+            />
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              [disabled]="locked()"
+              (click)="upload.click()"
+            >
+              Add a picture
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              [disabled]="locked() || !textIn(said, 'title')"
+              (click)="drawCover()"
+            >
+              Write the title on a color
+            </button>
+          </div>
+          @if (coverProblem(); as problem) {
+            <p class="text-sm text-danger-fg" role="alert">{{ problem }}</p>
+          }
+          @if (textIn(cover(), 'file')) {
+            <div>
+              <label class="block text-sm font-medium text-fg" [for]="id + 'alt'"
+                >What is in the picture</label
+              >
+              <input
+                #alt
+                class="input mt-2"
+                maxlength="1000"
+                [id]="id + 'alt'"
+                [disabled]="locked()"
+                [value]="textIn(cover(), 'alt')"
+                (input)="within('cover', { alt: alt.value })"
+                [attr.aria-describedby]="id + 'alt-help'"
+              />
+              <p class="mt-1 text-xs text-fg-3" [id]="id + 'alt-help'">
+                For people who don’t see it.
+              </p>
+            </div>
+          }
+          <label class="flex items-center gap-3 text-sm font-medium text-fg">
+            <input
+              #color
+              type="color"
+              class="h-9 w-14"
+              [disabled]="locked()"
+              [value]="textIn(said, 'color') || '#3b4a8f'"
+              (change)="write({ color: color.value })"
+            />
+            A color that goes with it
+          </label>
+        </div>
+      </div>
+      <div>
+        <h3 class="text-sm font-medium text-fg">Title and text in other languages</h3>
+        @for (one of translations(); track one.language) {
+          <fieldset class="box mt-2 grid gap-2 p-4" [disabled]="locked()">
+            <legend class="sr-only">{{ named(one.language) }}</legend>
+            <div class="flex items-center justify-between gap-2">
+              <strong class="text-sm">{{ named(one.language) }}</strong>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                [attr.aria-label]="'Remove ' + named(one.language)"
+                (click)="translate(one.language, undefined)"
+              >
+                Remove
+              </button>
+            </div>
+            <input
+              #other
+              class="input"
+              maxlength="120"
+              placeholder="Title"
+              [attr.aria-label]="'Title, ' + named(one.language)"
+              [attr.lang]="one.language"
+              [value]="textIn(one.texts, 'title')"
+              (input)="translate(one.language, { title: other.value })"
+            />
+            <textarea
+              #words
+              class="textarea"
+              rows="3"
+              maxlength="5000"
+              placeholder="What it is about"
+              [attr.aria-label]="'What it is about, ' + named(one.language)"
+              [attr.lang]="one.language"
+              [value]="textIn(one.texts, 'description')"
+              (input)="translate(one.language, { description: words.value })"
+            ></textarea>
+          </fieldset>
+        }
+        <select
+          #more
+          class="select mt-2"
+          aria-label="Add a language"
+          [disabled]="locked()"
+          (change)="translate(more.value, {}); more.value = ''"
+        >
+          <option value="">Add a language</option>
+          @for (one of free(); track one.code) {
+            <option [value]="one.code">{{ one.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="grid gap-5 sm:grid-cols-2">
+        <div>
+          <label class="block text-sm font-medium text-fg" [for]="id + 'action'"
+            >What people do with it</label
+          >
+          <select
+            #action
+            class="select mt-2"
+            [id]="id + 'action'"
+            [disabled]="locked()"
+            (change)="write({ action: action.value })"
+          >
+            <option value="">Not stated</option>
+            @for (word of actions; track word) {
+              <option [value]="word" [selected]="word === textIn(said, 'action')">
+                {{ wordFor(word) }}
+              </option>
+            }
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-fg" [for]="id + 'page'"
+            >A page about it</label
+          >
+          <input
+            #site
+            class="input mt-2"
+            type="url"
+            maxlength="2000"
+            placeholder="https://"
+            [id]="id + 'page'"
+            [disabled]="locked()"
+            [value]="textIn(said, 'homepage')"
+            (input)="write({ homepage: site.value })"
+          />
+        </div>
+      </div>
+      <app-word-choice
+        label="What it is"
+        [words]="categories"
+        [value]="textsIn(said, 'categories')"
+        [disabled]="locked()"
+        (changed)="write({ categories: $event })"
+      />
+      <app-lines
+        label="Words to find it by"
+        help="One on each line, at most 20."
+        [value]="textsIn(said, 'tags')"
+        [disabled]="locked()"
+        (changed)="write({ tags: $event })"
+      />
+    </section>
+
+    <section
+      id="credits"
+      tabindex="-1"
+      class="card grid scroll-mt-24 gap-5"
+      aria-label="Who made it"
+    >
+      <h2 class="section-title">Who made it</h2>
+      <app-people-field
+        label="Made by"
+        [value]="said"
+        [disabled]="locked()"
+        (changed)="write({ creators: $event })"
+      />
+      <div>
+        <label class="block text-sm font-medium text-fg" [for]="id + 'copyright'">Copyright</label>
+        <input
+          #copyright
+          class="input mt-2"
+          maxlength="500"
+          [placeholder]="'© ' + year + ' your name'"
+          [id]="id + 'copyright'"
+          [disabled]="locked()"
+          [value]="textIn(said, 'copyright')"
+          (input)="write({ copyright: copyright.value })"
+        />
+      </div>
+      <app-license-field
+        [value]="said"
+        [texts]="texts()"
+        [disabled]="locked()"
+        (changed)="write({ license: $event })"
+      />
+      <div>
+        <h3 class="text-sm font-medium text-fg">Works that it was made from</h3>
+        @for (one of listsIn(said, 'basedOn'); track $index) {
+          @let place = $index;
+          <div class="box mt-2 grid gap-3 p-4">
+            <div class="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+              <input
+                #from
+                class="input"
+                maxlength="120"
+                placeholder="Title"
+                [attr.aria-label]="'Title of work ' + (place + 1)"
+                [disabled]="locked()"
+                [value]="textIn(one, 'title')"
+                (input)="source(place, { title: from.value })"
+              />
+              <input
+                #where
+                class="input"
+                type="url"
+                maxlength="2000"
+                placeholder="https://"
+                [attr.aria-label]="'Page of work ' + (place + 1)"
+                [disabled]="locked()"
+                [value]="textIn(one, 'homepage')"
+                (input)="source(place, { homepage: where.value })"
+              />
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm self-center"
+                [attr.aria-label]="'Remove work ' + (place + 1)"
+                [disabled]="locked()"
+                (click)="source(place, null)"
+              >
+                Remove
+              </button>
+            </div>
+            <app-people-field
+              label="Made by"
+              [value]="one"
+              [disabled]="locked()"
+              (changed)="source(place, { creators: $event })"
+            />
+            <app-license-field
+              label="Its license"
+              none="Not stated"
+              [value]="one"
+              [texts]="texts()"
+              [disabled]="locked()"
+              (changed)="source(place, { license: $event })"
+            />
+          </div>
+        }
+        <button
+          type="button"
+          class="btn btn-secondary btn-sm mt-2"
+          [disabled]="locked()"
+          (click)="source(listsIn(said, 'basedOn').length, {})"
+        >
+          Add a work
+        </button>
+      </div>
+    </section>
+
+    <section
+      id="before"
+      tabindex="-1"
+      class="card grid scroll-mt-24 gap-5"
+      aria-label="What people know before it starts"
+    >
+      <h2 class="section-title">Before it starts</h2>
+      <fieldset [disabled]="locked()" data-testid="audience">
+        <legend class="text-sm font-medium text-fg">Whom it is for</legend>
+        <p class="mt-1 text-xs text-fg-3">It can be public once you have said this.</p>
+        <div class="mt-2 grid gap-2">
+          @for (
+            choice of [
+              { word: 'everyone', label: 'Everyone' },
+              { word: 'mature', label: 'Adults: it has mature themes' },
+              { word: 'unknown', label: 'Not stated yet' },
+            ];
+            track choice.word
+          ) {
+            <label class="flex items-start gap-2 text-sm text-fg-2">
+              <input
+                type="radio"
+                class="mt-0.5"
+                [name]="id + 'audience'"
+                [checked]="
+                  (textIn(listIn(said, 'content'), 'audience') || 'unknown') === choice.word
+                "
+                (change)="setAudience(choice.word)"
+              />
+              {{ choice.label }}
+            </label>
+          }
+        </div>
+      </fieldset>
+      <app-lines
+        label="What somebody may want to know before"
+        [help]="
+          textIn(listIn(said, 'content'), 'audience') === 'mature'
+            ? 'Say what the mature themes are, one on each line.'
+            : 'One on each line, such as “Describes animals going hungry”.'
+        "
+        [value]="textsIn(listIn(said, 'content'), 'notes')"
+        [disabled]="locked()"
+        (changed)="within('content', { notes: $event })"
+      />
+      <app-word-choice
+        label="What it can be used with"
+        help="Each of them alone is enough."
+        [words]="inputs"
+        [value]="textsIn(listIn(said, 'display'), 'inputs')"
+        [disabled]="locked()"
+        (changed)="setInputs($event)"
+      />
+      @for (part of access; track part.name) {
+        <app-word-choice
+          [label]="part.label"
+          [help]="part.help"
+          [words]="part.words"
+          [value]="textsIn(listIn(said, 'accessibility'), part.name)"
+          [disabled]="locked()"
+          (changed)="say(part.name, $event)"
+        />
+      }
+      <div>
+        <label class="block text-sm font-medium text-fg" [for]="id + 'summary'"
+          >The same in your words, and what is missing</label
+        >
+        <textarea
+          #summary
+          class="textarea mt-2"
+          rows="2"
+          maxlength="2000"
+          [id]="id + 'summary'"
+          [disabled]="locked()"
+          [value]="textIn(listIn(said, 'accessibility'), 'summary')"
+          (input)="within('accessibility', { summary: summary.value })"
+        ></textarea>
+      </div>
+      <div class="grid gap-5 sm:grid-cols-2">
+        <div>
+          <label class="block text-sm font-medium text-fg" [for]="id + 'shape'">Its shape</label>
+          <select
+            #shape
+            class="select mt-2"
+            [id]="id + 'shape'"
+            [disabled]="locked()"
+            (change)="within('display', { layout: shape.value })"
+          >
+            @for (
+              choice of [
+                { word: '', label: 'Not stated' },
+                { word: 'any', label: 'Any screen' },
+                { word: 'wide', label: 'Wide' },
+                { word: 'tall', label: 'Tall' },
+              ];
+              track choice.word
+            ) {
+              <option
+                [value]="choice.word"
+                [selected]="choice.word === textIn(listIn(said, 'display'), 'layout')"
+              >
+                {{ choice.label }}
+              </option>
+            }
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-fg" [for]="id + 'sound'">Its sound</label>
+          <select
+            #sound
+            class="select mt-2"
+            [id]="id + 'sound'"
+            [disabled]="locked()"
+            (change)="within('display', { sound: sound.value })"
+          >
+            @for (
+              choice of [
+                { word: '', label: 'Not stated' },
+                { word: 'none', label: 'It has none' },
+                { word: 'optional', label: 'It works without' },
+                { word: 'needed', label: 'It needs sound' },
+              ];
+              track choice.word
+            ) {
+              <option
+                [value]="choice.word"
+                [selected]="choice.word === textIn(listIn(said, 'display'), 'sound')"
+              >
+                {{ choice.label }}
+              </option>
+            }
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-fg" [for]="id + 'how'"
+          >How to play or use it</label
+        >
+        <textarea
+          #how
+          class="textarea mt-2"
+          rows="3"
+          maxlength="2000"
+          [id]="id + 'how'"
+          [disabled]="locked()"
+          [value]="textIn(listIn(said, 'display'), 'howTo')"
+          (input)="within('display', { howTo: how.value })"
+        ></textarea>
+      </div>
+      <details>
+        <summary class="cursor-pointer text-sm font-medium text-fg">
+          What it uses of a player
+        </summary>
+        <p class="mt-2 text-xs text-fg-3">
+          A player gives a work only what it says here. What it needs has to be there for it to
+          start.
+        </p>
+        <div class="mt-3 grid gap-3 sm:grid-cols-2">
+          @for (word of uses; track word) {
+            <label class="grid gap-1 text-sm text-fg-2">
+              {{ wordFor(word) }}
+              <select #use class="select" [disabled]="locked()" (change)="setUse(word, use.value)">
+                @for (
+                  choice of [
+                    { word: '', label: 'No' },
+                    { word: 'uses', label: 'When it is there' },
+                    { word: 'requires', label: 'It needs it' },
+                  ];
+                  track choice.word
+                ) {
+                  <option [value]="choice.word" [selected]="choice.word === stateOf(word)">
+                    {{ choice.label }}
+                  </option>
+                }
+              </select>
+            </label>
+          }
+        </div>
+      </details>
+    </section>
+  </div>
+} @else {
+  <section class="card">
+    <h2 class="section-title">What the work says about itself</h2>
+    <p class="mt-2 text-fg-2">
+      Its <code>ayr.json</code> can’t be read, so there are no forms for it. Repair it under Make.
+    </p>
+  </section>
+}

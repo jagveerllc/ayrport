@@ -115,9 +115,8 @@ pin before relying on it. Roll out the provider and the matching Administration 
 together, even if new offers are off. A mismatched pin blocks delegated reads.
 Existing title moderation and appeal actions are unchanged.
 
-Only a general-audience, free public release with eligible, fully public static text
-source can be offered. The API verifies the complete release inventory and source binding.
-Private assets and generated builds are excluded. Acceptance binds the exact release,
+Only a general-audience, free public version can be offered whose files are all text, but for its cover, and that
+keeps no source of its own. The API checks every file of it. Acceptance binds the exact release,
 components and credit. The terms allow an editable copy and free publication on this
 installation. They prohibit sale, tips, onward grants, redistribution off site and
 transfer to AI tools. Withdrawal stops new copies. Existing restrictions remain.

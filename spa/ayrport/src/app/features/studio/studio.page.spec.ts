@@ -7,6 +7,7 @@ import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing'
 import { ToastService, UnsavedChanges } from '@jagveerllc/platform/ui';
 import { provideTestWorkspaces, testWorkspace } from '@/core/workspaces/workspace.testing';
 import type { Workspace } from '@/api/types';
+import { OpenedWork } from '../artifact/project-session';
 import { StudioPage } from './studio.page';
 
 const unsaved = () => TestBed.inject(UnsavedChanges).any();
@@ -79,7 +80,7 @@ describe('StudioPage', () => {
     expect(element.querySelector<HTMLInputElement>('#work-title')!.maxLength).toBe(120);
     expect(element.textContent).toContain('Arcade');
     expect(element.textContent).toContain('Hidden');
-    expect(element.querySelector('a[href="/w/arcade/works/g-1"]')?.textContent).toContain('Manage');
+    expect(element.querySelector('a[href="/w/arcade/works/g-1"]')?.textContent).toContain('Open');
     expect(element.textContent).toContain('1 of 5 used');
     expect(element.querySelector('[data-testid="cannot-publish"]')).toBeNull();
   });
@@ -158,32 +159,25 @@ describe('StudioPage', () => {
     http.expectOne('/api/workspaces/ws_1/usage').flush(usage);
     await settle();
 
-    const fields = [
-      ...element.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-        '#new-work input, #new-work textarea'
-      ),
-    ];
-    const values = ['Test flight'];
-    expect(fields).toHaveLength(values.length);
-    fields.forEach((field, index) => {
-      field.value = values[index];
-      field.dispatchEvent(new Event('input'));
-    });
+    const title = element.querySelector<HTMLInputElement>('#work-title')!;
+    const templates = title.form!.querySelector('fieldset')!;
+    title.value = 'Test flight';
+    title.dispatchEvent(new Event('input'));
     await settle();
     const submit = element.querySelector<HTMLButtonElement>('#new-work button[type="submit"]')!;
     submit.click();
     await settle();
 
     const request = http.expectOne({ method: 'POST', url: '/api/workspaces/ws_1/works' });
-    expect(fields.every((field) => field.disabled)).toBe(true);
+    expect(title.disabled && templates.disabled).toBe(true);
     expect(submit.disabled).toBe(true);
     request.flush(
       { code: 'works-limit', detail: 'Your plan has room for 2 titles.' },
       { status: 409, statusText: 'Conflict' }
     );
     await settle();
-    expect(fields.every((field) => !field.disabled)).toBe(true);
-    expect(fields.map((field) => field.value)).toEqual(values);
+    expect(title.disabled || templates.disabled).toBe(false);
+    expect(title.value).toBe('Test flight');
     expect(submit.disabled).toBe(false);
     expect(element.textContent).toContain('Your plan has room for 2 titles.');
   });
@@ -208,7 +202,9 @@ describe('StudioPage', () => {
     request.flush(work);
     await settle();
 
-    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'works', 'g-1', 'edit']);
+    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'works', 'g-1'], {
+      info: expect.any(OpenedWork),
+    });
     expect(unsaved()).toBe(false);
   });
 

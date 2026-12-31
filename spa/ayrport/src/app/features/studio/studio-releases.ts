@@ -1,5 +1,14 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, OnDestroy, OnInit, computed, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  OnDestroy,
+  OnInit,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { errorMessage, inlineErrors, problemCode } from '@jagveerllc/platform/http';
 import { ConfirmDialogComponent, LoadErrorComponent, ToastService } from '@jagveerllc/platform/ui';
@@ -109,6 +118,15 @@ import { RegionDatePipe, formatBytes } from '@jagveerllc/platform/i18n';
                     >Private preview</a
                   >
                 }
+                @if (canOpen()) {
+                  <button
+                    type="button"
+                    class="text-xs font-medium text-accent-fg"
+                    (click)="replacesDraft() ? confirmOpen.set(release) : opened.emit(release)"
+                  >
+                    Open in Make
+                  </button>
+                }
                 @if (work().activeReleaseId !== release.id) {
                   <button
                     type="button"
@@ -162,6 +180,19 @@ import { RegionDatePipe, formatBytes } from '@jagveerllc/platform/i18n';
       }
     </div>
 
+    @if (confirmOpen(); as release) {
+      <app-confirm-dialog
+        title="Replace the draft?"
+        [message]="
+          'The files of version ' +
+          release.version +
+          ' take the place of those in the draft. Save the draft as a version first if you want to keep it.'
+        "
+        confirmLabel="Replace the draft"
+        (confirmed)="confirmOpen.set(null); opened.emit(release)"
+        (cancelled)="confirmOpen.set(null)"
+      />
+    }
     @if (confirmDelete(); as release) {
       <app-confirm-dialog
         title="Delete this version?"
@@ -189,6 +220,12 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   readonly canPreview = input.required<boolean>();
   /** The release the page's address names, selected once the list is read. */
   readonly linkedRelease = input<string | null>(null);
+  /** Its files can be edited here. */
+  readonly canOpen = input(false);
+  /** There is a draft, which an opened version takes the place of. */
+  readonly replacesDraft = input(false);
+  readonly opened = output<WorkRelease>();
+  protected readonly confirmOpen = signal<WorkRelease | null>(null);
   readonly refreshWork = input.required<() => Promise<StudioWork | null>>();
 
   private readonly http = inject(HttpClient);
@@ -222,7 +259,7 @@ export class StudioReleasesComponent implements OnInit, OnDestroy {
   readonly selectedId = signal<string | null>(null);
   protected readonly missing = signal(false);
   readonly busy = signal(false);
-  /** The publication card stays visible even when the Versions tab is closed. */
+  /** The publication card shows it. */
   readonly publicationError = signal('');
   protected readonly actionError = signal('');
   protected readonly confirmDelete = signal<WorkRelease | null>(null);

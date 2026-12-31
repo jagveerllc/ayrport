@@ -9,7 +9,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 const [, , source, own] = process.argv;
 const folder = own ?? 'src/locale';
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
-const shared = own ? {} : read('node_modules/@jagveerllc/platform/i18n/locale/messages.json').translations;
+const shared = own
+  ? {}
+  : read('node_modules/@jagveerllc/platform/i18n/locale/messages.json').translations;
 const extracted = read(source).translations;
 const problems = [];
 
@@ -33,7 +35,10 @@ for (const file of catalogs) {
   const locale = compare(file, (text, source, id) => {
     if (id in shared) return text && 'comes with the shared packages: remove it';
     if (!text.trim()) return 'has no translation';
-    return placeholders(text) !== placeholders(source) && `needs the placeholders ${placeholders(source)}`;
+    return (
+      placeholders(text) !== placeholders(source) &&
+      `needs the placeholders ${placeholders(source)}`
+    );
   });
   if (`messages.${locale}.json` !== file) problems.push(`${file}: its locale is "${locale}"`);
 }

@@ -25,7 +25,7 @@ try a step with a few people first, use a separate installation unless the featu
 | Step | Check before you go on |
 | --- | --- |
 | Playback | A guest, a member and a buyer open what they may. A person whose access ended, and anyone who asks for a hidden title, gets 404 |
-| Private Studio | Two editors change one project without losing work. Restore, test and cancel work with a keyboard and on a phone. Nobody outside the workspace gets the source |
+| Private Studio | Two editors change one project without losing work. Writing, the preview and opening an old version work with a keyboard and on a phone. Nobody outside the workspace gets the source |
 | Free publication | A new version stays inactive until someone chooses it, and its previews come with it. Withdrawing the title, going back to the version before and a report all work |
 | Sales | The [checks before payments](paid-artifacts.md#verify-before-enabling-payments), with test payments |
 | Managed builds and generated media | The [isolation of the builders](../deploy/artifact-builds/README.md) holds on your own machines. Limits stop a request at the amount that you set, and the provider's receipts agree with the [ledger](media-reconciliation.md) |

@@ -295,18 +295,9 @@ export const routes: Routes = [
             path: 'works/:workId',
             title: $localize`Studio`,
             data: { project: true },
-            canDeactivate: [unsavedChangesGuard],
-            loadComponent: () =>
-              import('./features/studio/studio-work.page').then((m) => m.StudioWorkPage),
-          },
-          {
-            path: 'works/:workId/edit',
-            data: { project: true },
-            title: $localize`Studio`,
-            canMatch: [() => inject(Instance).artifactStudioEnabled],
             canDeactivate: [draftGuard],
             loadComponent: () =>
-              import('./features/artifact/workspace.page').then((m) => m.ArtifactWorkspacePage),
+              import('./features/studio/studio-work.page').then((m) => m.StudioWorkPage),
           },
           workspaceSettingsPages([
             {

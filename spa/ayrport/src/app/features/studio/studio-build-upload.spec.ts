@@ -6,7 +6,8 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideTestInstance } from '@/core/instance.testing';
 import { packageGuideUrl } from './package-guide';
-import { StudioBuildUploadComponent, type WorkUpload } from './studio-build-upload';
+import { StudioBuildUploadComponent } from './studio-build-upload';
+import type { WorkUpload } from './uploads';
 
 const url = '/api/workspaces/ws_1/uploads';
 const resumeKey = 'ayrport.pendingUpload.ws_1.g-1';

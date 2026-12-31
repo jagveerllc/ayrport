@@ -38,8 +38,6 @@ async function setup(enabled = true, initial: 'ok' | 'offline' | 'busy' = 'ok') 
   const fixture = TestBed.createComponent(ArtifactMediaJobs);
   const root = fixture.nativeElement as HTMLElement;
   const project = signal<ArtifactProject>({
-    kit: 'artifact-v1',
-    recipe: 'static-v1',
     files: [
       { path: 'index.html', text: '<h1>hi</h1>' },
       { path: 'notes.md', text: 'Hello\r\nWorld' },
@@ -50,7 +48,8 @@ async function setup(enabled = true, initial: 'ok' | 'offline' | 'busy' = 'ok') 
     project,
     draft: { state: signal('saved') },
     expired: signal(false),
-    update: vi.fn(),
+    edit: vi.fn(),
+    write: vi.fn(),
   };
   fixture.componentRef.setInput('session', session);
   fixture.componentRef.setInput('disabled', initial === 'busy');
@@ -158,15 +157,20 @@ describe('Generated assets', () => {
   it('requires explicit acceptance and verifies the result again before inserting', async () => {
     const { http, root, tick, button, review, session } = await setup();
     await review();
-    expect(session.update).not.toHaveBeenCalled();
+    expect(session.edit).not.toHaveBeenCalled();
     button('Add to shared draft').click();
     http.expectOne(endpoint + '/asset/accept').flush({ ...job, state: 'accepted' });
     await tick();
     http.expectOne(endpoint + '/asset/result').flush(image);
-    await vi.waitFor(() => expect(session.update).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(session.edit).toHaveBeenCalledTimes(1));
     await tick();
     expect(root.textContent).toContain('Added ' + path + ' locally');
-    expect(session.update).toHaveBeenCalledWith({
+    // LIST-13: the file says that a model made it.
+    const [change] = session.write.mock.calls[0];
+    expect(change({})).toEqual({
+      files: [{ path, digitalSourceType: 'trainedAlgorithmicMedia' }],
+    });
+    expect(session.edit).toHaveBeenCalledWith({
       project: {
         ...session.project(),
         files: [...session.project().files, { path, sha256: digest }],
@@ -193,7 +197,7 @@ describe('Generated assets', () => {
     await tick();
     http.expectOne(endpoint + '/asset/result').flush(new Blob(['changed'], { type: 'image/png' }));
     await vi.waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test'));
-    expect(session.update).not.toHaveBeenCalled();
+    expect(session.edit).not.toHaveBeenCalled();
     http.verify();
   });
   it('cancels pending review and releases previews when leaving the editor', async () => {
@@ -204,7 +208,7 @@ describe('Generated assets', () => {
     fixture.destroy();
     expect(approval.cancelled).toBe(true);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test');
-    expect(session.update).not.toHaveBeenCalled();
+    expect(session.edit).not.toHaveBeenCalled();
     http.verify();
   });
 });

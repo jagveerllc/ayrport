@@ -92,14 +92,15 @@ chapters and previews. Ayrport stores the list with each version and has no othe
 
 | Request | |
 |---|---|
-| `POST /api/workspaces/{id}/uploads[?work={workId}]` | The file as the body, with `Content-Type: application/vnd.ayrport.ayr+zip`. 202 `{id, status, bytes}` |
+| `POST /api/workspaces/{id}/uploads[?work={workId}[&draft={revision}]]` | The file as the body, with `Content-Type: application/vnd.ayrport.ayr+zip`. 202 `{id, status, bytes}` |
 | `GET /api/workspaces/{id}/uploads/{uploadId}` | `{id, status, bytes, workId, releaseId, version, fingerprint, errorCode, errorPlace, errorRule, detail}`. `status` is `Pending`, `Processing`, `Ready` or `Failed` |
 | `POST /api/workspaces/{id}/upload-parts` | A part of up to 8 MiB as `application/octet-stream`: `{partId, bytes, sha256}` |
-| `POST /api/workspaces/{id}/upload-parts/complete[?work={workId}]` | `{partIds, sha256}` in the order of the file, with the SHA-256 of the whole. The same answer as an upload |
+| `POST /api/workspaces/{id}/upload-parts/complete[?work={workId}[&draft={revision}]]` | `{partIds, sha256}` in the order of the file, with the SHA-256 of the whole. The same answer as an upload |
 
 **Which title it is.** The `id` in the file says that. In one workspace, a file with an `id` that is there already is a new version of that title, and any
 other makes a new private title. With `work`, the file has to belong to that title. Exactly the same file again answers the version that is there, and
-another file with a version that is there is refused.
+another file with a version that is there is refused. With `draft`, the file was packed from the title's [draft](#drafts) of that revision: a 409 `draft-conflict` when there is
+another one meanwhile. The draft then starts from the new version.
 
 **Who checks it.** The API stores the file and never unpacks it. With `Processing:Mode=job` the worker creates one restricted processor Job for each file, with two
 signed URLs: one to read the file and one to write what it found. With `Processing:Mode=local` (Development only) it is a child process with an empty
@@ -225,8 +226,8 @@ access when offered and copied.
   `GET /api/remixes/{grantId}` reviews a specific offer. Both routes return public
   metadata, permitted components, terms and credit.
 - At `/api/workspaces/{workspaceId}/works/{workId}/remix`, GET as the owner to review
-  the exact subset and any active offer ID. POST `releaseId`, `digest`, `termsVersion`,
-  `terms`, `credit` and `rightsConfirmed: true`. Only a version that was made from a text project in Studio can be offered. On 409 `remix-changed`,
+  the names of the files that a copy gets (`files`) and any active offer ID. POST `releaseId`, `digest`, `termsVersion`,
+  `terms`, `credit` and `rightsConfirmed: true`. Only a version without a source part whose files are all text, but for the cover, can be offered. On 409 `remix-changed`,
   review the current version and terms and check for an existing grant before retrying. DELETE with `?grantId={grantId}` to withdraw.
 - `POST /api/workspaces/{workspaceId}/remixes` accepts `grantId`, `digest`, `termsVersion`,
   `accepted: true`, a UUID `requestId`, `title` and optional `slug`. The server derives the
@@ -234,10 +235,9 @@ access when offered and copied.
   in `basedOn` and has none of its rights. No submitted project or payment
   setting is accepted. The workspace quota lock and existing creation receipt protect
   retries. A committed copy returns the same title when retried by that editor.
-- The copy retains its private grant record and public `remixCredit`. Human editors may
-  restore versions through Studio. Automation cannot export a copy or read a prior version.
-  A copied title takes only versions of its own Studio project, and no uploaded file. Pricing, tips, support links, downloads, new grants
-  and model requests remain restricted even after withdrawal or disabling new grants.
+- The copy retains its private grant record and public `remixCredit`. Its people write in its draft and make versions of it in Studio. An upload to it
+  has to name that draft (`?draft=`). Nobody can download a version of it or open one again, neither in Studio nor through the API. Pricing, tips,
+  support links, downloads, new grants and model requests remain restricted even after withdrawal or disabling new grants.
 - Permanent retirement clears a title’s offers and its own acceptance. A different title’s
   acceptance keeps the IDs of the parties, release, terms, credit, digest, components and
   time until that title is retired. Administration exposes only the title relationship,
@@ -246,35 +246,35 @@ access when offered and copied.
 ## Drafts
 
 Each title has at most one editable project. The [multimedia API](artifact-api.md) describes
-capability discovery, optimistic saves, builds, private test leases, submission, activation and
-source recovery. The API calls every title a work, whatever it is. A public category is never a
+capability discovery, optimistic saves, builds, private test leases and activation. The API calls every title a work, whatever it is. A public category is never a
 permission or a separate data format.
 
-A project is `{"kit":"artifact-v1","recipe":"static-v1","files":[…]}`. Each file has its `path` and either `text` or the lowercase `sha256` of a
-stored file. Two paths can't differ only by their case. Store each new binary under `PUT .../draft/files/{sha256}` before saving a reference. A file can be at most 64 MiB.
-The project metadata and text together must fit 2 MiB. Keep each draft to at most 1,000 files.
+A project is `{"files":[…]}`: an `.ayr` file, unpacked. Each file has its `path` in that file and either `text` or the lowercase `sha256` of a
+stored file. `ayr.json` is the contents list, and `source/` has what the work was made from. Two paths can't differ only by their case. Names that the format forbids or that belong
+to keys and tools are refused. Store each new binary under `PUT .../draft/files/{sha256}` before saving a reference. A file can be at most 64 MiB.
+The project with its texts must fit 2 MiB. Keep each draft to at most 1,000 files.
 See [editing and recovery](artifacts.md#editing-and-recovering-a-project).
 
 A `draft-conflict` means the base changed. Fetch and compare before saving. Never replace
 a collaborator's draft by silently retrying. Keep unreleased source, pending files and
-one-use test URLs private. The recipe `static-v1` publishes all files of the project except `source/`.
+one-use test URLs private.
 
-`POST /api/workspaces/{id}/works/{workId}/versions` with `{revision, releaseRevision}` makes a version of the saved draft: the server packs the
-`.ayr` file, and it goes the way of [every upload](#ayr-files-and-their-check). `releaseRevision` is what the draft's answer said in
-`X-Ayrport-Release-Revision`, so that a change of its versions meanwhile is noticed (409 `draft-conflict`). What the format doesn't allow in the project is a 400 that names it.
+The server never packs a project. Studio does that with the format's packer (`@jagveerllc/ayrport-file`) in the browser and sends [the file](#ayr-files-and-their-check) with the `draft` that it
+packed. A script does the same with `ayrport pack`. To edit a version, open its file: `POST .../releases/{releaseId}/downloads` answers where it is.
 
 | Status | Code | Recovery |
 | --- | --- | --- |
 | 402 | `storage-quota-exceeded` | Reduce retained storage or review workspace limits |
 | 409 | `draft-files-missing` | Check every referenced blob before submitting the draft |
 | 429 | `build-busy` | Wait for builder capacity before trying again |
-| 422 | `build-failed` | Check recipe, dependencies and entry point or build locally |
+| 422 | `build-failed` | `detail` says what the builder found. Correct the source, or build it locally |
 
-### Recipes
+### Builds
 
-The three recipes are `static-v1`, `web-v1` and `godot-v1`. A project of the last two needs a fresh `dist/` after any change of its source. A version of it has
-those files, `ayr.json` and what that names, such as the cover. Use the [build gateway](../deploy/artifact-builds/README.md),
-or make the `.ayr` file on a computer and upload it.
+What makes the work of a source part is in `kind` of `source/source.json`: `godot`, or `ayrport.org:vite` for a web project in TypeScript. Any other kind, or none, means that the
+files are what plays. `POST .../builds/compile` sends `ayr.json`, the cover, other files that `ayr.json` names and `source/` to the [build gateway](../deploy/artifact-builds/README.md),
+and answers a ZIP with what goes beside them. Studio keeps in the member `ayrport.org:build` of `source/source.json` which files the last build made and what the
+source was then.
 
 ### The assistant in Studio
 

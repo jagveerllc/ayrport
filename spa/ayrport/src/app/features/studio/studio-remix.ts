@@ -10,7 +10,8 @@ import type { StudioWork } from './studio-work';
 
 interface OwnerPreview {
   offer: Offer | null;
-  sourcePreview?: string | null;
+  /** The names of the files that a copy gets. */
+  files?: string[] | null;
   /** May refer to a previous release, or one that is no longer eligible. */
   activeGrantId: string | null;
 }
@@ -54,14 +55,14 @@ interface OwnerPreview {
             <strong>{{ item.title }}</strong> · Current public release
           </p>
           <app-remix-offer [offer]="item" />
-          @if (data.sourcePreview; as source) {
+          @if (data.files; as files) {
             <details class="box px-4 text-sm">
-              <summary class="cursor-pointer py-3 font-medium">Review editable source</summary>
-              <pre
-                class="mb-4 max-h-72 overflow-y-auto whitespace-pre-wrap wrap-anywhere"
-                tabindex="0"
-                dir="auto"
-                >{{ source }}</pre>
+              <summary class="cursor-pointer py-3 font-medium">Files that a copy gets</summary>
+              <ul class="mb-4 grid gap-1 font-mono text-xs wrap-anywhere">
+                @for (file of files; track file) {
+                  <li>{{ file }}</li>
+                }
+              </ul>
             </details>
           }
           @if (!data.activeGrantId && !item.grantId && enabled) {

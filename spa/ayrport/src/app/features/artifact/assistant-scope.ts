@@ -1,11 +1,5 @@
 import type { DraftSnapshot } from '../studio/draft-autosave';
-import {
-  isProject,
-  sourceOnly,
-  validPath,
-  type ArtifactFile,
-  type ArtifactProject,
-} from './project';
+import { isProject, validPath, type ArtifactFile, type ArtifactProject } from './project';
 
 export interface Scope {
   path: string;
@@ -23,7 +17,6 @@ export function shareable(file: ArtifactFile): file is Source {
     'text' in file &&
     file.text.length > 0 &&
     validPath(file.path) &&
-    !/(^|\/)(dist|node_modules)(\/|$)/i.test(file.path) &&
     !/(?:^|[/_.-])(?:env|credentials?|creds|secrets?|private[-_]?key|service[-_]?account)(?:$|[/_.-])/i.test(
       file.path
     )
@@ -97,7 +90,7 @@ export function review(
     proposal.edits.length > scopes.length
   )
     throw new Error('Invalid proposal');
-  const source = sourceOnly(project);
+  const source = project;
   const byPath = new Map(scopes.map((s) => [s.path, s]));
   const replacements = new Map<string, string>();
   let remaining = 16000;

@@ -30,7 +30,7 @@ test.beforeAll(async () => {
 test('the publisher creates a game, uploads the sample until it is Ready and previews it privately', async ({ browser }) => {
   const { context, page } = await signIn(browser, 'publisher', { path: '/studio', fresh: true });
   await expect(page).toHaveURL(new RegExp(`/w/${workspaceSlug}$`));
-  await page.getByRole('button', { name: 'Upload a file' }).click();
+  await page.getByRole('button', { name: 'Upload a finished file' }).click();
   await page.getByLabel('.ayr file').setInputFiles({ name: 'rocket-run.ayr', mimeType: '', buffer: await sampleFile({ title }) });
   await page.getByRole('button', { name: 'Upload', exact: true }).click();
   // The title opens once its file is checked, with its name from the file and what is left to do.
@@ -51,7 +51,7 @@ test('the publisher creates a game, uploads the sample until it is Ready and pre
   expect((await player.call('GET', `/workspaces/${workspaceId}/works/${workId}`)).status).toBe(404);
 
   // The page chooses the version as soon as it is ready, without a refresh.
-  await page.getByRole('tab', { name: 'Artifact', exact: true }).click();
+  await page.getByRole('tab', { name: 'Publish', exact: true }).click();
   await expect(page.getByText('· Goes live when you publish')).toBeVisible();
   await spend('launch', 2);
   await page.getByRole('link', { name: 'Open private preview' }).click();

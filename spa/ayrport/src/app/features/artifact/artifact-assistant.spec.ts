@@ -13,8 +13,6 @@ const path = 'main.js';
 const source = { path, text: 'secret context\r\nstart 🚀 here' };
 const scope = { path, start: 16, end: 24 };
 const project: ArtifactProject = {
-  kit: 'artifact-v1',
-  recipe: 'static-v1',
   files: [
     source,
     { path: 'index.html', text: '<main></main>' },
@@ -72,13 +70,7 @@ describe('Assistant scopes', () => {
           ...response,
         })
       ).toThrow();
-    for (const name of [
-      'credentials.js',
-      'dist/test.js',
-      '.env',
-      'dev.env.local',
-      'nested/secret.yaml',
-    ])
+    for (const name of ['credentials.js', '.env', 'dev.env.local', 'nested/secret.yaml'])
       expect(shareable({ path: name, text: 'abc' })).toBe(false);
     expect(shareable(project.files[2])).toBe(false);
   });
@@ -146,7 +138,7 @@ describe('Assistant requests', () => {
   it('stays optional when the server is disabled', async () => {
     const { root, button, http } = await setup(false);
     expect(root.textContent).toContain('The Assistant isn’t available');
-    expect(button('Files & code')).toBeDefined();
+    expect(button('Files')).toBeDefined();
     expect(root.querySelector('textarea')).toBeNull();
     http.verify();
   });

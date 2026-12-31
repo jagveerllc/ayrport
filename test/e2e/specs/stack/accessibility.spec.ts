@@ -8,7 +8,7 @@ import { expectAccessible } from '../../lib/axe.ts';
 import { APP } from '../../lib/env.ts';
 import { nextVersion, publishPublic, readyWork, textProject, unique } from '../../lib/works.ts';
 import { play } from '../../lib/player.ts';
-import { signIn } from '../../lib/session.ts';
+import { signIn, withAssistant } from '../../lib/session.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -128,17 +128,27 @@ test('the universal workspace and private assistant pass axe in both themes', as
   const { upload } = await editor.tool('ayrport_save_artifact', { titleId });
   const { context, page } = await signIn(browser, 'demo');
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  // As in an installation with an AI model.
-  await page.route('**/draft/assistant', (route) => route.fulfill({ json: { enabled: true, maximumFiles: 4, maximumCharacters: 16000 } }));
+  await withAssistant(page);
   await visitAll(page, [
     ['the files a chat needs', new URL(upload!.page).pathname + new URL(upload!.page).hash],
     ['a link for files that has ended', '/send'],
-    ['the multimedia editor', `/w/${personal.slug}/works/${titleId}/edit`],
+    ['the multimedia editor', `/w/${personal.slug}/works/${titleId}`],
   ]);
-  for (const name of ['Assistant', 'Preview', 'History', 'Files & code']) {
-    await page.getByRole('button', { name, exact: true }).click();
+  const shown = page.getByRole('group', { name: 'Show' });
+  await shown.getByRole('button', { name: 'Assistant' }).click();
+  await expectAccessible(page, 'the assistant of a draft');
+  await expectFitsBetweenWidths(page, 'the assistant of a draft');
+  for (const name of ['Check', 'Publish']) {
+    await page.getByRole('tab', { name, exact: true }).click();
     await expectAccessible(page, name);
     await expectFitsBetweenWidths(page, name);
+  }
+  // Where the files and the preview have no room side by side.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('tab', { name: 'Make', exact: true }).click();
+  for (const name of ['Files', 'Preview']) {
+    await shown.getByRole('button', { name }).click();
+    await expectAccessible(page, `${name} of a draft on a phone`);
   }
   await context.close();
 });

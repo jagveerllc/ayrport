@@ -131,7 +131,7 @@ describe('Explore starter gallery', () => {
     expect(post.request.body).toMatchObject({ grantId: 'a', digest: 'fresh', accepted: true });
     post.flush({ id: 'g-1', slug: 'lights' });
     await tick();
-    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'works', 'g-1', 'edit']);
+    expect(navigate).toHaveBeenCalledWith(['/w', 'arcade', 'works', 'g-1']);
   });
 
   it('links to Studio for original projects without offering legacy kits', async () => {

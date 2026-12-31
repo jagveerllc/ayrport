@@ -1,14 +1,19 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect } from 'vitest';
 import { ArtifactFiles } from './artifact-files';
+import { Packer } from './packer';
+import * as packing from './packing';
 import type { ArtifactProject } from './project';
 
 function editProject() {
+  let read: Promise<unknown> = Promise.resolve();
+  const packer = {
+    run: (_: 'readFiles', files: packing.NamedFile[]) => (read = packing.readFiles(files)),
+  };
+  TestBed.configureTestingModule({ providers: [{ provide: Packer, useValue: packer }] });
   const fixture = TestBed.createComponent(ArtifactFiles);
   const root = fixture.nativeElement as HTMLElement;
   const project: ArtifactProject = {
-    kit: 'artifact-v1',
-    recipe: 'static-v1',
     files: [
       { path: 'index.html', text: '<body>Page</body>' },
       { path: 'main.js', text: '// scene' },
@@ -17,6 +22,7 @@ function editProject() {
   const edits: ArtifactProject[] = [];
   fixture.componentRef.setInput('project', project);
   fixture.componentRef.setInput('read', async () => new Blob());
+  fixture.componentRef.setInput('assistant', true);
   fixture.componentInstance.changed.subscribe(({ project: next }) => {
     edits.push(next);
     fixture.componentRef.setInput('project', next);
@@ -35,7 +41,17 @@ function editProject() {
     root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     fixture.detectChanges();
   };
-  return { fixture, root, edits, click, submit };
+  const add = async (...files: File[]) => {
+    const picker = root.querySelector<HTMLInputElement>('input[type=file]')!;
+    Object.defineProperty(picker, 'files', { value: files, configurable: true });
+    picker.dispatchEvent(new Event('change'));
+    return async () => {
+      await read;
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    };
+  };
+  return { fixture, root, edits, click, submit, add };
 }
 describe('Artifact files', () => {
   it('keeps a file intact on a conflicting rename and removes it only after confirmation', () => {
@@ -58,20 +74,31 @@ describe('Artifact files', () => {
     expect(edits.at(-1)?.files.map((f) => f.path)).toEqual(['index.html', 'main.js']);
   });
   it('signals active imports and explains interruption before applying changes', async () => {
-    const { fixture, root, edits } = editProject();
+    const { fixture, root, edits, add } = editProject();
     const activity: boolean[] = [];
     fixture.componentInstance.importing.subscribe((value) => activity.push(value));
-    const picker = root.querySelector<HTMLInputElement>('input[type=file]')!;
-    Object.defineProperty(picker, 'files', { value: [new File(['line'], 'story.txt')] });
-    picker.dispatchEvent(new Event('change'));
+    const done = await add(new File(['line'], 'story.txt'));
     expect(activity).toEqual([true]);
     fixture.componentRef.setInput('disabled', true);
     fixture.detectChanges();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    fixture.detectChanges();
+    await done();
     expect(activity).toEqual([true, false]);
-    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Import cancelled');
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Add yours again');
     expect(edits).toHaveLength(0);
+  });
+  it('puts a file that somebody adds in the place of one with the same name', async () => {
+    const { root, edits, add } = editProject();
+    const done = await add(
+      new File(['new'], 'main.js'),
+      new File([new Uint8Array([137, 80, 0])], 'sea.png')
+    );
+    await done();
+    expect(edits.at(-1)?.files).toEqual([
+      { path: 'index.html', text: '<body>Page</body>' },
+      { path: 'main.js', text: 'new' },
+      { path: 'sea.png', sha256: expect.stringMatching(/^[0-9a-f]{64}$/) },
+    ]);
+    expect(root.querySelector('[role="status"]')?.textContent).toContain('One file was replaced');
   });
   it('offers the visible selection for review without sending the file contents', () => {
     const { fixture, root, click } = editProject();

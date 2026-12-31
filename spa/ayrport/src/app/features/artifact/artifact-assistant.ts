@@ -128,7 +128,7 @@ export class ArtifactAssistant {
       );
       this.settings.set(info);
     } catch {
-      this.problem.set('Unable to load Assistant settings. You can keep editing in Files & code.');
+      this.problem.set('Unable to load Assistant settings. You can go on writing without it.');
     } finally {
       this.loading.set(false);
     }

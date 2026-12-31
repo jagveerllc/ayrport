@@ -23,6 +23,12 @@ const preview = {
 const team = { id: 'team', name: 'Arcade', slug: 'arcade', role: 'Owner', kind: 'Team', canPublish: true };
 const project = '/api/workspaces/team/works/' + id(1);
 const site = config();
+/** A draft with a source of its own, and with things left to do. */
+const files = {
+  'ayr.json': JSON.stringify({ format: '0.9', id: 'org.example.waves', version: '1.0.0', title: 'Waves', language: 'en', creators: [{ name: 'Ada' }], entry: 'index.html' }),
+  'index.html': '<!doctype html><html lang="en"><title>Waves</title><h1>Waves</h1></html>',
+  'source/source.json': '{"kind":"example.org:notes"}', 'source/notes.md': 'Low tide.',
+};
 
 test('the shelves, a feed with previews and the workspace pass axe', async ({ page }) => {
   test.setTimeout(180_000);
@@ -54,7 +60,7 @@ test('the shelves, a feed with previews and the workspace pass axe', async ({ pa
     if (pathname === project + '/draft') return route.fulfill({
       json: {
         releaseId: null, revision: 'r1',
-        content: { kit: 'artifact-v1', recipe: 'static-v1', files: [{ path: 'index.html', text: '<h1>Waves</h1>' }] },
+        content: { files: Object.entries(files).map(([path, text]) => ({ path, text })) },
       },
       headers: { 'X-Ayrport-Release-Revision': '1' },
     });
@@ -77,13 +83,19 @@ test('the shelves, a feed with previews and the workspace pass axe', async ({ pa
   await expect(page.getByRole('dialog', { name: 'Comments on Verse' })).toBeVisible();
   await expectAccessible(page, 'the comments of a preview');
 
-  await page.goto(`/w/arcade/works/${id(1)}/edit`);
-  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await page.goto(`/w/arcade/works/${id(1)}`);
   await expect(page.locator('iframe[title="Private preview"]')).toBeVisible();
-  await expectAccessible(page, 'a private preview');
-  await page.getByRole('button', { name: 'Save version' }).click();
+  await expectAccessible(page, 'the files of a draft beside how it plays');
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
-  await expectAccessible(page, 'the question before a version is saved');
+  await expectAccessible(page, 'the question before a draft with its source is downloaded');
+  await page.keyboard.press('Escape');
+  await page.getByRole('tab', { name: 'Check' }).click();
+  await expect(page.getByTestId('draft-check')).toBeVisible();
+  await expectAccessible(page, 'what a draft still misses');
+  await page.getByRole('tab', { name: 'Publish' }).click();
+  await expect(page.getByLabel('What it is about')).toBeVisible();
+  await expectAccessible(page, 'the forms of a draft');
 });
 
 /** A title whose file says everything that the format has words for. */

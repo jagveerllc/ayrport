@@ -11,7 +11,7 @@ import {
 import { Host } from '@jagveerllc/ayrport-player/messages';
 import { APP_CONFIG } from '@/core/instance';
 import { admit, enter } from '@/core/work/launch';
-import type { DraftTest } from './candidate';
+import type { DraftTest } from './draft-preview';
 
 /**
  * A draft as it plays, in a frame on an origin of its own. No service answers it: it runs as in a player that keeps

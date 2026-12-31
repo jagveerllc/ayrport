@@ -47,7 +47,7 @@ Useful commands:
 | Web app lint / typecheck / tests / build | `cd spa/ayrport && npm run lint && npm run typecheck && npm test -- --watch=false && npm run build` |
 | Translations | `cd spa/ayrport && npm run i18n:extract`, then `npm run i18n:check` (see [Translations](#translations)) |
 | Builders and storage checks | `test/creation/check.sh` |
-| Creators' downloads | `cd spa/ayrport && npm run downloads` after a change of the example |
+| Studio's templates and the creators' downloads | `cd spa/ayrport && npm run downloads` after a change of the example or of the format's packages |
 | Add a migration | `backend/scripts/add-migration.sh <Name>` |
 | Check for missing migrations | `backend/scripts/check-migrations.sh` |
 | Chart checks | see below |

@@ -50,7 +50,7 @@ test('a version downloads as exactly the file that was uploaded, for its editors
 
   // In the studio, the browser saves it as a file.
   const { context, page } = await signIn(browser, 'publisher', { path: `/w/${team.slug}/works/${work.id}` });
-  await page.getByRole('tab', { name: 'Artifact', exact: true }).click();
+  await page.getByRole('tab', { name: 'Publish', exact: true }).click();
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('download-release').first().click()]);
   expect(file.suggestedFilename()).toBe(name);
   expect(readFileSync((await file.path())!).equals(sent)).toBe(true);
@@ -69,7 +69,7 @@ test('a release that stops being active shows when it will be removed', async ({
   expect(days).toBeLessThanOrEqual(30.01);
 
   const { context, page } = await signIn(browser, 'publisher', { path: `/w/${team.slug}/works/${work.id}` });
-  await page.getByRole('tab', { name: 'Artifact', exact: true }).click();
+  await page.getByRole('tab', { name: 'Publish', exact: true }).click();
   await expect(page.getByTestId('release-removal')).toHaveCount(1);
   await expect(page.getByTestId('release-removal')).toContainText(/or for good once you\s+choose it/);
   await expect(page.getByTestId('retention-notice')).toHaveCount(0);

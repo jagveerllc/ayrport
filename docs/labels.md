@@ -18,7 +18,7 @@ No labels are set at first. Titles then have none, and the catalog shows no filt
 - **On a card**, the values of that first type. **On a title's page**, all of its labels, each a link to the others like it.
 - **In search**, which finds a title by the names of its labels in every language you give them, and by their aliases.
 - **In more like this**, which shows titles that share a value of the first type.
-- **In the Studio**, under a title's details, and in what a connected assistant can read and set.
+- **In the Studio**, under **Publish**, and in what a connected assistant can read and set.
 
 Put the most useful type first: its order decides all of this. Values also keep your order.
 
@@ -74,7 +74,7 @@ A list filtered by a yes or no counts a title that says neither as no.
 
 ## Label a title
 
-In the Studio, choose the labels under a title's details and save them.
+In the Studio, open the title, choose its labels under **Publish** and save them.
 A change to a published title's labels is live at once.
 
 In the API, `labels` is an object with one value for each type, and `true` or `false` for a yes or no. `GET /api/config` lists

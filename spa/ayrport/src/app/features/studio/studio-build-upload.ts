@@ -1,8 +1,7 @@
-import { HttpClient, HttpErrorResponse, HttpEventType, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   DOCUMENT,
   Component,
-  DestroyRef,
   ElementRef,
   OnDestroy,
   OnInit,
@@ -13,32 +12,11 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { filter, firstValueFrom, tap } from 'rxjs';
-import { UPLOAD_HTTP, errorMessage, inlineErrors } from '@jagveerllc/platform/http';
+import { errorMessage } from '@jagveerllc/platform/http';
 import { formatBytes } from '@jagveerllc/platform/i18n';
 import { Instance } from '@/core/instance';
-import { MIB } from '@/shared/utils/format-size';
-import { poll } from '@/shared/utils/poll';
 import { packageGuideUrl } from './package-guide';
-
-export type UploadStatus = 'Pending' | 'Processing' | 'Ready' | 'Failed';
-
-export interface WorkUpload {
-  id: string;
-  status: UploadStatus;
-  bytes: number;
-  /** The title and the version that it became, or that were there already. */
-  workId: string | null;
-  releaseId: string | null;
-  version?: string | null;
-  errorCode: string | null;
-  /** Why it failed and what to change. */
-  detail: string | null;
-}
-
-const MEDIA_TYPE = 'application/vnd.ayrport.ayr+zip';
-const MAX_FILE = 256 * MIB;
+import { MAX_UPLOAD, WorkUploads, type WorkUpload } from './uploads';
 
 /**
  * Chooses an `.ayr` file, uploads it, follows its check, and shows why it was refused. It becomes a version of `workId`, or
@@ -142,10 +120,8 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
   /** The file is a version now. */
   readonly validated = output<WorkUpload>();
 
-  private readonly http = inject(HttpClient);
-  private readonly uploads = inject(UPLOAD_HTTP);
+  private readonly uploads = inject(WorkUploads);
   private readonly document = inject(DOCUMENT);
-  private readonly destroyRef = inject(DestroyRef);
   private readonly docs = inject(Instance).docs;
 
   hasEdits(): boolean {
@@ -169,9 +145,6 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
   });
   private destroyed = false;
 
-  private readonly url = computed(
-    () => `/api/workspaces/${encodeURIComponent(this.workspaceId())}/uploads`
-  );
   private readonly resumeKey = computed(
     () => `ayrport.pendingUpload.${this.workspaceId()}.${this.workId() ?? 'new'}`
   );
@@ -195,7 +168,7 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
 
   protected chooseFile(event: Event): void {
     const file = (event.target as HTMLInputElement).files?.[0] ?? null;
-    const fits = !!file?.size && file.size <= MAX_FILE && /\.ayr$/i.test(file.name);
+    const fits = !!file?.size && file.size <= MAX_UPLOAD && /\.ayr$/i.test(file.name);
     this.error.set(!file || fits ? '' : 'Choose an .ayr file of up to 256 MiB.');
     this.upload.set(null);
     this.selectedFile.set(fits ? file : null);
@@ -211,30 +184,12 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
     try {
       const file = this.selectedFile();
       if (!file || this.destroyed) return;
-      const response = await firstValueFrom(
-        this.uploads
-          .post<WorkUpload>(this.url(), file, {
-            ...inlineErrors(),
-            headers: { 'Content-Type': MEDIA_TYPE },
-            params: this.workId() ? { work: this.workId()! } : {},
-            observe: 'events',
-            reportProgress: true,
-          })
-          .pipe(
-            tap((event) => {
-              if (event.type === HttpEventType.UploadProgress && event.total)
-                this.uploadProgress.set(Math.round((100 * event.loaded) / event.total));
-            }),
-            filter(
-              (event): event is HttpResponse<WorkUpload> => event.type === HttpEventType.Response
-            ),
-            takeUntilDestroyed(this.destroyRef)
-          )
-      );
+      const upload = await this.uploads.send(this.workspaceId(), file, {
+        work: this.workId(),
+        progress: (percent) => this.uploadProgress.set(percent),
+        active: () => !this.destroyed,
+      });
       if (this.destroyed) return;
-      const upload = response.body;
-      if (!upload) throw new Error('Empty upload response');
-      this.uploadProgress.set(100);
       this.upload.set(upload);
       this.selectedFile.set(null);
       // A field that keeps the file says nothing when the next export, with the same name, is chosen.
@@ -263,20 +218,10 @@ export class StudioBuildUploadComponent implements OnInit, OnDestroy {
   private async follow(uploadId: string): Promise<void> {
     this.processing.set(true);
     try {
-      const checked = await poll(
-        () =>
-          firstValueFrom(
-            this.http.get<WorkUpload>(
-              `${this.url()}/${encodeURIComponent(uploadId)}`,
-              inlineErrors()
-            )
-          ),
-        (upload) => {
-          this.upload.set(upload);
-          return upload.status === 'Ready' || upload.status === 'Failed';
-        },
-        { deadlineMs: 10 * 60 * 1000, active: () => !this.destroyed }
-      );
+      const checked = await this.uploads.follow(this.workspaceId(), uploadId, {
+        active: () => !this.destroyed,
+        seen: (upload) => this.upload.set(upload),
+      });
       if (checked) {
         this.forgetPending();
         if (checked.status === 'Ready') this.validated.emit(checked);

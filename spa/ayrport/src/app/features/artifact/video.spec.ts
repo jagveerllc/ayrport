@@ -3,8 +3,6 @@ import { hasCue, videoSnippet } from './video';
 import type { ArtifactProject } from './project';
 
 const film: ArtifactProject = {
-  recipe: 'static-v1',
-  kit: 'artifact-v1',
   files: [
     { path: 'film.webm', sha256: 'a'.repeat(64) },
     { path: 'front cover.png', sha256: 'b'.repeat(64) },

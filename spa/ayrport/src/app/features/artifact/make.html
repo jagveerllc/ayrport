@@ -1,0 +1,235 @@
+@let state = session();
+@if (project(); as files) {
+  <div class="mb-4 flex flex-wrap items-center gap-2">
+    <div class="segmented" [class.lg:hidden]="!hasAi" role="group" aria-label="Show">
+      <button
+        type="button"
+        class="segment"
+        [class.segment-active]="view() === 'files' || (wide() && view() === 'preview')"
+        [attr.aria-pressed]="view() === 'files' || (wide() && view() === 'preview')"
+        (click)="view.set('files')"
+      >
+        Files
+      </button>
+      @if (hasAi) {
+        <button
+          type="button"
+          class="segment"
+          [class.segment-active]="view() === 'assistant'"
+          [attr.aria-pressed]="view() === 'assistant'"
+          (click)="ask()"
+        >
+          Assistant
+        </button>
+      }
+      <button
+        type="button"
+        class="segment lg:hidden"
+        [class.segment-active]="view() === 'preview'"
+        [attr.aria-pressed]="view() === 'preview'"
+        (click)="view.set('preview')"
+      >
+        Preview
+      </button>
+    </div>
+    <input #file hidden type="file" accept=".ayr" (change)="choose(file, false)" />
+    <input #folder hidden type="file" webkitdirectory (change)="choose(folder, true)" />
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm"
+      [disabled]="locked()"
+      (click)="file.click()"
+    >
+      Open a file
+    </button>
+    <button
+      type="button"
+      class="btn btn-secondary btn-sm"
+      [disabled]="locked()"
+      (click)="folder.click()"
+    >
+      Open a folder
+    </button>
+    @if (!work().remixCredit) {
+      <button
+        type="button"
+        class="btn btn-secondary btn-sm"
+        [disabled]="locked()"
+        (click)="download()"
+      >
+        Download
+      </button>
+    }
+  </div>
+  @if (state.build(); as project) {
+    <div class="box mb-4 flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+      <p class="min-w-0 flex-1 basis-60 text-fg-2" data-testid="build-state">
+        <strong class="text-fg">{{
+          project.kind === 'godot' ? 'Godot 4.7.2' : 'TypeScript'
+        }}</strong>
+        ·
+        @if (!canBuild) {
+          This Ayrport doesn’t build projects. Build it on your computer and open the .ayr file
+          here.
+        } @else if (unbuilt()) {
+          Build it to play it.
+        } @else if (state.outdated()) {
+          The source isn’t what plays yet. Build it again to see your changes.
+        } @else {
+          What plays is built from this source.
+        }
+      </p>
+      @if (canBuild) {
+        <button
+          type="button"
+          class="btn btn-sm"
+          [class]="state.outdated() ? 'btn-primary' : 'btn-secondary'"
+          [disabled]="locked()"
+          (click)="build()"
+        >
+          {{ state.activity() === 'Building' ? 'Building…' : 'Build' }}
+        </button>
+      }
+    </div>
+  }
+  <div class="grid items-start gap-6 lg:grid-cols-2">
+    <div class="min-w-0" [hidden]="!wide() && view() === 'preview'">
+      <app-artifact-files
+        [hidden]="left() !== 'files'"
+        [project]="files"
+        [read]="state.read"
+        [assistant]="hasAi"
+        [(selected)]="state.file"
+        [(importing)]="importing"
+        [disabled]="locked()"
+        (changed)="state.edit($event)"
+        (ask)="ask($event)"
+      />
+      @if (hasAi) {
+        <div [hidden]="left() !== 'assistant'">
+          <app-artifact-assistant
+            [session]="state"
+            [disabled]="state.locked() || !!pending() || importing()"
+            (back)="view.set('files')"
+            (applying)="applying.set($event)"
+          />
+          @if (hasMedia && left() === 'assistant') {
+            <ayrport-media-jobs [session]="state" [disabled]="locked() || importing()" />
+          }
+        </div>
+      } @else if (hasMedia) {
+        <ayrport-media-jobs [session]="state" [disabled]="locked() || importing()" />
+      }
+    </div>
+    <section
+      class="min-w-0"
+      [hidden]="!wide() && view() !== 'preview'"
+      aria-label="Preview"
+      data-testid="draft-preview"
+    >
+      <div class="mb-3 flex flex-wrap items-center gap-2">
+        <div class="segmented max-sm:hidden" role="group" aria-label="Width of the preview">
+          <button
+            type="button"
+            class="segment"
+            [class.segment-active]="!phone()"
+            [attr.aria-pressed]="!phone()"
+            (click)="phone.set(false)"
+          >
+            Wide
+          </button>
+          <button
+            type="button"
+            class="segment"
+            [class.segment-active]="phone()"
+            [attr.aria-pressed]="phone()"
+            (click)="phone.set(true)"
+          >
+            Phone
+          </button>
+        </div>
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          [disabled]="locked() || unbuilt() || preview().starting()"
+          (click)="restart()"
+        >
+          <app-icon name="again" [size]="16" />Restart
+        </button>
+      </div>
+      @if (preview().test(); as test) {
+        <app-draft-test-frame
+          class="mx-auto"
+          [style.max-width]="phone() ? '24.375rem' : null"
+          [test]="test"
+        />
+        <p class="mt-3 text-sm text-fg-3">
+          Only you see this. Nothing is saved in it. It stops at
+          {{ test.expiresAt | date: 'shortTime' }}: restart it then.
+        </p>
+      } @else {
+        <div class="box grid min-h-80 place-content-center gap-3 p-6 text-center text-fg-2">
+          @if (preview().problem(); as problem) {
+            <p class="wrap-anywhere" role="alert">{{ problem }}</p>
+            <button type="button" class="link mx-auto" (click)="show.emit('check')">
+              See what is missing
+            </button>
+          } @else if (unbuilt()) {
+            <p>It plays here once it is built.</p>
+          } @else {
+            <p role="status">{{ locked() ? 'It plays here in a moment.' : 'Starting…' }}</p>
+          }
+        </div>
+      }
+    </section>
+  </div>
+} @else if (state.activity()) {
+  <p role="status" class="text-fg-2">{{ state.activity() }}…</p>
+} @else if (state.problem()) {
+  <button type="button" class="btn btn-secondary" (click)="state.reopen()">Try again</button>
+} @else {
+  <section class="card max-w-2xl" data-testid="open-version">
+    @if (newest(); as version) {
+      <h2 class="section-title">Version {{ version.version }} is here</h2>
+      @if (work().remixCredit) {
+        <p class="mt-2 text-fg-2">Its draft is gone, and a remix can’t be opened again.</p>
+      } @else {
+        <p class="mt-2 text-fg-2">
+          Open its files to change them. What people have stays as it is until you publish another
+          version.
+        </p>
+        <button type="button" class="btn btn-primary mt-5" (click)="openVersion(version)">
+          Open version {{ version.version }}
+        </button>
+      }
+    } @else {
+      <p role="status" class="text-fg-2">Loading versions…</p>
+    }
+  </section>
+}
+@if (pending()) {
+  <app-confirm-dialog
+    title="Replace the draft?"
+    message="What you open takes the place of the files and texts in the draft. Download it first if you want to keep it. Your versions stay."
+    confirmLabel="Replace the draft"
+    [busy]="!!state.activity()"
+    (confirmed)="replace()"
+    (cancelled)="pending.set(null)"
+  />
+}
+@if (exporting()) {
+  <app-dialog heading="Download the .ayr file" (closed)="exporting.set(false)">
+    <div class="dialog-body">
+      <p>
+        With its source, you can open and change the work again. Everybody you give that file to can
+        read the source too.
+      </p>
+    </div>
+    <footer class="flex flex-wrap justify-end gap-2 border-t border-line p-3">
+      <button type="button" class="btn btn-secondary" (click)="export(true)">
+        Without the source
+      </button>
+      <button type="button" class="btn btn-primary" (click)="export(false)">With the source</button>
+    </footer>
+  </app-dialog>
+}

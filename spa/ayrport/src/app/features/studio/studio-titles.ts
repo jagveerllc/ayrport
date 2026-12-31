@@ -19,7 +19,6 @@ import { errorMessage, inlineErrors } from '@jagveerllc/platform/http';
 import { formatNumber } from '@jagveerllc/platform/i18n';
 import { Announcer, LoadErrorComponent } from '@jagveerllc/platform/ui';
 import type { Workspace } from '@/api/types';
-import { Instance } from '@/core/instance';
 import { Icon } from '@/shared/components/icon';
 import { typedSearch, typingPause } from '@/shared/utils/typed-search';
 import { type Audience, type StudioTitle, studioPath, studioStatus } from './studio-work';
@@ -148,16 +147,8 @@ const same = (...values: string[]) => values.map((value) => ({ value, label: val
               [routerLink]="path(workspace().slug, title)"
               (click)="leave(title.id)"
             >
-              Manage<span class="sr-only"> {{ title.title }}</span>
+              Open<span class="sr-only"> {{ title.title }}</span>
             </a>
-            @if (instance.artifactStudioEnabled && !title.isHidden) {
-              <a
-                class="btn btn-primary mt-4 ml-2 min-h-11"
-                [routerLink]="[...path(workspace().slug, title), 'edit']"
-                (click)="leave(title.id)"
-                >Edit<span class="sr-only"> {{ title.title }}</span></a
-              >
-            }
           </article>
         }
       </div>
@@ -197,7 +188,6 @@ export class StudioTitles {
 
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  protected readonly instance = inject(Instance);
   private readonly location = inject(Location);
   private readonly injector = inject(Injector);
   private readonly announcer = inject(Announcer);

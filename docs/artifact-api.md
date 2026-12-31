@@ -1,13 +1,13 @@
 ---
 title: API for projects and versions
-description: "Work on a title's project, test a draft, make a version from it or upload one, and choose which version people get."
+description: "Work on a title's project, test a draft, upload a version, and choose which version people get."
 ---
 
 This is for programs that do what Studio does. `GET /api/artifacts/v1` tells a program what this Ayrport can do, without signing in: `file` is the media type that an
 upload has, `studio` says whether projects can be edited here, `managedBuilds` whether Web and Godot projects can be compiled, and `operations` has the addresses below
 with places for the workspace and the title. It is about the installation. Each request still checks the person, the workspace, the title and the limits.
 
-A version is always one [`.ayr` file](artifacts.md). There are two ways to get one: send a file that was made elsewhere, or let Ayrport pack a project.
+A version is always one [`.ayr` file](artifacts.md) that somebody sent. A project is such a file, unpacked: who edits it packs it and sends the file, as Studio does in the browser.
 
 ## Send a file
 
@@ -15,7 +15,7 @@ A script with an [API key](contracts.md#api-keys) can do all of this. The format
 
 | Step | Request | |
 | --- | --- | --- |
-| Upload | `POST upload` | The file as the body. The `id` in it says which title it belongs to |
+| Upload | `POST upload` | The file as the body. The `id` in it says which title it belongs to. With `?work=` it has to be that title |
 | Upload in parts | `POST parts`, then `POST complete` | Where a proxy limits the size of a request ([how](publishing.md#upload-a-file-in-parts)) |
 | Wait | `GET upload/{id}` | Until `status` is `Ready` or `Failed`. [Reasons](contracts.md#upload-failure-reasons) |
 | Look at it | `GET review` | The title's versions, the newest first |
@@ -32,10 +32,10 @@ These are for a person who signed in. A key or a connected assistant gets 404. A
 | Read | `GET draft` | The saved draft. The header `X-Ayrport-Release-Revision` counts the title's versions. 204 when there is no draft |
 | Add a file | `PUT draft/files/{sha256}` | A picture, a sound or another binary file, before a draft names it |
 | Save | `PUT draft` | `{content, revision, releaseId, files}`, with the `revision` that you read, and the header `If-Ayrport-Release-Revision` |
-| Compile | `POST compile` | `{revision, releaseRevision}`. For a Web or Godot project where the installation has a [builder](../deploy/artifact-builds/README.md). Answers a ZIP with what goes into `dist/` |
+| Build | `POST compile` | `{revision, releaseRevision}`. For a Web or Godot project where the installation has a [builder](../deploy/artifact-builds/README.md). Answers a ZIP with the files that it made, for the draft |
 | Test | `POST test` | [Below](#private-tests) |
-| Make a version | `POST make` | `{revision, releaseRevision}`. Ayrport packs the `.ayr` file, and the answer is that of an upload |
-| Get it back | `GET source` | The project that a version was made from |
+| Make a version | `POST upload?work=…&draft={revision}` | The `.ayr` file that you packed from the draft. `ayrport pack` makes it, and so does the package `@jagveerllc/ayrport-file` |
+| Get a file back | `POST download` | The address of the version's `.ayr` file, with its source. Its files are the project |
 
 `content` is the project. [Drafts](contracts.md#drafts) has its form, the limits and the problems.
 
@@ -50,7 +50,7 @@ start](contracts.md#start-a-title), without a `releaseId`: lead the frame to `ad
 The draft follows the rules of a published title: the same network, the same headers, the same rights. It keeps nothing, so `canSave` is false, and there are no scores,
 achievements or rooms. Saving the draft, a new version and `DELETE test/{launchId}` end it at once.
 
-A project that isn't ready answers 400: it needs an `ayr.json` and at least one file besides, and a Web or Godot project has to be compiled first. What the format doesn't
+A project that isn't ready answers 400: it needs an `ayr.json` and the file that it starts with, and a Web or Godot project has to be built first. What the format doesn't
 allow in it is named in the answer.
 
 ## Check what is stored

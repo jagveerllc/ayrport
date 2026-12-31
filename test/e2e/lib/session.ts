@@ -81,3 +81,20 @@ export async function signIn(browser: Browser, username: string, options: { path
   await context.storageState({ path: statePath });
   return { context, page };
 }
+
+/** Shows the page as in an installation with an AI model. `answer` is what the model proposes. */
+export async function withAssistant(page: Page, answer?: (request: unknown) => object): Promise<void> {
+  await page.route('**/api/config', async (route) => {
+    const config = (await (await route.fetch()).json()) as { settings: object };
+    const models = [{ id: 'stand-in', name: 'Stand-in', usageMultiplier: 1, default: true }];
+    await route.fulfill({ json: { ...config, settings: { ...config.settings, ai: { models } } } });
+  });
+  await page.route('**/draft/assistant', (route) =>
+    route.fulfill({
+      json: route.request().method() === 'GET'
+        ? { enabled: true, maximumFiles: 4, maximumCharacters: 16000 } : (answer?.(route.request().postDataJSON()) ?? {}),
+    })
+  );
+  // The settings are read when the app starts.
+  await page.reload();
+}

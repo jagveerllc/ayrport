@@ -75,16 +75,16 @@ permission. Saving a finished version doesn't need it.
    `acknowledgeSavedAgainst` with the next save. A project of more than 100,000 characters or 500 files comes as a list of its files, to be read with `paths` and `offset`. It
    has no `revision`, because saving a part would delete the rest: the maker makes its changes in Studio.
 3. `ayrport_save_project` replaces the whole project, so send every file again, and the references to pictures and sound as they were. For the first draft send `releaseRevision`
-   alone. New pictures, the cover among them, are added in Studio. Leave the generated `dist/` out. After a `draft-conflict` read the draft again and compare. A save without an answer
+   alone. New pictures, the cover among them, are added in Studio. After a `draft-conflict` read the draft again and compare. A save without an answer
    may have worked.
-4. A Web or Godot project is compiled by the maker, in Studio. That changes the draft, so read it again before you go on.
+4. A project with its source in [`source/`](artifacts.md#building-web-and-godot-projects) is built by the maker, in Studio. That changes the draft, so read it again before you go on.
 5. `ayrport_prepare_preview` checks the draft and answers a link to Studio, where the maker starts the [private test](artifacts.md#testing-a-draft). The assistant can't start it or
    see it.
 
-The smallest `project`:
+The smallest `project` is a page. Ayrport writes a short [`ayr.json`](artifacts.md) for a new one that has none:
 
 ```json
-{"kit":"artifact-v1","recipe":"static-v1","files":[{"path":"index.html","text":"<!doctype html><title>Sea</title><p>Low tide</p>"}]}
+{"files":[{"path":"index.html","text":"<!doctype html><title>Sea</title><p>Low tide</p>"}]}
 ```
 
 ## Tool permissions

@@ -1,25 +1,25 @@
-import { unzipSync, zipSync } from 'fflate';
-import { sha256 } from '@/shared/utils/sha256';
+import { parseList } from './contents';
 import {
   type ArtifactProject,
-  exportSource,
-  importSource,
+  CONTENTS,
+  SOURCE_LIST,
+  buildInput,
+  buildOf,
+  changedFiles,
   isProject,
-  projectHashes,
+  pathIssue,
+  playedFiles,
   putFile,
   removeFile,
   renameFile,
+  textOf,
 } from './project';
 
-const project: ArtifactProject = {
-  kit: 'artifact-v1',
-  recipe: 'static-v1',
-  starter: 'blank@1',
-  files: [{ path: 'index.html', text: 'Hello 🌲' }],
-};
-const encode = (value: string) => new TextEncoder().encode(value);
-describe('Artifact sources', () => {
-  it('permits unfinished documents, preserves order and rejects colliding edits', () => {
+const project: ArtifactProject = { files: [{ path: 'index.html', text: 'Hello 🌲' }] };
+const json = (path: string, value: unknown) => ({ path, text: JSON.stringify(value, null, 2) });
+
+describe('The files of a draft', () => {
+  it('can be unfinished, keep their order and never collide', () => {
     const edited = putFile(project, { path: 'script.js', text: '' });
     const renamed = renameFile(edited, 'script.js', 'src/main.js');
     expect(renamed.files[1]).toEqual({ path: 'src/main.js', text: '' });
@@ -29,12 +29,15 @@ describe('Artifact sources', () => {
     });
     expect(() => renameFile(edited, 'script.js', 'Index.html')).toThrow();
     expect(() => putFile(renamed, { path: 'Src', text: '' })).toThrow();
-    expect(() => putFile(renamed, { path: 'Src/b.js', text: '' })).toThrow();
     expect(() => putFile(renamed, { path: 'Index.HTML/secret.txt', text: '' })).toThrow();
+    // The format lets the case of folders differ, as long as the whole names don't.
+    expect(putFile(renamed, { path: 'Src/b.js', text: '' }).files).toHaveLength(3);
+    expect(() => putFile(renamed, { path: 'Src/Main.js', text: '' })).toThrow();
     expect(removeFile(project, 'index.html').files).toEqual([]);
     expect(project.files.length).toBe(1);
   });
-  it('enforces private source limits and portable paths', () => {
+
+  it('have names that every computer and the format can have, and none that is for a secret', () => {
     for (const path of [
       '.env',
       'foo/../bar',
@@ -44,8 +47,6 @@ describe('Artifact sources', () => {
       'a/b.',
       '/x',
       'foo/ x',
-      '__pycache__/a',
-      'export_credentials.cfg',
       'credentials.json',
       'node_modules/x',
       'id_ed25519',
@@ -54,57 +55,81 @@ describe('Artifact sources', () => {
       'c#.html',
       'a\u200bb.js',
       'gnp.\u202ejs',
+      'mimetype',
+      'META-INF/x',
+      '__ayr/x',
     ]) {
+      expect(pathIssue(path), path).not.toBe('');
       expect(() => putFile(project, { path, text: 'a' }), path).toThrow();
     }
     for (const path of ['été.png', '月/満月 (1).ogg', 'sprite@2x.png', 'vendors~main.js']) {
       expect(putFile(project, { path, text: 'a' }).files[1].path).toBe(path);
     }
-    expect(isProject({ ...project, starter: 'blank' })).toBe(false);
-    expect(isProject({ ...project, recipe: 'run' })).toBe(false);
-    expect(isProject({ ...project, prompt: 'private' })).toBe(false);
-    expect(
-      isProject({ ...project, files: [{ path: 'a', text: 'a', sha256: 'f'.repeat(64) }] })
-    ).toBe(false);
-    expect(isProject({ ...project, files: [{ path: 'a', text: 'é'.repeat(1024 * 1024) }] })).toBe(
-      false
-    );
-    expect(isProject({ ...project, files: [{ path: 'a', text: '\uD800' }] })).toBe(false);
-    expect(isProject({ ...project, files: [{ path: 'a', text: '\0' }] })).toBe(false);
-    expect(isProject({ ...project, files: [{ path: 'a', sha256: 'f'.repeat(63) }] })).toBe(false);
   });
-  it('exports ordinary text and verified files, pins a snapshot, and verifies reimported bytes', async () => {
-    const asset = new Blob([new Uint8Array([0, 255, 7])]);
-    const hash = await sha256(asset);
-    const source = putFile(putFile(project, { path: 'clip.bin', sha256: hash }), {
-      path: 'assets/copy.bin',
-      sha256: hash,
-    });
-    const original = structuredClone(source);
-    const read = vi.fn(async () => asset);
-    const pending = exportSource(source, read);
-    source.files.length = 0;
-    const result = await pending;
-    expect(read).toHaveBeenCalledTimes(1);
-    const entries = unzipSync(new Uint8Array(await result.arrayBuffer()));
-    expect(new TextDecoder().decode(entries['source/index.html'])).toBe('Hello 🌲');
-    expect(new TextDecoder().decode(entries['README.md'])).toContain('static-v1');
-    const restored = await importSource(result);
-    expect(restored.project).toEqual(original);
-    expect(projectHashes(restored.project)).toEqual([hash]);
-    expect(await sha256(restored.attachments.get(hash)!)).toBe(hash);
-    await expect(exportSource(original, async () => new Blob(['wrong']))).rejects.toThrow();
 
-    const pack = (changes: Record<string, Uint8Array>, level: 0 | 1 = 0) =>
-      new Blob([zipSync({ ...entries, ...changes }, { level }) as BlobPart]);
-    for (const path of [
-      'source/clip.bin',
-      'source/index.html',
-      'source/other',
-      'source/../other',
-    ]) {
-      await expect(importSource(pack({ [path]: encode('changed') }))).rejects.toThrow();
-    }
-    await expect(importSource(pack({}, 1))).rejects.toThrow();
+  it('are what the server takes', () => {
+    expect(isProject({ ...project, recipe: 'run' })).toBe(false);
+    expect(isProject({ files: [{ path: 'a', text: 'a', sha256: 'f'.repeat(64) }] })).toBe(false);
+    expect(isProject({ files: [{ path: 'a', text: 'é'.repeat(1024 * 1024) }] })).toBe(false);
+    expect(isProject({ files: [{ path: 'a', text: '\uD800' }] })).toBe(false);
+    expect(isProject({ files: [{ path: 'a', text: '\0' }] })).toBe(false);
+    expect(isProject({ files: [{ path: 'a', sha256: 'f'.repeat(63) }] })).toBe(false);
+    expect(isProject({ files: [{ path: 'a', sha256: 'f'.repeat(64) }] })).toBe(true);
+  });
+
+  it('take what ayr.json says about them to a new name, and out when they are gone', () => {
+    const work: ArtifactProject = {
+      files: [
+        json(CONTENTS, {
+          title: 'Sea',
+          entry: 'index.html?scene=2',
+          cover: { file: 'cover.webp', alt: 'Waves' },
+          files: [{ path: 'cover.webp', license: { spdx: 'CC0-1.0' } }],
+          unknown: 'cover.webp',
+        }),
+        ...project.files,
+        { path: 'cover.webp', sha256: 'a'.repeat(64) },
+      ],
+    };
+    const list = (now: ArtifactProject) => parseList(textOf(now, CONTENTS)!)!;
+    const moved = renameFile(work, 'cover.webp', 'art/sea.webp');
+    expect(list(moved)).toMatchObject({
+      cover: { file: 'art/sea.webp', alt: 'Waves' },
+      files: [{ path: 'art/sea.webp', license: { spdx: 'CC0-1.0' } }],
+      unknown: 'cover.webp',
+    });
+    expect(list(renameFile(work, 'index.html', 'start.html'))['entry']).toBe('start.html?scene=2');
+    const without = list(removeFile(work, 'cover.webp'));
+    expect(without).not.toHaveProperty('cover');
+    expect(without['files']).toEqual([]);
+    // What can't be read stays as somebody wrote it.
+    const broken = { files: [{ path: CONTENTS, text: '{"cover.webp' }, ...work.files.slice(1)] };
+    expect(textOf(removeFile(broken, 'cover.webp'), CONTENTS)).toBe('{"cover.webp');
+  });
+
+  it('say how they are built, and whether something changed that a build reads or that plays', () => {
+    const godot: ArtifactProject = {
+      files: [
+        json(CONTENTS, { title: 'Sea', entry: 'index.html' }),
+        { path: 'index.html', text: 'made' },
+        json(SOURCE_LIST, {
+          kind: 'godot',
+          'ayrport.org:build': { from: 'abc', files: ['index.html'] },
+        }),
+        { path: 'source/main.gd', text: 'extends Node' },
+      ],
+    };
+    expect(buildOf(godot)).toEqual({ kind: 'godot', made: ['index.html'], from: 'abc' });
+    expect(buildOf(project)).toBeNull();
+    const script = putFile(godot, { path: 'source/main.gd', text: 'extends Node2D' });
+    expect(buildInput(script)).not.toBe(buildInput(godot));
+    expect(playedFiles(script)).toBe(playedFiles(godot));
+    const title = putFile(godot, json(CONTENTS, { title: 'Ocean', entry: 'index.html' }));
+    expect(buildInput(title)).toBe(buildInput(godot));
+    expect(playedFiles(title)).toBe(playedFiles(godot));
+    const page = putFile(godot, { path: 'index.html', text: 'other' });
+    expect(buildInput(page)).toBe(buildInput(godot));
+    expect(playedFiles(page)).not.toBe(playedFiles(godot));
+    expect(changedFiles(godot, page)).toEqual(['index.html']);
   });
 });

@@ -2,7 +2,6 @@ import {
   Component,
   DestroyRef,
   computed,
-  effect,
   inject,
   input,
   model,
@@ -15,64 +14,34 @@ import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
 import { selection, shareable, type Scope } from './assistant-scope';
 import { videoSnippet } from './video';
 import { Icon } from '@/shared/components/icon';
-import { sha256 } from '@/shared/utils/sha256';
-import { MIB } from '@/shared/utils/format-size';
+import { KeptMedia, mediaKind } from './kept-media';
+import { Packer } from './packer';
+import { StudioProblem } from './problem';
+import { reasonOf } from './reason';
 import {
   type ArtifactFile,
   type ArtifactProject,
-  isProject,
+  pathIssue,
   putFile,
   removeFile,
   renameFile,
-  isSource,
-  validPath,
 } from './project';
+import type { Change } from './project-session';
 
-const mediaTypes: Record<string, string> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  webp: 'image/webp',
-  avif: 'image/avif',
-  gif: 'image/gif',
-  wav: 'audio/wav',
-  ogg: 'audio/ogg',
-  mp3: 'audio/mpeg',
-  m4a: 'audio/mp4',
-  flac: 'audio/flac',
-  webm: 'video/webm',
-  mp4: 'video/mp4',
-  mov: 'video/quicktime',
-};
-const textFile = /\.(html?|css|js|mjs|json|ts|txt|md|svg|gd|godot|tscn|tres|vtt|glsl|xml|csv)$/i;
-const mediaType = (path: string) => {
-  const ext = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
-  return Object.hasOwn(mediaTypes, ext) ? mediaTypes[ext] : '';
-};
-
-interface Preview {
-  kind: string;
-  url: string;
-  bytes: number;
-  snippet: string;
-}
-
-/** Preview only inert media. Never mount authored markup or trust a blob's supplied type. */
-function preview(path: string, type: string, blob: Blob): Preview {
-  const kind = type.split('/')[0];
+/** What a page needs to show or play a file. */
+const snippetOf = (path: string): string => {
   const src = path.replaceAll(' ', '%20');
-  const snippet =
-    kind === 'image' ? `<img src="${src}" alt="">` : `<${kind} controls src="${src}"></${kind}>`;
-  const url = URL.createObjectURL(blob.slice(0, blob.size, type));
-  return { kind, url, bytes: blob.size, snippet };
-}
+  const kind = mediaKind(path);
+  return kind === 'image'
+    ? `<img src="${src}" alt="">`
+    : `<${kind} controls src="${src}"></${kind}>`;
+};
 
-type Change = { project: ArtifactProject; attachments?: Map<string, Blob> };
 type Operation = 'new' | 'rename' | 'delete';
 
 @Component({
   selector: 'app-artifact-files',
-  imports: [Icon, ConfirmDialogComponent],
+  imports: [ConfirmDialogComponent, Icon, KeptMedia],
   templateUrl: './artifact-files.html',
   styleUrl: './artifact-files.css',
 })
@@ -80,6 +49,8 @@ export class ArtifactFiles {
   readonly project = input.required<ArtifactProject>();
   readonly read = input.required<(hash: string) => Promise<Blob>>();
   readonly changed = output<Change>();
+  /** The assistant can be asked about a file. */
+  readonly assistant = input(false);
   readonly ask = output<Scope>();
   protected readonly shareable = shareable;
   protected askEditor() {
@@ -91,7 +62,9 @@ export class ArtifactFiles {
   }
   readonly disabled = input(false);
   private readonly destroy = inject(DestroyRef);
-  private readonly selected = signal('index.html');
+  private readonly packer = inject(Packer);
+  /** The file that is open. */
+  readonly selected = model('index.html');
   private readonly editor = viewChild<ElementRef<HTMLTextAreaElement>>('editor');
   protected readonly query = signal('');
   protected readonly assetsOnly = signal(false);
@@ -100,8 +73,6 @@ export class ArtifactFiles {
   protected readonly operation = signal<Operation | null>(null);
   protected readonly error = signal('');
   protected readonly message = signal('');
-  protected readonly media = signal<Preview | null>(null);
-  protected readonly previewError = signal('');
   protected readonly position = signal('Ln 1 · Col 1');
   protected readonly dragging = signal(false);
   protected readonly selectedFile = computed<ArtifactFile | undefined>(
@@ -120,7 +91,8 @@ export class ArtifactFiles {
   protected readonly hasPage = computed(() =>
     this.project().files.some((f) => f.path === 'index.html' && 'text' in f)
   );
-  protected readonly type = mediaType;
+  protected readonly kind = mediaKind;
+  protected readonly snippet = snippetOf;
   protected readonly captions = computed(() =>
     this.project().files.filter((f) => 'text' in f && /\.vtt$/i.test(f.path))
   );
@@ -135,37 +107,6 @@ export class ArtifactFiles {
     }
   }
   protected readonly lines = computed(() => this.code()?.text.split('\n').length ?? 0);
-  constructor() {
-    effect((cleanup) => {
-      const asset = this.selectedFile();
-      this.media.set(null);
-      this.previewError.set('');
-      if (!asset || !('sha256' in asset)) return;
-      const type = mediaType(asset.path);
-      if (!type) return;
-      let removed = false;
-      let objectUrl = '';
-      cleanup(() => {
-        removed = true;
-        if (objectUrl) URL.revokeObjectURL(objectUrl);
-      });
-      this.read()(asset.sha256)
-        .then(async (blob) => {
-          if (removed) return;
-          if (blob.size > 64 * MIB || (await sha256(blob)) !== asset.sha256) throw new Error();
-          if (removed) return;
-          const result = preview(asset.path, type, blob);
-          objectUrl = result.url;
-          this.media.set(result);
-        })
-        .catch(() => {
-          if (!removed)
-            this.previewError.set(
-              'This asset could not be verified. Reopen the project to try again.'
-            );
-        });
-    });
-  }
   protected choose(path: string): void {
     this.selected.set(path);
     this.operation.set(null);
@@ -185,8 +126,6 @@ export class ArtifactFiles {
     this.operation.set(operation);
   }
   private publish(change: Change, path: string): void {
-    if (!isSource(change.project))
-      throw new Error('The dist folder is reserved for generated files.');
     this.changed.emit(change);
     this.query.set('');
     this.assetsOnly.set(false);
@@ -202,21 +141,20 @@ export class ArtifactFiles {
         if (!selected) return;
         const next = removeFile(project, selected.path);
         this.publish({ project: next }, next.files[0]?.path ?? '');
-        this.message.set('File removed. Check references before testing.');
+        this.message.set('File deleted. A page or a script that names it has to change too.');
         return;
       }
-      if (!validPath(path))
-        throw new Error(
-          'Use a relative path with letters, numbers, spaces, dots, underscores or hyphens.'
-        );
+      const issue = pathIssue(path);
+      if (issue) throw new StudioProblem(issue);
       if (op === 'new' && project.files.some((file) => file.path === path))
-        throw new Error('A file already uses this path.');
+        throw new StudioProblem('There is a file with this name already.');
       const next =
         op === 'new'
           ? putFile(project, { path, text: '' })
           : renameFile(project, selected?.path ?? '', path);
       this.publish({ project: next }, path);
-      if (op === 'rename') this.message.set('File renamed. Update references in your code.');
+      if (op === 'rename')
+        this.message.set('File renamed. A page or a script that names it has to change too.');
     } catch (error) {
       this.report(error);
     }
@@ -250,7 +188,7 @@ export class ArtifactFiles {
     try {
       this.publish({ project: putFile(project, { path: page.path, text }) }, page.path);
       this.message.set(
-        'Inserted into index.html. Check placement and add any descriptions or captions.'
+        'Added at the end of index.html. Move it to where it belongs, and say in “alt” what it shows.'
       );
     } catch (error) {
       this.report(error);
@@ -261,49 +199,27 @@ export class ArtifactFiles {
     this.dragging.set(false);
     if (event.dataTransfer) void this.importFiles(event.dataTransfer.files);
   }
+  /** Adds files beside the one that is chosen. One with the same name takes the place of the old one. */
   protected async importFiles(files: FileList | null): Promise<void> {
     if (!files?.length || this.locked()) return;
-    const incoming = Array.from(files);
+    const chosen = this.selectedFile()?.path ?? '';
+    const folder = chosen.slice(0, chosen.lastIndexOf('/') + 1);
+    const incoming = Array.from(files, (file) => ({ name: folder + file.name, content: file }));
     const initial = this.project();
     this.begin(null);
     this.importing.set(true);
     try {
-      if (
-        incoming.length + initial.files.length > 1000 ||
-        incoming.reduce((sum, file) => sum + file.size, 0) > 256 * MIB
-      )
-        throw new Error('Use at most 1,000 files per project and import up to 256 MiB at once.');
-      const attachments = new Map<string, Blob>();
-      const additions: ArtifactFile[] = [];
-      const paths = new Set(initial.files.map((f) => f.path.toLowerCase()));
-      for (const file of incoming) {
-        if (this.destroy.destroyed) return;
-        const path = file.name;
-        if (!validPath(path) || path.includes('/'))
-          throw new Error('Rename ' + path + ' to a portable filename before adding it.');
-        if (paths.has(path.toLowerCase()))
-          throw new Error('Rename ' + path + ' first. It already exists.');
-        paths.add(path.toLowerCase());
-        if (textFile.test(path)) {
-          if (file.size > 2 * MIB) throw new Error('Source text must fit within 2 MiB.');
-          const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
-            await file.arrayBuffer()
-          );
-          additions.push({ path, text });
-        } else {
-          if (!file.size || file.size > 64 * MIB)
-            throw new Error('Each asset must be nonempty and at most 64 MiB.');
-          const hash = await sha256(file);
-          additions.push({ path, sha256: hash });
-          attachments.set(hash, file);
-        }
-      }
+      const { project, attachments } = await this.packer.run('readFiles', incoming);
       if (this.destroy.destroyed) return;
       if (this.disabled() || initial !== this.project())
-        throw new Error('Import cancelled because the editor changed. Try adding the files again.');
-      const next = { ...initial, files: [...initial.files, ...additions] };
-      if (!isProject(next)) throw new Error('Check paths and the 2 MiB total source limit.');
-      this.publish({ project: next, attachments }, additions[0].path);
+        throw new StudioProblem('The files changed meanwhile. Add yours again.');
+      const next = project.files.reduce(putFile, initial);
+      const replaced = initial.files.length + project.files.length - next.files.length;
+      this.publish({ project: next, attachments }, project.files[0].path);
+      if (replaced)
+        this.message.set(
+          replaced === 1 ? 'One file was replaced.' : `${replaced} files were replaced.`
+        );
     } catch (error) {
       this.report(error);
     } finally {
@@ -311,8 +227,6 @@ export class ArtifactFiles {
     }
   }
   private report(error: unknown): void {
-    this.error.set(
-      error instanceof Error ? error.message : 'Check the selected files and try again.'
-    );
+    this.error.set(reasonOf(error));
   }
 }

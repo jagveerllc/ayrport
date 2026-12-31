@@ -258,25 +258,17 @@ export class StudioPublicationComponent {
       ? `Everyone can find it. Only people who buy it can open the full ${this.words.name}.`
       : audienceText(audience);
   });
-  private readonly firstStep = computed(() =>
-    this.instance.artifactStudioEnabled
-      ? {
-          label: 'Save a version',
-          help: 'Test your draft in Studio, or upload an .ayr file.',
-        }
-      : { label: 'Upload your artifact', help: 'Choose its .ayr file.' }
-  );
   protected readonly steps = computed((): Step[] => {
     const { hasVersion } = this.work();
     const media = this.media();
     return [
       {
-        label: this.firstStep().label,
+        label: hasVersion ? 'Choose a version' : 'Upload its file',
         done: hasVersion,
         help: hasVersion
           ? 'Try the selected version in the private preview.'
-          : this.firstStep().help,
-        section: this.instance.artifactStudioEnabled || this.work().remixCredit ? 'work' : 'upload',
+          : 'Everything it says about itself comes from its .ayr file.',
+        section: hasVersion || this.work().remixCredit ? 'releases' : 'upload',
       },
       ...(media
         ? [
@@ -314,7 +306,7 @@ export class StudioPublicationComponent {
     if (releases.awaitsReview(id))
       return 'People may have bought it, so a new version is reviewed first. Save it, then send it for review.';
     if (releases.loading()) return 'Loading its versions…';
-    if (!releases.releases().length) return `${this.firstStep().label} first.`;
+    if (!releases.releases().length) return 'Add a version first.';
     const release = releases.target();
     if (!release) return 'Choose the version you want to publish.';
     return this.work().isPublished ? '' : contentIssue(this.audience(), release);
@@ -344,7 +336,7 @@ export class StudioPublicationComponent {
     this.uncopied()?.work === this.work() ? this.uncopied() : null
   );
 
-  protected async toggle(): Promise<void> {
+  async toggle(): Promise<void> {
     const wasLive = this.work().isPublished;
     if (this.publishing() || this.busy() || (!wasLive && !this.canPublish())) return;
     const releases = this.releases();

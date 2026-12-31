@@ -1,78 +1,97 @@
 ---
 title: Create in Ayrport Studio
-description: "Edit a private project, add assets, test it, review changes and publish a verified version."
+description: "Write a title in the browser, see it play, check it, and publish it, all on one page."
 ---
 
-Studio keeps an editable project in your workspace. A version is one `.ayr` file that Ayrport makes of
-that project. The same title can combine text, animation, images, sound, video and interaction.
-A visitor follows one link. Its [contents list](artifacts.md), `ayr.json`, says what it is.
+In Studio, each title has one page. **Make** has its files beside how they play. **Check** says what is still missing. **Publish** has everything people read about it, who
+can open it, and its versions. What you write is an [`.ayr` file](artifacts.md), unpacked, so you can take it out and open it again anywhere that knows the format.
 
-## Create and return
+## From an empty page to published
 
 1. Sign in and open **Studio**. Choose a workspace where you can edit titles and publish.
-2. Choose **Start blank**, enter the title and select **Create draft**.
-3. In **Files & code**, change the greeting in `index.html`, and in `ayr.json` the description, the credits and who it is for (`content`).
-   Choose **Save draft** and wait for **Saved**.
-4. Choose **Test**. Check the result, including input and sound. The [private test](artifacts.md#testing-a-draft) follows the rules of a published title and
-   keeps nothing. Start a fresh one after changing a file.
-5. Select **Save version**, review the files and confirm that you checked playback. Ayrport makes the `.ayr` file and checks it.
-   Use **Manage** to check the listing, audience and [public previews](gamelets.md) before
-   [publishing](publishing.md). Saving a version alone does not publish the title.
+2. Under **From a template**, write the title and choose what it starts as: a blank page, a poem, pictures, music or speech, a story, a game or an app. Then **Create draft**.
+   Everything in it can be changed.
+3. **Make** opens. Change a file on the left, and the preview on the right starts again with it. Everything saves itself: the line below the title says **Saved**.
+4. Open **Check**. Each point leads to where you put it right: a field to fill in, or a file.
+5. Open **Publish**. Write what it is about, choose a cover, or have Studio write the title on a color, and say who made it. Choose who can open it. When that is everybody, say whom it is for: everyone, or adults.
+   Then choose **Publish**.
 
-Other starting points on the creation form are **My idea** and **Upload a file**. The idea
-note stays in this tab until you refresh or leave the editor. Keep a separate copy if
-you need it later. **Use idea in Assistant** can populate a request before review.
-**Upload a file** takes an [`.ayr` file](publishing.md#2-make-the-file) that you made with other tools. Templates for games, stories, poems, galleries and music come with the
-[format's command](https://ayrport.org/docs/).
+**Save as a version** instead of **Publish** keeps a version that nobody else gets yet. You can [try it in private](publishing.md#4-try-the-private-preview), with saves and
+scores, and publish it later.
 
-If the editor is unavailable, check [host setup](configuration.md#game-projects) and your
-[role](workspaces.md#roles). You can also upload a finished `.ayr` file when the host supports publishing.
+To change a title that is live, change its files and publish again. People keep the version that they have until then.
 
-## Files and assets
+If **Make** isn't there, your host has not [turned Studio on](configuration.md#game-projects), or your [role](workspaces.md#roles) can't edit. You can still upload a
+finished `.ayr` file where the host takes new titles.
 
-Start with relative paths such as `assets/coast.png`. Add the asset, reference that exact path from
-the HTML and include a useful alternative for non-text content. For a video, add captions and a
-poster, then [test it](artifacts.md#a-short-captioned-film). Keep a fallback
-for keyboard navigation and reduced motion. Let the visitor start sound.
+## Start from what you have
 
-Static projects ship **every file** in the project. Keep private notes, credentials, build caches
-and source material you cannot redistribute outside it. Web and Godot recipes ship the contents
-of `dist/`, `ayr.json` and the files that it names, such as the cover. Editing their source clears the generated output. Read about [building and exporting](artifacts.md#building-web-and-godot-projects)
-before relying on a managed builder.
+**From files** opens what you made elsewhere, to go on with it here:
+
+- **Open a file** takes an `.ayr` file, with the [source](#source) that is in it.
+- **Open a folder** takes an unpacked work, a folder with a web page, a Godot project, or a web project in TypeScript. What isn't for a work stays out: hidden files, the
+  folders of tools, keys and passwords. Studio says what it left out.
+
+Both are also under **Make**, where they take the place of the draft. Studio asks before it does that.
+
+**Upload a finished file** makes a version of an `.ayr` file as it is, without a draft. The file can be larger than what Studio can edit.
+
+## Files
+
+Add pictures, sounds and films with **Add files**, or drop them on the list. They go beside the file that is open. Name each in the page by its path, such as
+`pictures/coast.png`. When you rename or delete a file, `ayr.json` follows by itself. Your own pages and scripts don't.
+
+Everything in the draft goes into the version, so keep notes and anything that you can't share out of it, or in `source/`, which people never get from Ayrport.
+A file that looks like it has a password or a key in it stops **Check** until you take that out or say that it is no secret.
+
+The forms under **Publish** write `ayr.json` for you: title, description, cover, language and translations, makers, license, what it was made from, content notes, how it is
+played, and who can use it. For each picture you can say what is on it, and whose it is. What the forms don't have you can write in `ayr.json` yourself. They leave it alone.
+
+## Source
+
+A Godot project, or a web project in TypeScript, has to be built before it plays. Its source is in `source/`, and what plays is made from that with **Build**. Change the
+source and build again: Studio says when what plays is older than its source. This needs [builders](configuration.md#game-projects) that your host has set up. Without them, build it on your computer and open
+the `.ayr` file here.
+
+A version keeps its source, for the editors of your workspace. Nobody gets it with the title, and a download for others has none. **Download** under **Make** asks whether the source goes along,
+because whoever has that file can read it.
 
 ## Ask the Assistant
 
-Where the installation has an AI model and your plan has AI, Studio has an **Assistant**. Select a passage in **Files & code**,
+Where the installation has an AI model and your plan has AI, **Make** has an **Assistant**. Select a passage in a file,
 choose **Ask the Assistant** and say what should change. Before you ask, the page shows the text that you selected. The model reads
 that text and your request, and nothing else. A whole-file selection sends the whole file. Take private or sensitive material out first.
 
 What it uses counts as [usage](workspaces.md#ai-usage). You can choose the model where the installation offers
 several. A request that fails costs nothing.
 
-Read the comparison before **Apply to shared draft**. Discarding it leaves the shared source unchanged. **Undo changes** saves the
-source from before as another draft revision. Run **Test** again to look at the result.
+Read the comparison before **Apply to shared draft**. Discarding it leaves the draft unchanged. **Undo changes** saves the
+files from before again. The preview starts again with what you applied.
 
 Optional image, instrumental audio and synthetic voice jobs have separate disclosures and rights
 checks. For narration, use one exact line from a saved `.txt` or `.md` file. Review the result
-before inserting it. See [optional media](artifact-api.md#optional-media).
+before inserting it. What a model made is marked so in the file. See [optional media](artifact-api.md#optional-media).
 [External assistants](agents.md) have their own workspace permissions.
 
-## History and recovery
+## Working together, and going back
 
-Your draft is shared with other editors. If the draft or release counter changes, compare with the
-latest revision before saving. In **History**, choose **Restore source** on a retained Studio version
-and confirm **Replace draft**. The public version stays unchanged. Keep an independent download of
-the editable source. A version that was uploaded has only its file. See
-[project files and limits](artifacts.md#editing-and-recovering-a-project).
+The editors of a workspace share one draft. If somebody else saved it or made a version since you opened it, Studio stops saving yours and says so. **Compare** shows which
+files differ, and you choose: **Take the newer one**, or **Keep mine for everybody**.
+
+Under **Versions**, **Open in Make** puts the files of a version in the place of the draft. What people have stays as it is until you publish. **Download** gives you the version's
+`.ayr` file with everything that is in it.
 
 ## Make your own
 
 A community remix starts from somebody else's project. Only an explicit
-offer for the eligible source release can authorize a copy. Check the credit and terms before
+offer for a version can authorize a copy. Check the credit and terms before
 accepting. Copies keep attribution and remain free. See [community remixes](configuration.md#community-remixes).
 
 ## Troubleshooting
 
-If a test expires, start a new one. If a managed build is unavailable, export locally and upload
-the `.ayr` file through Manage. A failed upload leaves the public version unchanged.
-See [upload errors](publishing.md#if-the-upload-fails) and [the API contract](contracts.md#drafts).
+- **The preview says that something is missing.** Open **Check**, which has the whole list.
+- **The preview stopped.** It ends after 15 minutes. Choose **Restart**.
+- **A build fails.** The page says what the builder found. Put it right in `source/` and build again.
+- **A version isn't made.** The page says why, and what people have stays as it is. [Reasons for a refused file](publishing.md#if-the-upload-fails).
+
+Programs can do the same with [the API](artifact-api.md).

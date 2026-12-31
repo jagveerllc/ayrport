@@ -13,7 +13,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { firstValueFrom, type Observable } from 'rxjs';
 import { sha256 } from '@/shared/utils/sha256';
-import { putFile, sourceOnly } from './project';
+import { withFile } from './contents';
+import { putFile } from './project';
 import type { ProjectSession } from './project-session';
 
 interface Offer {
@@ -98,7 +99,6 @@ export class ArtifactMediaJobs implements OnInit {
         ?.files.some(
           (f) =>
             'text' in f &&
-            !/^dist\//i.test(f.path) &&
             /\.(txt|md)$/i.test(f.path) &&
             f.text.split(/\r\n?|\n/).includes(this.prompt())
         )
@@ -229,7 +229,7 @@ export class ArtifactMediaJobs implements OnInit {
         this.error.set('Save the draft and check for an existing asset with this name.');
         return;
       }
-      const project = putFile(sourceOnly(draft), { path, sha256: hash });
+      const project = putFile(draft, { path, sha256: hash });
       if (job.state === 'ready') {
         const decision = await this.read(
           this.http.post<Job>(this.url(job) + '/accept', null, inlineErrors())
@@ -248,7 +248,11 @@ export class ArtifactMediaJobs implements OnInit {
         result.hash !== hash
       )
         throw new Error();
-      session.update({ project, attachments: new Map([[hash, result.blob]]) });
+      session.edit({ project, attachments: new Map([[hash, result.blob]]) });
+      // LIST-13: the file says that a model made it.
+      session.write((list) =>
+        withFile(list, path, { digitalSourceType: 'trainedAlgorithmicMedia' })
+      );
       this.close();
       this.page.update(
         (page) =>
