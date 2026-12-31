@@ -124,7 +124,8 @@ internal sealed partial class ConnectorTools
             snapshot.ReleaseRevision.ToString(CultureInfo.InvariantCulture) != releaseRevision)
             throw new McpException(DraftChanged);
         if (await tests.FindAsync(accessor.HttpContext!.RequestServices, titleId, revision, snapshot.ReleaseRevision, ct) is null)
-            throw new McpException(DraftChanged);
+            throw new McpException("not-ready: the project needs ayr.json and the work's own files. " +
+                "The person compiles a managed build in Studio first.");
         return Result(new
         {
             titleId, revision, releaseRevision,

@@ -77,6 +77,8 @@ internal sealed partial class ConnectorTools
         Guid[] gone = [.. (remove ?? []).Distinct()], first = [.. (order ?? []).Distinct()];
         if ((pictures ?? []).Select(change => change.Id).Concat(gone).Concat(first).Where(id => !items.ContainsKey(id)).ToArray() is [var odd, ..])
             throw new McpException($"The title has no picture {odd}. ayrport_title lists them.");
+        if ((pictures ?? []).Select(change => change.Id).Concat(gone).Concat(first).Any(id => items[id].Kind == "cover"))
+            throw new McpException("The cover belongs to a version and is always first: save a version with another one.");
         if ((pictures ?? []).Select(change => change.Id).Concat(gone).GroupBy(id => id).FirstOrDefault(same => same.Count() > 1) is { Key: var twice })
             throw new McpException($"Send one change for picture {twice}, with all that changes.");
         if (first.Any(id => gone.Contains(id) || items[id].Kind == "logo"))
@@ -96,7 +98,7 @@ internal sealed partial class ConnectorTools
             Value(await sender.Send(new DeleteWorkMediaCommand(grant.Subject, grant.WorkspaceId, titleId, id, !grant.CanPublish), ct));
         if (first.Length > 0)
         {
-            var rest = items.Values.Where(item => item.Kind != "logo" && !gone.Contains(item.Id) && !first.Contains(item.Id))
+            var rest = items.Values.Where(item => Arranged(item) && !gone.Contains(item.Id) && !first.Contains(item.Id))
                 .OrderBy(item => item.Position).Select(item => item.Id);
             Value(await sender.Send(new ReorderWorkMediaCommand(grant.Subject, grant.WorkspaceId, titleId, [.. first, .. rest], !grant.CanPublish), ct));
         }
@@ -114,10 +116,13 @@ internal sealed partial class ConnectorTools
     private async Task<StudioMediaListView> ArtworkAsync(AgentGrant grant, Guid titleId, CancellationToken ct) =>
         Value(await sender.Send(new ListStudioMediaQuery(grant.Subject, grant.WorkspaceId, titleId), ct));
 
-    private static int Room(IEnumerable<StudioMediaView> items) =>
-        WorkMediaLimits.MaxGalleryImages - items.Count(item => item.Kind != "logo" && item.Status != Domain.Media.WorkMediaStatus.Failed);
+    /// <summary>One of the gallery's pictures, which have an order and a limit. The logo and the version's cover have neither.</summary>
+    private static bool Arranged(StudioMediaView item) => item.Kind is not ("logo" or "cover");
 
-    /// <summary>The logo, then the gallery in its order. Where a logo is being replaced, both are there.</summary>
+    private static int Room(IEnumerable<StudioMediaView> items) =>
+        WorkMediaLimits.MaxGalleryImages - items.Count(item => Arranged(item) && item.Status != Domain.Media.WorkMediaStatus.Failed);
+
+    /// <summary>The logo, the cover, then the gallery in its order. Where a logo is being replaced, both are there.</summary>
     private static object Artwork(IReadOnlyList<StudioMediaView> items) => new
     {
         pictures = items.Select(item => new { item.Id, item.Kind, item.AltText, item.Caption, item.Status, problem = item.ErrorCode }),
