@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { Api } from '../../lib/api.ts';
 import { APP } from '../../lib/env.ts';
 import { spend } from '../../lib/pace.ts';
+import { signIn, visitor } from '../../lib/session.ts';
 import { ayrFile, publishPublic, publishingWorkspace, readyWork, titleOf } from '../../lib/works.ts';
 
 /** A page that says what its first heading is told to. */
@@ -53,4 +54,42 @@ test('Explore shows a preview as soon as its title is public, pauses it and open
   expect(await previews()).toEqual([]);
   expect((await visitor.launch(work.id, { preview: 'walk' })).status).toBe(404);
   expect((await visitor.launch(work.id)).status).toBe(200);
+});
+
+test('a maker tries the previews and sees the scoreboards of a version before anybody else gets it', async ({ browser }) => {
+  const maker = new Api('publisher');
+  const workspace = await publishingWorkspace(maker);
+  const file = await ayrFile({
+    title: titleOf('gallery'), action: 'play', categories: ['game'], uses: ['scores'],
+    boards: [{ id: 'rooms', title: 'Rooms seen', order: 'highest', format: 'number' }],
+    previews: [{ id: 'hall', mode: 'excerpt', title: 'The first hall', seconds: 15, entry: 'hall.html' }],
+  }, { 'index.html': page('All the rooms', ''), 'hall.html': page('The hall', '') });
+  const { workId } = await maker.ready(workspace, file);
+
+  const { context, page: tab } = await signIn(browser, 'publisher', { path: '/studio' });
+  await tab.getByRole('link', { name: titleOf('gallery') }).first().click();
+  await expect(tab.getByTestId('publish-steps')).toContainText('Try the selected version in the private preview.');
+  await tab.getByRole('tab', { name: 'Previews' }).click();
+  await expect(tab.getByTestId('chosen-version').filter({ visible: true })).toContainText('Not live');
+  await tab.getByTestId('studio-previews').getByRole('button', { name: 'Try it' }).click();
+  await expect(tab.getByRole('dialog').locator('iframe').contentFrame().getByRole('heading')).toHaveText('The hall', { timeout: 30_000 });
+  await tab.keyboard.press('Escape');
+  await tab.getByRole('tab', { name: 'Scores' }).click();
+  await expect(tab.getByTestId('studio-boards')).toContainText('Rooms seen');
+  expect((await new Api().launch(workId, { preview: 'hall' })).status).toBe(404);
+  await context.close();
+});
+
+test('a title that saves nothing says nothing about saves', async ({ browser }) => {
+  const maker = new Api('publisher');
+  const file = await ayrFile({ title: titleOf('haiku'), action: 'read', categories: ['poem'] }, { 'index.html': page('A haiku', '') });
+  const poem = await publishPublic(maker, await readyWork(maker, await publishingWorkspace(maker), 'haiku', file));
+  const { context, page: tab } = await visitor(browser, `/artifacts/${poem.id}`);
+  await expect(tab.getByRole('heading', { level: 1 })).toHaveText(poem.title);
+  await expect(tab.locator('main')).not.toContainText('progress');
+  await tab.getByRole('link', { name: 'Read' }).first().click();
+  await expect(tab.getByTestId('work-frame').contentFrame().getByRole('heading')).toHaveText('A haiku', { timeout: 30_000 });
+  await expect(tab.getByTestId('save-status')).toHaveCount(0);
+  await expect(tab.locator('main')).not.toContainText('progress');
+  await context.close();
 });
