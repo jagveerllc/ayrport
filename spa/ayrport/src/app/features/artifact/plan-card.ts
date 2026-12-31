@@ -38,7 +38,7 @@ import type { ProjectSession } from './project-session';
       }
       @if (making()) {
         <p class="mt-6 text-fg-2">
-          It is being made from this. That usually takes two to four minutes.
+          It is being made from this. That usually takes one to four minutes.
         </p>
       } @else {
         <div class="mt-6 flex flex-wrap items-center gap-3">

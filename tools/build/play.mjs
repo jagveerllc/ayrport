@@ -38,7 +38,7 @@ async function play(options, seconds, preview = null) {
       const test = tester.test(folder, { screens: [screen], toTheEnd: true, ...options }).then((report) => report.runs);
       test.catch(() => {});
       return Promise.race([test, late.then(() => [{ screen, preview, played: 'alone', started: true, problems: [
-        { kind: 'time', severity: 'error', text: `It isn't at its end after ${Math.round(seconds)} seconds.` }] }])]);
+        { kind: 'time', severity: 'error', text: `It isn't at its end after ${Math.round(seconds)} seconds${preview ? ', in which the test pressed what it found' : ''}.` }] }])]);
     });
     return (await Promise.all(runs)).flat();
   } finally {

@@ -67,7 +67,7 @@ Where the installation has an AI model and your plan has AI, you can say in your
 [usage](workspaces.md#ai-usage). Each button says before you press it what that will cost, and the page says what it can cost at most.
 
 **From an idea.** Under **From an idea**, say what you want to make. First you get a plan: what it is, what one does, how it looks and how it ends, often with one
-question. Answer it, say what should be different, or change the plan yourself. It is a file, `source/plan.md`. **Make it** then writes the first version, usually in two to
+question. Answer it, say what should be different, or change the plan yourself. It is a file, `source/plan.md`. **Make it** then writes the first version, usually in one to
 four minutes. You can close the page meanwhile: the result waits for you.
 
 **Changes.** Under **Make**, choose **Ask** and say what should change. To ask about a certain place, open the file, select the lines and choose **Ask about this**. A question

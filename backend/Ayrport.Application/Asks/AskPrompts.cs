@@ -67,8 +67,10 @@ internal static class AskPrompts
         player for: saves, settings, scores, achievements, webgl2, gamepad, pointer-lock, fullscreen. A name that isn't used isn't there, and
         one that is used is. "boards": [{ "id", "title", "order": "highest" or "lowest", "format": "number" or "time" }]. "previews" are
         short samples: [{ "id", "mode": "challenge" (won or lost, needs an "objective" in one sentence) or "excerpt" (ends with completed),
-        "title", "seconds": 1 to 120, "entry": "index.html?preview=id" }]. A preview starts without a menu, and nothing is saved in it. It ends by
-        itself when its seconds are over, also when nobody does anything: a challenge is lost then, and an excerpt is completed.
+        "title", "seconds": 15 to 45 is best, 120 the most, "entry": "index.html?preview=id" }]. A preview starts without a menu, and nothing
+        is saved in it. It ends by
+        itself when its seconds are over, also when nobody does anything: a challenge is lost then, and an excerpt is completed. So it has
+        no button that pauses it or starts it again. The test presses what it finds there, and goes no route.
         Titles and descriptions there have to fit what the work does. "creators" is [{ "name", "role" }], and it changes only when the person
         says who made what. "format", "id", "version", "date", "license" and "content" (for whom it is) are only for the person to say, in the
         forms under Publish.
