@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+using Ayrport.Api.Delivery;
 using Ayrport.Api.Startup;
 using Ayrport.Tests.TestSupport;
 using Microsoft.AspNetCore.Authentication;
@@ -24,18 +25,20 @@ namespace Ayrport.Tests.Api;
 /// </summary>
 public sealed class RateLimitPartitionTests
 {
-    /// <summary>What a signed-in caller may do so many times a minute.</summary>
-    public static TheoryData<string, int> Policies => new()
+    /// <summary>What a caller may do so many times at once, and how many more each second brings.</summary>
+    public static TheoryData<string, int, int> Policies => new()
     {
         // Every one is answered before any database work in this host.
-        { "POST /api/works/{work}/launch", 30 },
-        { "POST /api/workspaces/ws_rate/works/{work}/uploads", 5 }
+        { Launch, RateLimits.LaunchBurst, RateLimits.LaunchesPerSecond },
+        { "POST /api/workspaces/ws_rate/uploads", 5, 0 }
     };
+
+    private const string Launch = "POST /api/works/{work}/launch";
 
     /// <summary>Each limited route and the name of its limit.</summary>
     public static TheoryData<string, string, string> Routes => new()
     {
-        { "POST", "/__session", "work-session" },
+        { "POST", LaunchPages.Session, "work-session" },
         { "GET", "/api/works/{workId:guid}/rooms/{roomId:guid}/socket", "socket-connect" },
         { "GET", "/api/works", "catalog" },
         { "GET", "/api/works/{workId:guid}", "catalog" },
@@ -80,7 +83,7 @@ public sealed class RateLimitPartitionTests
     }
 
     [Theory]
-    [InlineData("POST /__session")]
+    [InlineData("POST " + LaunchPages.Session)]
     [InlineData("GET /api/works/{work}/rooms/{room}/socket")]
     public async Task Redemptions_and_handshakes_are_guarded_per_address_only_against_floods(string route)
     {
@@ -123,13 +126,11 @@ public sealed class RateLimitPartitionTests
 
     [Theory]
     [MemberData(nameof(Policies))]
-    public async Task Signed_in_callers_behind_one_address_each_have_their_own_allowance(string route, int limit)
+    public async Task Signed_in_callers_behind_one_address_each_have_their_own_allowance(string route, int burst, int perSecond)
     {
         await using var factory = Factory();
         var client = factory.CreateClient();
-        for (var i = 0; i < limit; i++)
-            Assert.NotEqual(HttpStatusCode.TooManyRequests, (await Send(client, route, "203.0.113.7", "ada")).StatusCode);
-        Assert.Equal(HttpStatusCode.TooManyRequests, (await Send(client, route, "203.0.113.7", "ada")).StatusCode);
+        await SpendAsync(client, route, "203.0.113.7", "ada", burst, perSecond);
 
         // Another person, from the same address (the proxy's, when it isn't trusted), still gets through.
         Assert.NotEqual(HttpStatusCode.TooManyRequests, (await Send(client, route, "203.0.113.7", "grace")).StatusCode);
@@ -139,14 +140,20 @@ public sealed class RateLimitPartitionTests
     [Fact]
     public async Task Anonymous_callers_count_by_their_forwarded_address()
     {
-        const string route = "POST /api/works/{work}/launch";
         await using var factory = Factory();
         var client = factory.CreateClient();
-        for (var i = 0; i < 30; i++)
-            Assert.NotEqual(HttpStatusCode.TooManyRequests, (await Send(client, route, "198.51.100.1", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.TooManyRequests, (await Send(client, route, "198.51.100.1", null)).StatusCode);
+        await SpendAsync(client, Launch, "198.51.100.1", null, RateLimits.LaunchBurst, RateLimits.LaunchesPerSecond);
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, (await Send(client, Launch, "198.51.100.2", null)).StatusCode);
+    }
 
-        Assert.NotEqual(HttpStatusCode.TooManyRequests, (await Send(client, route, "198.51.100.2", null)).StatusCode);
+    /// <summary>Asks until the caller is refused, which must be neither before the allowance is used nor long after.</summary>
+    private static async Task SpendAsync(HttpClient client, string route, string address, string? subject, int burst, int perSecond)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var allowed = 0;
+        while ((await Send(client, route, address, subject)).StatusCode != HttpStatusCode.TooManyRequests)
+            Assert.True(++allowed <= burst + perSecond * (clock.Elapsed.TotalSeconds + 2), $"{allowed} requests without 429");
+        Assert.True(allowed >= burst, $"only {allowed} requests before 429");
     }
 
     private static Task<HttpResponseMessage> Send(HttpClient client, string route, string address, string? subject)
