@@ -95,6 +95,7 @@ public sealed class BrotliDeliveryPostgresTests
         var archiveSha = new string('a', 64);
         db.GameReleases.Add(new GameReleaseRecord
         {
+            ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
             Id = releaseId, GameId = gameId, Sha256 = archiveSha, StorageKey = "releases/" + releaseId.ToString("N"),
             IsValidated = true, CreatedAt = now, ValidatedAt = now
         });
@@ -188,6 +189,7 @@ public sealed class BrotliDeliveryPostgresTests
             var nextId = Guid.NewGuid();
             db.GameReleases.Add(new GameReleaseRecord
             {
+                ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
                 Id = nextId, GameId = gameId, Sha256 = new string('b', 64),
                 StorageKey = "releases/" + nextId.ToString("N"), IsValidated = true, CreatedAt = now, ValidatedAt = now
             });

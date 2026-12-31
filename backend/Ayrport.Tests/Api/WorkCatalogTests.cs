@@ -15,7 +15,7 @@ public sealed class WorkCatalogTests
     public void Defaults_are_multimedia_only_and_invalid_catalogs_fail_closed()
     {
         Assert.Equal(["game"], new CatalogOptions().EnabledKinds);
-        Assert.False(new CatalogOptions().Discoverable("story", new StoryOptions()));
+        Assert.False(new CatalogOptions().Enabled("story"));
         Assert.Throws<InvalidOperationException>(() => new CatalogOptions([]));
         Assert.Throws<InvalidOperationException>(() => new CatalogOptions(["game", "game"]));
         Assert.Throws<InvalidOperationException>(() => new CatalogOptions(["video"]));

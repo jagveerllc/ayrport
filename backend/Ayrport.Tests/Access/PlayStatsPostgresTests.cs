@@ -45,10 +45,10 @@ public sealed class PlayStatsPostgresTests
             await plays.RecordAsync(Play(hidden, "player-1", now.AddMinutes(-1)));
             // A game that is gone by the time the play is counted: the play isn't refused, it just isn't counted.
             await plays.RecordAsync(Play(Guid.NewGuid(), "player-1", now));
-            // What was read since doesn't push games out of the list.
+            // More recent plays of offline titles must not displace the remaining accessible works.
             for (var i = 0; i < 12; i++)
                 await plays.RecordAsync(Play(await PlayableGames.SeedAsync(db, workspace, GameAudience.Public,
-                    story: new WorkMetadata { Author = "B", Language = "en", Minutes = 4 }), "player-1", now.AddMinutes(1)));
+                    published: false, profile: new("read", ["story"], [], [], [])), "player-1", now.AddMinutes(1)));
             await db.Games.Where(g => g.Id == hidden)
                 .ExecuteUpdateAsync(set => set.SetProperty(g => g.IsPublished, false));
         }

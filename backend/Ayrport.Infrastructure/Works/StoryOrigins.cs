@@ -7,8 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Infrastructure.Works;
 
-/// <summary>Read the current private draft, under the workspace lock for writes. Replacing or
-/// discarding a scene, take or whole draft then leaves no stale placement.</summary>
+/// <summary>Read-only protection for assets pinned by historical story drafts until they are erased.</summary>
 internal static partial class StoryOrigins
 {
     internal sealed record Source(Guid Id, string Kind, string Sha256);
@@ -85,19 +84,6 @@ internal static partial class StoryOrigins
             }
         }
         return result;
-    }
-
-    public static async Task<bool> ValidAsync(AyrportDbContext db, string workspace, JsonElement content,
-        IReadOnlyList<string> retained, CancellationToken ct)
-    {
-        var placements = Read(content, retained);
-        if (placements == null) return false;
-        if (placements.Count == 0) return true;
-        var versions = placements.Select(p => p.VersionId).Distinct().ToArray();
-        var sources = await db.WorkspaceAssets.Where(a => a.WorkspaceId == workspace &&
-            a.ExpiresAt == null && a.Blob.Stored && versions.Contains(a.Id))
-            .Select(a => new Source(a.Id, a.Kind, a.Blob.Sha256)).ToDictionaryAsync(a => a.Id, ct);
-        return placements.All(p => p.Matches(sources));
     }
 
     private sealed record Draft(Guid GameId, Guid Revision, string Title, string Content, Guid[] Ids, string[] Hashes);

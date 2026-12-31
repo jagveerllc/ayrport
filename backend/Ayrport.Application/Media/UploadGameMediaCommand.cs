@@ -23,9 +23,7 @@ public sealed class UploadGameMediaCommandValidator : AbstractValidator<UploadGa
     {
         RuleFor(x => x.Kind).Must(kind => GameMediaKinds.TryParse(kind, out _))
             .WithMessage("kind must be logo, illustration or screenshot.");
-        // The handler asks for it, unless a version of the work does.
-        RuleFor(x => x.AltText).Must(text => string.IsNullOrWhiteSpace(text) || MediaText.IsAltText(text))
-            .WithMessage(MediaText.AltTextRule);
+        RuleFor(x => x.AltText).Must(MediaText.IsAltText).WithMessage(MediaText.AltTextRule);
         RuleFor(x => x.Caption).Must(MediaText.IsCaption).WithMessage(MediaText.CaptionRule);
         RuleFor(x => x.Caption).Must(string.IsNullOrWhiteSpace).When(x => x.Kind == "logo")
             .WithMessage("A logo has no caption.");
@@ -35,7 +33,7 @@ public sealed class UploadGameMediaCommandValidator : AbstractValidator<UploadGa
 
 public sealed class UploadGameMediaCommandHandler(
     IGameRepository games, IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements,
-    IGameMediaRepository media, IGameMediaStorage storage, TimeProvider clock, Publishing.StoryOptions? stories = null)
+    IGameMediaRepository media, IGameMediaStorage storage, TimeProvider clock)
     : IRequestHandler<UploadGameMediaCommand, MediaResult<StudioMediaView>>
 {
     public async Task<MediaResult<StudioMediaView>> Handle(UploadGameMediaCommand request,
@@ -43,20 +41,15 @@ public sealed class UploadGameMediaCommandHandler(
     {
         if (!storage.CanUpload)
             return MediaOutcome.Unavailable;
-        var (access, game) = await StudioMediaAccess.EditableAsync(games, memberships, entitlements, clock,
-            request.Subject, request.WorkspaceId, request.GameId, request.DraftOnly, stories, cancellationToken);
+        var (access, _) = await StudioMediaAccess.EditableAsync(games, memberships, entitlements, clock,
+            request.Subject, request.WorkspaceId, request.GameId, request.DraftOnly, cancellationToken);
         if (access != MediaOutcome.Ok)
             return access;
-        GameMediaKinds.TryParse(request.Kind, out var kind);
-        if (game?.Kind == Publishing.PublicationKinds.Poem ||
-            game is not null && Publishing.PublicationKinds.IsNative(game.Kind) && kind == GameMediaKind.Logo)
-            return MediaOutcome.NotFound;
-        // A graphic can be described after it is here: its first version can't be saved without that.
-        if (string.IsNullOrWhiteSpace(request.AltText) && (game is null || !Publishing.PublicationKinds.IsNative(game.Kind)))
+        if (!MediaText.IsAltText(request.AltText))
             return new MediaResult<StudioMediaView>(MediaOutcome.Invalid, Message: MediaText.AltTextRule);
 
-        // A logo is cut to a square, and a track's cover goes to players of music that take no SVG.
-        var drawn = kind != GameMediaKind.Logo && game?.Kind != Publishing.PublicationKinds.Track;
+        GameMediaKinds.TryParse(request.Kind, out var kind);
+        var drawn = kind != GameMediaKind.Logo;
         ImageHeader header;
         try
         {
@@ -76,7 +69,7 @@ public sealed class UploadGameMediaCommandHandler(
         if (kind == GameMediaKind.Logo && existing.Any(m => m.Kind == GameMediaKind.Logo && InFlight(m)))
             return MediaOutcome.UploadPending;
         if (kind != GameMediaKind.Logo && existing.Count(m => m.Kind != GameMediaKind.Logo &&
-                m.Status != GameMediaStatus.Failed) >= GameMediaLimits.MaxUploads(game?.Kind))
+                m.Status != GameMediaStatus.Failed) >= GameMediaLimits.MaxGalleryImages)
             return MediaOutcome.LimitReached;
 
         var id = Guid.NewGuid();
@@ -84,7 +77,7 @@ public sealed class UploadGameMediaCommandHandler(
         try
         {
             var (outcome, item) = await media.AddPendingAsync(new NewGameMedia(id, request.GameId, kind,
-                request.AltText?.Trim() ?? "", MediaText.Caption(request.Caption), header, request.Content.LongLength,
+                request.AltText!.Trim(), MediaText.Caption(request.Caption), header, request.Content.LongLength,
                 Convert.ToHexStringLower(SHA256.HashData(request.Content)), request.Subject!,
                 clock.GetUtcNow(), request.PendingWorkId, request.WorkspaceId, request.AssetVersionIds),
                 request.DraftOnly, cancellationToken);

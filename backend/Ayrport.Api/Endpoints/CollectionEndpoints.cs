@@ -86,7 +86,7 @@ public static class CollectionEndpoints
     /// </summary>
     private static readonly Dictionary<string, IReadOnlyList<string>> SharedQuestions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["kind"] = [PublicationKinds.Game, PublicationKinds.Story, PublicationKinds.Poem, PublicationKinds.Image, PublicationKinds.Track],
+        ["kind"] = [PublicationKinds.Game],
         ["color"] = ColorFamilies.All, ["sort"] = [CollectionSorts.New, CollectionSorts.Shuffle]
     };
 

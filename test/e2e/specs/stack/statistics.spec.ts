@@ -8,7 +8,7 @@ import { publishingWorkspace, publishPublic, readyGame } from '../../lib/games.t
 import { spend } from '../../lib/pace.ts';
 import { gameFrame } from '../../lib/player.ts';
 import { signIn, visitor } from '../../lib/session.ts';
-import { publishWork } from '../../lib/works.ts';
+import { publishPoem } from '../../lib/works.ts';
 
 interface Stats {
   plays: number;
@@ -37,7 +37,7 @@ test('a play from the card on another site reaches the studio, with its time and
     }));
   });
   await title.waitForTimeout(1500);
-  await title.goto(`${APP}/games`);
+  await title.goto(`${APP}/artifacts`);
 
   const stats = () => publisher.get<Stats>(`/workspaces/${game.workspaceId}/games/${game.id}/stats`);
   await expect.poll(async () => (await stats()).errors, { timeout: 15_000 }).toEqual([
@@ -58,26 +58,37 @@ test('a play from the card on another site reaches the studio, with its time and
 
 test('a poem goes on in another browser as a draft, and its studio counts who reads it', async ({ browser }) => {
   const workspaceId = await publishingWorkspace(publisher);
-  const poem = await publishWork(publisher, workspaceId, 'poem', async () => ({ text: 'The waves turn' }));
+  const { work: poem, files } = await publishPoem(publisher, workspaceId, 'statistics-poem');
   const path = `/w/${(await publisher.personal()).slug}/games/${poem.id}`;
+  const base = `/workspaces/${workspaceId}/games/${poem.id}`;
+  const draft = await publisher.call('GET', base + '/draft');
+  expect(draft.status).toBe(204);
+  const project = { kit: 'artifact-v1', recipe: 'static-v1', files: files.map(({ name, data }) => ({ path: name, text: data })) };
+  await publisher.ok('PUT', base + '/draft', { content: project, files: [] },
+    { 'If-Ayrport-Release-Revision': draft.headers.get('X-Ayrport-Release-Revision')! });
 
-  const first = await signIn(browser, 'publisher', { path });
-  await first.page.getByRole('textbox', { name: 'Poem' }).fill('The waves turn\n\n  and turn');
-  await expect(first.page.getByTestId('draft-state')).toHaveText('Your draft is saved in the workspace.', { timeout: 15_000 });
+  const first = await signIn(browser, 'publisher', { path: path + '/edit' });
+  const updated = '<main><pre>The waves turn\n  and turn</pre></main>';
+  await first.page.getByLabel('Edit index.html', { exact: true }).fill(updated);
+  await first.page.getByRole('button', { name: 'Save draft', exact: true }).click();
+  await expect(first.page.getByText('Saved', { exact: true })).toBeVisible();
   await first.context.close();
-  const second = await signIn(browser, 'publisher', { path });
-  await expect(second.page.getByRole('textbox', { name: 'Poem' })).toHaveValue('The waves turn\n\n  and turn');
+  const second = await signIn(browser, 'publisher', { path: path + '/edit' });
+  await expect(second.page.getByLabel('Edit index.html', { exact: true })).toHaveValue(updated);
 
-  // Readers still get the version. Who only passes by doesn't count.
+  // The public player always sees the active release, even while the creator edits a newer draft.
   const { context, page } = await visitor(browser);
-  await page.goto(`${APP}/poetry/${poem.id}`, { referer: 'https://example.org/links' });
-  await expect(page.getByText('The waves turn')).toBeVisible();
-  await expect(page.getByText('and turn')).toHaveCount(0);
+  await page.goto(`${APP}/artifacts/${poem.id}/open`, { referer: 'https://example.org/links' });
+  await expect(gameFrame(page).locator('pre')).toHaveText('The waves turn below the pier.', { timeout: 30_000 });
   const stats = () => publisher.get<Stats>(`/workspaces/${workspaceId}/games/${poem.id}/stats`);
-  await expect.poll(async () => (await stats()).plays, { timeout: 15_000 }).toBe(1);
-  expect((await stats()).devices).toEqual([{ name: 'computer', plays: 1 }]);
+  // The initial launch increments plays before the player reports the device.
+  await page.goto(APP + '/artifacts');
+  await expect.poll(stats, { timeout: 30_000 }).toMatchObject({
+    plays: 1, devices: [{ name: 'computer', plays: 1 }],
+  });
   await context.close();
 
+  await second.page.goto(APP + path);
   await second.page.getByRole('tab', { name: 'Statistics' }).click();
   await expect(second.page.getByTestId('plays-sources')).toBeVisible();
   await second.context.close();

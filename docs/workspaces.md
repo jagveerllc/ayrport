@@ -388,7 +388,7 @@ something for everybody else under a limit of 5 GB or more. An autoscaler's new 
 ## Moderation
 
 People report titles, comments and collections with **Report** beside each one, signed in. Someone without an account can
-send a copyright notice from there by email, to the address in the `support` link (`mailto:`). Accounts handles reports by default.
+send a copyright notice from there by email, to the address in the `support` link (`mailto:`). The operator can route individual report kinds to Administration. Accounts handles the remaining kinds by default.
 
 On an installation that uses [Support](self-hosting.md#reports) instead, its reviewers get your category and reason, the
 title and, where the installation turned that on, a copy of what you saw. Ayrport checks for decisions every five

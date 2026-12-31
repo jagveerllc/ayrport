@@ -58,7 +58,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<ITitleSelections, TitleSelections>();
         services.AddScoped<SelectionEligibility>();
         services.AddSingleton(CatalogSettings.Read(configuration));
-        services.AddSingleton(StorySettings.Read(configuration));
+        services.AddSingleton(ExploreSettings.Read(configuration));
         services.AddHttpContextAccessor();
         services.AddScoped(provider =>
         {

@@ -18,8 +18,8 @@ using Ayrport.Infrastructure.Database;
 
 namespace Ayrport.Infrastructure.Works;
 
-/// <summary>The mixed catalog: public works, or a Team's own, with a current release that their publisher may still serve.</summary>
-public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, StoryOptions stories,
+/// <summary>Public or Team artifacts with a current release that their publisher may still serve.</summary>
+public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
     IWorkspaceEntitlements entitlements, ProfileDirectory people, IMakers makers, IWorkspaceDeliveryUsage usage, IGameMediaRepository media,
     TimeProvider clock, InstanceConfiguration instance, TitleReader reader, Purchases? purchases = null, FoundingCatalogOptions? founding = null,
     CreatorMarket? market = null, GameReadService? access = null) : IWorkCatalog
@@ -38,6 +38,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
     private async Task<ListPage<WorkCard>> PageAsync(WorkSearch search, bool close, string? viewer, CancellationToken ct)
     {
         var (kind, words, language, sort, cursor, labels, by, following, mobile, controller, team, category) = search;
+        if (kind is not (null or PublicationKinds.Game) || !catalog.Enabled(PublicationKinds.Game)) return new([], null);
         var me = await people.FindIdAsync(viewer, ct);
         var seen = people.VisibleTo(me);
         var titles = team is null ? Eligible()
@@ -54,31 +55,28 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
             titles = titles.Where(g => db.Set<ProfileRelation>().Any(r =>
                 r.SourceId == me && r.Kind == RelationKinds.Follow && r.TargetId == g.WorkspaceId));
         var (page, snapshot) = cursor;
-        var lanes = new List<Queue<WorkCard>>();
         var endorsements = sort is WorkSorts.Undiscovered or WorkSorts.Popular
             ? await PublicSelectionsAsync(viewer, seen, snapshot, ct) : [];
-        // Each medium gets one opportunity per round, regardless of the size of its catalog.
-        foreach (var medium in catalog.EnabledKinds.Where(k => (kind == null || kind == k) && catalog.Discoverable(k, stories)))
+        var candidates = titles.Where(g => (g.FirstPublishedAt ?? g.CreatedAt) <= snapshot)
+            .Labelled(labels ?? []).Named(words, close, catalog.Labels, seen, db.GameReleases);
+        // Skip only visible results, as grants and quotas can exclude titles in each batch.
+        var skip = page * Size;
+        var items = new List<WorkCard>(Size + 1);
+        await foreach (var rows in BatchesAsync(candidates, sort, string.Join(' ', words), snapshot, endorsements, ct))
         {
-            var lane = new Queue<WorkCard>();
-            var candidates = titles.Where(g => g.Kind == medium && (g.FirstPublishedAt ?? g.CreatedAt) <= snapshot)
-                .Labelled(labels ?? []).Named(words, close, catalog.Labels, medium, seen, db.GameReleases);
-            await foreach (var rows in BatchesAsync(candidates, sort, string.Join(' ', words), snapshot, endorsements, ct))
+            foreach (var card in await CardsAsync(rows, viewer, ct, team: team))
             {
-                foreach (var card in await CardsAsync(rows, viewer, ct, team: team))
+                if (language != null && !language.Equals(card.Language, StringComparison.OrdinalIgnoreCase)) continue;
+                if (skip > 0)
                 {
-                    if (language != null && !language.Equals(card.Language, StringComparison.OrdinalIgnoreCase)) continue;
-                    lane.Enqueue(card);
+                    skip--;
+                    continue;
                 }
-                if (lane.Count > (page + 1) * Size) break;
+                items.Add(card);
+                if (items.Count > Size) break;
             }
-            lanes.Add(lane);
+            if (items.Count > Size) break;
         }
-        var items = new List<WorkCard>();
-        var passed = 0;
-        while (lanes.Any(l => l.Count > 0) && items.Count <= Size)
-            foreach (var lane in lanes)
-                if (lane.TryDequeue(out var item) && passed++ >= page * Size) items.Add(item);
         return new(await PricedAsync(items.Take(Size).ToArray(), viewer, ct, maySell: team is null),
             sort != WorkSorts.Surprise && items.Count > Size ? cursor.Next(category, sort) : null);
     }
@@ -110,7 +108,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
             }
         }
 
-        // Keep the ranking pass lightweight. Never fetch a whole catalog of editions or
+        // Keep the ranking pass lightweight. Never load every release manifest or
         // bypass current access decisions. The cursor's snapshot fixes the rotation seed.
         const int window = 4096;
         var random = new Random(sort == WorkSorts.Surprise ? Random.Shared.Next() : (int)(snapshot.UtcTicks / TimeSpan.TicksPerHour));
@@ -183,13 +181,9 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
     {
         if (ids.Count == 0 || !On) return (new Dictionary<Guid, string>(), Publishers.None);
         var rows = await Eligible().Where(g => ids.Contains(g.Id))
-            .Select(g => new
-            {
-                g.Id, g.Kind, g.WorkspaceId, g.LiveWork, g.LiveSuitability,
-                HasEdition = db.GameReleases.Any(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId && r.NativeJson != null)
-            }).ToArrayAsync(ct);
+            .Select(g => new { g.Id, g.Kind, g.WorkspaceId, g.LiveWork, g.LiveSuitability }).ToArrayAsync(ct);
         var publishers = await PublishersAsync(rows.Select(r => r.WorkspaceId), viewer, ct);
-        return (rows.Where(r => (r.HasEdition || !PublicationKinds.IsNative(r.Kind)) && publishers.Seen.ContainsKey(r.WorkspaceId) &&
+        return (rows.Where(r => publishers.Seen.ContainsKey(r.WorkspaceId) &&
             Admits(r.Id, r.Kind, r.WorkspaceId, r.LiveWork, r.LiveSuitability, publishers.Grants.GetValueOrDefault(r.WorkspaceId),
                 publishers.Used.GetValueOrDefault(r.WorkspaceId), viewer)).ToDictionary(r => r.Id, r => r.Kind), publishers);
     }
@@ -221,12 +215,10 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
     public async Task<IReadOnlyList<WorkPage>> ListPublicAsync(int most, CancellationToken ct = default)
     {
         if (!On) return [];
-        var kinds = catalog.EnabledKinds.Where(k => catalog.Discoverable(k, stories)).ToArray();
-        var rows = await Eligible().Where(g => kinds.Contains(g.Kind))
+        var rows = await Eligible()
             .Select(g => new
             {
                 g.Id, g.Kind, g.WorkspaceId, g.LiveWork, g.LiveSuitability,
-                IsArtifact = db.GameReleases.Any(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId && r.ArtifactJson != null),
                 At = db.GameReleases.Where(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId).Select(r => r.CreatedAt).First()
             }).OrderByDescending(g => g.At).Take(most).ToArrayAsync(ct);
         var workspaces = rows.Select(r => r.WorkspaceId).Distinct().ToArray();
@@ -236,11 +228,11 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
         foreach (var row in rows)
             if (Suits(row.Kind, row.LiveWork, row.LiveSuitability) && seen.ContainsKey(row.WorkspaceId) &&
                 IsServed(row.Id, row.WorkspaceId, grants.GetValueOrDefault(row.WorkspaceId), subject: null))
-                pages.Add(new(row.Id, row.Kind, row.At, row.IsArtifact));
+                pages.Add(new(row.Id, row.At));
         return pages;
     }
 
-    private bool On => instance.Enabled("discovery") && instance.Enabled("delivery");
+    private bool On => catalog.Enabled(PublicationKinds.Game) && instance.Enabled("discovery") && instance.Enabled("delivery");
 
     /// <summary>
     /// A public list shows titles for a general audience only; the page of another one asks first. A Team sees all of its
@@ -250,9 +242,9 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
         (own || suitability == ContentRating.General) && PublicationKinds.Valid(kind, work);
 
     /// <summary>Whether a list for this viewer, who sees its maker, has it now.</summary>
-    private bool Admits(Guid id, string kind, string workspace, WorkMetadata? story, string suitability, PublishingEntitlement? grant,
+    private bool Admits(Guid id, string kind, string workspace, WorkMetadata? work, string suitability, PublishingEntitlement? grant,
         long used, string? subject, bool paused = false, WorkspaceMembership? team = null, bool own = false) =>
-        catalog.Discoverable(kind, stories) && Suits(kind, story, suitability, own || team is not null) &&
+        Suits(kind, work, suitability, own || team is not null) &&
         (paused || grant?.HasDeliveryLeft(used, team is null ? 1 : DownloadMeter.MemberFactor) == true) &&
         IsServed(id, workspace, grant, subject, team);
 
@@ -273,17 +265,14 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
 
     private IQueryable<GameRecord> Open() => Published().Where(g => g.Audience == GameAudience.Public || g.Audience == GameAudience.Unlisted);
 
-    private IQueryable<GameRecord> Published() => reader.Titles(db).AsNoTracking().Where(g =>
-        g.IsPublished && g.HiddenAt == null && g.RetiredAt == null &&
-        db.GameReleases.Any(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId && r.IsValidated));
+    private IQueryable<GameRecord> Published() => reader.Titles(db).AsNoTracking().PublishedArtifacts(db.GameReleases);
 
     private sealed record Listing(Guid Id, string Kind, string Workspace, string Title, string Description,
-        string[] Labels, WorkMetadata? Work, DateTimeOffset? Published, Guid? ReleaseId, string? NativeJson,
+        string[] Labels, WorkMetadata? Work, DateTimeOffset? Published,
         GameAudience Audience, ContentRating Rating, string Color, bool Paid, string? RemixCredit, string? ArtifactJson);
 
     private Task<Listing[]> LoadAsync(IQueryable<GameRecord> games, CancellationToken ct) =>
-        games.Select(g => new Listing(g.Id, g.Kind, g.WorkspaceId, g.LiveTitle, g.LiveDescription, g.LiveLabels, g.LiveWork, g.FirstPublishedAt, g.ActiveReleaseId,
-            db.GameReleases.Where(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId).Select(r => r.NativeJson).FirstOrDefault(),
+        games.Select(g => new Listing(g.Id, g.Kind, g.WorkspaceId, g.LiveTitle, g.LiveDescription, g.LiveLabels, g.LiveWork, g.FirstPublishedAt,
             g.Audience, new ContentRating(g.LiveSuitability, g.LiveContentNotes), g.LiveColor, g.CreatorSale,
             db.RemixCopies.Where(c => c.GameId == g.Id).Select(c => c.Credit).FirstOrDefault(),
             db.GameReleases.Where(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId && r.IsValidated)
@@ -298,7 +287,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
     {
         if (rows.Length == 0) return [];
         var (grants, seen, used) = publishers ?? await PublishersAsync(rows.Select(r => r.Workspace), subject, ct);
-        var pictures = await media.ListLiveAsync(rows.Where(r => !PublicationKinds.IsNative(r.Kind)).Select(r => r.Id).ToArray(), ct);
+        var pictures = await media.ListLiveAsync(rows.Select(r => r.Id).ToArray(), ct);
         var result = new List<WorkCard>();
         foreach (var row in rows)
         {
@@ -306,16 +295,8 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
             // A Team's members see its works also while its profile is hidden or it has none.
             if (!seen.TryGetValue(row.Workspace, out var maker) && team is null || !Admits(row.Id, row.Kind, row.Workspace, row.Work,
                     row.Rating.Suitability, grant, used.GetValueOrDefault(row.Workspace), subject, paused, team, own)) continue;
-            var native = NativeEdition.Read(row.NativeJson);
-            if (PublicationKinds.IsNative(row.Kind) && native == null) continue;
-            // Paid editions contribute only public preview fields, even to unpriced
-            // collection cards, link previews and structured metadata.
-            var count = native?.Images.Length;
-            if (row.Paid || purchases.Sells(row.Id))
-            {
-                if (row.RemixCredit is not null) continue;
-                native = native?.Unbought(row.Paid);
-            }
+            // A community remix cannot become a paid listing.
+            if (row.RemixCredit is not null && (row.Paid || purchases.Sells(row.Id))) continue;
             var by = maker?.NextTo(row.Audience);
             if (row.Rating.IsMature)
             {
@@ -324,14 +305,9 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
                 continue;
             }
             string? url = null, thumb = null, alt = null;
-            if (native?.Images.ElementAtOrDefault(native.CoverIndex) is { } cover)
-            {
-                string Address(string rendition) => $"/api/works/{row.Id}/images/{cover.Id}/{rendition}?releaseId={row.ReleaseId}";
-                (url, thumb) = (Address("preview"), Address("thumb"));
-                alt = cover.AltText;
-            }
-            else if (pictures.TryGetValue(row.Id, out var images) &&
-                images.FirstOrDefault(i => i.Status == GameMediaStatus.Ready && i.Renditions.Count != 0) is { } image)
+            if (pictures.TryGetValue(row.Id, out var images) &&
+                images.FirstOrDefault(i => i.Status == GameMediaStatus.Ready &&
+                    i.Renditions.Any(r => !i.SourceFormat.IsSvg() || r.Name != "full")) is { } image)
             {
                 // Where a link is shown elsewhere, an SVG isn't: its smaller renditions are WebP.
                 var renditions = image.SourceFormat.IsSvg() ? image.Renditions.Where(r => r.Name != "full") : image.Renditions;
@@ -342,9 +318,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog, Sto
             result.Add(new(row.Id, row.Kind, row.Title, row.Description, row.Work?.Author,
                 by, row.Work?.Language, catalog.Labels.Keep(row.Kind, row.Labels),
                 row.Rating.Notes is { Length: > 0 } notes ? notes : null,
-                url, alt, native?.Excerpt, native?.DurationSeconds, row.Published,
-                row.Kind == PublicationKinds.Image ? count : null,
-                row.Kind == PublicationKinds.Image && native?.Images.Any(i => i.Animated) == true, TitleColor.Shown(row.Color),
+                url, alt, null, null, row.Published, Color: TitleColor.Shown(row.Color),
                 ThumbUrl: thumb, RemixCredit: row.RemixCredit, Artifact: ArtifactCard.From(row.ArtifactJson)));
         }
         return result;

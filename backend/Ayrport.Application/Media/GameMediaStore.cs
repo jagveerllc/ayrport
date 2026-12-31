@@ -40,6 +40,9 @@ public interface IGameMediaRepository
     Task<IReadOnlyDictionary<Guid, IReadOnlyList<GameMediaItem>>> ListLiveAsync(
         IReadOnlyCollection<Guid> gameIds, CancellationToken ct = default);
 
+    /// <summary>One image in the live gallery, for player GET and HEAD requests.</summary>
+    Task<GameMediaItem?> GetLiveAsync(Guid gameId, Guid mediaId, CancellationToken ct = default);
+
     /// <summary>The game's current image, unless deleted.</summary>
     Task<GameMediaItem?> GetAsync(Guid gameId, Guid mediaId, CancellationToken ct = default);
 

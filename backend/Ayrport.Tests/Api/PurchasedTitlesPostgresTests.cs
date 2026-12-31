@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Ayrport.Application.Access;
-using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
@@ -18,8 +17,7 @@ public sealed class PurchasedTitlesPostgresTests
     private Task<TeamPeople> StartAsync() => TeamPeople.CreateAsync((connection, subject, claims) =>
         new AyrportApiFactory(new(sold)
         {
-            ["ConnectionStrings:Database"] = connection, ["Stories:Reading"] = "true", ["Stories:Discovery"] = "true",
-            ["Catalog:EnabledKinds:0"] = "game", ["Catalog:EnabledKinds:1"] = "story", ["Catalog:EnabledKinds:2"] = "poem"
+            ["ConnectionStrings:Database"] = connection
         }, configure: builder => builder.UseTestSubject(subject, claims)));
 
     private static async Task<string[]> TitlesAsync(HttpClient client, string path)
@@ -36,11 +34,11 @@ public sealed class PurchasedTitlesPostgresTests
         var workspace = people.Accounts.Team("works", "creator");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var text = new EditionInput { Text = "The sea\nturns.", Excerpt = "The sea" };
         var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Waves");
-        var linked = await PlayableGames.PoemAsync(db, workspace, GameAudience.Unlisted, "Tides", text);
+        var linked = await PlayableGames.SeedAsync(db, workspace, GameAudience.Unlisted, title: "Tides",
+            profile: new("read", ["poem"], [], [], []));
         var mature = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Winter",
-            story: new() { Author = "Ada", Language = "en", Minutes = 4 }, rating: new("mature", "Bereavement"));
+            rating: new("mature", "Bereavement"), profile: new("read", ["story"], [], [], []));
         var closed = await PlayableGames.SeedAsync(db, workspace, GameAudience.Private, title: "Closed");
         var offline = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, published: false, title: "Offline");
         var hidden = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Hidden");

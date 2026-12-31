@@ -187,8 +187,9 @@ public sealed class GameHandlersTests
         Assert.Null(Validators.MessageOf(validator, new ListCatalogQuery(null, Labels: ["genre:word", "genre:puzzle"], Controller: "true")));
         Assert.Equal("“genre” isn't a game label here. Use genre:…, style:…, multiplayer:….",
             Validators.MessageOf(validator, new ListCatalogQuery(null, Labels: ["genre"])));
-        Assert.Equal("“style:oil” isn't a story label here. Use style:illustrated, style:animated, style:motion-comic.",
-            Validators.MessageOf(validator, new ListCatalogQuery(null, Labels: ["style:oil"], Story: new StoryFilter())));
+        Assert.Null(Validators.MessageOf(validator, new ListCatalogQuery(null, Category: "interactive-story")));
+        Assert.Equal("Choose one category using lowercase letters, digits and hyphens.",
+            Validators.MessageOf(validator, new ListCatalogQuery(null, Category: "story,music")));
         Assert.Equal("controller must be true or false.", Validators.MessageOf(validator, new ListCatalogQuery(null, Controller: "1")));
     }
 

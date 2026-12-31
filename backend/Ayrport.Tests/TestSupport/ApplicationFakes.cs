@@ -117,6 +117,9 @@ public sealed class FakeReadyMedia : IGameMediaRepository
     public Task<IReadOnlyList<GameMediaItem>> ListAsync(Guid gameId, CancellationToken ct = default) =>
         throw new NotSupportedException();
 
+    public async Task<GameMediaItem?> GetLiveAsync(Guid gameId, Guid mediaId, CancellationToken ct = default) =>
+        (await ListLiveAsync([gameId], ct))[gameId].SingleOrDefault(image => image.Id == mediaId);
+
     public Task<GameMediaItem?> GetAsync(Guid gameId, Guid mediaId, CancellationToken ct = default) =>
         throw new NotSupportedException();
 

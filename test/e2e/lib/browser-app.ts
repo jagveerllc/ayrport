@@ -13,7 +13,7 @@ const labels = Object.fromEntries(Object.entries(example.Catalog.Labels).map(([k
   [kind, types.map((type) => ({ boolean: false, values: [], ...type }))]));
 
 /** `GET /api/config` of an instance where these kinds of titles can be found, opened and published. */
-export function config({ kinds = ['game'], storyExcerpts = false, labeled = true, gameLibraries = [] as string[], authoring = true } = {}) {
+export function config({ kinds = ['game'], labeled = true, gameLibraries = [] as string[], authoring = true } = {}) {
   return {
     app: { name: 'Ayrport', version: '0.0.0' },
     signIn,
@@ -32,16 +32,10 @@ export function config({ kinds = ['game'], storyExcerpts = false, labeled = true
       catalog: {
         enabledKinds: kinds, readable: kinds, discoverable: kinds, publishable: kinds, labels: labeled ? labels : {},
       },
-      storyExcerpts,
       gameLibraries,
     },
   };
 }
-
-/** Who made a title and how, as the API sends it. */
-export const workBy = (author: string, more: object = {}) => ({
-  author, language: 'en', minutes: 0, narrated: false, credits: '', license: '', process: '', accessibility: [], ...more,
-});
 
 /** Opens the app as somebody who signed in earlier: the session the app keeps in the browser. */
 export async function signedIn(target: Page | BrowserContext): Promise<void> {

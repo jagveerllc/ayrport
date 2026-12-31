@@ -459,6 +459,7 @@ refuses service workers.
 | Key | Default | Env var | Helm | Compose | Notes |
 |---|---|---|---|---|---|
 | `GameDelivery:Enabled` | `false` | `GameDelivery__Enabled` | `gameContent.enabled` | fixed `true` | Off: launches answer 503 |
+| `Explore:DisableWarmup` | `false` | `Explore__DisableWarmup` | | | Disable prefetch for upcoming Explore previews. |
 | `GameDelivery:RootDomain` | | `GameDelivery__RootDomain` | `gameContent.rootDomain` | `GAME_ROOT_DOMAIN` (`games.ayrport.localhost`) | Required when enabled. A DNS name of its own, e.g. `games.example.com`: needs wildcard DNS and a wildcard TLS certificate. In production, prefer a registrable domain other than the app's (startup logs a warning when they share one; see [self-hosting](self-hosting.md#game-delivery)) |
 | `GameDelivery:Scheme` | `https` | `GameDelivery__Scheme` | `gameContent.scheme` | fixed `http` | `http` only in Development |
 | `GameDelivery:Port` | | `GameDelivery__Port` | `gameContent.port` | `HTTP_PORT` | The public port of game origins when it isn't the scheme's default. 1 to 65535 |

@@ -57,7 +57,7 @@ public interface ITitleSelections
 /// can separately review hidden titles. Check the live gallery in the same way as direct selection.
 /// </summary>
 public sealed class SelectionEligibility(InstanceConfiguration instance, IWorkspaceEntitlements rights, IMakers makers,
-    IGameMediaRepository media, CatalogOptions catalog, StoryOptions stories, TimeProvider clock)
+    IGameMediaRepository media, CatalogOptions catalog, TimeProvider clock)
 {
     public async Task<IReadOnlyDictionary<Guid, string>> EligibleAsync(
         IReadOnlyList<SelectionCandidate> candidates, string subject, CancellationToken ct)
@@ -66,8 +66,8 @@ public sealed class SelectionEligibility(InstanceConfiguration instance, IWorksp
         if (!instance.Enabled("discovery") || !instance.Enabled("delivery")) return found;
         var published = candidates.Where(c =>
             c.Game is { Audience: GameAudience.Public, IsPublished: true, IsHidden: false, HasValidatedRelease: true } &&
-            c.Suitability == ContentRating.General && catalog.Discoverable(c.Kind, stories) &&
-            c.Kind is PublicationKinds.Game or PublicationKinds.Story && PublicationKinds.Valid(c.Kind, c.Work)).ToList();
+            c.Kind == PublicationKinds.Game && catalog.Enabled(c.Kind) && PublicationKinds.Valid(c.Kind, c.Work) &&
+            c.Suitability == ContentRating.General).ToList();
         if (published.Count == 0) return found;
         var workspaces = published.Select(c => c.Game.WorkspaceId).Distinct().ToArray();
         var state = await rights.GetManyAsync(workspaces, ct);

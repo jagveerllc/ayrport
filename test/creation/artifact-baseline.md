@@ -20,7 +20,7 @@ test/creation/check.sh
 bash test/artifacts/check-catalog.sh
 backend/scripts/check-migrations.sh
 dotnet test backend/Ayrport.slnx
-test/e2e/run.sh -- multimedia.spec.ts artifact-workspace.spec.ts artifact-test.spec.ts artifact-preview.spec.ts
+test/e2e/run.sh -- multimedia.spec.ts artifact-workspace.spec.ts artifact-test.spec.ts artifact-preview.spec.ts statistics.spec.ts explore.spec.ts
 ```
 
 Set `AYRPORT_TEST_POSTGRES` to the disposable instance. A skipped database or GPU test is inconclusive. Record the tested revisions, image digests, configuration, browser, viewport, counts and any omitted checks. Repeat on real devices. See the [release gates](../../docs/rollout.md) before enabling a capability.

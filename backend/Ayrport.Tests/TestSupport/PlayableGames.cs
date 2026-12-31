@@ -15,8 +15,8 @@ public static class PlayableGames
     /// <paramref name="audience"/> unless told otherwise. Returns its id.
     /// </summary>
     public static async Task<Guid> SeedAsync(AyrportDbContext db, string workspaceId, GameAudience audience,
-        bool published = true, string title = "Test game", WorkMetadata? story = null,
-        ContentRating? rating = null)
+        bool published = true, string title = "Test game", ContentRating? rating = null,
+        ArtifactProfile? profile = null)
     {
         var now = DateTimeOffset.UtcNow;
         var gameId = Guid.NewGuid();
@@ -26,14 +26,14 @@ public static class PlayableGames
         db.Games.Add(new GameRecord
         {
             Id = gameId, WorkspaceId = workspaceId, Slug = "game-" + gameId.ToString("N"), Title = title,
-            Kind = story == null ? "game" : "story", Work = story, Rating = rating ?? ContentRating.Everyone,
+            Kind = PublicationKinds.Game, Rating = rating ?? ContentRating.Everyone,
             Description = "A test game.", Audience = audience, IsPublished = published, FirstPublishedAt = published ? now : null, ActiveReleaseId = releaseId,
             MetadataRevision = 1, CreatedAt = now, UpdatedAt = now
         });
         db.GameReleases.Add(new GameReleaseRecord
         {
             Id = releaseId, GameId = gameId, Sha256 = sha, StorageKey = "releases/" + releaseId.ToString("N"),
-            ArtifactJson = story == null ? Ayrport.Application.Works.ArtifactOutput.DefaultManifest : null,
+            ArtifactJson = (profile ?? new ArtifactProfile("play", ["game"], [], [], [])).ToJson(),
             IsValidated = true, CreatedAt = now, ValidatedAt = now
         });
         db.ReleaseFiles.Add(new ReleaseFileRecord
@@ -42,35 +42,6 @@ public static class PlayableGames
         });
         await db.SaveChangesAsync();
         return gameId;
-    }
-
-    /// <summary>A published poem in <paramref name="workspaceId"/>. Returns its id.</summary>
-    public static Task<Guid> PoemAsync(AyrportDbContext db, string workspaceId, GameAudience audience, string title,
-        EditionInput input, params string[] labels) =>
-        WorkAsync(db, workspaceId, audience, "poem", title, NativeEdition.Create(input, []), labels);
-
-    /// <summary>A published poem, graphic or track in <paramref name="workspaceId"/>. Returns its id.</summary>
-    public static async Task<Guid> WorkAsync(AyrportDbContext db, string workspaceId, GameAudience audience, string kind,
-        string title, NativeEdition edition, params string[] labels)
-    {
-        await db.KnowAsync(workspaceId);
-        var (id, release) = (Guid.NewGuid(), Guid.NewGuid());
-        var at = DateTimeOffset.UtcNow.AddMinutes(-1);
-        var work = new GameRecord
-        {
-            Id = id, WorkspaceId = workspaceId, Slug = $"{kind}-{id:N}", Kind = kind, Title = title,
-            Description = "Evening", IsPublished = true, FirstPublishedAt = at, Audience = audience, ActiveReleaseId = release, CreatedAt = at,
-            UpdatedAt = at, Labels = labels, Work = WorkMetadata.Of(kind, "A")
-        };
-        work.GoLive();
-        db.Games.Add(work);
-        db.GameReleases.Add(new GameReleaseRecord
-        {
-            Id = release, GameId = id, Sha256 = new string('a', 64), StorageKey = $"native/{release:N}",
-            NativeJson = edition.Serialize(), IsValidated = true, CreatedAt = at, ValidatedAt = at
-        });
-        await db.SaveChangesAsync();
-        return id;
     }
 
     /// <summary>A picture that players see of the title: its cover, without files.</summary>

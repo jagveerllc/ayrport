@@ -35,6 +35,7 @@ public sealed class PostgresAccessTests
         db.Games.Add(game);
         var release = new GameReleaseRecord
         {
+            ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
             Id = releaseId, GameId = gameId, Sha256 = new string('a', 64), StorageKey = "test/release",
             IsValidated = true, CreatedAt = now, ValidatedAt = now
         };

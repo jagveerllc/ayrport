@@ -292,7 +292,8 @@ public sealed class TeamMembershipAccessPostgresTests
             db.GameReleases.Add(new GameReleaseRecord
             {
                 Id = release, GameId = Game, Sha256 = new string('b', 64), StorageKey = "releases/" + release.ToString("N"),
-                IsValidated = true, CreatedAt = now, ValidatedAt = now
+                IsValidated = true, CreatedAt = now, ValidatedAt = now,
+                ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest
             });
             db.ReleaseFiles.Add(new ReleaseFileRecord
             {

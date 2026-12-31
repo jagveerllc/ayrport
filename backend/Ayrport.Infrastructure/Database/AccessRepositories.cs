@@ -26,7 +26,8 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
         CancellationToken cancellationToken = default)
     {
         var release = await db.GameReleases.AsNoTracking()
-            .Where(r => r.GameId == gameId && db.Games.Any(g => g.Id == gameId && g.ActiveReleaseId == r.Id))
+            .Where(r => r.GameId == gameId && r.IsValidated && r.ArtifactJson != null &&
+                db.Games.Any(g => g.Id == gameId && g.ActiveReleaseId == r.Id))
             .Select(r => new { r.Version, r.Notes })
             .SingleOrDefaultAsync(cancellationToken);
         return release is null || (release.Version is null && release.Notes is null)
@@ -39,19 +40,8 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
     {
         // The filter is IX_Games_PublicCatalog's (a search filters the scanned rows further); each order's key is
         // computed per game, then the page continues after the cursor's key.
-        var games = reader.Titles(db).AsNoTracking()
-            .Where(g => g.IsPublished && g.HiddenAt == null && g.RetiredAt == null && g.Audience == GameAudience.Public);
-        if (search?.Story is { } story)
-        {
-            games = games.Where(g => g.Kind == PublicationKinds.Story && g.LiveWork != null);
-            if (story.Language is { } language)
-                games = games.Where(g => EF.Functions.ILike(g.LiveWork!.Language, language));
-            if (story.MinMinutes is { } min) games = games.Where(g => g.LiveWork!.Minutes >= min);
-            if (story.MaxMinutes is { } max) games = games.Where(g => g.LiveWork!.Minutes <= max);
-            if (story.Narrated is { } narrated) games = games.Where(g => g.LiveWork!.Narrated == narrated);
-        }
-        else
-            games = games.Where(g => g.Kind == PublicationKinds.Game);
+        var games = reader.Titles(db).AsNoTracking().PublishedArtifacts(db.GameReleases)
+            .Where(g => g.Audience == GameAudience.Public);
         if (search?.Category is { } category)
         {
             // A containment lookup on the indexed JSONB document, before ranking and keyset pagination.
@@ -73,8 +63,7 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
         if (search?.Controller == true)
             games = games.Where(g => g.LiveInputDevices.Contains("gamepad"));
         if (search?.Words is { Count: > 0 } words)
-            games = games.Named(words, search.Close,
-                catalog.Labels, search.Story is null ? PublicationKinds.Game : PublicationKinds.Story,
+            games = games.Named(words, search.Close, catalog.Labels,
                 await people.SeenByAsync(viewer, cancellationToken), db.GameReleases);
         var keyed = Keys(games, order, string.Join(' ', search?.Words ?? []));
         if (after is not null)
@@ -146,9 +135,9 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
         g.Id, g.WorkspaceId, g.Slug, g.LiveTitle, g.LiveDescription, g.LiveLabels, g.Audience, g.IsPublished,
         g.UpdatedAt, g.HiddenAt != null,
         g.ActiveReleaseId != null && db.GameReleases.Any(r =>
-            r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated),
+            r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated && r.ArtifactJson != null),
         g.LiveControls, g.LiveInputDevices, g.LiveMobileFriendly, g.DisplayMode,
-        db.GameReleases.Where(r => r.Id == g.ActiveReleaseId && r.GameId == g.Id)
+        db.GameReleases.Where(r => r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated && r.ArtifactJson != null)
             .Select(r => (DateTimeOffset?)(r.ValidatedAt ?? r.CreatedAt)).FirstOrDefault(), g.Kind, g.LiveWork,
         g.LiveTags, g.FirstPublishedAt != null,
         new ContentRating(g.LiveSuitability, g.LiveContentNotes), g.LiveSupportUrl, g.LiveColor, g.ActiveReleaseId,
@@ -162,9 +151,9 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
         g.Id, g.WorkspaceId, g.Slug, g.Title, g.Description, g.Labels, g.Audience, g.IsPublished,
         g.UpdatedAt, g.HiddenAt != null,
         g.ActiveReleaseId != null && db.GameReleases.Any(r =>
-            r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated),
+            r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated && r.ArtifactJson != null),
         g.Controls, g.InputDevices, g.MobileFriendly, g.DisplayMode,
-        db.GameReleases.Where(r => r.Id == g.ActiveReleaseId && r.GameId == g.Id)
+        db.GameReleases.Where(r => r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated && r.ArtifactJson != null)
             .Select(r => (DateTimeOffset?)(r.ValidatedAt ?? r.CreatedAt)).FirstOrDefault(), g.Kind, g.Work,
         g.Tags, g.FirstPublishedAt != null,
         new ContentRating(g.Suitability, g.ContentNotes), g.SupportUrl, g.Color, g.ActiveReleaseId,

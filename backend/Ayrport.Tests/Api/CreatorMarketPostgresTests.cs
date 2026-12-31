@@ -1,14 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Ayrport.Api.Storage;
 using Ayrport.Application.Access;
 using Ayrport.Application.Gamelets;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Workspaces;
 using Ayrport.Domain.Access;
-using Ayrport.Domain.Media;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
 using Jagveer.Platform.Contracts.Accounts;
@@ -39,7 +39,6 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
     private bool reviewed;
     /// <summary>Accounts answers questions but takes no change.</summary>
     private bool lost;
-    private bool excerpts = true;
     private bool discovery = true;
     private bool publishing = true;
     private bool deliveryFeature = true;
@@ -58,13 +57,10 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
             ["ConnectionStrings:Database"] = connection, ["Storage:Mode"] = "local", ["Storage:Root"] = root,
             ["GameDelivery:Enabled"] = delivery.ToString(), ["GameDelivery:RootDomain"] = "games.example.test",
             ["GameDelivery:Scheme"] = "https", ["GameDelivery:AppOrigin"] = "https://app.example.test",
-            ["Stories:Reading"] = "true", ["Stories:Discovery"] = "true", ["Stories:Excerpts"] = excerpts.ToString(),
             ["Features:discovery"] = discovery.ToString(), ["Features:publishing"] = publishing.ToString(),
             ["Features:delivery"] = deliveryFeature.ToString(),
-            ["Catalog:EnabledKinds:0"] = "game", ["Catalog:EnabledKinds:1"] = "story",
-            ["Catalog:EnabledKinds:2"] = "poem", ["Catalog:EnabledKinds:3"] = "image",
             ["Commerce:DeliveryCheckKey"] = new string('k', 32),
-            ["Catalog:EnabledKinds:4"] = "track", ["Commerce:CreatorSales"] = enabled.ToString()
+            ["Commerce:CreatorSales"] = enabled.ToString()
         }, configure: builder =>
         {
             if (subject != KeyHolder) builder.UseTestSubject(subject, claims);
@@ -145,9 +141,6 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         var path = $"/api/workspaces/{workspace}/games/{id}";
         var details = JsonNode.Parse(await client.GetStringAsync(path))!.AsObject();
         if (title is not null) details["title"] = title;
-        // These keep their content notes in their edition.
-        if (PublicationKinds.IsNative(details["kind"]!.GetValue<string>()))
-            foreach (var field in new[] { "suitability", "contentNotes" }) details.Remove(field);
         details["paid"] = paid;
         details["price"] = price;
         return await client.PutAsJsonAsync(path, details);
@@ -167,19 +160,16 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
     }
 
     [PostgresFact]
-    public async Task Disabled_launch_service_cannot_offer_a_game_or_story()
+    public async Task Disabled_launch_service_cannot_offer_a_release()
     {
         delivery = false;
         await using var people = await StartAsync();
         using var guest = people.Anonymous();
         await using var scope = people.Services.CreateAsyncScope();
         var market = scope.ServiceProvider.GetRequiredService<CreatorMarket>();
-        foreach (var kind in new[] { "game", "story" })
-        {
-            Assert.False(market.CanDeliver(kind));
-            var binding = new TitleBinding(Guid.NewGuid(), Guid.NewGuid(), market.Product, true, false, kind);
-            Assert.Equal(TitlePrice.Closed, (await market.PriceAsync(binding, null, true, tips: false, default)).Purchase);
-        }
+        Assert.False(market.CanDeliver(PublicationKinds.Game));
+        var binding = new TitleBinding(Guid.NewGuid(), Guid.NewGuid(), market.Product, true, false, PublicationKinds.Game);
+        Assert.Equal(TitlePrice.Closed, (await market.PriceAsync(binding, null, true, tips: false, default)).Purchase);
         Assert.Empty(calls);
     }
 
@@ -375,114 +365,154 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         Assert.True(await market.Bindings.WaitingAsync(id, default));
     }
 
-    [PostgresFact]
-    public async Task Free_gamelets_and_excerpts_only_serve_their_own_inventory_even_with_a_parent_cookie_path()
+    private async Task SeedPreviewFilesAsync(AyrportDbContext db, GameReleaseRecord release, ArtifactProfile profile)
+    {
+        var folder = Path.Combine(root, release.StorageKey);
+        var files = new List<ProcessedFile>();
+        async Task Store(string path, string content)
+        {
+            var bytes = Encoding.UTF8.GetBytes(content);
+            var file = new ProcessedFile(path, bytes.Length, Convert.ToHexStringLower(SHA256.HashData(bytes)));
+            files.Add(file);
+            if (path == "index.html")
+            {
+                var entry = db.ReleaseFiles.Local.Single(f => f.ReleaseId == release.Id && f.Path == path);
+                entry.Bytes = file.Bytes;
+                entry.Sha256 = file.Sha256;
+            }
+            else db.ReleaseFiles.Add(new ReleaseFileRecord
+            {
+                ReleaseId = release.Id, Path = path, Bytes = file.Bytes, Sha256 = file.Sha256
+            });
+            var target = Path.Combine(folder, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            await File.WriteAllBytesAsync(target, bytes);
+        }
+
+        await Store("index.html", "<article>Private page</article>");
+        await Store(GamePackageManifest.FileName, profile.ToJson());
+        await Store("private.js", "/* Private file */");
+        await Store("previews/tide/index.html", "<article>Free demo</article>");
+        if (profile.Action == "listen")
+        {
+            await Store("recording.mp3", "Private recording");
+            await Store("previews/tide/sample.mp3", "Free clip");
+        }
+        if (profile.Action == "view")
+        {
+            await Store("cover.png", "Free cover");
+            await Store("previews/tide/cover.png", "Free cover");
+            await Store("second.png", "Private illustration");
+        }
+        var package = new ProcessedPackage("index.html", release.Sha256, files, files.Sum(f => f.Bytes));
+        var declaration = Assert.Single(new PackageDeclarations(profile).Samples);
+        db.Set<ReleaseGameletRecord>().Add(ReleaseGameletRecord.From(release.Id, declaration, 0, package));
+        await db.SaveChangesAsync();
+    }
+
+    [PostgresTheory]
+    [InlineData("play", "game", "challenge")]
+    [InlineData("read", "story", "continue")]
+    [InlineData("read", "poem", "view")]
+    [InlineData("listen", "music", "clip")]
+    [InlineData("view", "graphics", "view")]
+    public async Task Paid_release_previews_are_free_but_serve_only_reviewed_files(string action, string category, string mode)
     {
         await using var people = await StartAsync();
         await using var db = people.Db();
         var workspace = people.Accounts.Team("works", "owner");
         people.Accounts.Publish(workspace);
         using var guest = people.Anonymous();
+        using var buyer = people.As("buyer");
         using var owner = people.As("owner");
-        foreach (var story in new[] { false, true })
-        {
-            var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Sail",
-                story: story ? new() { Author = "Author", Language = "en", Minutes = 5 } : null);
-            var parent = db.Games.Local.Single(g => g.Id == id);
-            var release = parent.ActiveReleaseId!.Value;
-            var now = DateTimeOffset.UtcNow;
-            var slot = new GameletRecord { Id = Guid.NewGuid(), GameId = id, Slug = "tide", Slot = 1,
-                CreatedAt = now, StateToken = Guid.NewGuid() };
-            var declaration = ReleaseGameletRecord.From(release, story
-                ? new GameletDeclaration("tide", "Tide", "", 30, null, RouteId: "start")
-                : new GameletDeclaration("tide", "Tide", "Ride a wave", 30, null), 0);
-            var revision = new GameletRevisionRecord { Id = Guid.NewGuid(), GameletId = slot.Id, Title = "Tide",
-                Objective = declaration.Objective, DurationSeconds = 30, Sha256 = declaration.Sha256,
-                ReleaseId = story ? release : null, CreatedAt = now };
-            db.AddRange(slot, declaration, revision);
-            await db.SaveChangesAsync();
-            slot.ActiveRevisionId = revision.Id;
-            await db.SaveChangesAsync();
-            Assert.Equal(HttpStatusCode.BadRequest, (await PriceAsync(owner, workspace, id)).StatusCode);
-            var sub = story ? "excerpts" : "gamelets";
-            var sample = $"{sub}/tide/index.html";
-            var folder = Path.Combine(root, "releases", release.ToString("N"));
-            Directory.CreateDirectory(Path.Combine(folder, sub, "tide"));
-            foreach (var (path, content) in new[] { (sample, "free demo"), ("secret.js", "paid file") })
-            {
-                db.ReleaseFiles.Add(new ReleaseFileRecord { ReleaseId = release, Path = path, Bytes = content.Length,
-                    Sha256 = new string('b', 64) });
-                await File.WriteAllTextAsync(Path.Combine(folder, path), content);
-            }
-            await File.WriteAllTextAsync(Path.Combine(folder, "index.html"), "paid story");
-            await db.SaveChangesAsync();
-            reviewed = true;
-            await Read(await PriceAsync(owner, workspace, id));
-            var title = $"/api/{(story ? "stories" : "games")}/{id}";
-            var clips = title + "/" + sub;
-            var card = Assert.Single((await Read(await guest.GetAsync(clips))).EnumerateArray());
-            Assert.Equal(slot.Id, card.GetProperty("gameletId").GetGuid());
-            Assert.Equal(JsonValueKind.Object, card.GetProperty("purchase").ValueKind);
-            Assert.Equal(HttpStatusCode.PaymentRequired, (await guest.PostAsync(title + "/launch", null)).StatusCode);
-            var launch = await Read(await guest.PostAsJsonAsync($"{clips}/{slot.Id}/launch", new { revisionId = revision.Id }));
-            var origin = launch.GetProperty("contentOrigin").GetString();
-            var ticket = new Uri(launch.GetProperty("embedUrl").GetString()!).Fragment["#ticket=".Length..];
-            using var session = await guest.PostAsJsonAsync(origin + "/__gamelet/session", new { ticket });
-            Assert.Equal(HttpStatusCode.NoContent, session.StatusCode);
-            var cookie = Assert.Single(session.Headers.GetValues("Set-Cookie")).Split(';')[0];
-            Task<HttpResponseMessage> FileRequest(string path)
-            {
-                var request = new HttpRequestMessage(HttpMethod.Get, origin + "/" + path);
-                request.Headers.Add("Cookie", cookie);
-                return guest.SendAsync(request);
-            }
-            Assert.Equal("free demo", await (await FileRequest("index.html")).Content.ReadAsStringAsync());
-            Assert.Equal(HttpStatusCode.NotFound, (await FileRequest("secret.js")).StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, (await FileRequest(sample)).StatusCode);
-            if (story)
-            {
-                File.Delete(Path.Combine(folder, sample));
-                var missingSample = await Read(await guest.GetAsync(title));
-                Assert.Equal("",missingSample.GetProperty("purchase").GetProperty("url").GetString());
-                await File.WriteAllTextAsync(Path.Combine(folder, sample), "free demo");
-                excerpts = false;
-                var replica = people.Host("buyer");
-                using var reader = replica.CreateClient();
-                var before = calls.Count;
-                Assert.Equal(HttpStatusCode.NotFound,
-                    (await reader.PostAsJsonAsync($"{clips}/{slot.Id}/launch", new { revisionId = revision.Id })).StatusCode);
-                var feed = await Read(await reader.GetAsync("/api/explore?kinds=story"));
-                Assert.Empty(feed.GetProperty("items").EnumerateArray());
-                var unavailable = await Read(await reader.GetAsync(title));
-                Assert.Equal("", unavailable.GetProperty("purchase").GetProperty("url").GetString());
-                bought.Add(TitleBinding.Resource(id));
-                var owned = await Read(await reader.GetAsync(title));
-                Assert.Equal(JsonValueKind.Null, owned.GetProperty("purchase").ValueKind);
-                Assert.DoesNotContain(calls.Skip(before), c => c.Path == "/v1/commerce/quote");
-                await using var restart = replica.Services.CreateAsyncScope();
-                var disabledMarket = restart.ServiceProvider.GetRequiredService<CreatorMarket>();
-                await disabledMarket.WithdrawDisabledAsync(default);
-                Assert.True(await disabledMarket.Bindings.WaitingAsync(id, default));
-                await disabledMarket.FlushAsync(null, default);
-                Assert.False(await disabledMarket.Bindings.WaitingAsync(id, default));
-                excerpts = true;
+        var profile = new ArtifactProfile(action, [category], [], mode == "continue" ? ["start", "end"] : [],
+            [new("tide", mode, "Tide", 15, Objective: mode == "challenge" ? "Ride a wave" : null,
+                RouteId: mode == "continue" ? "start" : null)]);
+        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Sail", profile: profile);
+        var release = db.GameReleases.Local.Single();
+        await SeedPreviewFilesAsync(db, release, profile);
+        var studio = $"/api/workspaces/{workspace}/games/{id}/gamelets";
+        var draft = await Read(await owner.PostAsJsonAsync(studio, new GameletDraft("project", release.Id, "tide")));
+        var slot = draft.GetProperty("id").GetGuid();
+        var revision = Assert.Single(draft.GetProperty("revisions").EnumerateArray());
+        var revisionId = revision.GetProperty("id").GetGuid();
+        // A complete preview inventory still needs a review for this release.
+        Assert.Equal(HttpStatusCode.BadRequest, (await PriceAsync(owner, workspace, id)).StatusCode);
+        var active = await Read(await owner.PutAsJsonAsync($"{studio}/{slot}/publication",
+            new { stateToken = draft.GetProperty("stateToken").GetGuid(), revisionId }));
+        reviewed = true;
+        await Read(await PriceAsync(owner, workspace, id));
 
-                // Simulate losing the connection as soon as the store commits. The outbox
-                // must already exist even though the application handler never ran.
-                var retired = await new GameletStudioStore(db).SaveAsync(new("owner", workspace, id,
-                    GameletChange.Retire, slot.Id, StateToken: slot.StateToken, Story: true), now, default);
-                Assert.Equal(GameletResult.Ok, retired.Result);
-            }
-            else
-                await db.Games.Where(g => g.Id == id).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, now));
-            Assert.Equal(HttpStatusCode.NotFound, (await FileRequest("index.html")).StatusCode);
-            if (!story) Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(clips)).StatusCode);
-            await using var scope = people.Services.CreateAsyncScope();
-            var withdrawals = scope.ServiceProvider.GetRequiredService<CreatorMarket>();
-            Assert.True(await withdrawals.Bindings.WaitingAsync(id, default));
-            await withdrawals.FlushAsync(null, default);
-            Assert.False(await withdrawals.Bindings.WaitingAsync(id, default));
+        var title = $"/api/games/{id}";
+        var clips = title + "/gamelets";
+        var feed = await Read(await guest.GetAsync("/api/explore"));
+        var card = Assert.Single(feed.GetProperty("items").EnumerateArray());
+        Assert.Equal(slot, card.GetProperty("gameletId").GetGuid());
+        Assert.Equal(mode, card.GetProperty("mode").GetString());
+        Assert.Equal(JsonValueKind.Object, card.GetProperty("purchase").ValueKind);
+        Assert.DoesNotContain("Private", feed.GetRawText());
+        Assert.Equal(HttpStatusCode.PaymentRequired, (await guest.PostAsync(title + "/launch", null)).StatusCode);
+        var launch = await Read(await guest.PostAsJsonAsync($"{clips}/{slot}/launch", new { revisionId }));
+        var origin = launch.GetProperty("contentOrigin").GetString();
+        var ticket = new Uri(launch.GetProperty("embedUrl").GetString()!).Fragment["#ticket=".Length..];
+        using var session = await guest.PostAsJsonAsync(origin + "/__gamelet/session", new { ticket });
+        Assert.Equal(HttpStatusCode.NoContent, session.StatusCode);
+        Assert.Equal(mode, Assert.Single(session.Headers.GetValues("X-Ayrport-Preview")));
+        var cookie = Assert.Single(session.Headers.GetValues("Set-Cookie")).Split(';')[0];
+        async Task<HttpResponseMessage> FileRequest(string path, bool range = false)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, origin + "/" + path);
+            request.Headers.Add("Cookie", cookie);
+            if (range) request.Headers.Range = new(0, 1);
+            return await guest.SendAsync(request);
         }
+        using var entry = await FileRequest("index.html");
+        Assert.Equal("<article>Free demo</article>", await entry.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await FileRequest("private.js")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await FileRequest("previews/tide/index.html")).StatusCode);
+        if (action is "listen" or "view")
+        {
+            var music = action == "listen";
+            using var sample = await FileRequest(music ? "sample.mp3" : "cover.png");
+            Assert.Equal(music ? "Free clip" : "Free cover", await sample.Content.ReadAsStringAsync());
+            using var full = await FileRequest(music ? "recording.mp3" : "second.png", range: true);
+            Assert.Equal(HttpStatusCode.NotFound, full.StatusCode);
+        }
+
+        // Reports capture the reviewed release and revision digest, never private package contents.
+        await using var scope = people.Services.CreateAsyncScope();
+        var reports = scope.ServiceProvider.GetRequiredService<IReportableContent>();
+        var report = await reports.CopyAsync("title", id.ToString(), "buyer", default);
+        Assert.Contains(release.Id.ToString(), report!.Text);
+        Assert.Contains(revision.GetProperty("sha256").GetString()!, report.Text);
+        Assert.DoesNotContain("Private", report.Text);
+        bought.Add(TitleBinding.Resource(id));
+        Assert.Equal(HttpStatusCode.OK, (await buyer.PostAsync(title + "/launch", null)).StatusCode);
+        bought.Clear();
+        Assert.Equal(HttpStatusCode.PaymentRequired, (await buyer.PostAsync(title + "/launch", null)).StatusCode);
+
+        // Missing preview bytes block checkout even with a valid database inventory and an upstream offer.
+        var file = Path.Combine(root, release.StorageKey, "previews/tide/index.html");
+        File.Delete(file);
+        var unavailable = await Read(await guest.GetAsync(title));
+        Assert.Empty(unavailable.GetProperty("purchase").GetProperty("url").GetString()!);
+        await File.WriteAllTextAsync(file, "<article>Free demo</article>");
+
+        // A crash between the local transaction and the Accounts call must leave a durable withdrawal.
+        if (mode == "challenge")
+            await db.Games.Where(g => g.Id == id).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
+        else
+        {
+            var retired = await new GameletStudioStore(db).SaveAsync(new("owner", workspace, id, GameletChange.Retire,
+                slot, StateToken: active.GetProperty("stateToken").GetGuid()), DateTimeOffset.UtcNow, default);
+            Assert.Equal(GameletResult.Ok, retired.Result);
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await FileRequest("index.html")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(clips)).StatusCode);
+        var withdrawals = scope.ServiceProvider.GetRequiredService<CreatorMarket>();
+        Assert.True(await withdrawals.Bindings.WaitingAsync(id, default));
+        await withdrawals.FlushAsync(null, default);
+        Assert.False(await withdrawals.Bindings.WaitingAsync(id, default));
     }
 
     [PostgresFact]
@@ -524,123 +554,5 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
             Assert.Equal(HttpStatusCode.NotFound,
                 (await restricted.PostAsJsonAsync(listing, new { action = "offer" })).StatusCode);
         }
-    }
-
-    [PostgresFact]
-    public async Task Native_samples_join_explore_without_exposing_paid_words_images_audio_or_lyrics()
-    {
-        await using var people = await StartAsync();
-        await using var db = people.Db();
-        var workspace = people.Accounts.Team("works", "owner");
-        people.Accounts.Publish(workspace);
-        using var guest = people.Anonymous();
-        using var buyer = people.As("buyer");
-        using var owner = people.As("owner");
-        var input = new EditionInput();
-        var poem = await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, "Sail",
-            input with { Text = "Wave\nSecret verse", Excerpt = "Wave" });
-        var (audio, clip, cover, other) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
-        var music = input with { AudioId = audio, ClipAudioId = clip, Lyrics = "Secret lyrics" };
-        var song = await PlayableGames.WorkAsync(db, workspace, GameAudience.Public, "track", "Sail",
-            NativeEdition.Create(music, [], (60, [11, 33]), (10, 5)));
-        db.AudioAssets.Add(new AudioAsset { Id = audio, ClipAudioId = clip, Bytes = 10, ClipBytes = 4,
-            DurationSeconds = 60, ClipStartSeconds = 10, ClipDurationSeconds = 5, Format = "mp3", Status = "Ready",
-            GameId = song, CreatedAt = DateTimeOffset.UtcNow });
-        async Task Store(string path, string content)
-        {
-            var file = Path.Combine(root, path);
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            await File.WriteAllTextAsync(file, content);
-        }
-        await Store($"audio/{audio:N}/stream.mp3", "full music");
-        await Store($"audio/{clip:N}/stream.mp3", "clip");
-        var images = new NativeImage[] { new(cover, "Wave", null), new(other, "Secret image", null) };
-        var art = await PlayableGames.WorkAsync(db, workspace, GameAudience.Public, "image", "Sail",
-            NativeEdition.Create(input with { AllowDownload = true }, images));
-        foreach (var image in images)
-        {
-            db.GameMedia.Add(new GameMediaRecord { Id = image.Id, GameId = art, AltText = image.AltText,
-                Kind = GameMediaKind.Screenshot, SourceFormat = ImageFormat.Png, Status = GameMediaStatus.Ready,
-                CreatedBySubject = "owner", SourceSha256 = new string('a', 64), CreatedAt = DateTimeOffset.UtcNow });
-            foreach (var name in GameMediaKeys.RenditionNames)
-            {
-                db.GameMediaRenditions.Add(new GameMediaRenditionRecord { MediaId = image.Id, Name = name,
-                    Width = 80, Height = 80, Bytes = image.AltText.Length, Sha256 = new string('c', 64) });
-                await Store(GameMediaKeys.Rendition(image.Id, name), image.AltText);
-            }
-        }
-        await db.SaveChangesAsync();
-        reviewed = true;
-        foreach (var id in new[] { poem, song, art }) await Read(await PriceAsync(owner, workspace, id));
-
-        var feed = await Read(await guest.GetAsync("/api/explore"));
-        var cards = feed.GetProperty("items").EnumerateArray().ToArray();
-        Assert.Equal(3, cards.Length);
-        Assert.All(cards, card => Assert.Equal(JsonValueKind.Object, card.GetProperty("purchase").ValueKind));
-        Assert.Equal(5, cards.Single(c => c.GetProperty("gameId").GetGuid() == song).GetProperty("durationSeconds").GetInt32());
-        await using var scope = people.Services.CreateAsyncScope();
-        var reports = scope.ServiceProvider.GetRequiredService<IReportableContent>();
-        var report = await reports.CopyAsync("title", poem.ToString(), "buyer", default);
-        Assert.Contains("Wave", report!.Text);
-        Assert.DoesNotContain("Secret", report.Text);
-        Assert.Single((await reports.CopyAsync("title", art.ToString(), "buyer", default))!.Images);
-        foreach (var path in new[] { "/api/works", "/api/explore", $"/api/works/{art}", $"/api/works/{poem}",
-            $"/api/works/{song}", $"/api/pages/titles/{poem}", $"/api/pages/titles/{art}",
-            $"/api/pages/titles/{poem}/preview", $"/api/pages/titles/{song}/preview", $"/api/pages/titles/{art}/preview" })
-        {
-            var response = await guest.GetStringAsync(path);
-            Assert.DoesNotContain("Secret", response);
-            Assert.DoesNotContain(other.ToString(), response);
-            Assert.DoesNotContain(audio.ToString(), response);
-        }
-        var imagePath = $"/api/works/{art}/images";
-        Assert.Equal("Wave", await guest.GetStringAsync($"{imagePath}/{cover}/full?download=true"));
-        var sound = $"/api/works/{song}/audio";
-        Assert.Equal("clip", await guest.GetStringAsync($"{sound}/{clip}"));
-        foreach (var path in new[] { $"{imagePath}/{other}/preview", $"{imagePath}/{other}/full",
-            $"/api/games/{art}/media/{other}/full", $"{sound}/{audio}", $"{sound}/{audio}?preview=true" })
-        {
-            using var req = new HttpRequestMessage(HttpMethod.Get, path);
-            req.Headers.Range = new(0, 1);
-            Assert.Equal(HttpStatusCode.NotFound, (await guest.SendAsync(req)).StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, (await guest.SendAsync(new HttpRequestMessage(HttpMethod.Head, path))).StatusCode);
-        }
-        bought.Add(TitleBinding.Resource(song));
-        Assert.Equal("full music", await buyer.GetStringAsync($"{sound}/{audio}"));
-        Assert.Contains("Secret lyrics", await buyer.GetStringAsync($"/api/works/{song}"));
-        Assert.DoesNotContain("Secret verse", await buyer.GetStringAsync($"/api/works/{poem}"));
-        bought.Add(TitleBinding.Resource(poem));
-        bought.Add(TitleBinding.Resource(art));
-        Assert.Contains("Secret verse", (await reports.CopyAsync("title", poem.ToString(), "buyer", default))!.Text);
-        Assert.Contains("Secret verse", await buyer.GetStringAsync($"/api/works/{poem}"));
-        Assert.Equal("Secret image", await buyer.GetStringAsync($"{imagePath}/{other}/full"));
-        bought.Clear();
-        Assert.Equal(HttpStatusCode.NotFound, (await buyer.GetAsync($"{sound}/{audio}")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await buyer.GetAsync($"{imagePath}/{other}/full")).StatusCode);
-
-        // A free clip and cover must not advertise full works that storage can no longer serve.
-        File.Delete(Path.Combine(root, $"audio/{audio:N}/stream.mp3"));
-        File.Delete(Path.Combine(root, GameMediaKeys.Rendition(other, "full")));
-        foreach (var id in new[] { song, art })
-        {
-            var unavailable = await Read(await guest.GetAsync($"/api/works/{id}"));
-            Assert.Equal("", unavailable.GetProperty("purchase").GetProperty("url").GetString());
-        }
-        Assert.Equal("clip", await guest.GetStringAsync($"{sound}/{clip}"));
-        Assert.Equal("Wave", await guest.GetStringAsync($"{imagePath}/{cover}/full?download=true"));
-    }
-
-    [Fact]
-    public void A_sale_requires_an_actual_sample_without_the_complete_work()
-    {
-        var input = new EditionInput { AudioId = Guid.NewGuid() };
-        Assert.NotNull(NativeEdition.Create(input, [], (30, [])).SaleIssue("track"));
-        Assert.NotNull(NativeEdition.Create(input with { ClipAudioId = Guid.NewGuid() }, [], (30, []), (0, 30)).SaleIssue("track"));
-        var image = new NativeImage(Guid.NewGuid(), "Caption", null);
-        Assert.NotNull(NativeEdition.Create(input, [image]).SaleIssue("image"));
-        Assert.NotNull(NativeEdition.Create(input with { CoverIndex = 1 }, [image, image]).SaleIssue("image"));
-        var poem = NativeEdition.Create(input with { Text = "Whole poem\n", Excerpt = "Whole poem" }, []);
-        Assert.NotNull(poem.SaleIssue("poem"));
-        Assert.Null(poem.Unbought(byCreator: true).Excerpt);
     }
 }

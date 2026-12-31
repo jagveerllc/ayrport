@@ -26,7 +26,7 @@ public sealed class ExploreCursorTests
             var count = (int)Math.Min(take, 257 - cursor.Turn);
             return Task.FromResult<IReadOnlyList<ExploreCandidate>>(Enumerable.Range(1, count).Select(offset =>
                 new ExploreCandidate(Guid.NewGuid(), "offline", "game", "Title", "slug", Guid.NewGuid(), Guid.NewGuid(),
-                    "sample", "Sample", "", 15, null, null, cursor.Turn + offset, 1)).ToArray());
+                    "sample", "Sample", "", 15, null, "view", cursor.Turn + offset, 1)).ToArray());
         }
 
         public Task<IReadOnlyDictionary<string, long>> GetManyAsync(IReadOnlyCollection<string> workspaceIds,
@@ -52,12 +52,12 @@ public sealed class ExploreCursorTests
         var first = (await client.GetFromJsonAsync<ListPage<ExploreCard>>("/api/explore"))!;
         Assert.Empty(first.Items);
         Assert.NotNull(first.NextCursor);
-        Assert.Equal([("game,story", 0), ("game,story", 64), ("game,story", 128), ("game,story", 192)], offline.Queries);
-        // The same shuffle goes on when the person changes what the feed shows.
-        var last = (await client.GetFromJsonAsync<ListPage<ExploreCard>>("/api/explore?kinds=story&cursor=" + first.NextCursor))!;
+        Assert.Equal([("game", 0), ("game", 64), ("game", 128), ("game", 192)], offline.Queries);
+        // The same shuffle goes on when the person explicitly chooses the supported kind.
+        var last = (await client.GetFromJsonAsync<ListPage<ExploreCard>>("/api/explore?kinds=game&cursor=" + first.NextCursor))!;
         Assert.Empty(last.Items);
         Assert.Null(last.NextCursor);
-        Assert.Equal(("story", 256), offline.Queries[^1]);
+        Assert.Equal(("game", 256), offline.Queries[^1]);
         Assert.Single(offline.Seeds.Distinct());
         // This instance has no music, so asking for it finds nothing.
         Assert.Empty((await client.GetFromJsonAsync<ListPage<ExploreCard>>("/api/explore?kinds=track"))!.Items);

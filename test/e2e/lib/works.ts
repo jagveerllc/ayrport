@@ -1,54 +1,22 @@
-// Poems, graphics and tracks: made in the Studio, not uploaded as a build (docs/media.md).
-import { type Api, type StudioGame } from './api.ts';
-import { publishPublic, unique } from './games.ts';
-import { RUN } from './env.ts';
+import type { Api } from './api.ts';
+import { publishPublic, readyGame } from './games.ts';
+import { zip } from './zip.ts';
 
-type Kind = 'poem' | 'image' | 'track';
-type Track = { id: string; status: 'Pending' | 'Processing' | 'Ready' | 'Failed'; errorCode?: string };
-
-/** A quiet tone as a WAV file: 16-bit PCM, mono. */
-export function wav(seconds: number, rate = 22_050): Buffer {
-  const samples = Buffer.alloc(seconds * rate * 2);
-  for (let i = 0; i < seconds * rate; i++) samples.writeInt16LE(Math.round(6000 * Math.sin((i * 2 * Math.PI * 220) / rate)), i * 2);
-  const header = Buffer.alloc(44);
-  header.write('RIFF', 0, 'latin1');
-  header.writeUInt32LE(36 + samples.length, 4);
-  header.write('WAVEfmt ', 8, 'latin1');
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20);
-  header.writeUInt16LE(1, 22);
-  header.writeUInt32LE(rate, 24);
-  header.writeUInt32LE(rate * 2, 28);
-  header.writeUInt16LE(2, 32);
-  header.writeUInt16LE(16, 34);
-  header.write('data', 36, 'latin1');
-  header.writeUInt32LE(samples.length, 40);
-  return Buffer.concat([header, samples]);
+/** A reading experience with a separately reviewable, self-contained sample. */
+export async function publishPoem(publisher: Api, workspaceId: string, slug: string) {
+  const title = 'The tide';
+  const files = [
+    { name: 'ayrport-game.json', data: JSON.stringify({
+      schemaVersion: 3, runtime: 'web', entrypoint: 'index.html', action: 'read', categories: ['poem'],
+      previews: [{ slug: 'tide', mode: 'view', title, durationSeconds: 15 }],
+    }) },
+    { name: 'index.html', data: '<main><pre>The waves turn\n  below the pier.</pre></main>' },
+    { name: 'previews/tide/index.html', data: '<main>The waves turn</main>' },
+  ];
+  const work = await publishPublic(publisher, await readyGame(publisher, workspaceId, slug, zip(files)));
+  const path = `/workspaces/${workspaceId}/games/${work.id}/gamelets`;
+  const draft = await publisher.post<{ id: string; stateToken: string; revisions: { id: string }[] }>(path,
+    { entry: 'project', slug: 'tide', releaseId: work.activeReleaseId });
+  await publisher.put(`${path}/${draft.id}/publication`, { stateToken: draft.stateToken, revisionId: draft.revisions[0]!.id });
+  return { work, title, files };
 }
-
-/** Uploads a recording and waits until the processor has finished with it; returns it as it ended. */
-export async function uploadTrack(publisher: Api, workspaceId: string, workId: string, recording: Buffer): Promise<Track> {
-  const path = `/workspaces/${workspaceId}/games/${workId}/audio`;
-  const { id } = await publisher.ok<{ id: string }>('POST', path, recording, { 'Content-Type': 'audio/wav' });
-  const until = Date.now() + 120_000;
-  for (;;) {
-    const track = await publisher.get<Track>(`${path}/${id}`);
-    if (track.status === 'Ready' || track.status === 'Failed') return track;
-    if (Date.now() > until) throw new Error(`recording ${id} is still ${track.status}`);
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-  }
-}
-
-/** A work of its kind with its first version, which previews show at once. */
-export async function draftWork(publisher: Api, workspaceId: string, kind: Kind, content: (workId: string) => Promise<object>): Promise<StudioGame> {
-  const { id } = await publisher.post<{ id: string }>(`/workspaces/${workspaceId}/games`, {
-    slug: unique(`${publisher.name}-${kind}`), title: `A ${kind} ${RUN}`, description: `Made for the tests.`, kind,
-    work: { author: 'A. Maker', language: 'en' },
-  });
-  const edition = await content(id);
-  await publisher.post(`/workspaces/${workspaceId}/games/${id}/editions`, edition);
-  return publisher.game(workspaceId, id);
-}
-
-export const publishWork = async (publisher: Api, workspaceId: string, kind: Kind, content: (workId: string) => Promise<object>) =>
-  publishPublic(publisher, await draftWork(publisher, workspaceId, kind, content));

@@ -10,14 +10,21 @@ namespace Ayrport.Infrastructure.Database;
 
 public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaRepository
 {
+    // Shared by the catalog, Studio and player byte routes. Old rows may still carry live flags.
+    private IQueryable<GameMediaRecord> TitleMedia => db.GameMedia.AsNoTracking().Where(m =>
+        db.Games.Any(g => g.Id == m.GameId && g.Kind == PublicationKinds.Game && g.RetiredAt == null));
+
+    private IQueryable<GameMediaRecord> LiveMedia => TitleMedia.Where(m =>
+        m.IsLive && m.DeletedAt == null && m.Status == GameMediaStatus.Ready);
+
     public async Task<IReadOnlyList<GameMediaItem>> ListAsync(Guid gameId, CancellationToken ct = default) =>
-        await ItemsAsync(db.GameMedia.AsNoTracking().Where(m => m.GameId == gameId && m.DeletedAt == null), ct);
+        await ItemsAsync(TitleMedia.Where(m => m.GameId == gameId && m.DeletedAt == null), ct);
 
     public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<GameMediaItem>>> ListReadyAsync(
         IReadOnlyCollection<Guid> gameIds, CancellationToken ct = default)
     {
         var ids = gameIds.Distinct().ToArray();
-        var items = ids.Length == 0 ? [] : await ItemsAsync(db.GameMedia.AsNoTracking().Where(m =>
+        var items = ids.Length == 0 ? [] : await ItemsAsync(TitleMedia.Where(m =>
             ids.Contains(m.GameId!.Value) && m.DeletedAt == null && m.Status == GameMediaStatus.Ready), ct);
         return ids.ToDictionary(id => id,
             id => (IReadOnlyList<GameMediaItem>)items.Where(item => item.GameId == id).ToList());
@@ -27,21 +34,24 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
         IReadOnlyCollection<Guid> gameIds, CancellationToken ct = default)
     {
         var ids = gameIds.Distinct().ToArray();
-        var items = ids.Length == 0 ? [] : await LiveItemsAsync(db.GameMedia.AsNoTracking().Where(m =>
-            ids.Contains(m.GameId!.Value) && m.IsLive), ct);
+        var items = ids.Length == 0 ? [] : await LiveItemsAsync(LiveMedia.Where(m =>
+            ids.Contains(m.GameId!.Value)), ct);
         return ids.ToDictionary(id => id,
             id => (IReadOnlyList<GameMediaItem>)items.Where(item => item.GameId == id).ToList());
     }
 
+    public async Task<GameMediaItem?> GetLiveAsync(Guid gameId, Guid mediaId, CancellationToken ct = default) =>
+        (await LiveItemsAsync(LiveMedia.Where(m => m.Id == mediaId && m.GameId == gameId), ct)).SingleOrDefault();
+
     public async Task<GameMediaItem?> GetAsync(Guid gameId, Guid mediaId, CancellationToken ct = default) =>
-        (await ItemsAsync(db.GameMedia.AsNoTracking().Where(m =>
+        (await ItemsAsync(TitleMedia.Where(m =>
             m.Id == mediaId && m.GameId == gameId && m.DeletedAt == null), ct)).SingleOrDefault();
 
     // Moderation and publication can change after authorization. Lock even when the
     // item isn't ready and its mutation won't advance the game's metadata revision.
     private Task<GameRecord?> LockGameAsync(Guid gameId, CancellationToken ct) =>
         db.Games.FromSqlInterpolated($"SELECT *, xmin FROM \"Games\" WHERE \"Id\" = {gameId} FOR NO KEY UPDATE")
-            .AsNoTracking().SingleOrDefaultAsync(ct);
+            .AsNoTracking().SingleOrDefaultAsync(g => g.Kind == PublicationKinds.Game, ct);
 
     public async Task<(MediaAddOutcome Outcome, GameMediaItem? Item)> AddPendingAsync(NewGameMedia media, bool draftOnly,
         CancellationToken ct = default)
@@ -54,7 +64,7 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
             // acquire a pin on another workspace, a pending upload, or an already deleted version.
             if (media.WorkspaceId == null) return (MediaAddOutcome.NotFound, null);
             await WorkspaceQuotaLock.AcquireAsync(db, media.WorkspaceId, ct);
-            if (!await WorkspaceAsset.SourcesAvailableAsync(db, media.WorkspaceId, sources, "image", "graphics", ct))
+            if (!await WorkspaceAsset.ArtworkSourcesAvailableAsync(db, media.WorkspaceId, sources, ct))
                 return (MediaAddOutcome.NotFound, null);
         }
         // Serializes uploads to one game, so concurrent requests can't both take the last gallery place.
@@ -79,8 +89,7 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
         else
         {
             var gallery = live.Where(m => m.Kind != GameMediaKind.Logo);
-            if (await gallery.CountAsync(m => m.Status != GameMediaStatus.Failed, ct) >=
-                GameMediaLimits.MaxUploads(game.Kind))
+            if (await gallery.CountAsync(m => m.Status != GameMediaStatus.Failed, ct) >= GameMediaLimits.MaxGalleryImages)
                 return (MediaAddOutcome.LimitReached, null);
             position = (await gallery.MaxAsync(m => (int?)m.Position, ct) ?? -1) + 1;
         }
@@ -166,21 +175,18 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
         return MediaChangeOutcome.Changed;
     }
 
-    /// <summary>Discard only pictures uploaded through a failed, expired or replaced link.
-    /// Normal studio uploads and all saved editions, including rollback versions, stay intact.</summary>
+    /// <summary>Discard only unlisted pictures from a failed, expired or replaced upload link.</summary>
     public async Task<int> DiscardAbandonedAsync(DateTimeOffset now, CancellationToken ct)
     {
-        var abandoned = await db.GameMedia.AsNoTracking().Where(m => m.PendingWorkId != null &&
+        var abandoned = await TitleMedia.Where(m => m.PendingWorkId != null &&
                 m.DeletedAt == null && !m.IsLive &&
                 !db.PendingWorks.Any(w => w.Id == m.PendingWorkId && w.State != Application.Works.PendingWorkState.Failed) &&
-                !db.GameReleases.Any(r => r.GameId == m.GameId && r.IsValidated && r.NativeJson != null &&
-                    r.NativeJson.Contains(m.Id.ToString())) &&
-                db.Games.Any(g => g.Id == m.GameId && g.HiddenAt == null && g.RetiredAt == null))
+                db.Games.Any(g => g.Id == m.GameId && g.HiddenAt == null))
             .OrderBy(m => m.CreatedAt).Take(100).Select(m => new { m.Id, GameId = m.GameId!.Value }).ToListAsync(ct);
         var deleted = 0;
         foreach (var picture in abandoned)
         {
-            // DeleteAsync locks the title and checks release references again before queuing blob removal.
+            // DeleteAsync locks the title and rechecks the moderation decision.
             if (await DeleteAsync(picture.GameId, picture.Id, now, ct: ct) == MediaChangeOutcome.Changed) deleted++;
         }
         return deleted;
@@ -190,9 +196,8 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
         CancellationToken ct = default)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        // Acquire locks in the same order as a draft save or edition commit. Nobody can save a
-        // reference between our usage check and detaching the copy.
-        var workspace = await db.Games.Where(g => g.Id == gameId && g.RetiredAt == null)
+        // Match the lock order of source placement before detaching the copy.
+        var workspace = await db.Games.Where(g => g.Id == gameId && g.Kind == PublicationKinds.Game && g.RetiredAt == null)
             .Select(g => g.WorkspaceId).SingleOrDefaultAsync(ct);
         if (workspace == null) return MediaChangeOutcome.NotFound;
         await WorkspaceQuotaLock.AcquireAsync(db, workspace, ct);
@@ -207,14 +212,6 @@ public sealed class GameMediaRepository(AyrportDbContext db) : IGameMediaReposit
             m.Id == mediaId && m.GameId == gameId && m.DeletedAt == null, ct);
         if (record is null)
             return MediaChangeOutcome.NotFound;
-        if (PublicationKinds.IsNative(game.Kind))
-        {
-            // References live in immutable editions. Removing an asset may not break a rollback.
-            var referenced = await db.GameReleases.AsNoTracking().AnyAsync(r => r.GameId == gameId &&
-                r.IsValidated && r.NativeJson != null && r.NativeJson.Contains(mediaId.ToString()), ct);
-            if (referenced || (await MediaAssetOrigin.DraftsAsync(db, [gameId], ct)).Contains((gameId, mediaId, false)))
-                return MediaChangeOutcome.Conflict;
-        }
         // The media id can no longer be selected. Unlink only this copy, leaving sibling placements alone.
         await db.Set<MediaAssetOrigin>().Where(o => o.MediaId == mediaId).ExecuteDeleteAsync(ct);
         record.DeletedAt = now;
@@ -390,7 +387,7 @@ public sealed class GameMediaPipeline(AyrportDbContext db, FoundingCatalogOption
             {
                 // RefreshListingAsync changes the game's version below, so a
                 // moderator's decision at the same time conflicts, and the retry sees it before replacing a logo.
-                if (game.HiddenAt != null)
+                if (game.Kind != PublicationKinds.Game || game.RetiredAt != null || game.HiddenAt != null)
                     return MediaCommitOutcome.Hidden;
                 await WorkspaceQuotaLock.AcquireAsync(db, game.WorkspaceId, ct);
                 if (!await RetainedStorage.FitsAsync(db, game.WorkspaceId, inventory.Renditions.Sum(r => r.Bytes),

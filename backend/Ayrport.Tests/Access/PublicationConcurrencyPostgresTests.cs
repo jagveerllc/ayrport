@@ -53,6 +53,7 @@ public sealed class PublicationConcurrencyPostgresTests
         });
         db.GameReleases.Add(new GameReleaseRecord
         {
+            ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
             Id = releaseId, GameId = gameId, Sha256 = new string('a', 64),
             StorageKey = "test", IsValidated = true, CreatedAt = now, ValidatedAt = now
         });

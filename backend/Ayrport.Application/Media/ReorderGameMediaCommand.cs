@@ -26,14 +26,14 @@ public sealed class ReorderGameMediaCommandValidator : AbstractValidator<Reorder
 
 public sealed class ReorderGameMediaCommandHandler(
     IGameRepository games, IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements,
-    IGameMediaRepository media, TimeProvider clock, Publishing.StoryOptions? stories = null)
+    IGameMediaRepository media, TimeProvider clock)
     : IRequestHandler<ReorderGameMediaCommand, MediaResult<StudioMediaListView>>
 {
     public async Task<MediaResult<StudioMediaListView>> Handle(ReorderGameMediaCommand request,
         CancellationToken cancellationToken)
     {
         var (access, game) = await StudioMediaAccess.EditableAsync(games, memberships, entitlements, clock,
-            request.Subject, request.WorkspaceId, request.GameId, request.DraftOnly, stories, cancellationToken);
+            request.Subject, request.WorkspaceId, request.GameId, request.DraftOnly, cancellationToken);
         if (access != MediaOutcome.Ok)
             return access;
         var outcome = await media.ReorderAsync(request.GameId, request.MediaIds!, clock.GetUtcNow(),

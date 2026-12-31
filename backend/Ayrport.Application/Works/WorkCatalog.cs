@@ -156,11 +156,11 @@ public sealed class ListWorksQueryValidator : AbstractValidator<ListWorksQuery>
 }
 
 public sealed class ListWorksQueryHandler(IWorkCatalog works, IWorkspaceMemberships memberships, CatalogOptions catalog,
-    StoryOptions stories, TimeProvider clock) : IRequestHandler<ListWorksQuery, ListPage<WorkCard>?>
+    TimeProvider clock) : IRequestHandler<ListWorksQuery, ListPage<WorkCard>?>
 {
     public async Task<ListPage<WorkCard>?> Handle(ListWorksQuery request, CancellationToken cancellationToken)
     {
-        if (request.Kind is { } kind && !catalog.Discoverable(kind, stories)) return null;
+        if (request.Kind is { } kind && !catalog.Enabled(kind)) return null;
         WorkspaceMembership? team = null;
         if (request.Team is { } id)
         {

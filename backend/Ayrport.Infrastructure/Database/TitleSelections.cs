@@ -37,7 +37,7 @@ public sealed class TitleSelections(AyrportDbContext db) : ITitleSelections
         if (after is { } cursor) copies = copies.Where(c => c.GameId.CompareTo(cursor) > 0);
         return await (from copy in copies
                       join game in db.Games on copy.GameId equals game.Id
-                      where game.RetiredAt == null
+                      where game.Kind == PublicationKinds.Game && game.RetiredAt == null
                       orderby copy.GameId
                       select new RelatedTitle(copy.GameId, source, copy.ReleaseId, copy.Credit, game.HiddenAt != null))
             .Take(take).ToListAsync(ct);
@@ -64,14 +64,13 @@ public sealed class TitleSelections(AyrportDbContext db) : ITitleSelections
 
     // Do not let guessing a private ID make its existence visible through a revision conflict.
     private static IQueryable<GameRecord> Candidates(IQueryable<GameRecord> games, bool includeWithdrawals) =>
-        games.AsNoTracking().Where(g => g.RetiredAt == null && (includeWithdrawals && g.IsFeatured ||
-            g.IsPublished && g.HiddenAt == null && g.Audience == GameAudience.Public &&
-            (g.Kind == PublicationKinds.Game || g.Kind == PublicationKinds.Story) &&
-            g.LiveSuitability == ContentRating.General));
+        games.AsNoTracking().Where(g => g.Kind == PublicationKinds.Game && g.RetiredAt == null &&
+            (includeWithdrawals && g.IsFeatured || g.IsPublished && g.HiddenAt == null &&
+                g.Audience == GameAudience.Public && g.LiveSuitability == ContentRating.General));
 
     public async Task<string> ApplyAsync(Guid id, bool featured, CancellationToken ct)
     {
-        var game = db.Games.Where(g => g.Id == id);
+        var game = db.Games.Where(g => g.Id == id && g.Kind == PublicationKinds.Game);
         await game.ExecuteUpdateAsync(set => set.SetProperty(g => g.IsFeatured, featured), ct);
         var revision = Revision(id, await game.Select(g => EF.Property<uint>(g, "xmin")).SingleAsync(ct));
         return revision;
@@ -81,7 +80,8 @@ public sealed class TitleSelections(AyrportDbContext db) : ITitleSelections
         games.Select(g => new SelectionCandidate(
             new GameSnapshot(g.Id, g.WorkspaceId, g.Audience, g.IsPublished,
                 g.ActiveReleaseId != null && db.GameReleases.Any(r =>
-                    r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated), g.HiddenAt != null, g.FirstPublishedAt != null),
+                    r.Id == g.ActiveReleaseId && r.GameId == g.Id && r.IsValidated && r.ArtifactJson != null),
+                g.HiddenAt != null, g.FirstPublishedAt != null),
             g.LiveTitle, g.Kind, g.LiveWork, g.LiveSuitability, g.IsFeatured, Revision(g.Id, EF.Property<uint>(g, "xmin")),
             db.GameReleases.Where(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId && r.IsValidated &&
                 r.ArtifactJson != null).Select(r => (Guid?)r.Id).SingleOrDefault()));

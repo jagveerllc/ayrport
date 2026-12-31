@@ -83,7 +83,7 @@ public sealed class UploadPackageCommandValidator : AbstractValidator<UploadPack
 public sealed class UploadPackageCommandHandler(
     IPackageUploadStorage storage, IStudioGameStore store, IGameUploadStore uploads,
     IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements, IUnitOfWork unitOfWork,
-    TimeProvider clock, StoryOptions? stories = null, IProjectSources? sources = null) : IRequestHandler<UploadPackageCommand, StudioResult<UploadView>>,
+    TimeProvider clock, IProjectSources? sources = null) : IRequestHandler<UploadPackageCommand, StudioResult<UploadView>>,
     IRequestHandler<StoreUploadPartCommand, StudioResult<UploadPartView>>
 {
     private async Task<StudioResult<long>> LimitAsync(string? subject, string workspaceId, Guid gameId,
@@ -93,7 +93,7 @@ public sealed class UploadPackageCommandHandler(
             return StudioOutcome.UploadsUnavailable;
         var game = await store.FindAsync(gameId, edit: false, ct);
         if (game is null || game.WorkspaceId != workspaceId || game.RemixCredit is not null && !project ||
-            PublicationKinds.IsNative(game.Kind) || game.Kind == PublicationKinds.Story && stories?.Uploads != true)
+            game.Kind != PublicationKinds.Game)
             return StudioOutcome.NotFound;
         var membership = await memberships.GetAsync(workspaceId, subject!, ct);
         var entitlement = await entitlements.GetAsync(workspaceId, ct);

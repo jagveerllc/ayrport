@@ -27,14 +27,14 @@ public sealed class UpdateGameMediaCommandValidator : AbstractValidator<UpdateGa
 
 public sealed class UpdateGameMediaCommandHandler(
     IGameRepository games, IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements,
-    IGameMediaRepository media, TimeProvider clock, Publishing.StoryOptions? stories = null)
+    IGameMediaRepository media, TimeProvider clock)
     : IRequestHandler<UpdateGameMediaCommand, MediaResult<StudioMediaView>>
 {
     public async Task<MediaResult<StudioMediaView>> Handle(UpdateGameMediaCommand request,
         CancellationToken cancellationToken)
     {
         var (access, game) = await StudioMediaAccess.EditableAsync(games, memberships, entitlements, clock,
-            request.Subject, request.WorkspaceId, request.GameId, request.DraftOnly, stories, cancellationToken);
+            request.Subject, request.WorkspaceId, request.GameId, request.DraftOnly, cancellationToken);
         if (access != MediaOutcome.Ok)
             return access;
         var item = await media.GetAsync(request.GameId, request.MediaId, cancellationToken);

@@ -11,35 +11,36 @@ public sealed class CatalogLabelsTests
     private static readonly CatalogLabels Labels = ExampleLabels.Catalog.Labels;
 
     [Fact]
-    public void The_example_covers_every_kind()
+    public void The_example_configures_one_shared_catalog()
     {
-        foreach (var kind in new[] { "game", "story", "poem", "image", "track" })
-            Assert.Equal((3, true), (Labels.Of(kind).Count, Labels.Of(kind)[2].Boolean));
+        Assert.Equal((3, true), (Labels.Of("game").Count, Labels.Of("game")[2].Boolean));
+        foreach (var retired in new[] { "story", "poem", "image", "track" })
+            Assert.Empty(Labels.Of(retired));
         Assert.Empty(new CatalogOptions().Labels.Of("game"));
     }
 
     [Fact]
     public void A_title_has_one_label_of_a_type_and_only_those_offered()
     {
-        Assert.Null(Labels.Problem("story", []));
-        Assert.Null(Labels.Problem("story", ["story-type:documentaries", "audience-participation:false"]));
-        Assert.Equal("Choose one style label.", Labels.Problem("story", ["style:animated", "style:illustrated"]));
-        Assert.Equal("Choose one audience-participation label.",
-            Labels.Problem("story", ["audience-participation:true", "audience-participation:false"]));
-        Assert.Equal("“audience-participation:maybe” isn't a story label here. Use audience-participation:true, audience-participation:false.",
-            Labels.Problem("story", ["audience-participation:maybe"]));
-        Assert.Equal("“Style:animated” isn't a story label here. Use story-type:…, style:…, audience-participation:….",
-            Labels.Problem("story", ["Style:animated"]));
-        Assert.Equal("“” isn't a story label here. Use story-type:…, style:…, audience-participation:….",
-            Labels.Problem("story", [null!]));
-        Assert.Equal("This instance has no story labels.", new CatalogLabels().Problem("story", ["story-type:documentaries"]));
+        Assert.Null(Labels.Problem("game", []));
+        Assert.Null(Labels.Problem("game", ["genre:adventure", "multiplayer:false"]));
+        Assert.Equal("Choose one style label.", Labels.Problem("game", ["style:2d", "style:3d"]));
+        Assert.Equal("Choose one multiplayer label.",
+            Labels.Problem("game", ["multiplayer:true", "multiplayer:false"]));
+        Assert.Equal("“multiplayer:maybe” isn't a game label here. Use multiplayer:true, multiplayer:false.",
+            Labels.Problem("game", ["multiplayer:maybe"]));
+        Assert.Equal("“Style:2d” isn't a game label here. Use genre:…, style:…, multiplayer:….",
+            Labels.Problem("game", ["Style:2d"]));
+        Assert.Equal("“” isn't a game label here. Use genre:…, style:…, multiplayer:….",
+            Labels.Problem("game", [null!]));
+        Assert.Equal("This instance has no game labels.", new CatalogLabels().Problem("game", ["genre:adventure"]));
     }
 
     [Fact]
     public void In_json_a_type_has_its_value_and_a_yes_or_no_is_one()
     {
-        var card = new Titled(["style:animated", "audience-participation:false"]);
-        const string json = """{"Labels":{"style":"animated","audience-participation":false}}""";
+        var card = new Titled(["style:2d", "multiplayer:false"]);
+        const string json = """{"Labels":{"style":"2d","multiplayer":false}}""";
         Assert.Equal(json, JsonSerializer.Serialize(card));
         Assert.Equal(card.Labels, JsonSerializer.Deserialize<Titled>(json)!.Labels);
         Assert.Null(JsonSerializer.Deserialize<Titled>("{}")!.Labels);
@@ -53,8 +54,8 @@ public sealed class CatalogLabelsTests
     [Fact]
     public void A_label_the_operator_dropped_is_not_shown()
     {
-        Assert.Equal(["story-type:documentaries", "style:animated"],
-            Labels.Keep("story", ["style:animated", "style:claymation", "story-type:documentaries", "mood:calm"]));
+        Assert.Equal(["genre:adventure", "style:2d"],
+            Labels.Keep("game", ["style:2d", "style:claymation", "genre:adventure", "mood:calm"]));
     }
 
     [Theory]

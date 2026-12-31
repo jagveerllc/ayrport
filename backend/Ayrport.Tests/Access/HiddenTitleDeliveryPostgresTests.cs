@@ -103,6 +103,7 @@ public sealed class HiddenTitleDeliveryPostgresTests
             });
             db.GameReleases.Add(new GameReleaseRecord
             {
+                ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
                 Id = activeId, GameId = gameId, Sha256 = new string('a', 64), StorageKey = "releases/game",
                 IsValidated = true, CreatedAt = now, ValidatedAt = now
             });

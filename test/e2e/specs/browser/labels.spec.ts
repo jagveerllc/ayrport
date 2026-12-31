@@ -1,15 +1,15 @@
-// The operator's labels sort the catalogs, and an instance shows nothing of the kinds it doesn't have.
+// Operator-defined labels filter the shared artifact catalog.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { config, workBy } from '../../lib/browser-app.ts';
+import { config } from '../../lib/browser-app.ts';
 
-const story = (id: string, title: string, labels: Record<string, string | boolean>) => ({
-  id, slug: id, title, description: 'A story.', kind: 'story', labels,
-  work: workBy('Mia', { minutes: 6 }),
+const artifact = (id: string, title: string, labels: Record<string, string | boolean>) => ({
+  id, slug: id, title, description: 'A story.', kind: 'game', labels,
+  artifact: { action: 'read', categories: ['story'] },
 });
-const stories = [
-  story('siege', 'The Siege', { 'story-type': 'historical-fiction', style: 'illustrated', 'audience-participation': true }),
-  story('fifth', 'The Fifth Ship', { 'story-type': 'myths-and-epics', style: 'motion-comic', 'audience-participation': false }),
+const artifacts = [
+  artifact('siege', 'The Siege', { genre: 'strategy', style: '3d', multiplayer: true }),
+  artifact('fifth', 'The Fifth Ship', { genre: 'adventure', style: '2d', multiplayer: false }),
 ];
 
 async function open(page: Page, instance: Parameters<typeof config>[0]) {
@@ -17,16 +17,20 @@ async function open(page: Page, instance: Parameters<typeof config>[0]) {
   await page.route('**/api/**', (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/config') return route.fulfill({ json: config(instance) });
-    if (url.pathname === '/api/stories') {
+    if (url.pathname === '/api/jams') return route.fulfill({ json: { items: [], canManage: false } });
+    if (url.pathname === '/api/explore/daily') return route.fulfill({ json: { day: '2026-12-20', challenge: null } });
+    if (url.pathname === '/api/games') {
       const wanted = url.searchParams.getAll('label');
       lists.push(url.searchParams);
-      const items = stories.filter(({ labels }) =>
+      const items = artifacts.filter(({ labels }) =>
         wanted.every((label) => Object.entries(labels).some(([type, value]) => label === `${type}:${value}`)));
       return route.fulfill({ json: { items, nextCursor: null } });
     }
-    const item = stories.find(({ id }) => url.pathname === `/api/stories/${id}`);
+    const item = artifacts.find(({ id }) => url.pathname === `/api/games/${id}`);
     if (item) return route.fulfill({ json: item });
-    return route.fulfill({ json: url.pathname === '/api/workspaces' ? [] : { items: [], nextCursor: null } });
+    if (url.pathname.endsWith('/achievements')) return route.fulfill({ json: { total: 0, achievements: [] } });
+    if (url.pathname.endsWith('/comments')) return route.fulfill({ json: { items: [], comments: 0, enabled: false } });
+    return route.fulfill({ json: [] });
   });
   return lists;
 }
@@ -37,43 +41,33 @@ async function passesAxe(page: Page) {
 }
 
 test('the operator’s labels filter the catalog, stand in its address and lead from a title to others like it', async ({ page }) => {
-  const lists = await open(page, { kinds: ['game', 'story'] });
-  await page.goto('/stories');
+  const lists = await open(page, {});
+  await page.goto('/artifacts');
   const types = page.getByTestId('label-buttons');
-  await types.getByRole('button', { name: 'Myths & epics' }).click();
-  await expect(page).toHaveURL(/\/stories\?label=story-type:myths-and-epics$/);
+  await types.getByRole('button', { name: 'Adventure' }).click();
+  await expect(page).toHaveURL(/\/artifacts\?label=genre:adventure$/);
   await expect(page.getByRole('link', { name: /The Fifth Ship/ }).first()).toBeVisible();
   await expect(page.getByRole('link', { name: /The Siege/ })).toHaveCount(0);
   await types.getByRole('button', { name: 'All', exact: true }).click();
   await page.getByRole('button', { name: 'Filters' }).click();
-  await page.getByLabel('Style').selectOption('Illustrated');
-  await page.getByLabel('Audience participation').selectOption('Yes');
-  await expect(page).toHaveURL(/label=style:illustrated&label=audience-participation:true$/);
-  await expect.poll(() => lists.at(-1)!.getAll('label')).toEqual(['style:illustrated', 'audience-participation:true']);
+  await page.getByLabel('Style').selectOption('3D');
+  await page.getByLabel('Multiplayer').selectOption('Yes');
+  await expect(page).toHaveURL(/label=style:3d&label=multiplayer:true$/);
+  await expect.poll(() => lists.at(-1)!.getAll('label')).toEqual(['style:3d', 'multiplayer:true']);
 
   await page.getByRole('link', { name: /The Siege/ }).first().click();
-  const labels = page.getByTestId('labels');
-  await expect(labels.getByRole('link')).toHaveText(['Historical fiction', 'Illustrated', 'Audience participation']);
+  const labels = page.getByTestId('game-tags');
+  await expect(labels.getByRole('link')).toHaveText(['Story', '3D', 'Multiplayer']);
   await passesAxe(page);
-  await labels.getByRole('link', { name: 'Historical fiction' }).click();
-  await expect(types.getByRole('button', { name: 'Historical fiction' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('link', { name: 'Strategy' }).click();
+  await expect(types.getByRole('button', { name: 'Strategy' })).toHaveAttribute('aria-pressed', 'true');
   await passesAxe(page);
 });
 
 test('without labels the catalog has no filters for them', async ({ page }) => {
-  await open(page, { kinds: ['story'], labeled: false });
-  await page.goto('/stories?label=style:illustrated');
+  await open(page, { labeled: false });
+  await page.goto('/artifacts?label=style:3d');
   await expect(page.getByRole('link', { name: /The Fifth Ship/ }).first()).toBeVisible();
   await expect(page.getByTestId('label-buttons')).toHaveCount(0);
   await expect(page.getByLabel('Style')).toHaveCount(0);
-});
-
-test('an instance of poems opens on them and mentions no games or stories', async ({ page }) => {
-  await open(page, { kinds: ['poem'] });
-  await page.goto('/');
-  await expect(page).toHaveURL(/\/poetry$/);
-  await expect(page.getByTestId('label-form')).toBeAttached();
-  await expect(page.locator('body')).not.toContainText(/game|stories|story|play/i);
-  await page.goto('/games');
-  await expect(page.locator('main')).not.toContainText(/Search games/);
 });

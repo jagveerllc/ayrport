@@ -6,7 +6,7 @@ import { publishingWorkspace } from '../../lib/games.ts';
 import { signIn } from '../../lib/session.ts';
 import { zip } from '../../lib/zip.ts';
 
-test('test an exact private revision, revoke it, then create an inactive version', async ({ browser }) => {
+test('open an exact private revision, revoke it, then create an inactive version', async ({ browser }) => {
   const publisher = new Api('publisher');
   const contract = await publisher.get<{version: number; releaseSchema: number; projectFormat: string; studio: boolean}>('/artifacts/v1');
   expect(contract).toMatchObject({ version: 1, releaseSchema: 3, projectFormat: 'artifact-v1', studio: true });

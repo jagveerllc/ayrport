@@ -78,7 +78,7 @@ public sealed class ChangeListingHandler(IStudioGameStore games, IGameReleaseSto
 /// owner saves a price, so nothing that goes wrong on the way gives it away.
 /// </summary>
 public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships memberships, IWorkspaceEntitlements rights,
-    GameReadService access, TimeProvider clock, FoundingCatalogOptions founding, StoryOptions stories, CatalogOptions catalog,
+    GameReadService access, TimeProvider clock, FoundingCatalogOptions founding, CatalogOptions catalog,
     ILogger<TitleSales> logger)
 {
     public bool Available(IEditableGame game) => game.RemixCredit is null && market.Enabled(game.Id) &&
@@ -115,7 +115,7 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
             return "This workspace can’t sell anything right now. Check its plan and its downloads this month.";
         if (game.IsHidden) return "A moderator hid this title.";
         if (game.Audience != GameAudience.Public) return "A title with a price has to be open to everyone.";
-        if (!catalog.Discoverable(game.Kind, stories) || !market.CanDeliver(game.Kind) ||
+        if (!catalog.Enabled(game.Kind) || !market.CanDeliver(game.Kind) ||
             game.ActiveReleaseId is not null && (game.IsPublished ? await access.ReadNoticeAsync(game.Id, null, ct)
                 : await access.ReadAsync(game.Id, subject, preview: true, cancellationToken: ct)).Game is null)
             return "This title can’t be opened right now, so it can’t be sold.";

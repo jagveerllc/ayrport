@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { config, signedIn, workBy } from '../../lib/browser-app.ts';
+import { config, signedIn } from '../../lib/browser-app.ts';
 
 const cards = ['Firefly', 'Night flight', 'Go for gold'].map((title, i) => ({
   gameId: 'orbit',
@@ -182,7 +182,7 @@ test('a free gamelet on a paid title plays without offering a locked Like action
   } }));
   await page.goto('/explore');
   await expect(page.getByTestId('gamelet-frame')).toHaveAttribute('title', 'Firefly');
-  await expect(page.getByTestId('full-title')).toHaveAttribute('href', '/games/orbit');
+  await expect(page.getByTestId('full-title')).toHaveAttribute('href', '/artifacts/orbit');
   await expect(page.getByTestId('explore-like')).toHaveCount(0);
 });
 
@@ -200,7 +200,7 @@ test('a guest autoplays, comments, advances on a win and swipes from the control
   await expect(body).toHaveAttribute('data-play', 'playing');
   await expect(frame).toHaveAttribute('title', 'Firefly');
   await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin');
-  await expect(page.getByTestId('full-title')).toHaveAttribute('href', '/games/orbit/play');
+  await expect(page.getByTestId('full-title')).toHaveAttribute('href', '/artifacts/orbit/open');
   await expect(page.getByTestId('explore-like')).toContainText('12');
   expect(launches).toHaveLength(1);
 
@@ -321,7 +321,7 @@ test('home opens Games without executing a game, and the bar below leads to Expl
     if (/^\/api\/explore$|\/launch$/.test(new URL(request.url()).pathname)) feedRequests.push(request.url());
   });
   await page.goto('/');
-  await expect(page).toHaveURL('/games');
+  await expect(page).toHaveURL('/artifacts');
   await expect(page.getByRole('searchbox')).toBeVisible();
   expect(feedRequests).toEqual([]);
 
@@ -334,7 +334,7 @@ test('home opens Games without executing a game, and the bar below leads to Expl
   await expect(page).toHaveURL(/\/explore(\?game=orbit&gamelet=0)?$/);
   await expect(page.getByTestId('gamelet-frame')).toBeVisible();
   await tabs.getByRole('link', { name: 'Games' }).tap();
-  await expect(page).toHaveURL('/games');
+  await expect(page).toHaveURL('/artifacts');
   await expect(page.getByRole('searchbox')).toBeVisible();
   await expect(page.getByTestId('gamelet-frame')).toHaveCount(0);
   await page.goBack();
@@ -346,7 +346,7 @@ test('home opens Games without executing a game, and the bar below leads to Expl
   await header.getByTestId('app-menu').tap();
   await expect(menu.getByRole('link', { name: 'Explore' })).toHaveAttribute('aria-current', 'page');
   await header.getByRole('link', { name: 'Ayrport home' }).tap();
-  await expect(page).toHaveURL('/games');
+  await expect(page).toHaveURL('/artifacts');
 });
 
 for (const pending of ['none', 'feed', 'package']) {
@@ -402,7 +402,7 @@ test('without state-preserving moves home fetches only the shuffle, then launche
   const requests: string[] = [];
   page.on('request', request => requests.push(new URL(request.url()).pathname));
   const first = page.waitForResponse('**/api/explore?*');
-  await page.goto('/games');
+  await page.goto('/artifacts');
   await first;
   expect(requests.some(path => path.endsWith('/launch'))).toBe(false);
   await page.getByRole('link', { name: 'Explore' }).tap();
@@ -457,7 +457,7 @@ test('a game like follows the viewer between its gamelets without relaunching th
   await expect(page.getByRole('link', { name: /^Notifications/ })).toBeInViewport({ ratio: 0.99 });
   await expect(page.getByTestId('user-menu')).toBeInViewport({ ratio: 0.99 });
   // Where no workspace matters, its name isn't in the way.
-  await page.goto('/games');
+  await page.goto('/artifacts');
   await expect(page.getByTestId('user-menu')).toBeVisible();
   await expect(page.getByTestId('workspace-switcher')).toBeHidden();
 });
@@ -506,42 +506,42 @@ test('a deliberate swipe on the game advances once, unlocks audio and supports b
   await expect(body).toHaveAttribute('data-play','playing');
 });
 
-test('a game starts behind the poem before it, and the one after it keeps waiting', async ({ page }) => {
-  await device(page);
-  const poem = (id: string) => ({
-    ...cards[0], kind: 'poem', entry: null, gameId: id, gameletId: null, title: id, gameTitle: id, author: 'Mia', discussionEnabled: false,
+test('isolated web previews launch only when their card is visible', async ({ page }) => {
+  // Even a device with room to prefetch must not run an upcoming web document.
+  await device(page, { downlink: 12, rtt: 30 });
+  const previews = cards.map((card, i) => ({
+    ...card, mode: ['view', 'clip', 'challenge'][i], slug: 'slot-' + i, warmupAllowed: true,
+  }));
+  const launches: string[] = [];
+  await page.route('**/api/explore?*', route => route.fulfill({ json: { items: previews, nextCursor: null } }));
+  await page.route('**/api/games/orbit/gamelets/*/launch', route => {
+    const id = new URL(route.request().url()).pathname.split('/').at(-2)!;
+    const card = previews[Number(id)];
+    expect(route.request().postDataJSON()).toEqual({ revisionId: card.revisionId, preview: false });
+    launches.push(id);
+    const contentOrigin = `https://frame-${id}.example.test`;
+    return route.fulfill({ json: {
+      launchId: 'launch-' + id, entry: 'project', mode: card.mode, slug: card.slug, releaseId: 'orbit-release',
+      contentOrigin, embedUrl: contentOrigin + '/__gamelet#ticket=test', bridgeNonce: 'test_nonce_0123456789',
+      expiresAt: new Date(Date.now() + 60000).toISOString(), canSave: false,
+    } });
   });
-  const requests: string[] = [];
-  page.on('request', request => requests.push(request.url()));
-  const count = (part: string) => requests.filter(url => url.includes(part)).length;
-  await page.route('**/api/config', route => route.fulfill({ json: config({ kinds: ['game', 'poem'] }) }));
-  await page.route('**/api/works/*', route => route.fulfill({ json: {
-    id: 'tides', kind: 'poem', title: 'tides', description: '', releaseId: 'release', images: [], work: workBy('Mia'), tags: [], contentNotes: '',
-    edition: { direction: 'auto', coverIndex: 0, text: 'The sea turns.' },
-  } }));
-  // Keep a final poem in the deck. Reaching its end would reshuffle and legitimately preload game 0 again.
-  await page.route('**/api/explore?*', route => route.fulfill({
-    json: { items: [poem('tides'), cards[0], poem('dunes'), cards[1], poem('shore')], nextCursor: null },
+  await page.route('https://*.example.test/__gamelet*', route => route.fulfill({
+    contentType: 'text/html', body: `<script>${envelope} emit('ready', { audio: false });</script>`,
   }));
   await page.goto('/explore');
-  const waiting = page.locator('[data-testid=gamelet-preload].invisible');
-  await expect(waiting).toHaveCount(1);
-  await expect(waiting.contentFrame().locator('body')).toHaveAttribute('data-play', 'paused');
-  await page.getByTestId('explore-next').tap();
   const frame = page.getByTestId('gamelet-frame');
   await expect(frame).toHaveAttribute('title', 'Firefly');
-  await expect(frame.contentFrame().locator('body')).toHaveAttribute('data-play', 'playing');
-  await expect(waiting).toHaveCount(1);
-  await page.getByTestId('explore-next').tap();
-  await expect(frame).toHaveCount(0);
+  await expect(frame).toHaveAttribute('allow', "autoplay 'none'");
+  await expect(page.getByTestId('explore-pause')).toBeEnabled();
+  // Let the feed's delayed warmup run before checking for speculative launches.
   await page.waitForTimeout(500);
+  await expect(page.getByTestId('gamelet-preload')).toHaveCount(0);
+  expect(launches).toEqual(['0']);
   await page.getByTestId('explore-next').tap();
   await expect(frame).toHaveAttribute('title', 'Night flight');
-  await expect(frame.contentFrame().locator('body')).toHaveAttribute('data-play', 'playing');
-  for (const id of [0, 1]) {
-    expect(count(`/gamelets/${id}/launch`)).toBe(1);
-    expect(count(`https://frame-${id}.example.test/game.html`)).toBe(1);
-  }
+  await expect(page.getByTestId('explore-pause')).toBeEnabled();
+  expect(launches).toEqual(['0', '1']);
 });
 
 for(const [name,settings,memory,count] of [
@@ -722,7 +722,7 @@ test('today’s challenge starts from Games and its days in a row are kept in th
   await page.route('**/api/explore/daily', route => route.fulfill({
     json: { day: '2026-12-22', challenge: cards[2] },
   }));
-  await page.goto('/games');
+  await page.goto('/artifacts');
   const panel = page.getByTestId('daily-challenge');
   await expect(panel).toContainText('Today’s challenge, 4 days in a row');
   await panel.tap();
@@ -733,7 +733,7 @@ test('today’s challenge starts from Games and its days in a row are kept in th
   await expect(body).toHaveAttribute('data-play', 'playing');
   await body.getByRole('button', { name: 'Win' }).tap();
   await expect(page.getByTestId('round-result')).toContainText('5 days in a row');
-  await page.goto('/games');
+  await page.goto('/artifacts');
   await expect(panel).toContainText('Today’s challenge, Won, 5 days in a row');
 });
 

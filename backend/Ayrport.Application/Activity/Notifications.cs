@@ -160,7 +160,7 @@ public sealed class ListNotificationsQueryHandler(IWorkspaceDirectory directory,
     private static NotificationView View(NotificationEvent happened, WorkspaceView? workspace)
     {
         var (kind, title, by) = (happened.Kind, happened.Title, happened.By ?? "Someone");
-        var page = $"/{PublicationKinds.PagePath(happened.TitleKind)}/{happened.GameId}";
+        var page = $"/artifacts/{happened.GameId}";
         var studio = $"/w/{workspace?.Slug}/games/{happened.GameId}";
         var (text, url) = kind switch
         {

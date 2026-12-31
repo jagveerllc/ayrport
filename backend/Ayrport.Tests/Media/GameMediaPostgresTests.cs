@@ -179,6 +179,39 @@ public sealed class GameMediaPostgresTests
     }
 
     [PostgresFact]
+    public async Task A_known_image_id_outside_the_live_gallery_requires_an_editor_preview_or_Studio()
+    {
+        await using var api = await StartAsync();
+        var game = await api.CreateGameAsync(GameAudience.Public, published: true);
+        var cover = await api.ReadyImageAsync(game);
+        var staged = await api.ReadyImageAsync(game);
+        // A ready rendition can remain in storage without belonging to the current public gallery.
+        await api.DbAsync(db => db.GameMedia.Where(m => m.Id == staged)
+            .ExecuteUpdateAsync(set => set.SetProperty(m => m.IsLive, false)));
+        Assert.Equal(cover, Assert.Single(await GalleryAsync(api, game)).Id);
+
+        var publicUrl = GameMediaViews.PlayerUrl(game, staged, "thumb", false);
+        var previewUrl = GameMediaViews.PlayerUrl(game, staged, "thumb", true);
+        using var published = await api.GetAsync(GameMediaViews.PlayerUrl(game, cover, "thumb", false), null);
+        Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+        foreach (var method in new[] { HttpMethod.Get, HttpMethod.Head })
+        {
+            using var denied = await api.SendAsync(method, publicUrl, null);
+            Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
+            Assert.True(denied.Headers.CacheControl!.NoStore);
+            Assert.Null(denied.Headers.ETag);
+        }
+        using var stranger = await api.GetAsync(previewUrl, Stranger);
+        Assert.Equal(HttpStatusCode.NotFound, stranger.StatusCode);
+        foreach (var path in new[] { previewUrl, $"{api.StudioBase(game)}/{staged}/thumb" })
+        {
+            using var editor = await api.GetAsync(path, Owner);
+            Assert.Equal(HttpStatusCode.OK, editor.StatusCode);
+            Assert.True(editor.Headers.CacheControl!.NoStore);
+        }
+    }
+
+    [PostgresFact]
     public async Task Player_bytes_follow_the_audience_publication_hiding_and_paid_through_rules()
     {
         await using var api = await StartAsync();
@@ -638,31 +671,59 @@ public sealed class GameMediaPostgresTests
         Assert.Equal((GameMediaStatus.Ready, (MediaImageView?)null), (item.Status, item.Image));
     }
 
-    [PostgresFact]
-    public async Task Disabling_story_writes_protects_existing_art_order_and_release_notes()
+    [PostgresTheory]
+    [InlineData("story")]
+    [InlineData("poem")]
+    [InlineData("image")]
+    [InlineData("track")]
+    public async Task Retired_formats_cannot_show_or_edit_existing_listing_art_or_release_notes(string kind)
     {
         await using var api = await StartAsync();
-        var id = await api.CreateGameAsync(GameAudience.Private, published: false, story: true);
+        var id = await api.CreateGameAsync(GameAudience.Public, published: true);
         var first = await api.ReadyImageAsync(id, altText: "Keep");
         var second = await api.ReadyImageAsync(id);
         var revision = await RevisionAsync(api, id);
-        await using var server = api.KeyServer(storyUploads: false);
-        using var editor = await WithKey(api, server, Owner, AgentScopes.Read, AgentScopes.Write);
-        var path = api.StudioBase(id);
         var release = (await api.GameAsync(id)).ActiveReleaseId;
         var releaseUrl = $"/api/workspaces/{api.WorkspaceId}/games/{id}/releases/{release}";
+        var path = api.StudioBase(id);
+        var item = $"{path}/{first}";
+        var thumb = GameMediaViews.PlayerUrl(id, first, "thumb", preview: false);
+        using (var before = await api.GetAsync(thumb, null))
+            Assert.Equal(HttpStatusCode.OK, before.StatusCode);
+
+        // Simulate a leftover row with a live gallery, bypassing the normal immutable-kind restriction.
+        await api.DbAsync(db => db.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE \"Games\" SET \"Kind\" = {kind} WHERE \"Id\" = {id}"));
+        await using var server = api.KeyServer();
+        using var editor = await WithKey(api, server, Owner, AgentScopes.Read, AgentScopes.Write, AgentScopes.Publish);
+        await AssertProblemAsync(await api.GetAsync(thumb, null), HttpStatusCode.NotFound, "not-found");
+        await AssertProblemAsync(await api.GetAsync($"{thumb}?preview=true", Owner), HttpStatusCode.NotFound, "not-found");
+        await AssertProblemAsync(await api.GetAsync($"{item}/thumb", Owner), HttpStatusCode.NotFound, "not-found");
+        await AssertProblemAsync(await editor.GetAsync(path), HttpStatusCode.NotFound, "not-found");
+        await AssertProblemAsync(await editor.GetAsync(item), HttpStatusCode.NotFound, "not-found");
         await AssertProblemAsync(await editor.PostAsync(path, Form(TestImages.Png(640, 360), "screenshot", "New")),
             HttpStatusCode.NotFound, "not-found");
-        await AssertProblemAsync(await editor.PatchAsJsonAsync($"{path}/{first}", new { altText = "Edited" }),
+        await AssertProblemAsync(await editor.PatchAsJsonAsync(item, new { altText = "Edited" }),
             HttpStatusCode.NotFound, "not-found");
         await AssertProblemAsync(await editor.PutAsJsonAsync($"{path}/order", new { mediaIds = new[] { second, first } }),
             HttpStatusCode.NotFound, "not-found");
+        await AssertProblemAsync(await editor.DeleteAsync(item), HttpStatusCode.NotFound, "not-found");
         await AssertProblemAsync(await editor.PatchAsJsonAsync(releaseUrl, new { notes = "Updated" }),
             HttpStatusCode.NotFound, "not-found");
         Assert.Equal(revision, await RevisionAsync(api, id));
-        Assert.Equal([first, second], (await ListAsync(api, id)).Items.Select(image => image.Id));
+        await api.DbAsync(async db =>
+        {
+            var repository = new GameMediaRepository(db);
+            Assert.Empty((await repository.ListLiveAsync([id]))[id]);
+            Assert.Empty((await repository.ListReadyAsync([id]))[id]);
+            Assert.Equal(MediaChangeOutcome.NotFound, await repository.DeleteAsync(id, first, DateTimeOffset.UtcNow));
+            var rows = await db.GameMedia.Where(m => m.GameId == id && m.DeletedAt == null)
+                .OrderBy(m => m.Position).ToListAsync();
+            Assert.Equal([first, second], rows.Select(m => m.Id));
+            Assert.Equal("Keep", rows[0].AltText);
+        });
 
-        // The same key can still edit a game under the ordinary draft-only policy.
+        // The same key can still edit an artifact in the same workspace.
         var game = await api.CreateGameAsync(GameAudience.Private, published: false);
         var image = await api.ReadyImageAsync(game);
         using var changed = await editor.PatchAsJsonAsync($"{api.StudioBase(game)}/{image}", new { altText = "Edited" });
@@ -672,14 +733,14 @@ public sealed class GameMediaPostgresTests
     [PostgresTheory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task A_hidden_title_keeps_its_gallery_as_it_was_for_browser_and_key_writes(bool story)
+    public async Task A_hidden_title_keeps_its_gallery_as_it_was_for_browser_and_key_writes(bool published)
     {
         await using var api = await StartAsync();
-        var gameId = await api.CreateGameAsync(GameAudience.Private, published: false, story: story);
+        var gameId = await api.CreateGameAsync(published ? GameAudience.Public : GameAudience.Private, published);
         var first = await api.ReadyImageAsync(gameId, altText: "First");
         var second = await api.ReadyImageAsync(gameId, altText: "Second");
         await using var server = api.KeyServer();
-        using var editor = await WithKey(api, server, Owner, AgentScopes.Read, AgentScopes.Write);
+        using var editor = await WithKey(api, server, Owner, AgentScopes.Read, AgentScopes.Write, AgentScopes.Publish);
         var path = api.StudioBase(gameId);
         var item = $"{path}/{first}";
         await api.Services.DecideAsync("title", gameId, hidden: true);
@@ -701,7 +762,7 @@ public sealed class GameMediaPostgresTests
             var now = DateTimeOffset.UtcNow;
             var change = await repository.UpdateAsync(gameId, first, GameMediaKind.Screenshot, "Edited", null, now, false);
             Assert.Equal(MediaChangeOutcome.Hidden, change.Outcome);
-            Assert.Equal(MediaChangeOutcome.Hidden, await repository.ReorderAsync(gameId, order.mediaIds, now, true));
+            Assert.Equal(MediaChangeOutcome.Hidden, await repository.ReorderAsync(gameId, order.mediaIds, now, draftOnly: false));
             Assert.Equal(MediaChangeOutcome.Hidden, await repository.DeleteAsync(gameId, first, now));
         });
 
@@ -715,10 +776,10 @@ public sealed class GameMediaPostgresTests
     [PostgresTheory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task A_logo_pending_when_the_title_is_hidden_cannot_replace_the_original(bool story)
+    public async Task A_logo_pending_when_the_title_is_hidden_cannot_replace_the_original(bool published)
     {
         await using var api = await StartAsync();
-        var gameId = await api.CreateGameAsync(GameAudience.Private, published: false, story: story);
+        var gameId = await api.CreateGameAsync(published ? GameAudience.Public : GameAudience.Private, published);
         var original = await api.ReadyImageAsync(gameId, "logo", TestImages.Png(256, 256));
         using var upload = await api.UploadAsync(gameId, TestImages.Png(300, 300), "logo");
         Assert.Equal(HttpStatusCode.Accepted, upload.StatusCode);

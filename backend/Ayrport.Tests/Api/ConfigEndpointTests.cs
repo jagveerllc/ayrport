@@ -23,7 +23,10 @@ public sealed class ConfigEndpointTests
         Assert.Equal("ayrport", root.GetProperty("signIn").GetProperty("clientId").GetString());
         Assert.Equal(["apiKeys", "mcp", "connectors", "publishing", "discovery", "processing", "delivery", "publicAccess", "authoring"],
             Names(root.GetProperty("customization").GetProperty("features")));
-        Assert.Equal(["catalog", "storyExcerpts", "gameLibraries", "projectsEnabled", "studioMediaEnabled", "remixesEnabled"], Names(root.GetProperty("settings")));
+        Assert.Equal(["catalog", "gameLibraries", "projectsEnabled", "studioMediaEnabled", "remixesEnabled",
+            "artifactStudioEnabled", "managedBuilds"], Names(root.GetProperty("settings")));
+        Assert.False(root.GetProperty("settings").GetProperty("artifactStudioEnabled").GetBoolean());
+        Assert.False(root.GetProperty("settings").GetProperty("managedBuilds").GetBoolean());
         Assert.False(root.GetProperty("settings").GetProperty("projectsEnabled").GetBoolean());
         Assert.False(root.GetProperty("settings").GetProperty("studioMediaEnabled").GetBoolean());
         Assert.False(root.GetProperty("settings").GetProperty("remixesEnabled").GetBoolean());
@@ -56,47 +59,70 @@ public sealed class ConfigEndpointTests
     }
 
     [Theory]
-    [InlineData("local", "game,story")]
-    [InlineData("job", "game,story")]
+    [InlineData("local", "game")]
+    [InlineData("job", "game")]
     [InlineData("disabled", "")]
     public async Task Titles_with_files_can_be_published_where_a_processor_checks_them(string mode, string publishable)
     {
-        using var config = await GetConfigAsync(new() { ["Processing:Mode"] = mode });
-        Assert.Equal("game,story", Kinds(config, "readable"));
+        using var config = await GetConfigAsync(new() { ["Processing:Mode"] = mode, ["Projects:Enabled"] = "true" });
+        Assert.Equal("game", Kinds(config, "readable"));
         Assert.Equal(publishable, Kinds(config, "publishable"));
+        Assert.Equal(mode != "disabled", config.RootElement.GetProperty("settings").GetProperty("artifactStudioEnabled").GetBoolean());
     }
 
     [Fact]
-    public async Task A_poetry_journal_needs_no_processor()
+    public async Task A_retired_only_catalog_cannot_offer_readers_publishers_or_connectors()
     {
         using var config = await GetConfigAsync(new()
         {
-            ["Catalog:EnabledKinds:0"] = "poem", ["Processing:Mode"] = "disabled", ["Features:processing"] = "false"
+            ["Catalog:EnabledKinds:0"] = "poem", ["Processing:Mode"] = "local", ["Projects:Enabled"] = "true"
         });
         foreach (var key in new[] { "enabledKinds", "readable", "discoverable", "publishable" })
-            Assert.Equal("poem", Kinds(config, key));
-        // An assistant only works with games.
+            Assert.Empty(Kinds(config, key));
+        Assert.False(config.RootElement.GetProperty("settings").GetProperty("artifactStudioEnabled").GetBoolean());
         Assert.False(config.RootElement.GetProperty("customization").GetProperty("features").GetProperty("connectors").GetBoolean());
     }
 
     [Fact]
-    public async Task Stories_are_off_outside_development_until_they_are_turned_on()
+    public async Task Production_defaults_to_the_multimedia_catalog()
     {
         await using var factory = new AyrportApiFactory(AyrportApiFactory.Production(), "Production");
         using var config = JsonDocument.Parse(await factory.CreateClient().GetStringAsync("/api/config"));
         Assert.Equal(("game", "game"), (Kinds(config, "readable"), Kinds(config, "discoverable")));
-        Assert.False(Excerpts(config));
+        Assert.False(config.RootElement.GetProperty("settings").TryGetProperty("storyExcerpts", out _));
     }
 
     [Fact]
-    public async Task Without_reading_a_story_is_neither_listed_nor_sampled()
+    public async Task Retired_catalog_and_story_switches_cannot_enable_legacy_formats()
     {
         using var config = await GetConfigAsync(new()
         {
-            ["Stories:Reading"] = "false", ["Stories:Discovery"] = "true", ["Stories:Excerpts"] = "true"
+            ["Catalog:EnabledKinds:0"] = "game", ["Catalog:EnabledKinds:1"] = "story", ["Catalog:EnabledKinds:2"] = "image",
+            ["Catalog:EnabledKinds:3"] = "poem", ["Catalog:EnabledKinds:4"] = "track", ["Processing:Mode"] = "local",
+            ["Stories:Reading"] = "true", ["Stories:Discovery"] = "true", ["Stories:Excerpts"] = "true"
         });
-        Assert.Equal(("game", "game"), (Kinds(config, "readable"), Kinds(config, "discoverable")));
-        Assert.False(Excerpts(config));
+        foreach (var key in new[] { "enabledKinds", "readable", "discoverable", "publishable" })
+            Assert.Equal("game", Kinds(config, key));
+        Assert.False(config.RootElement.GetProperty("settings").TryGetProperty("storyExcerpts", out _));
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task Managed_builds_require_authoring_and_never_reveal_gateway_credentials(bool authoring, bool available)
+    {
+        const string gateway = "https://private-builds.example.test/";
+        const string token = "private-build-token";
+        using var config = await GetConfigAsync(new()
+        {
+            ["ArtifactBuilds:Gateway"] = gateway, ["ArtifactBuilds:Token"] = token,
+            ["Features:authoring"] = authoring.ToString(), ["Projects:Enabled"] = "true", ["Processing:Mode"] = "local"
+        });
+        var settings = config.RootElement.GetProperty("settings");
+        Assert.Equal(available, settings.GetProperty("managedBuilds").GetBoolean());
+        Assert.Equal(available, settings.GetProperty("artifactStudioEnabled").GetBoolean());
+        Assert.DoesNotContain(gateway, config.RootElement.GetRawText());
+        Assert.DoesNotContain(token, config.RootElement.GetRawText());
     }
 
     [Fact]
@@ -104,16 +130,16 @@ public sealed class ConfigEndpointTests
     {
         using var config = await GetConfigAsync(new()
         {
-            ["Catalog:EnabledKinds:0"] = "story", ["Catalog:Labels:story:0:Values:0:Names:de"] = "Historischer Roman"
+            ["Catalog:EnabledKinds:0"] = "game", ["Catalog:Labels:game:0:Values:0:Names:de"] = "Aktion"
         });
         var labels = config.RootElement.GetProperty("settings").GetProperty("catalog").GetProperty("labels");
-        Assert.Equal(["story"], Names(labels));
-        var types = labels.GetProperty("story").EnumerateArray().ToArray();
-        Assert.Equal(["story-type", "style", "audience-participation"], types.Select(type => type.GetProperty("key").GetString()));
+        Assert.Equal(["game"], Names(labels));
+        var types = labels.GetProperty("game").EnumerateArray().ToArray();
+        Assert.Equal(["genre", "style", "multiplayer"], types.Select(type => type.GetProperty("key").GetString()));
         Assert.Equal([false, false, true], types.Select(type => type.GetProperty("boolean").GetBoolean()));
         var first = types[0].GetProperty("values")[0];
         Assert.Equal(["key", "name", "names"], Names(first));
-        Assert.Equal("Historischer Roman", first.GetProperty("names").GetProperty("de").GetString());
+        Assert.Equal("Aktion", first.GetProperty("names").GetProperty("de").GetString());
     }
 
     [Fact]
@@ -146,8 +172,6 @@ public sealed class ConfigEndpointTests
     private static string Kinds(JsonDocument config, string key) => string.Join(',',
         config.RootElement.GetProperty("settings").GetProperty("catalog").GetProperty(key).EnumerateArray().Select(kind => kind.GetString()));
 
-    private static bool Excerpts(JsonDocument config) =>
-        config.RootElement.GetProperty("settings").GetProperty("storyExcerpts").GetBoolean();
 
     private static string[] Names(JsonElement element) => [.. element.EnumerateObject().Select(property => property.Name)];
 }

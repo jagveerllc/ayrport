@@ -7,7 +7,7 @@ import { APP, RUN } from '../../lib/env.ts';
 import { challengeZip, publishPublic, readyGame } from '../../lib/games.ts';
 import { spend } from '../../lib/pace.ts';
 import { signIn } from '../../lib/session.ts';
-import { publishWork } from '../../lib/works.ts';
+import { publishPoem } from '../../lib/works.ts';
 
 const maker = new Api(`feed-maker-${RUN}`);
 const fan = `feed-fan-${RUN}`;
@@ -28,7 +28,7 @@ async function open(page: Page): Promise<void> {
 
 test('the feed has only creators whom the person follows, nothing twice, and mature themes on request', async ({ browser }) => {
   const { id } = await personalWorkspace(maker);
-  const poem = await publishWork(maker, id, 'poem', async () => ({ text: 'The tide\n  turns' }));
+  const poem = await publishPoem(maker, id, 'feed-poem');
   const game = await publishPublic(maker, await readyGame(maker, id, 'feed-game', challengeZip()));
   const gamelets = `/workspaces/${id}/games/${game.id}/gamelets`;
   const draft = await maker.post<{ id: string; stateToken: string; revisions: { id: string }[] }>(gamelets,
@@ -59,7 +59,7 @@ test('the feed has only creators whom the person follows, nothing twice, and mat
   // The launch and its redemption.
   await spend('launch', 2);
   const seen = page.waitForResponse((r) => r.url().includes('/api/explore/seen/') && r.status() === 204);
-  await page.getByRole('button', { name: 'Show this game' }).click();
+  await page.getByRole('button', { name: 'Show this artifact' }).click();
   await expect(page.getByRole('heading', { name: 'Quick Catch' })).toBeVisible();
   await expect(page.locator('app-gamelet-frame iframe').contentFrame().locator('#rocket')).toBeVisible({ timeout: 30_000 });
   await seen;

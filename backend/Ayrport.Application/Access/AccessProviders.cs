@@ -148,7 +148,7 @@ public sealed record CatalogSimilar(Guid GameId, LabelFilter Label);
 /// distinct words of up to <see cref="MaxWordLength"/> characters; longer words are cut.
 /// </summary>
 public sealed record CatalogSearch(IReadOnlyList<string> Words, IReadOnlyList<LabelFilter>? Labels = null, bool MobileFriendly = false,
-    CatalogSimilar? Similar = null, StoryFilter? Story = null, bool Controller = false,
+    CatalogSimilar? Similar = null, bool Controller = false,
     bool Close = false, bool IncludeMature = false, bool Featured = false, Guid? Jam = null, string? Category = null)
 {
     public const int MaxLength = 100;
@@ -237,7 +237,7 @@ public sealed class GameReadService(
     IMakers makers,
     TimeProvider clock,
     IWorkspaceDeliveryUsage? deliveryUsage = null,
-    StoryOptions? stories = null, INoticeConfirmations? confirmations = null,
+    INoticeConfirmations? confirmations = null,
     Purchases? purchases = null, IPlayerAdmission? admission = null, CatalogOptions? catalog = null,
     OperatorOptions? operators = null, FoundingCatalogOptions? founding = null, CreatorMarket? market = null)
 {
@@ -355,8 +355,7 @@ public sealed class GameReadService(
         // If commerce configuration conflicts with an accepted grant, neither launch nor checkout is safe.
         if (!preview && game is { RemixCredit: not null } && (game.Binding is not null || purchases.Sells(gameId)))
             return new(null, AccessDecision.NotFound);
-        if (game is null || founding?.Serves(game.Access.WorkspaceId) == false || catalog?.Enabled(game.Kind) == false || game.Kind == PublicationKinds.Story &&
-            stories?.Reading != true || !PublicationKinds.Valid(game.Kind, game.Work) ||
+        if (game is null || founding?.Serves(game.Access.WorkspaceId) == false || catalog?.Enabled(game.Kind) == false || game.Kind != PublicationKinds.Game || !PublicationKinds.Valid(game.Kind, game.Work) ||
             !preview && !noticeOnly && game.Rating.NoticeVersion() is { } required &&
             required != approvedNotice && confirmations?.Confirmed(gameId, required, subject) != true)
             return new(null, AccessDecision.NotFound);

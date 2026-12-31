@@ -23,7 +23,7 @@ namespace Ayrport.Api.Startup;
 /// Removing a publication, withdrawing a share, exporting data and managing a hold remain available.
 /// </summary>
 internal sealed class InstanceFeatureBehavior<TRequest, TResponse>(InstanceConfiguration configuration,
-    CatalogOptions catalog, IGameRepository games, StoryOptions stories, StudioMediaOptions studioMedia)
+    CatalogOptions catalog, IGameRepository games, StudioMediaOptions studioMedia)
     : IPipelineBehavior<TRequest, TResponse> where TRequest : notnull
 {
     public async Task<TResponse> Handle(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken)
@@ -47,7 +47,7 @@ internal sealed class InstanceFeatureBehavior<TRequest, TResponse>(InstanceConfi
             // Comments go with the title they are about. Deleting or hiding one stays possible.
             ReadCommentsQuery or ChangeDiscussionCommand { Action: LikeComment }
                 or GetGameDetailsQuery or ConfirmNoticeCommand or ReadGameMediaQuery or LaunchGameCommand
-                or ContinueReadingQuery or ListRecentGamesQuery or CallGameServiceCommand
+                or ListRecentGamesQuery or CallGameServiceCommand
                 or FindLaunchTicketQuery or RedeemLaunchCommand or FindGameFileSessionQuery or GetGameFileQuery
                 or RenewGameSessionCommand or ReserveDeliveryCommand or LaunchGamelet or FindGameletTicket or RedeemGamelet
                 or FindProjectFileSession => configuration.Enabled("delivery"),
@@ -107,9 +107,7 @@ internal sealed class InstanceFeatureBehavior<TRequest, TResponse>(InstanceConfi
             _ => null
         };
         if (id is { } gameId && await games.GetKindAsync(gameId, cancellationToken) is { } kind &&
-            (!catalog.Enabled(kind) || writeId != null && kind == "story" && !stories.Uploads ||
-             kind != "game" && request is SaveBoardCommand or SaveAchievementsCommand or ListStudioBoardsQuery or GetStudioAchievementsQuery ||
-             PublicationKinds.IsNative(kind) && request is ChangeGamelet or UploadPackageCommand or StoreUploadPartCommand))
+            !catalog.Enabled(kind))
             throw Unavailable();
         return await next(cancellationToken);
     }

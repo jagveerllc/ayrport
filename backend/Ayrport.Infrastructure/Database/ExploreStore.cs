@@ -7,10 +7,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Ayrport.Infrastructure.Database;
 
 /// <summary>
-/// One shuffle of everything that Explore can show: the kinds take turns, in an order that the seed draws too, and a kind that
-/// has run out leaves its turns to the others. Within a kind each title has one card per round, games and stories their
-/// scenes and the others themselves. The same seed gives the same shuffle on any replica, so a page only needs to know
-/// where the last one ended. A title that is published or withdrawn in between moves what follows of its kind by one.
+/// Shuffle reviewed previews with one preview per title in each round. The same seed gives the same shuffle on any
+/// replica, so a page only needs to know where the last one ended.
 /// Source documents never enter the query. The caller authenticates gameId before requesting a specific publication.
 /// </summary>
 /// <remarks>
@@ -36,11 +34,11 @@ public sealed class ShuffledExploreSelector(AyrportDbContext db, ProfileDirector
         var (suited, taste) = (feed.Taste.Keys.ToArray(), feed.Taste.Values.ToArray());
         return await db.Database.SqlQuery<ExploreCandidate>($"""
             WITH open AS (
-              SELECT g."Id", g."Kind", g."ActiveReleaseId", g."LiveSuitability", COALESCE(g."FirstPublishedAt", g."CreatedAt") AS "Since",
-                     b."ArtifactJson" IS NOT NULL AS "Artifact"
+              SELECT g."Id", g."Kind", g."ActiveReleaseId", COALESCE(g."FirstPublishedAt", g."CreatedAt") AS "Since"
               FROM "Games" g
               JOIN "GameReleases" b ON b."Id" = g."ActiveReleaseId" AND b."GameId" = g."Id" AND b."IsValidated"
               WHERE g."IsPublished" AND g."HiddenAt" IS NULL AND g."RetiredAt" IS NULL AND g."Audience" = 'Public'
+                AND g."Kind" = 'game' AND b."ArtifactJson"->>'schemaVersion' = '3'
                 AND (g."LiveSuitability" = 'general' OR {feed.IncludeMature})
                 AND g."Kind" = ANY ({wanted}) AND (NOT {single} OR g."Id" = {game})
                 AND (NOT {feed.Following} OR EXISTS (SELECT 1 FROM "ProfileRelations" f
@@ -52,26 +50,18 @@ public sealed class ShuffledExploreSelector(AyrportDbContext db, ProfileDirector
               JOIN "GameletRevisions" active ON active."Id" = t."ActiveRevisionId" AND active."GameletId" = t."Id"
               JOIN "ReleaseGamelets" d ON d."ReleaseId" = g."ActiveReleaseId" AND d."Slug" = t."Slug"
                   AND d."Sha256" = active."Sha256"
-              WHERE ((g."Kind" = 'game' AND g."Artifact" AND d."Mode" IS NOT NULL
-                          AND active."ReleaseId" = g."ActiveReleaseId" AND EXISTS (
-                              SELECT 1 FROM "ReleaseFiles" f WHERE f."ReleaseId" = d."ReleaseId"
-                                  AND f."Path" = 'previews/' || d."Slug" || '/index.html' AND f."Bytes" > 0))
-                     OR (g."Kind" = 'game' AND NOT g."Artifact" AND d."Mode" IS NULL
-                          AND d."RouteId" IS NULL AND active."ReleaseId" IS NULL)
-                     OR (g."Kind" = 'story' AND d."Mode" IS NULL
-                          AND (d."Suitability" = 'general' OR g."LiveSuitability" <> 'general')
-                          AND d."RouteId" IS NOT NULL AND active."ReleaseId" = g."ActiveReleaseId"))
-                AND (NOT {feed.ChallengesOnly} OR d."Mode" IS NULL OR d."Mode" = 'challenge')
-                AND NOT ({feed.HideWon} AND (d."Mode" IS NULL OR d."Mode" = 'challenge') AND EXISTS (SELECT 1 FROM "GameletCompletions" won
+              WHERE active."ReleaseId" = g."ActiveReleaseId" AND d."Mode" IN ('challenge', 'view', 'clip', 'continue')
+                AND EXISTS (SELECT 1 FROM "ReleaseFiles" f WHERE f."ReleaseId" = d."ReleaseId"
+                    AND f."Path" = 'previews/' || d."Slug" || '/index.html' AND f."Bytes" > 0)
+                AND (NOT {feed.ChallengesOnly} OR d."Mode" = 'challenge')
+                AND NOT ({feed.HideWon} AND d."Mode" = 'challenge' AND EXISTS (SELECT 1 FROM "GameletCompletions" won
                     WHERE won."Subject" = {viewer} AND won."GameletId" = t."Id" AND won."CompletedAt" <= {at}))
-              UNION ALL
-              SELECT g."Kind", g."Id", NULL, g."ActiveReleaseId" FROM open g WHERE g."Kind" NOT IN ('game', 'story')
             ), cards AS (
               SELECT p.*, row_number() OVER (PARTITION BY p."GameId" ORDER BY
                   hashtextextended(p."GameletId"::text, {cursor.Seed}), p."GameletId") AS "Round"
               FROM playable p
               WHERE NOT ({feed.HideSeen} AND EXISTS (SELECT 1 FROM "SeenCards" seen
-                  WHERE seen."Subject" = {viewer} AND seen."CardId" = COALESCE(p."GameletId", p."GameId") AND seen."SeenAt" <= {at}))
+                  WHERE seen."Subject" = {viewer} AND seen."CardId" = p."GameletId" AND seen."SeenAt" <= {at}))
             ), engagement AS (
               SELECT g."Id",
                 (SELECT count(*) FROM "GameLikes" l WHERE l."GameId" = g."Id" AND l."CreatedAt" > {week} AND l."CreatedAt" <= {at})
@@ -105,27 +95,16 @@ public sealed class ShuffledExploreSelector(AyrportDbContext db, ProfileDirector
               FROM placed p
             )
             SELECT s."GameId", g."WorkspaceId", s."Kind", g."LiveTitle" AS "GameTitle", g."Slug" AS "GameSlug",
-                   s."GameletId", s."RevisionId", COALESCE(t."Slug", g."Slug") AS "Slug",
-                   COALESCE(r."Title", g."LiveTitle") AS "Title",
-                   COALESCE(r."Objective", g."LiveDescription") AS "Objective",
-                   COALESCE(r."DurationSeconds", 0) AS "DurationSeconds", r."AchievementId",
-                   (b."NativeJson"::jsonb - 'text' - 'lyrics' - 'waveform' -
-                       CASE WHEN btrim(b."NativeJson"::jsonb->>'excerpt') = btrim(b."NativeJson"::jsonb->>'text')
-                           THEN 'excerpt' ELSE 'text' END)::text AS "NativeJson", s."Turn", s."Lane",
-                   g."CreatorSale" AS "Paid", d."Mode", d."RouteId",
-                   EXISTS (SELECT 1 FROM "ReleaseFiles" f WHERE f."ReleaseId" = g."ActiveReleaseId" AND f."Bytes" > 0
-                       AND f."Path" = (CASE WHEN d."Mode" IS NOT NULL THEN 'previews/'
-                           WHEN g."Kind" = 'story' THEN 'excerpts/' ELSE 'gamelets/' END)
-                           || t."Slug" || '/index.html') AS "Standalone",
+                   s."GameletId", s."RevisionId", t."Slug", r."Title", r."Objective", r."DurationSeconds", r."AchievementId",
+                   s."Turn", s."Lane", g."CreatorSale" AS "Paid", d."Mode", d."RouteId",
                    g."LiveColor" AS "Color", g."LiveSuitability" AS "Suitability", g."LiveContentNotes" AS "ContentNotes",
-                   g."LiveWork"->>'Author' AS "Author", remix."Credit" AS "RemixCredit"
+                   remix."Credit" AS "RemixCredit"
             FROM shuffled s
             JOIN "Games" g ON g."Id" = s."GameId"
             LEFT JOIN "RemixCopies" remix ON remix."GameId" = g."Id"
-            LEFT JOIN "Gamelets" t ON t."Id" = s."GameletId"
-            LEFT JOIN "GameletRevisions" r ON r."Id" = s."RevisionId" AND r."GameletId" = s."GameletId"
-            LEFT JOIN "ReleaseGamelets" d ON d."ReleaseId" = g."ActiveReleaseId" AND d."Slug" = t."Slug"
-            LEFT JOIN "GameReleases" b ON b."Id" = s."RevisionId" AND s."GameletId" IS NULL
+            JOIN "Gamelets" t ON t."Id" = s."GameletId"
+            JOIN "GameletRevisions" r ON r."Id" = s."RevisionId" AND r."GameletId" = s."GameletId"
+            JOIN "ReleaseGamelets" d ON d."ReleaseId" = g."ActiveReleaseId" AND d."Slug" = t."Slug"
             WHERE (s."Turn", s."Lane") > ({cursor.Turn}, {cursor.Lane})
             ORDER BY s."Turn", s."Lane"
             LIMIT {take}
@@ -191,8 +170,7 @@ public sealed class SeenCards(AyrportDbContext db) : ISeenCards
     public Task AddAsync(string subject, Guid cardId, DateTimeOffset at, CancellationToken ct) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "SeenCards" ("Subject", "CardId", "GameId", "SeenAt")
-            SELECT {subject}, {cardId}, g."Id", {at} FROM "Games" g
-            WHERE g."Id" = {cardId} OR g."Id" = (SELECT t."GameId" FROM "Gamelets" t WHERE t."Id" = {cardId})
+            SELECT {subject}, t."Id", t."GameId", {at} FROM "Gamelets" t WHERE t."Id" = {cardId}
             ON CONFLICT ("Subject", "CardId") DO NOTHING
             """, ct);
 

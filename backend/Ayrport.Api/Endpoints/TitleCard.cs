@@ -1,7 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
 using Jagveer.Platform.Runtime.Accounts;
 
@@ -9,7 +8,7 @@ namespace Ayrport.Api.Endpoints;
 
 /// <summary>
 /// A public title as a small page that any site may frame: its picture, name and text, and a link that opens it here.
-/// A game itself never runs inside another site, because only the app may frame one. The page has no script and asks
+/// Only the app may frame the artifact itself. The page has no script and asks
 /// for nothing but the picture, so there is nothing on it to trick somebody into clicking.
 /// </summary>
 internal static class TitleCard
@@ -48,8 +47,8 @@ internal static class TitleCard
         headers.CacheControl = "public, max-age=300";
         var status = work is null ? StatusCodes.Status404NotFound : StatusCodes.Status200OK;
         return Results.Text(work is null ? Page(app, "", "This isn’t available any more", "", site.PublicUrl, $"Open {app}")
-            : Page(app, Picture(work), work.Title, work.RemixCredit ?? (work.Description is { Length: > 0 } text ? text : work.Excerpt ?? ""),
-                PageAddresses.Title(site, work), $"{Verb(work)} on {app}"), "text/html", Encoding.UTF8, status);
+            : Page(app, Picture(work), work.Title, work.RemixCredit ?? work.Description,
+                PageAddresses.Title(site, work.Id), $"{Verb(work)} on {app}"), "text/html", Encoding.UTF8, status);
     }
 
     private static string Page(string app, string picture, string title, string text, string address, string link) =>
@@ -66,13 +65,7 @@ internal static class TitleCard
         work.CoverUrl is { } path ? $"""<img src="{Html(path)}" alt="{Html(work.Alt ?? "")}">""" : "";
 
     private static string Verb(WorkCard work) => work.Artifact is { Action: { Length: > 0 } action }
-        ? char.ToUpperInvariant(action[0]) + action[1..] : work.Kind switch
-    {
-        PublicationKinds.Story or PublicationKinds.Poem => "Read",
-        PublicationKinds.Image => "View",
-        PublicationKinds.Track => "Listen",
-        _ => "Play"
-    };
+        ? char.ToUpperInvariant(action[0]) + action[1..] : "Open";
 
     private static string Html(string text) => WebUtility.HtmlEncode(text);
 }

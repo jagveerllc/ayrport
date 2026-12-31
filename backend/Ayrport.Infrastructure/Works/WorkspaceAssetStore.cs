@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Ayrport.Application.Works;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Domain.Media;
@@ -13,9 +12,6 @@ public sealed class WorkspaceAssetStore(AyrportDbContext db) : IWorkspaceAssetSt
         db.WorkspaceAssets.AsNoTracking().Where(a => a.WorkspaceId == workspace && a.ExpiresAt == null);
 
     public Task LockAsync(string workspaceId, CancellationToken ct) => WorkspaceQuotaLock.AcquireAsync(db, workspaceId, ct);
-
-    public Task<bool> StorySourcesAvailableAsync(string workspaceId, JsonElement content, IReadOnlyList<string> files,
-        CancellationToken ct) => StoryOrigins.ValidAsync(db, workspaceId, content, files, ct);
 
     public async Task<AssetVersion[]> ListAsync(string workspaceId, CancellationToken ct)
     {

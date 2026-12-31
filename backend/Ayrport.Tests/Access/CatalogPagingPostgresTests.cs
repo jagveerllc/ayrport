@@ -15,6 +15,8 @@ namespace Ayrport.Tests.Access;
 /// </summary>
 public sealed class CatalogPagingPostgresTests
 {
+    private static readonly string PlayManifest = new ArtifactProfile("play", ["game"], [], [], []).ToJson();
+
     [PostgresFact]
     public async Task Every_page_is_the_right_slice_of_eligible_games_and_costs_the_same()
     {
@@ -41,6 +43,7 @@ public sealed class CatalogPagingPostgresTests
             var lapsed = n % 7 == 3;
             var hidden = n % 11 == 5;
             var unvalidated = n % 13 == 8;
+            var missingManifest = n % 17 == 4;
             var id = Guid.NewGuid();
             var release = Guid.NewGuid();
             db.Games.Add(new GameRecord
@@ -55,9 +58,9 @@ public sealed class CatalogPagingPostgresTests
             db.GameReleases.Add(new GameReleaseRecord
             {
                 Id = release, GameId = id, Sha256 = new string('a', 64), StorageKey = "r", IsValidated = !unvalidated,
-                CreatedAt = now, ValidatedAt = now
+                CreatedAt = now, ValidatedAt = now, ArtifactJson = missingManifest ? null : PlayManifest
             });
-            if (!lapsed && !hidden && !unvalidated)
+            if (!lapsed && !hidden && !unvalidated && !missingManifest)
                 eligible.Add((updatedAt, id));
         }
         // A private game and an unpublished one never appear.
@@ -117,7 +120,7 @@ public sealed class CatalogPagingPostgresTests
         db.GameReleases.Add(new GameReleaseRecord
         {
             Id = wildRelease, GameId = wild, Sha256 = new string('a', 64), StorageKey = "r", IsValidated = true,
-            CreatedAt = now, ValidatedAt = now
+            CreatedAt = now, ValidatedAt = now, ArtifactJson = PlayManifest
         });
         await db.SaveChangesAsync();
         foreach (var query in new[] { "%", "_", "50%", "of_races", "half PIPE" })
@@ -160,7 +163,7 @@ public sealed class CatalogPagingPostgresTests
             db.GameReleases.Add(new GameReleaseRecord
             {
                 Id = release, GameId = id, Sha256 = new string('a', 64), StorageKey = "r", IsValidated = true,
-                CreatedAt = now.AddDays(-30), ValidatedAt = now.AddHours(-releasedHoursAgo)
+                CreatedAt = now.AddDays(-30), ValidatedAt = now.AddHours(-releasedHoursAgo), ArtifactJson = PlayManifest
             });
             return id;
         }
@@ -226,7 +229,7 @@ public sealed class CatalogPagingPostgresTests
             var release = new GameReleaseRecord
             {
                 Id = Guid.NewGuid(), GameId = Guid.NewGuid(), Sha256 = new string('a', 64), StorageKey = "r",
-                IsValidated = true, CreatedAt = now
+                IsValidated = true, CreatedAt = now, ArtifactJson = PlayManifest
             };
             db.Games.Add(new GameRecord
             {

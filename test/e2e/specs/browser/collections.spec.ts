@@ -6,22 +6,25 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')
 const colors = ['#d7263d', '#2f6fed', '#2fa84f', '#f7cb15'];
 const card = (n: number, more = {}) => ({
   id: id(n), title: `Shelf ${n}`, introduction: 'Things to try.', visibility: 'public', mine: false, hidden: false,
-  maker: null, color: colors[n % 4], cover: null, works: 3, kinds: ['poem'], peek: [], ...more,
+  maker: null, color: colors[n % 4], cover: null, works: 2, kinds: ['game'], peek: [], ...more,
 });
-const poem = (n: number) => ({ id: id(900 + n), title: `Verse ${n}`, kind: 'poem', tags: [], description: '' });
+const works = [
+  { id: id(901), slug: 'verse', title: 'Verse', artifact: { action: 'read', categories: ['poem'] } },
+  { id: id(902), slug: 'seascape', title: 'Seascape', artifact: { action: 'view', categories: ['illustration'] } },
+].map((work) => ({ ...work, kind: 'game', tags: [], description: '' }));
 
 /** Sixty collections to look at. The first one is the person's own, which they can change. */
 async function setup(page: Page) {
   const own = {
     ...card(1, { title: 'Quiet evenings', mine: true }), revision: 1, coverId: null, upload: null as object | null,
-    items: [poem(1), poem(2)].map((work) => ({ work, note: null })),
+    items: works.map((work) => ({ work, note: null })),
   };
   const asked: string[] = [];
   let checks = 0;
   await page.route('**/api/**', async (route) => {
     const request = route.request();
     const { pathname: path, searchParams: query } = new URL(request.url());
-    if (path === '/api/config') return route.fulfill({ json: config({ kinds: ['poem', 'story'] }) });
+    if (path === '/api/config') return route.fulfill({ json: config() });
     if (path === '/api/collections') {
       asked.push(query.toString());
       const found = [own, ...Array.from({ length: 59 }, (_, i) => card(i + 2))]
@@ -97,12 +100,13 @@ test('collections are a grid to search, sort by color, shuffle and save from', a
 test('on a phone two of them fit in a row, and nothing is wider than the page', async ({ page }) => {
   await setup(page);
   await signedIn(page);
-  for (const width of [320, 390]) {
-    await page.setViewportSize({ width, height: 780 });
-    for (const path of ['/collections', `/collections/${id(1)}`, `/collections/${id(1)}/edit`, '/collections/new', '/saved']) {
-      await page.goto(path);
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      await expect(page.getByText(/^Loading/)).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 780 });
+  for (const path of ['/collections', `/collections/${id(1)}`, `/collections/${id(1)}/edit`, '/collections/new', '/saved']) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByText(/^Loading/)).toHaveCount(0);
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 780 });
       if (path === '/collections') expect(await columns(page)).toBe(2);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${path} at ${width}`).toBe(0);
     }
@@ -114,6 +118,8 @@ test('an owner gives a collection a cover and a color, and finds both on the way
   await setup(page);
   await page.goto('/collections');
   await page.getByRole('link', { name: 'Quiet evenings' }).click();
+  for (const work of works)
+    await expect(page.getByRole('link', { name: work.title })).toHaveAttribute('href', '/artifacts/' + work.id);
   await page.getByRole('link', { name: 'Edit collection' }).click();
   await page.getByRole('textbox', { name: 'Title' }).fill('Loud mornings');
   await page.getByLabel('Choose a picture').setInputFiles({ name: 'lamp.png', mimeType: 'image/png', buffer: Buffer.from(screenshot()) });

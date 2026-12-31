@@ -90,12 +90,14 @@ public sealed class PublicReleaseWorkflowPostgresTests
         db.GameReleases.AddRange(
             new GameReleaseRecord
             {
+                ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
                 Id = activeId, GameId = gameId, Sha256 = oldSha,
                 StorageKey = "releases/old", IsValidated = true,
                 CreatedAt = now.AddMinutes(-1), ValidatedAt = now.AddMinutes(-1)
             },
             new GameReleaseRecord
             {
+                ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
                 Id = candidateId, GameId = gameId, Sha256 = newSha,
                 StorageKey = "releases/new", IsValidated = true,
                 CreatedAt = now, ValidatedAt = now

@@ -35,10 +35,7 @@ public sealed record GameCardView(Guid Id, string Slug, string Title, string Des
     public static GameCardView Notice(GameDetails game) =>
         new(game.Access.Id, game.Slug, game.Title, "", GameMediaView.Empty, [], [], false, game.DisplayMode, null,
             null, 0, 0, Kind: game.Kind, RequiresAcknowledgement: true, Suitability: game.Rating.Suitability,
-            ContentNotes: game.Rating.Notes, Work: game.Work is not { } work ? null : new WorkMetadata
-            {
-                Minutes = work.Minutes, Language = work.Language
-            });
+            ContentNotes: game.Rating.Notes);
 
     /// <summary>
     /// The card of <paramref name="game"/>; with <paramref name="page"/>, everything its page shows (whether the
@@ -66,7 +63,7 @@ public sealed record GameDetailsResult(AccessDecision Decision, GameCardView? Ga
 /// too) or once they have bought it, or its publisher's collaborators' private preview. Its image URLs carry the same preview flag, so the bytes
 /// have exactly this read's access; they are public only when anonymous play is allowed.
 /// </summary>
-public sealed record GetGameDetailsQuery(string? Subject, Guid GameId, bool Preview, string Kind = PublicationKinds.Game)
+public sealed record GetGameDetailsQuery(string? Subject, Guid GameId, bool Preview)
     : IRequest<GameDetailsResult>;
 
 public sealed class GetGameDetailsQueryHandler(GameReadService access, IGameMediaRepository media, IGameLikes likes,
@@ -81,11 +78,11 @@ public sealed class GetGameDetailsQueryHandler(GameReadService access, IGameMedi
         var title = read.Game ?? read.Unbought;
         if (!request.Preview && title is null &&
             (await access.ReadNoticeAsync(request.GameId, request.Subject, cancellationToken)).Game is
-                { Rating.IsMature: true } mature && mature.Kind == request.Kind)
+                { Rating.IsMature: true, Kind: PublicationKinds.Game } mature)
             return new(AccessDecision.Allowed, GameCardView.Notice(mature));
         if (title is null)
             return new(read.Decision);
-        if (title.Kind != request.Kind) return new(AccessDecision.NotFound);
+        if (title.Kind != PublicationKinds.Game) return new(AccessDecision.NotFound);
         var images = request.Preview
             ? await media.ListReadyAsync([request.GameId], cancellationToken)
             : await media.ListLiveAsync([request.GameId], cancellationToken);
@@ -108,16 +105,14 @@ public sealed class GetGameDetailsQueryHandler(GameReadService access, IGameMedi
 }
 
 /// <summary>
-/// One page of the public games or stories, in one of the <see cref="CatalogSorts">orders</see>.
+/// One page of public artifacts, in one of the <see cref="CatalogSorts">orders</see>.
 /// Null when checking the publishers takes longer than <see cref="Budget"/>. <see cref="Viewer"/> is null for a visitor.
 /// </summary>
 public sealed record ListCatalogQuery(string? Viewer, string? Cursor = null, string? Query = null, IReadOnlyList<string>? Labels = null, string? Sort = null,
-    string? Mobile = null, StoryFilter? Story = null,
-    string? Controller = null, bool IncludeMature = false, bool Featured = false, string? Category = null) : IRequest<ListPage<GameCardView>?>
+    string? Mobile = null, string? Controller = null, bool IncludeMature = false, bool Featured = false, string? Category = null)
+    : IRequest<ListPage<GameCardView>?>
 {
     public static readonly TimeSpan Budget = TimeSpan.FromSeconds(10);
-
-    public string Kind => Story is null ? PublicationKinds.Game : PublicationKinds.Story;
 }
 
 public sealed class ListCatalogQueryValidator : AbstractValidator<ListCatalogQuery>
@@ -133,13 +128,11 @@ public sealed class ListCatalogQueryValidator : AbstractValidator<ListCatalogQue
             .WithMessage("Search for at most 100 characters.");
         RuleFor(x => x.Labels).Custom((labels, context) =>
         {
-            if (labels is not null && catalog.Labels.Unknown(context.InstanceToValidate.Kind, labels) is { } problem)
+            if (labels is not null && catalog.Labels.Unknown(PublicationKinds.Game, labels) is { } problem)
                 context.AddFailure(problem);
         });
         RuleFor(x => x.Sort).Must(sort => sort is null || CatalogSorts.IsSort(sort))
             .WithMessage("Sort by popular, new, updated or top.");
-        RuleFor(x => x.Story).Must(filter => filter is null || filter.IsValid())
-            .WithMessage("Check the language and duration filters.");
         RuleFor(x => x.Mobile).Must(mobile => mobile is null or "true" or "false")
             .WithMessage("mobile must be true or false.");
         RuleFor(x => x.Controller).Must(controller => controller is null or "true" or "false")
@@ -158,7 +151,7 @@ public sealed class ListCatalogQueryHandler(GameCatalogService catalog, IGameMed
         try
         {
             var search = new CatalogSearch(CatalogSearch.WordsOf(request.Query),
-                options.Labels.Filter(request.Kind, request.Labels ?? []), request.Mobile == "true", Story: request.Story,
+                options.Labels.Filter(PublicationKinds.Game, request.Labels ?? []), request.Mobile == "true",
                 Controller: request.Controller == "true", IncludeMature: request.IncludeMature, Featured: request.Featured,
                 Category: request.Category);
             var after = CatalogCursor.Parse(request.Cursor, request.Category, request.Sort);

@@ -8,7 +8,7 @@ using Ayrport.Domain.Media;
 namespace Ayrport.Application.Media;
 
 /// <summary>
-/// The graphic edition's SVG dialect. Build a fresh document using only supported elements and values.
+/// The supported SVG subset for artwork. Build a fresh document using only supported elements and values.
 /// Use this same reader before storing an upload, before rendering posters, and on the isolated worker's output.
 /// No CSS, links, external resources, arbitrary animation targets or event timing.
 /// </summary>

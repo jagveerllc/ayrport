@@ -2,7 +2,6 @@ namespace Ayrport.Application.Publishing;
 
 /// <summary>
 /// What the operator set under <c>Catalog</c>: the kinds of titles this instance has, and the labels each kind is sorted by.
-/// Story switches further narrow support. Never infer consent to new formats.
 /// </summary>
 public sealed class CatalogOptions
 {
@@ -22,7 +21,4 @@ public sealed class CatalogOptions
     }
 
     public bool Enabled(string kind) => EnabledKinds.Contains(kind, StringComparer.Ordinal);
-
-    public bool Discoverable(string kind, StoryOptions stories) =>
-        Enabled(kind);
 }

@@ -5,7 +5,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Ayrport.Application.Plays;
 using Ayrport.Application.Common;
-using Ayrport.Application.Publishing;
 
 namespace Ayrport.Infrastructure.Database;
 
@@ -162,12 +161,16 @@ public sealed class PlayStatsStore(AyrportDbContext db, ILogger<PlayStatsStore> 
                 .OrderByDescending(s => s.Plays).ThenBy(s => s.Name, StringComparer.Ordinal).Take(PlayStats.MaxRows)];
     }
 
-    public async Task<IReadOnlyList<RecentPlay>> RecentAsync(string subject, int take, CancellationToken ct = default) =>
-        await db.PlayerRecentGames.AsNoTracking()
-            .Where(r => r.Subject == subject &&
-                db.Games.Any(g => g.Id == r.GameId && g.Kind == PublicationKinds.Game))
+    public async Task<IReadOnlyList<RecentPlay>> RecentAsync(string subject, int take, CancellationToken ct = default)
+    {
+        // Discard unavailable versions before limiting the list. The query handler still
+        // checks current audience and purchase rights for each returned candidate.
+        var published = db.Games.PublishedArtifacts(db.GameReleases);
+        return await db.PlayerRecentGames.AsNoTracking()
+            .Where(r => r.Subject == subject && published.Any(g => g.Id == r.GameId))
             .OrderByDescending(r => r.LastPlayedAt).ThenBy(r => r.GameId)
             .Take(take)
             .Select(r => new RecentPlay(r.GameId, r.LastPlayedAt))
             .ToListAsync(ct);
+    }
 }

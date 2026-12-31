@@ -9,9 +9,9 @@ namespace Ayrport.Tests.Access;
 public sealed class GameRepositoryTests
 {
     [Theory]
-    [InlineData(PublicationKinds.Game)]
-    [InlineData(PublicationKinds.Story)]
-    public async Task Public_access_tracks_validation_of_the_active_release_and_hiding(string kind)
+    [InlineData("play", "game")]
+    [InlineData("read", "story")]
+    public async Task Public_access_tracks_validation_of_the_active_release_and_hiding(string action, string category)
     {
         const string workspaceId = "ws_creator";
         var gameId = Guid.NewGuid();
@@ -22,12 +22,6 @@ public sealed class GameRepositoryTests
         var now = DateTimeOffset.UtcNow;
         var game = new GameRecord
         {
-            Kind = kind,
-            Work = kind == PublicationKinds.Story ? new WorkMetadata
-            {
-                Author = "N. Lane", Language = "en", Minutes = 6,
-                Accessibility = ["Silent reading", "Keyboard controls"]
-            } : null,
             Id = gameId, WorkspaceId = workspaceId, Slug = "adventure", Title = "Adventure",
             Description = "Explore", Audience = GameAudience.Public, IsPublished = true,
             ActiveReleaseId = releaseId, MetadataRevision = 1, CreatedAt = now, UpdatedAt = now
@@ -35,6 +29,7 @@ public sealed class GameRepositoryTests
         var release = new GameReleaseRecord
         {
             Id = releaseId, GameId = gameId, Sha256 = new string('a', 64), StorageKey = "release/1",
+            ArtifactJson = new ArtifactProfile(action, [category], [], [], []).ToJson(),
             IsValidated = true, CreatedAt = now, ValidatedAt = now
         };
         db.Games.Add(game);
@@ -45,15 +40,12 @@ public sealed class GameRepositoryTests
         var live = await repository.GetAsync(gameId);
         Assert.NotNull(live);
         Assert.True(live.Access.HasValidatedRelease);
-        Assert.Equal(kind, live.Kind);
-        if (kind == PublicationKinds.Story)
-        {
-            Assert.NotNull(live.Work);
-            Assert.Equal(["Silent reading", "Keyboard controls"], live.Work.Accessibility);
-            game.Work = game.Work! with { Author = "Draft author", Accessibility = ["Reduced motion"] };
-        }
-        else
-            Assert.Null(live.Work);
+        Assert.Equal(PublicationKinds.Game, live.Kind);
+        Assert.NotNull(live.Artifact);
+        Assert.Equal(action, live.Artifact.Action);
+        Assert.Equal(category, Assert.Single(live.Artifact.Categories));
+        Assert.Null(live.Work);
+        game.Title = "Draft title";
         release.IsValidated = false;
         await db.SaveChangesAsync();
         var draft = await repository.GetAsync(gameId, current: true);
@@ -61,18 +53,11 @@ public sealed class GameRepositoryTests
         Assert.NotNull(previous);
         Assert.NotNull(draft);
         Assert.False(previous.Access.HasValidatedRelease);
-        Assert.Equal(kind, draft.Kind);
-        if (kind == PublicationKinds.Story)
-        {
-            Assert.NotNull(draft.Work);
-            Assert.NotNull(previous.Work);
-            Assert.Equal("Draft author", draft.Work.Author);
-            Assert.Equal(["Reduced motion"], draft.Work.Accessibility);
-            Assert.Equal("N. Lane", previous.Work.Author);
-            Assert.Equal(["Silent reading", "Keyboard controls"], previous.Work.Accessibility);
-        }
-        else
-            Assert.Null(draft.Work);
+        Assert.False(draft.Access.HasValidatedRelease);
+        Assert.Equal("Adventure", previous.Title);
+        Assert.Equal("Draft title", draft.Title);
+        Assert.Null(draft.Artifact);
+        Assert.Null(previous.Artifact);
         release.IsValidated = true;
         game.MetadataRevision = game.LiveMetadataRevision = 2;
         game.HiddenAt = DateTimeOffset.UtcNow;

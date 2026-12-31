@@ -16,20 +16,16 @@ public static class CatalogSettings
     }
 }
 
-/// <summary>
-/// <c>Stories:*</c>. Every combination is allowed, because an operator turns reading or uploads off without touching
-/// the rest, but an unknown name stops startup: a misspelled switch would otherwise look like one that is off.
-/// </summary>
-public static class StorySettings
+/// <summary>Preview prefetch is a delivery setting. Older installs may still disable it under Stories.</summary>
+public static class ExploreSettings
 {
-    public static StoryOptions Read(IConfiguration configuration)
+    public static Ayrport.Application.Gamelets.ExploreOptions Read(IConfiguration configuration)
     {
-        var section = configuration.GetSection("Stories");
-        var known = typeof(StoryOptions).GetProperties().Select(p => p.Name)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (section.GetChildren().FirstOrDefault(s => !known.Contains(s.Key)) is { } unknown)
-            throw new InvalidOperationException($"{unknown.Path} is not a setting. Use one of: " +
-                string.Join(", ", known.Order(StringComparer.Ordinal)) + ".");
-        return section.Get<StoryOptions>() ?? new StoryOptions();
+        var retired = configuration.GetSection("Stories");
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { "Reading", "Discovery", "Uploads", "Excerpts", "DisableWarmup" };
+        if (retired.GetChildren().FirstOrDefault(s => !known.Contains(s.Key)) is { } unknown)
+            throw new InvalidOperationException($"{unknown.Path} is not a setting.");
+        return new(configuration.GetValue<bool?>("Explore:DisableWarmup") ?? retired.GetValue<bool>("DisableWarmup"));
     }
 }

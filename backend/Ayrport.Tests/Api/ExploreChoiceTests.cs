@@ -15,18 +15,32 @@ namespace Ayrport.Tests.Api;
 /// <summary>What a person chooses for their feed: its order, and what it leaves out.</summary>
 public sealed class ExploreChoiceTests
 {
-    private static Task<TeamPeople> PeopleAsync() => TeamPeople.CreateAsync((connection, subject, claims) =>
-        new AyrportApiFactory(new()
-        {
-            ["ConnectionStrings:Database"] = connection, ["Catalog:EnabledKinds:0"] = "game", ["Catalog:EnabledKinds:1"] = "poem"
-        }, configure: builder => builder.UseTestSubject(subject, claims)));
-
-    private static async Task<Guid> PoemAsync(AyrportDbContext db, string workspace, string title, int daysOld = 100, params string[] labels)
+    private static async Task<Guid> PreviewAsync(AyrportDbContext db, string workspace, string title, int daysOld = 100, params string[] labels)
     {
-        var id = await PlayableGames.PoemAsync(db, workspace, GameAudience.Public, title,
-            new() { Text = "The sea", Excerpt = "The sea" }, labels);
-        await db.Games.Where(g => g.Id == id).ExecuteUpdateAsync(set =>
-            set.SetProperty(g => g.FirstPublishedAt, DateTimeOffset.UtcNow.AddDays(-daysOld)));
+        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: title);
+        var game = db.Games.Local.Single(g => g.Id == id);
+        game.FirstPublishedAt = DateTimeOffset.UtcNow.AddDays(-daysOld);
+        game.Labels = labels;
+        game.GoLive();
+        var release = db.GameReleases.Local.Single(r => r.Id == game.ActiveReleaseId);
+        PreviewFixtures.AddPreviews(db, release, new("view", ["art"], [], [], [new("sample", "view", title, 15)]));
+        var sample = db.Set<ReleaseGameletRecord>().Local.Single(d => d.ReleaseId == release.Id);
+        var slot = new GameletRecord
+        {
+            Id = Guid.NewGuid(), GameId = id, Slug = sample.Slug, Slot = 1,
+            CreatedAt = DateTimeOffset.UtcNow, StateToken = Guid.NewGuid()
+        };
+        var revision = new GameletRevisionRecord
+        {
+            Id = Guid.NewGuid(), ReleaseId = release.Id, GameletId = slot.Id, Title = sample.Title,
+            Objective = sample.Objective, DurationSeconds = sample.DurationSeconds, Sha256 = sample.Sha256,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.Gamelets.Add(slot);
+        db.GameletRevisions.Add(revision);
+        await db.SaveChangesAsync();
+        slot.ActiveRevisionId = revision.Id;
+        await db.SaveChangesAsync();
         return id;
     }
 
@@ -67,14 +81,14 @@ public sealed class ExploreChoiceTests
     [PostgresFact]
     public async Task Trending_starts_with_what_the_week_liked_and_played_and_leaves_one_card_in_five_to_chance()
     {
-        await using var people = await PeopleAsync();
+        await using var people = await TeamPeople.CreateAsync();
         using var guest = people.Anonymous();
         var workspace = Workspace(people);
         await using var db = people.Db();
         var quiet = new List<Guid>();
-        for (var n = 0; n < 17; n++) quiet.Add(await PoemAsync(db, workspace, $"Quiet {n}"));
+        for (var n = 0; n < 17; n++) quiet.Add(await PreviewAsync(db, workspace, $"Quiet {n}"));
         var (liked, played, visited) =
-            (await PoemAsync(db, workspace, "Liked"), await PoemAsync(db, workspace, "Played"), await PoemAsync(db, workspace, "Visited"));
+            (await PreviewAsync(db, workspace, "Liked"), await PreviewAsync(db, workspace, "Played"), await PreviewAsync(db, workspace, "Visited"));
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         for (var n = 0; n < 60; n++)
         {
@@ -109,17 +123,17 @@ public sealed class ExploreChoiceTests
     [PostgresFact]
     public async Task Experimental_starts_with_new_titles_and_those_that_nobody_knows()
     {
-        await using var people = await PeopleAsync();
+        await using var people = await TeamPeople.CreateAsync();
         using var guest = people.Anonymous();
         var workspace = Workspace(people);
         await using var db = people.Db();
         for (var n = 0; n < 8; n++)
         {
-            var known = await PoemAsync(db, workspace, $"Known {n}", daysOld: 1);
+            var known = await PreviewAsync(db, workspace, $"Known {n}", daysOld: 1);
             for (var fan = 0; fan < 40; fan++) Like(db, known, $"fan-{fan}");
         }
         await db.SaveChangesAsync();
-        var (fresh, forgotten) = (await PoemAsync(db, workspace, "Fresh", daysOld: 0), await PoemAsync(db, workspace, "Forgotten", daysOld: 400));
+        var (fresh, forgotten) = (await PreviewAsync(db, workspace, "Fresh", daysOld: 0), await PreviewAsync(db, workspace, "Forgotten", daysOld: 400));
         var places = new List<(int Fresh, int Forgotten)>();
         for (var start = 0; start < 24; start++)
         {
@@ -134,16 +148,16 @@ public sealed class ExploreChoiceTests
     [PostgresFact]
     public async Task Personalized_goes_by_labels_and_follows_and_is_Trending_until_there_is_enough_to_go_by()
     {
-        await using var people = await PeopleAsync();
+        await using var people = await TeamPeople.CreateAsync();
         using var guest = people.Anonymous();
         using var reader = people.As("reader");
         var workspace = Workspace(people);
         await using var db = people.Db();
         await db.KnowAsync("ws_reader", "reader");
         var calm = new List<Guid>();
-        for (var n = 0; n < 5; n++) calm.Add(await PoemAsync(db, workspace, $"Calm {n}", 100, "mood:calm", "form:haiku"));
-        for (var n = 0; n < 6; n++) await PoemAsync(db, workspace, $"Wild {n}", 100, "mood:wild", "rhymes:false");
-        var popular = await PoemAsync(db, workspace, "Popular", 100, "mood:wild");
+        for (var n = 0; n < 5; n++) calm.Add(await PreviewAsync(db, workspace, $"Calm {n}", 100, "mood:calm", "form:haiku"));
+        for (var n = 0; n < 6; n++) await PreviewAsync(db, workspace, $"Wild {n}", 100, "mood:wild", "rhymes:false");
+        var popular = await PreviewAsync(db, workspace, "Popular", 100, "mood:wild");
         for (var n = 0; n < 5; n++) Like(db, popular, $"fan-{n}");
         Like(db, calm[0], "reader", daysAgo: 8);
         db.Add(new BookmarkRecord { Owner = "reader", GameId = calm[1], SavedAt = DateTimeOffset.UtcNow.AddDays(-1) });
@@ -168,9 +182,9 @@ public sealed class ExploreChoiceTests
         }
         Assert.True(suited > 6);
 
-        for (var n = 0; n < 6; n++) await PoemAsync(db, workspace, $"Loud {n}", 100, "mood:loud", "form:haiku");
+        for (var n = 0; n < 6; n++) await PreviewAsync(db, workspace, $"Loud {n}", 100, "mood:loud", "form:haiku");
         var followed = Workspace(people, "poets");
-        var theirs = await PoemAsync(db, followed, "Theirs");
+        var theirs = await PreviewAsync(db, followed, "Theirs");
         await db.RelateAsync("ws_reader", RelationKinds.Follow, followed);
         var taste = await people.Services.CreateScope().ServiceProvider.GetRequiredService<IFeedTaste>()
             .ReadAsync("reader", DateTimeOffset.UtcNow, default);
@@ -185,37 +199,37 @@ public sealed class ExploreChoiceTests
     [PostgresFact]
     public async Task A_feed_keeps_its_order_while_the_person_likes_wins_and_sees()
     {
-        await using var people = await PeopleAsync();
+        await using var people = await TeamPeople.CreateAsync();
         using var reader = people.As("reader");
         var workspace = Workspace(people);
         await using var db = people.Db();
         await db.KnowAsync("ws_reader", "reader");
-        var poems = new List<Guid>();
-        for (var n = 0; n < 12; n++) poems.Add(await PoemAsync(db, workspace, $"Tide {n}", n, "mood:calm"));
-        foreach (var known in poems.Take(3)) Like(db, known, "reader");
+        var titles = new List<Guid>();
+        for (var n = 0; n < 12; n++) titles.Add(await PreviewAsync(db, workspace, $"Tide {n}", n, "mood:calm"));
+        foreach (var known in titles.Take(3)) Like(db, known, "reader");
         await db.SaveChangesAsync();
         foreach (var sort in FeedSorts.All)
         {
             var feed = await FeedAsync(reader, $"sort={sort}&hide=seen,won", async card =>
             {
-                Assert.Equal(HttpStatusCode.NoContent, (await reader.PutAsync($"/api/explore/seen/{card.GameId}", null)).StatusCode);
+                Assert.Equal(HttpStatusCode.NoContent, (await reader.PutAsync($"/api/explore/seen/{card.GameletId}", null)).StatusCode);
                 await db.Database.ExecuteSqlAsync($"""
                     INSERT INTO "GameLikes" ("GameId", "Subject", "CreatedAt") VALUES ({card.GameId}, 'reader', now())
                     ON CONFLICT DO NOTHING
                     """);
             }, limit: 3);
-            Assert.Equivalent(poems, feed.Select(card => card.GameId), strict: true);
+            Assert.Equivalent(titles, feed.Select(card => card.GameId), strict: true);
             Assert.Empty(await FeedAsync(reader, $"sort={sort}&hide=seen"));
             Assert.Equal(12, (await FeedAsync(reader, $"sort={sort}")).Count);
             Assert.Equal(HttpStatusCode.NoContent, (await reader.DeleteAsync("/api/explore/seen")).StatusCode);
-            await db.GameLikes.Where(l => !poems.Take(3).Contains(l.GameId)).ExecuteDeleteAsync();
+            await db.GameLikes.Where(l => !titles.Take(3).Contains(l.GameId)).ExecuteDeleteAsync();
         }
     }
 
     [PostgresFact]
     public async Task Seen_cards_and_followed_creators_are_a_persons_own()
     {
-        await using var people = await PeopleAsync();
+        await using var people = await TeamPeople.CreateAsync();
         using var guest = people.Anonymous();
         using var reader = people.As("reader");
         using var other = people.As("other");
@@ -224,7 +238,7 @@ public sealed class ExploreChoiceTests
         await db.KnowAsync("ws_reader", "reader");
         await db.KnowAsync("ws_other", "other");
         var (first, second, theirs) =
-            (await PoemAsync(db, makers, "First"), await PoemAsync(db, makers, "Second"), await PoemAsync(db, poets, "Theirs"));
+            (await PreviewAsync(db, makers, "First"), await PreviewAsync(db, makers, "Second"), await PreviewAsync(db, poets, "Theirs"));
 
         Assert.Empty(await IdsAsync(reader, "following=true"));
         await db.RelateAsync("ws_reader", RelationKinds.Follow, poets);
@@ -234,13 +248,15 @@ public sealed class ExploreChoiceTests
 
         async Task SeeAsync(HttpClient client, Guid card, HttpStatusCode expected = HttpStatusCode.NoContent) =>
             Assert.Equal(expected, (await client.PutAsync($"/api/explore/seen/{card}", null)).StatusCode);
-        await SeeAsync(reader, first);
+        var preview = await db.Gamelets.Where(t => t.GameId == first).Select(t => t.Id).SingleAsync();
+        await SeeAsync(reader, preview);
+        await SeeAsync(reader, preview);
         await SeeAsync(reader, first);
         await SeeAsync(reader, Guid.NewGuid());
         await SeeAsync(guest, first, HttpStatusCode.Unauthorized);
         Assert.Equal(HttpStatusCode.Unauthorized, (await guest.DeleteAsync("/api/explore/seen")).StatusCode);
         var kept = Assert.Single(await db.SeenCards.AsNoTracking().ToListAsync());
-        Assert.Equal(("reader", first, first), (kept.Subject, kept.CardId, kept.GameId));
+        Assert.Equal(("reader", preview, first), (kept.Subject, kept.CardId, kept.GameId));
         Assert.Equivalent(new[] { second, theirs }, await IdsAsync(reader, "hide=seen"), strict: true);
         Assert.Equal(3, (await IdsAsync(reader)).Length);
         Assert.Equal(3, (await IdsAsync(other, "hide=seen")).Length);

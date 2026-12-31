@@ -83,15 +83,14 @@ public sealed class UpdateReleaseDetailsCommandValidator : AbstractValidator<Upd
 
 public sealed class UpdateReleaseDetailsCommandHandler(
     IStudioGameStore store, IGameReleaseStore releases, IWorkspaceMemberships memberships,
-    IWorkspaceEntitlements entitlements, IUnitOfWork unitOfWork, TimeProvider clock, StoryOptions? stories = null)
+    IWorkspaceEntitlements entitlements, IUnitOfWork unitOfWork, TimeProvider clock)
     : IRequestHandler<UpdateReleaseDetailsCommand, StudioResult<GameReleaseView>>
 {
     public async Task<StudioResult<GameReleaseView>> Handle(UpdateReleaseDetailsCommand request,
         CancellationToken cancellationToken)
     {
         var game = await store.FindAsync(request.GameId, edit: true, cancellationToken);
-        if (game is null || game.WorkspaceId != request.WorkspaceId ||
-            game.Kind == PublicationKinds.Story && stories?.Uploads != true)
+        if (game is not { Kind: PublicationKinds.Game } || game.WorkspaceId != request.WorkspaceId)
             return StudioOutcome.NotFound;
         if (request.Expected is { } expected && !expected.Matches(game))
             return StudioOutcome.Conflict;

@@ -81,7 +81,7 @@ public sealed class UpdateGameCommandValidator : AbstractValidator<UpdateGameCom
 public sealed class UpdateGameCommandHandler(
     IStudioGameStore store, IGameRepository games, IWorkspaceMemberships memberships,
     IWorkspaceEntitlements entitlements, IWorkspaceDirectory directory, IMakers makers, IGameLiveDetails live,
-    IUnitOfWork unitOfWork, TimeProvider clock, CatalogOptions catalog, StoryOptions? stories = null, CreatorMarket? market = null,
+    IUnitOfWork unitOfWork, TimeProvider clock, CatalogOptions catalog, CreatorMarket? market = null,
     TitleSales? sales = null)
     : IRequestHandler<UpdateGameCommand, StudioResult<StudioGameView>>
 {
@@ -106,14 +106,11 @@ public sealed class UpdateGameCommandHandler(
         // Check the tracked row, so publishing between a key's read and update cannot widen its access.
         if (request.DraftOnly && (game.IsPublished || audience != game.Audience))
             return StudioOutcome.PublishedGameEditForbidden;
-        if (game.Kind == PublicationKinds.Story && stories?.Uploads != true)
+        if (game.Kind != PublicationKinds.Game)
             return StudioOutcome.NotFound;
         if (request.Kind is not null && game.Kind != request.Kind ||
             request.Work is not null && !PublicationKinds.Valid(game.Kind, request.Work))
             return StudioOutcome.InvalidWork;
-        // A poem, graphic or track has no page that asks before it opens.
-        if (request.Rating?.IsMature == true && PublicationKinds.IsNative(game.Kind))
-            return StudioOutcome.GeneralOnly;
         var title = request.Title!.Trim();
         var description = request.Description!.Trim();
         var labels = request.Labels is null ? game.Labels : catalog.Labels.Accept(game.Kind, request.Labels);
@@ -243,7 +240,7 @@ public sealed class SetPublicationCommandValidator : AbstractValidator<SetPublic
 public sealed class SetPublicationCommandHandler(
     IStudioGameStore store, IGameRepository games, IWorkspaceMemberships memberships,
     IWorkspaceEntitlements entitlements, IMakers makers, IUnitOfWork unitOfWork, TimeProvider clock, CatalogOptions catalog,
-    StoryOptions? stories = null, CreatorMarket? market = null, TitleSales? sales = null)
+    CreatorMarket? market = null, TitleSales? sales = null)
     : IRequestHandler<SetPublicationCommand, StudioResult<StudioGameView>>
 {
     private const SaveConflict Handled = SaveConflict.Concurrency | SaveConflict.SerializationFailure;
@@ -273,7 +270,7 @@ public sealed class SetPublicationCommandHandler(
                 clock.GetUtcNow());
             if (permission != AccessDecision.Allowed)
                 return StudioAccess.Refusal(permission);
-            if (game.Kind == PublicationKinds.Story && stories?.Uploads != true)
+            if (game.Kind != PublicationKinds.Game)
                 return StudioOutcome.NotFound;
             if (!PublicationKinds.Valid(game.Kind, game.Work))
                 return StudioOutcome.InvalidWork;

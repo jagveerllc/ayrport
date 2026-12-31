@@ -23,9 +23,9 @@ public sealed record GameletAnswer(GameletResult Result, GameletView? Item = nul
     public static implicit operator GameletAnswer(GameletResult result) => new(result);
 }
 
-public sealed record StudioGamelets(string? Subject, string WorkspaceId, Guid GameId, bool Story = false) : IRequest<GameletList?>;
+public sealed record StudioGamelets(string? Subject, string WorkspaceId, Guid GameId) : IRequest<GameletList?>;
 public sealed record ChangeGamelet(string? Subject, string WorkspaceId, Guid GameId, GameletChange Action,
-    Guid? GameletId = null, GameletDraft? Draft = null, Guid? StateToken = null, Guid? RevisionId = null, bool Story = false)
+    Guid? GameletId = null, GameletDraft? Draft = null, Guid? StateToken = null, Guid? RevisionId = null)
     : IRequest<GameletAnswer>;
 
 public interface IGameletStudio
@@ -35,7 +35,7 @@ public interface IGameletStudio
 }
 
 public sealed class GameletStudioHandler(IGameletStudio store, IStudioGameStore games,
-    IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements, TimeProvider clock, StoryOptions stories,
+    IWorkspaceMemberships memberships, IWorkspaceEntitlements entitlements, TimeProvider clock,
     CreatorMarket? market = null, TitleSales? sales = null)
     : IRequestHandler<StudioGamelets, GameletList?>, IRequestHandler<ChangeGamelet, GameletAnswer>
 {
@@ -43,21 +43,19 @@ public sealed class GameletStudioHandler(IGameletStudio store, IStudioGameStore 
 
     public async Task<GameletList?> Handle(StudioGamelets read, CancellationToken ct)
     {
-        if (read.Story && !stories.Excerpts || !await StudioAccess.IsEditorAsync(memberships, read.WorkspaceId, read.Subject, ct) ||
+        if (!await StudioAccess.IsEditorAsync(memberships, read.WorkspaceId, read.Subject, ct) ||
             await games.FindAsync(read.GameId, false, ct) is not { } parent || parent.WorkspaceId != read.WorkspaceId ||
-            parent.Kind != (read.Story ? "story" : "game"))
+            parent.Kind != PublicationKinds.Game)
             return null;
         return await store.ListAsync(read.GameId, ct);
     }
 
     public async Task<GameletAnswer> Handle(ChangeGamelet change, CancellationToken ct)
     {
-        if (change.Subject is null || change.Story && (!stories.Excerpts ||
-            !stories.Uploads && change.Action != GameletChange.Retire &&
-                !(change.Action == GameletChange.Publish && change.RevisionId == null))) return GameletResult.Missing;
+        if (change.Subject is null) return GameletResult.Missing;
         var member = await memberships.GetAsync(change.WorkspaceId, change.Subject, ct);
         if (member is null || await games.FindAsync(change.GameId, false, ct) is not { } parent ||
-            parent.WorkspaceId != change.WorkspaceId || parent.Kind != (change.Story ? "story" : "game"))
+            parent.WorkspaceId != change.WorkspaceId || parent.Kind != PublicationKinds.Game)
             return GameletResult.Missing;
         var grant = await entitlements.GetAsync(change.WorkspaceId, ct);
         var now = clock.GetUtcNow();
@@ -71,7 +69,7 @@ public sealed class GameletStudioHandler(IGameletStudio store, IStudioGameStore 
             };
 
         if (change.Action is GameletChange.Create or GameletChange.Revise &&
-            (change.Draft is not { } draft || draft.Entry != (change.Story ? "excerpt" : "project") ||
+            (change.Draft is not { } draft || draft.Entry != "project" ||
             draft.ReleaseId == Guid.Empty ||
             (change.Action == GameletChange.Create ? draft.Slug is not { Length: > 0 and <= 64 } : draft.Slug != null)))
             return GameletResult.Invalid;

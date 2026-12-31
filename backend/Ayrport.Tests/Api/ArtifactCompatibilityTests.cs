@@ -9,35 +9,25 @@ namespace Ayrport.Tests.Api;
 
 public sealed partial class CreatorMarketPostgresTests
 {
-    // The five delivery paths all use this gate before opening content. Pin the decisions
-    // independently of the individual players and their metadata and sample responses.
+    // Categories describe one web release. Every action uses the same access and refund checks.
     [PostgresTheory]
-    [InlineData("game", "games")]
-    [InlineData("story", "stories")]
-    [InlineData("poem", "poetry")]
-    [InlineData("image", "graphics")]
-    [InlineData("track", "music")]
-    public async Task Legacy_artifact_access_follows_the_title_and_its_current_rights(string kind, string route)
+    [InlineData("play", "game")]
+    [InlineData("read", "story")]
+    [InlineData("read", "poem")]
+    [InlineData("view", "graphics")]
+    [InlineData("listen", "music")]
+    public async Task Artifact_access_follows_the_title_and_current_rights_across_actions(string action, string category)
     {
         await using var people = await StartAsync();
         var workspace = people.Accounts.Team("studio", "owner", ("member", WorkspaceRole.Member));
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
         const GameAudience open = GameAudience.Public;
-        var id = kind switch
-        {
-            "game" => await PlayableGames.SeedAsync(db, workspace, open),
-            "story" => await PlayableGames.SeedAsync(db, workspace, open, story: WorkMetadata.Of(kind, "Kit")),
-            "poem" => await PlayableGames.PoemAsync(db, workspace, open, "Signals", new() { Text = "Dusk\nThe last ferry" }),
-            "image" => await PlayableGames.WorkAsync(db, workspace, open, kind, "Shore",
-                NativeEdition.Create(new(), [new(Guid.NewGuid(), "Tower", null), new(Guid.NewGuid(), "Ferry", null)])),
-            "track" => await PlayableGames.WorkAsync(db, workspace, open, kind, "Waves",
-                NativeEdition.Create(new() { AudioId = Guid.NewGuid(), ClipAudioId = Guid.NewGuid() }, [], (45, []), (5, 10))),
-            _ => throw new ArgumentException(nameof(kind))
-        };
+        var profile = new ArtifactProfile(action, [category], [], [], []);
+        var id = await PlayableGames.SeedAsync(db, workspace, open, profile: profile);
         var title = db.Games.Local.Single();
         var release = title.ActiveReleaseId!.Value;
-        var original = db.GameReleases.Local.Single();
+        var originalSha = db.GameReleases.Local.Single().Sha256;
         var app = people.Host("buyer");
         async Task<GameReadResult> Open(string? subject)
         {
@@ -48,13 +38,16 @@ public sealed partial class CreatorMarketPostgresTests
 
         var first = await Open(null);
         Assert.Equal(AccessDecision.Allowed, first.Decision);
-        Assert.Equal(kind, first.Game!.Kind);
-        Assert.Equal(route, PublicationKinds.PagePath(first.Game.Kind));
+        Assert.Equal(PublicationKinds.Game, first.Game!.Kind);
+        var artifact = Assert.IsType<ArtifactCard>(first.Game.Artifact);
+        Assert.Equal(action, artifact.Action);
+        Assert.Equal(category, Assert.Single(artifact.Categories));
         title.Audience = GameAudience.Team;
         Assert.Equal(AccessDecision.NotFound, (await Open("buyer")).Decision);
         Assert.Equal(AccessDecision.Allowed, (await Open("member")).Decision);
 
         title.Audience = open;
+        // Existing grants remain meaningful even when new sales would require additional previews.
         title.CreatorProduct = "ayrport";
         title.CreatorSale = true;
         title.CreatorPrice = 300;
@@ -90,8 +83,8 @@ public sealed partial class CreatorMarketPostgresTests
 
         var current = await db.GameReleases.AsNoTracking().SingleAsync(r => r.GameId == id);
         Assert.Equal(release, current.Id);
-        Assert.Equal(original.Sha256, current.Sha256);
-        Assert.Equal(original.NativeJson, current.NativeJson);
+        Assert.Equal(originalSha, current.Sha256);
+        Assert.Equal(profile.ToJson(), ArtifactProfile.Read(current.ArtifactJson)?.ToJson());
         Assert.True(current.IsValidated);
     }
 }

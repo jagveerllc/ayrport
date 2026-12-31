@@ -19,10 +19,11 @@ public sealed class GameLiveDetails(AyrportDbContext db) : IGameLiveDetails
     /// </summary>
     internal static async Task CopyAsync(AyrportDbContext db, GameRecord game, CancellationToken ct)
     {
+        if (game.Kind != PublicationKinds.Game) return;
         game.GoLive();
         foreach (var media in await db.GameMedia.Where(m => m.GameId == game.Id).ToListAsync(ct))
         {
-            var visible = !PublicationKinds.IsNative(game.Kind) && media.DeletedAt == null && media.Status == GameMediaStatus.Ready;
+            var visible = media.DeletedAt == null && media.Status == GameMediaStatus.Ready;
             media.IsLive = visible;
             if (!visible) continue;
             media.LiveKind = media.Kind;
@@ -36,12 +37,7 @@ public sealed class GameLiveDetails(AyrportDbContext db) : IGameLiveDetails
     internal static async Task RefreshListingAsync(AyrportDbContext db, GameRecord game, DateTimeOffset now,
         CancellationToken ct)
     {
-        // Native media uploads are private assets. Only choosing an edition changes public images.
-        if (PublicationKinds.IsNative(game.Kind))
-        {
-            game.UpdatedAt = now > game.UpdatedAt.AddTicks(10) ? now : game.UpdatedAt.AddTicks(10);
-            return;
-        }
+        if (game.Kind != PublicationKinds.Game) return;
         game.MetadataRevision++;
         game.UpdatedAt = now;
         await CopyAsync(db, game, ct);

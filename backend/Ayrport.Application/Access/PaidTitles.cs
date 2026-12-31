@@ -17,8 +17,6 @@ public sealed class OperatorPasses(IReadOnlyDictionary<string, string> resources
 /// </summary>
 public static class PaidTitles
 {
-    public static string SampleRoot(bool story, string slug) => (story ? "excerpts/" : "gamelets/") + slug + "/";
-
     /// <summary>Whether it is for sale, whoever asks. It never calls Accounts.</summary>
     public static bool Sells(this Purchases? purchases, Guid title) => purchases?.Sells(title.ToString()) == true;
 
@@ -50,7 +48,7 @@ public static class PaidTitles
         {
             if (has) continue;
             // A missing sample closes the offer, never the existing purchase gate.
-            if (market != null && !await market.OperatorOfferReadyAsync(title, access, subject, ct, checkedPasses))
+            if (market is null || !await market.OperatorOfferReadyAsync(title, access, subject, ct, checkedPasses))
                 found[title] = TitlePrice.Closed;
             else if (await purchases.FindAsync(title, ct) is { } sale)
                 found[title] = sale;

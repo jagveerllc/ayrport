@@ -202,14 +202,14 @@ public sealed class GameReadServiceTests
     }
 
     [Fact]
-    public async Task A_readable_publication_needs_to_be_a_game_to_use_game_services()
+    public async Task Retired_formats_cannot_be_read_or_open_player_services()
     {
         var caller = new GameServiceCaller(GameId, "player", Preview: false);
         await new GameServiceAccess(new Fixture(GameAudience.Public).Service).RequireAsync(caller);
-        foreach (var kind in new[] { PublicationKinds.Poem, PublicationKinds.Image, PublicationKinds.Track })
+        foreach (var kind in new[] { PublicationKinds.Story, PublicationKinds.Poem, PublicationKinds.Image, PublicationKinds.Track })
         {
             var fixture = new Fixture(GameAudience.Public, kind: kind);
-            Assert.Equal(AccessDecision.Allowed, (await fixture.Service.ReadAsync(GameId, caller.Subject)).Decision);
+            Assert.Equal(AccessDecision.NotFound, (await fixture.Service.ReadAsync(GameId, caller.Subject)).Decision);
             var services = new GameServiceAccess(fixture.Service);
             var error = await Assert.ThrowsAsync<GameServiceException>(() => services.RequireAsync(caller));
             Assert.Equal(404, error.Status);
@@ -230,11 +230,11 @@ public sealed class GameReadServiceTests
         var refunded = await fixture.Service.ReadAsync(GameId, "buyer");
         Assert.Null(refunded.Game);
         Assert.Equal(3, sale.Reads);
-        // Its page still says what it is and what it costs.
+        // Without a marketplace verifier, the page stays locked and cannot advertise a new sale.
         Assert.Equal(AccessDecision.NotFound, refunded.Decision);
         var purchase = refunded.Unbought!.Purchase!;
-        Assert.Equal("https://account.example.test/marketplace?product=ayrport&resource=winter-pass", purchase.Url);
-        Assert.Equal([new CommerceOffer("winter-pass", "Winter pass", "sale", 500, "usd")], purchase.Offers);
+        Assert.Empty(purchase.Url);
+        Assert.Empty(purchase.Offers);
 
         sale.Granted = true;
         fixture.Entitlements.Value = new(WorkspaceId, true, Now);
@@ -318,6 +318,18 @@ public sealed class GameReadServiceTests
         public int Reads { get; private set; }
     }
 
+    [Fact]
+    public async Task Unverified_catalog_offers_stay_locked_without_advertising_a_checkout()
+    {
+        var sale = new Sale();
+        var locked = await sale.Purchases.UnboughtAsync([GameId], "buyer", default);
+        Assert.Empty(locked[GameId].Url);
+        Assert.Empty(locked[GameId].Offers);
+        sale.Granted = true;
+        Assert.Empty(await sale.Purchases.UnboughtAsync([GameId], "buyer", default));
+        Assert.Equal(2, sale.Reads);
+    }
+
     private sealed class Fixture
     {
         public readonly FakeEntitlements Entitlements = new();
@@ -332,7 +344,7 @@ public sealed class GameReadServiceTests
         {
             var game = new GameDetails(
                 new GameSnapshot(GameId, WorkspaceId, audience, published, true, held, wasPublic),
-                "adventure", "An adventure", "Explore a world.", Kind: kind, Work: WorkMetadata.Of(kind, "A"));
+                "adventure", "An adventure", "Explore a world.", Kind: kind);
             Service = new GameReadService(new FakeGames(game), Grants, Entitlements, Memberships,
                 new FakeMakers(), new FixedClock(Now), Usage, purchases: sale?.Purchases, admission: admission,
                 operators: operators);

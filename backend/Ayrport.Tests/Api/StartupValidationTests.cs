@@ -36,8 +36,8 @@ public sealed class StartupValidationTests
         { "Development", "Storage:Root", "", "Storage:Root" },
         { "Production", "Storage:Mode", "gcs", "Storage:UploadBucket" },
         { "Development", "Processing:WorkerEnabled", "true", "Processing:WorkerEnabled requires" },
-        { "Development", "Catalog:Labels:story:0:Vaules:0:Key", "poem", "Vaules" },
-        { "Development", "Catalog:Labels:story:1:Key", "story-type", "Catalog:Labels:story" },
+        { "Development", "Catalog:Labels:game:0:Vaules:0:Key", "poem", "Vaules" },
+        { "Development", "Catalog:Labels:game:1:Key", "genre", "Catalog:Labels:game" },
         { "Development", "Operator:Subjects:0", " operator", "Operator:Subjects:0" },
         { "Production", "Retention:InactiveReleasesDays", "0", "Retention:InactiveReleasesDays" },
     };

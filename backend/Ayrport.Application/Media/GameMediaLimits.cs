@@ -23,10 +23,6 @@ public static class GameMediaLimits
     /// <summary>Gallery images per game, counting those still processing.</summary>
     public const int MaxGalleryImages = 8;
 
-    // Keep one full replacement set available while a previous edition still refers to its images.
-    public static int MaxUploads(string? kind) =>
-        kind == Publishing.PublicationKinds.Image ? 2 * MaxGalleryImages : MaxGalleryImages;
-
     public const int MaxAltText = 250;
     public const int MaxCaption = 200;
 

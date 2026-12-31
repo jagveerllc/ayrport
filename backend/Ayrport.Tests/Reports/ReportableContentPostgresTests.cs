@@ -50,9 +50,11 @@ public sealed class ReportableContentPostgresTests
         var (game, comment, reply, collection) = await SeedAsync(api);
 
         var title = (await CopyAsync(api, "title", game))!;
-        Assert.Equal(($"http://app.ayrport.localhost:4200/games/{game}", api.WorkspaceId, "Retained"),
+        Assert.Equal(($"http://app.ayrport.localhost:4200/artifacts/{game}", api.WorkspaceId, "Retained"),
             (title.Url, title.Author!.WorkspaceId, title.Title));
         Assert.Contains("A game", title.Text);
+        Assert.DoesNotContain("Paid bytes", title.Text);
+        Assert.Empty(title.Images);
         Assert.Null(title.Context);
 
         var answer = (await CopyAsync(api, "comment", reply))!;
@@ -83,11 +85,58 @@ public sealed class ReportableContentPostgresTests
     }
 
     [PostgresFact]
+    public async Task A_release_without_an_artifact_cannot_supply_report_evidence_or_a_public_card()
+    {
+        await using var api = await StartAsync(new() { ["Features:discovery"] = "true", ["Features:delivery"] = "true" });
+        var (game, _, reply, _) = await SeedAsync(api);
+        await using var scope = api.Services.CreateAsyncScope();
+        var catalog = scope.ServiceProvider.GetRequiredService<IWorkCatalog>();
+        var image = await api.ImageAsync(game);
+        await api.DbAsync(db => db.GameMedia.Where(m => m.Id == image).ExecuteUpdateAsync(set => set
+            .SetProperty(m => m.IsLive, true).SetProperty(m => m.LiveKind, m => m.Kind)
+            .SetProperty(m => m.LiveAltText, m => m.AltText)));
+        var path = $"/api/games/{game}";
+        var picture = $"{path}/media/{image}/full";
+        async Task<SelectionCandidate> CandidateAsync() =>
+            Assert.Single(await api.DbAsync(db => new TitleSelections(db).ListAsync(null, "", null, 10, default)));
+
+        Assert.True((await CandidateAsync()).Game.HasValidatedRelease);
+        Assert.Equal(HttpStatusCode.OK, (await api.GetAsync(path, Reader)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await api.GetAsync(path + "?preview=true", Owner)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await api.GetAsync(picture, Reader)).StatusCode);
+        Assert.NotNull(await CopyAsync(api, "title", game));
+        Assert.NotNull(await CopyAsync(api, "comment", reply));
+        Assert.NotNull((await catalog.ResolveAsync([game], Reader))[game].Artifact);
+
+        await api.DbAsync(db => db.GameReleases.Where(r => r.GameId == game)
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.ArtifactJson, (string?)null)));
+        Assert.False((await CandidateAsync()).Game.HasValidatedRelease);
+        Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync(path, Reader)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync(path + "?preview=true", Owner)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync(picture, Reader)).StatusCode);
+        Assert.Null(await CopyAsync(api, "title", game));
+        Assert.Null(await CopyAsync(api, "comment", reply));
+        Assert.Empty(await catalog.ResolveAsync([game], Reader));
+        Assert.Empty(await catalog.KindsAsync([game], Reader));
+        Assert.Null(await catalog.FindOpenAsync(game));
+        Assert.Empty(await catalog.ListPublicAsync(10));
+
+        // Losing a release leaves the creator's private listing editable.
+        await api.DbAsync(db => db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(set => set
+            .SetProperty(g => g.IsPublished, false).SetProperty(g => g.ActiveReleaseId, (Guid?)null)));
+        Assert.Equal("Retained", (await JsonAsync(api, api.Studio(game), Owner)).GetProperty("title").GetString());
+    }
+
+    [PostgresFact]
     public async Task Artifact_evidence_uses_only_current_approved_previews_and_never_includes_files()
     {
         await using var api = await StartAsync();
         var (game, _, reply, _) = await SeedAsync(api);
         var (release, slot, digest) = await api.DbAsync(db => ApprovedPreview.SeedAsync(db, game));
+        await api.DbAsync(db => db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(set => set
+            .SetProperty(g => g.CreatorProduct, "ayrport")
+            .SetProperty(g => g.CreatorSale, true)
+            .SetProperty(g => g.CreatorPrice, 500L)));
         var first = (await CopyAsync(api, "title", game))!;
         Assert.EndsWith($"/artifacts/{game}", first.Url);
         Assert.Equal(first.Url, (await CopyAsync(api, "comment", reply))!.Url);
@@ -95,6 +144,7 @@ public sealed class ReportableContentPostgresTests
         Assert.Contains("general", first.Text);
         Assert.Contains(digest, first.Text);
         Assert.DoesNotContain("Private revision", first.Text);
+        Assert.DoesNotContain("Paid bytes", first.Text);
         Assert.DoesNotContain("index.html", first.Text);
         Assert.Empty(first.Images);
 
@@ -120,6 +170,7 @@ public sealed class ReportableContentPostgresTests
         var (game, _, _, _) = await SeedAsync(api);
         await api.DbAsync(db => AcceptedRemix.AddAsync(db, game, api.WorkspaceId));
         var copy = await api.DbAsync(db => db.RemixCopies.SingleAsync(c => c.GameId == game));
+        var release = await api.DbAsync(db => db.GameReleases.Where(r => r.GameId == game).Select(r => r.Id).SingleAsync());
         var report = (await CopyAsync(api, "title", game))!;
 
         Assert.True(await api.DbAsync(db => new GameRetirement(db).RetireAsync(game, api.Clock.GetUtcNow())));
@@ -127,7 +178,7 @@ public sealed class ReportableContentPostgresTests
         Assert.Null(await CopyAsync(api, "title", game));
         Assert.Equal($"Remix of title {copy.SourceGameId}, release {copy.ReleaseId}.\nOriginal creator · {copy.Credit}",
             report.Context);
-        Assert.Equal("A game", report.Text);
+        Assert.Equal($"Release {release:D} · general · approved previews (SHA-256) none\nA game", report.Text);
     }
 
     [PostgresFact]
@@ -211,7 +262,7 @@ public sealed class ReportableContentPostgresTests
 
     private static async Task<(Guid Game, Guid Comment, Guid Reply, Guid Collection)> SeedAsync(RetentionApi api)
     {
-        var (game, _) = await api.GameAsync();
+        var (game, _) = await api.GameAsync(("index.html", "Paid bytes"), ("ayrport-game.json", ArtifactOutput.DefaultManifest));
         var (comment, reply, collection) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         var now = api.Clock.GetUtcNow();
         await api.DbAsync(async db =>

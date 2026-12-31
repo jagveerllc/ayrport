@@ -16,6 +16,7 @@ using Ayrport.Api.Startup;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Access;
 using Ayrport.Application.Delivery;
+using Ayrport.Application.Gamelets;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
@@ -120,14 +121,24 @@ public sealed class PublishingQuotaPostgresTests
         await using (fixture)
         {
             var game = await PlayableGames.SeedAsync(fixture.Db, fixture.WorkspaceId, GameAudience.Public);
-            var poem = await PlayableGames.PoemAsync(fixture.Db, fixture.WorkspaceId, GameAudience.Public, "Tide",
-                new EditionInput { Text = string.Concat(Enumerable.Repeat("Low water\n", 4000)) });
-            var requests = new[] { (HttpMethod.Post, $"/api/games/{game}/launch"), (HttpMethod.Get, $"/api/works/{poem}") };
+            var release = fixture.Db.GameReleases.Local.Single();
+            Api.PreviewFixtures.AddPreviews(fixture.Db, release, new("play", ["game"], [], [],
+                [new("tide", "challenge", "Tide", 15, "Follow the tide")]));
+            await fixture.Db.SaveChangesAsync();
+            var studio = new GameletStudioStore(fixture.Db);
+            var created = await studio.SaveAsync(new("quota-publisher", fixture.WorkspaceId, game, GameletChange.Create,
+                Draft: new("project", release.Id, "tide")), DateTimeOffset.UtcNow, default);
+            var slot = Assert.IsType<GameletView>(created.Item);
+            var revisionId = Assert.Single(slot.Revisions).Id;
+            var published = await studio.SaveAsync(new("quota-publisher", fixture.WorkspaceId, game, GameletChange.Publish,
+                slot.Id, StateToken: slot.StateToken, RevisionId: revisionId), DateTimeOffset.UtcNow, default);
+            Assert.Equal(GameletResult.Ok, published.Result);
+            var launch = $"/api/games/{game}/launch";
+            var preview = $"/api/games/{game}/gamelets/{slot.Id}/launch";
 
             async Task AssertAsync(string? subject, HttpStatusCode status, string? code)
             {
                 await using var host = fixture.Factory.WithWebHostBuilder(builder => builder
-                    .UseSetting("Catalog:EnabledKinds:0", "game").UseSetting("Catalog:EnabledKinds:1", "poem")
                     .UseSetting("RateLimits:VisitorDownloadsMb", shareMb?.ToString())
                     .ConfigureTestServices(services => services.Configure<TestAuthentication.TestSubjectOptions>(
                         TestAuthentication.SchemeName, o => o.Subject = subject)));
@@ -137,11 +148,13 @@ public sealed class PublishingQuotaPostgresTests
                     shares.TryTake(subject is null ? "ip:unknown" : "sub:" + subject, fixture.WorkspaceId, planMb, bytes);
                 // They have downloaded half a gibibyte of this workspace.
                 Assert.True(TryDownload(512 * 1024 * 1024));
-                foreach (var (method, path) in requests)
+                foreach (var path in new[] { launch, preview })
                 {
                     // It refills once an hour.
                     while (hasShare && TryDownload(1024)) { }
-                    using var response = await client.SendAsync(new HttpRequestMessage(method, path));
+                    using var response = path == launch
+                        ? await client.PostAsync(path, null)
+                        : await client.PostAsJsonAsync(path, new { revisionId });
                     var body = await response.Content.ReadAsStringAsync();
                     Assert.True(status == response.StatusCode, $"{path} for {subject}: {response.StatusCode} {body}");
                     if (code != null)
@@ -397,23 +410,23 @@ public sealed class PublishingQuotaPostgresTests
     {
         await using var fixture = await QuotaFixture.CreateAsync();
         var now = DateTimeOffset.UtcNow;
-        void Add(string title, Action<GameRecord>? change = null, string kind = PublicationKinds.Game)
+        void Add(string title, Action<GameRecord>? change = null)
         {
             var (id, release) = (Guid.NewGuid(), Guid.NewGuid());
-            AddGame(fixture.Db, id, release, fixture.WorkspaceId, now, kind: kind);
+            AddGame(fixture.Db, id, release, fixture.WorkspaceId, now);
             AddRelease(fixture.Db, id, release, 2, now);
             var game = fixture.Db.Games.Local.Single(g => g.Id == id);
             (game.Title, game.Slug, game.Audience) = (title, title.ToLowerInvariant().Replace(' ', '-'), GameAudience.Public);
             change?.Invoke(game);
         }
-        Add("Tide 100%", kind: PublicationKinds.Poem);
+        Add("Tide 100%");
         Add("Night Tide", g => { g.IsPublished = true; g.PublishedAt = now; });
         // It went offline with the plan. A private one has nowhere to return to.
         Add("Tide Mill", g => g.PublishedAt = now);
         Add("Low Water", g => { g.PublishedAt = now; g.Audience = GameAudience.Private; g.Slug = "tide-is-low"; });
         Add("Flood Tide", g => { g.IsPublished = true; g.HiddenAt = now; });
         await fixture.Db.SaveChangesAsync();
-        var drafts = new GameDraftStore(fixture.Db, new CatalogOptions(["game", "poem"]), new(() => false));
+        var drafts = new GameDraftStore(fixture.Db, new CatalogOptions(), new(() => false));
         async Task FindsAsync(TitleFilter filter, params string[] titles) => Assert.Equal(titles.Order(),
             (await drafts.PageAsync(fixture.WorkspaceId, filter, null, 1, null)).Items.Select(g => g.Title).Order());
 
@@ -421,30 +434,30 @@ public sealed class PublishingQuotaPostgresTests
         await FindsAsync(new(["tide", "night"]), "Night Tide");
         await FindsAsync(new(["0%"]), "Tide 100%");
         await FindsAsync(new(["_"]));
-        await FindsAsync(new([], Kind: "poem"), "Tide 100%");
+        await FindsAsync(new(["100%"], Kind: PublicationKinds.Game), "Tide 100%");
         await FindsAsync(new([], Audience: GameAudience.Private), "Low Water");
         await FindsAsync(new([], State: TitleState.Draft), "Tide 100%", "Low Water");
         await FindsAsync(new([], State: TitleState.Published), "Night Tide");
         await FindsAsync(new([], State: TitleState.Offline), "Tide Mill");
         await FindsAsync(new([], State: TitleState.Hidden), "Flood Tide");
         await FindsAsync(new(["tide"], "game", TitleState.Published, GameAudience.Public), "Night Tide");
-        await FindsAsync(new(["tide"], "poem", TitleState.Published));
+        await FindsAsync(new(["tide"], PublicationKinds.Game, TitleState.Published, GameAudience.Private));
 
         var games = $"/api/workspaces/{fixture.WorkspaceId}/games";
         var found = await fixture.Client.GetFromJsonAsync<JsonElement>(
             games + "?q=tide&kind=game&state=Published&audience=Public&page=1&limit=1");
         Assert.Equal("Night Tide", Assert.Single(found.GetProperty("items").EnumerateArray()).GetProperty("title").GetString());
-        // The total is of what was found, not of what is on the page. This instance has no poems.
+        // The total includes every match across pages.
         var second = await fixture.Client.GetFromJsonAsync<JsonElement>(games + "?q=tide&page=2&limit=2");
-        Assert.Equal((2, 4), (second.GetProperty("items").GetArrayLength(), second.GetProperty("total").GetInt32()));
+        Assert.Equal((2, 5), (second.GetProperty("items").GetArrayLength(), second.GetProperty("total").GetInt32()));
         foreach (var wrong in new[] { "state=Live", "audience=0", "kind=film", "cursor=x", "page=0", "page=x" })
             Assert.Equal(HttpStatusCode.BadRequest, (await fixture.Client.GetAsync($"{games}?{wrong}")).StatusCode);
     }
 
     private static void AddGame(AyrportDbContext db, Guid id, Guid activeRelease,
-        string workspaceId, DateTimeOffset now, bool published = false, string kind = PublicationKinds.Game) => db.Games.Add(new GameRecord
+        string workspaceId, DateTimeOffset now, bool published = false) => db.Games.Add(new GameRecord
         {
-            Id = id, WorkspaceId = workspaceId, Kind = kind, Slug = "quota-" + id.ToString("N"),
+            Id = id, WorkspaceId = workspaceId, Kind = PublicationKinds.Game, Slug = "quota-" + id.ToString("N"),
             Title = "Quota game", Description = "Test", Audience = GameAudience.Team,
             IsPublished = published, ActiveReleaseId = activeRelease,
             CreatedAt = now, UpdatedAt = now
@@ -457,6 +470,7 @@ public sealed class PublishingQuotaPostgresTests
         {
             Id = releaseId, GameId = gameId, Sha256 = new string('a', 64),
             StorageKey = "releases/" + releaseId.ToString("N"), IsValidated = true,
+            ArtifactJson = new ArtifactProfile("play", ["game"], [], [], []).ToJson(),
             CreatedAt = now, ValidatedAt = now
         });
         db.ReleaseFiles.Add(new ReleaseFileRecord

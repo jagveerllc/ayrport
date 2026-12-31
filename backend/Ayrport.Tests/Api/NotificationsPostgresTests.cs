@@ -40,7 +40,7 @@ public sealed class NotificationsPostgresTests
         Assert.Empty(await ListAsync(viewer));
         var first = (await ListAsync(owner))[1];
         Assert.Equal(("comment", $"{writer} commented on Space Race", writer, "The jump is late"), (first.Kind, first.Text, first.By, first.Quote));
-        Assert.Equal(("works", $"/games/{game}#comments"), (first.Place, first.Url));
+        Assert.Equal(("works", $"/artifacts/{game}#comments"), (first.Place, first.Url));
         Assert.Null((await ListAsync(owner))[0].Quote);
         var answer = Assert.Single(await ListAsync(player));
         Assert.Equal(("reply", $"{maker} replied to your comment on Space Race", maker), (answer.Kind, answer.Text, answer.By));

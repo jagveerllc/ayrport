@@ -1,36 +1,24 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { config, signedIn, workBy } from '../../lib/browser-app.ts';
+import { config, signedIn } from '../../lib/browser-app.ts';
 
-const card = (kind: string, id: string, title: string, more: object = {}) => ({
-  kind, gameId: id, gameletId: null, entry: null, revisionId: 'release', slug: id, title, gameTitle: title, gameSlug: id,
-  objective: 'Made for a quiet evening.', durationSeconds: 0, author: 'Mia', cover: null,
-  counts: { plays: 0, likes: 3, comments: 0 }, liked: null, discussionEnabled: false, completed: false, ...more,
-});
-const image = (work: string, id: string, animated = false) => ({
-  id, altText: `The ${id}`, previewUrl: `/api/works/${work}/images/${id}/preview`,
-  fullUrl: `/api/works/${work}/images/${id}/full`, animated,
-});
-const cover = (work: string, id: string, animated = false) => ({
-  id, kind: 'illustration', altText: `The ${id}`, caption: null, public: true,
-  renditions: { full: { url: image(work, id).fullUrl, animated }, preview: { url: image(work, id).previewUrl } },
-});
-const work = (kind: string, id: string, edition: object, more: object = {}) => ({
-  id, kind, title: id, description: '', releaseId: 'release', images: [], work: workBy('Mia'), tags: [], contentNotes: '', ...more,
-  edition: { direction: 'auto', coverIndex: 0, ...edition },
-});
+function preview(gameId: string, gameletId: string, title: string, mode: 'view' | 'clip' | 'continue') {
+  return {
+    kind: 'game', gameId, gameletId, revisionId: 'revision-' + gameletId, mode, slug: gameletId,
+    title, gameTitle: gameId, gameSlug: gameId, objective: '', durationSeconds: 20, cover: null,
+    counts: { plays: 0, likes: 3, comments: 0 }, liked: null, discussionEnabled: false,
+    completed: false, achievementId: null, warmupAllowed: false,
+  };
+}
 
 const cards = [
-  card('poem', 'tides', 'Low water'),
-  card('image', 'harbor', 'Harbor', { cover: cover('harbor', 'dusk') }),
-  card('track', 'swell', 'Swell', { cover: cover('swell', 'sea'), durationSeconds: 2 }),
+  preview('harbor', 'dusk', 'At dusk', 'view'),
+  { ...preview('swell', 'intro', 'Ocean swell', 'clip'), purchase: { url: '', offers: [] } },
+  { ...preview('tides', 'chapter', 'Low water', 'continue'), routeId: 'chapter-two' },
 ];
-const works: Record<string, object> = {
-  tides: work('poem', 'tides', { text: 'The sea\n    turns\n\nand turns again.' }),
-  harbor: work('image', 'harbor', { coverIndex: 1 }, { images: [image('harbor', 'dawn'), image('harbor', 'dusk')] }),
-  swell: work('track', 'swell', {
-    waveform: Array.from({ length: 60 }, (_, n) => (n * 37) % 255), durationSeconds: 6, clipStartSeconds: 2, clipDurationSeconds: 2,
-  }, { images: [image('swell', 'sea')], audioUrl: '/api/works/swell/audio/all', clipUrl: '/api/works/swell/audio/sample' }),
+const notice = {
+  ...preview('wake', 'first', 'The Wake', 'view'),
+  requiresAcknowledgement: true, contentNotes: 'Grief and violence',
 };
 
 async function passesAxe(page: Page) {
@@ -38,108 +26,83 @@ async function passesAxe(page: Page) {
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((node) => node.target.join(' ')).join(', ')}`)).toEqual([]);
 }
 
-/** Silence of this length, as a WAV file. */
-function silence(seconds: number): Buffer {
-  const data = Buffer.alloc(8000 * seconds, 128);
-  const head = Buffer.alloc(44);
-  head.write('RIFF', 0);
-  head.writeUInt32LE(36 + data.length, 4);
-  head.write('WAVEfmt ', 8);
-  head.writeUInt32LE(16, 16);
-  head.writeUInt16LE(1, 20);
-  head.writeUInt16LE(1, 22);
-  head.writeUInt32LE(8000, 24);
-  head.writeUInt32LE(8000, 28);
-  head.writeUInt16LE(1, 32);
-  head.writeUInt16LE(8, 34);
-  head.write('data', 36);
-  head.writeUInt32LE(data.length, 40);
-  return Buffer.concat([head, data]);
-}
-
-async function setup(page: Page) {
+async function setup(page: Page, items: ReturnType<typeof preview>[] = cards) {
   const requests: string[] = [];
+  const seen = new Set<string>();
+  // The isolated web preview signals readiness without requiring the game SDK.
+  await page.route('https://*.example.test/__gamelet*', (route) => route.fulfill({
+    contentType: 'text/html',
+    body: `<script>
+      const params = new URLSearchParams(location.hash.slice(1));
+      parent.postMessage({ type: 'ayrport.gamelet.v1', event: 'ready', nonce: params.get('ayrport_nonce'),
+        payload: { audio: false } }, params.get('ayrport_origin'));
+    </script>`,
+  }));
   await page.route('**/api/**', (route) => {
-    const url = new URL(route.request().url());
+    const request = route.request();
+    const url = new URL(request.url());
     const path = url.pathname;
     requests.push(path + url.search);
     const respond = (json: unknown) => route.fulfill({ json });
-    if (path === '/api/config') return respond(config({ kinds: ['game', 'poem', 'image', 'track'] }));
+    if (path === '/api/config') return respond(config());
+    if (path === '/api/settings') return respond({ 'explore.seen': false, 'explore.mature': true });
     if (path === '/api/explore') {
-      const kinds = url.searchParams.get('kinds')?.split(',');
-      return respond({ items: cards.filter((c) => !kinds || kinds.includes(c.kind)), nextCursor: null });
+      const hideSeen = url.searchParams.get('hide')?.split(',').includes('seen');
+      return respond({ items: items.filter((card) => !hideSeen || !seen.has(card.gameletId)), nextCursor: null });
     }
-    if (path.includes('/images/'))
-      return route.fulfill({
-        contentType: 'image/svg+xml',
-        body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 120"><rect width="90" height="120" fill="#276"/></svg>',
-      });
-    if (path.includes('/audio/')) return route.fulfill({ contentType: 'audio/wav', body: silence(2) });
-    const [, id, all] = /^\/api\/works\/(\w+)(\/cards)?$/.exec(path) ?? [];
-    if (all) return respond(cards.filter((c) => c.gameId === id));
-    if (id in works) return respond(works[id]);
-    return respond([]);
+    if (path === '/api/explore/seen' && request.method() === 'DELETE') {
+      seen.clear();
+      return route.fulfill({ status: 204 });
+    }
+    if (path.startsWith('/api/explore/seen/') && request.method() === 'PUT') {
+      seen.add(path.split('/').at(-1)!);
+      return route.fulfill({ status: 204 });
+    }
+    const match = /^\/api\/games\/([^/]+)\/gamelets(?:\/([^/]+)\/launch)?$/.exec(path);
+    if (!match) return respond([]);
+    const [, game, slot] = match;
+    if (!slot) return respond(items.filter((card) => card.gameId === game));
+    const card = items.find((item) => item.gameId === game && item.gameletId === slot);
+    if (!card) return route.fulfill({ status: 404 });
+    expect(request.postDataJSON()).toEqual({ revisionId: card.revisionId, preview: false });
+    const contentOrigin = `https://frame-${slot}.example.test`;
+    return respond({
+      launchId: 'test-' + slot, entry: 'project', mode: card.mode, slug: card.slug, releaseId: 'release-' + game,
+      contentOrigin, embedUrl: contentOrigin + '/__gamelet#ticket=test', bridgeNonce: 'test_nonce_0123456789',
+      expiresAt: new Date(Date.now() + 60000).toISOString(), canSave: false,
+    });
   });
-  return requests;
+  return { requests, seen };
 }
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-test('poems, graphics and music take turns in one feed without a selector', async ({ page }) => {
-  await setup(page);
+test('approved previews link to open, purchase and revision-bound continuation pages', async ({ page }) => {
+  const { requests } = await setup(page);
   await page.goto('/explore');
   const next = page.getByTestId('explore-next');
-  await expect(page.getByTestId('poem-card')).toContainText('and turns again.');
-  await expect(page.getByRole('heading', { name: 'Low water' })).toBeVisible();
-  await expect(page.getByText('Poem, Mia')).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Explore filters' })).toHaveCount(0);
-  // A poem has nothing to pause or to mute.
-  await expect(page.getByTestId('explore-pause')).toHaveCount(0);
-  await expect(page.getByTestId('explore-sound')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Report this work' })).toBeVisible();
-
+  const link = page.getByTestId('full-title');
+  const frame = page.getByTestId('gamelet-frame');
+  await expect(frame).toHaveAttribute('title', 'At dusk');
+  await expect(page.getByTestId('explore-pause')).toBeEnabled();
+  await expect(link).toHaveAttribute('href', '/artifacts/harbor/open');
+  await expect(page.getByRole('button', { name: 'Report this artifact' })).toBeVisible();
   await next.tap();
-  const graphic = page.getByTestId('graphic-card');
-  await expect(graphic.getByRole('img', { name: 'The dusk' })).toBeInViewport();
-  await expect(page.getByText('1 / 2')).toBeVisible();
-  await page.getByRole('button', { name: 'Next graphic' }).tap();
-  await expect(page.getByText('2 / 2')).toBeVisible();
-  await expect(graphic.getByRole('img', { name: 'The dawn' })).toBeInViewport({ ratio: 0.99 });
-  await expect(page.getByRole('button', { name: 'Next graphic' })).toBeDisabled();
-
+  await expect(frame).toHaveAttribute('title', 'Ocean swell');
+  await expect(link).toHaveAttribute('href', '/artifacts/swell');
+  await expect(page.getByTestId('explore-like')).toHaveCount(0);
   await next.tap();
-  await expect(page.getByText('Sample')).toBeVisible();
-  await expect(page.getByText('0:02 / 0:02')).toBeVisible();
-  // It waits at the end, and goes from the start when asked.
-  await page.getByRole('button', { name: 'Replay' }).tap();
-  await expect(page.getByRole('button', { name: 'Pause' })).toBeEnabled();
-  await page.getByRole('button', { name: 'Pause' }).tap();
-  await expect(page.getByTestId('explore-pause')).toHaveAccessibleName('Resume');
-
-  // All of it goes on on its page.
-  await page.getByTestId('full-title').tap();
-  await expect(page).toHaveURL('/music/swell');
-  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
-  await page.goBack();
-  await expect(page).toHaveURL('/explore?work=swell');
-  await expect(page.getByText('Sample')).toBeVisible();
-});
-
-test('settings leave a type out of the feed', async ({ page }) => {
-  const requests = await setup(page);
-  await page.goto('/settings/explore');
-  for (const name of ['Games', 'Poetry', 'Graphics', 'Music'])
-    await expect(page.getByRole('switch', { name })).toBeChecked();
-  await page.getByRole('switch', { name: 'Poetry' }).tap();
-  await page.goto('/explore');
-  await expect(page.getByTestId('graphic-card')).toBeVisible();
-  expect(requests).toContain('/api/explore?limit=8&kinds=game,image,track');
-  await page.goto('/explore?work=tides');
-  await expect(page.getByTestId('poem-card')).toBeVisible();
+  await expect(frame).toHaveAttribute('title', 'Low water');
+  await expect(link).toHaveText('Continue');
+  await expect(link).toHaveAttribute('href', '/artifacts/tides/open?slot=chapter&revision=revision-chapter');
+  await expect(page).toHaveURL('/explore?game=tides&gamelet=chapter');
+  await page.reload();
+  await expect(frame).toHaveAttribute('title', 'Low water');
+  expect(requests).toContain('/api/games/tides/gamelets');
 });
 
 test('a visitor picks the order of the feed and lets mature themes in', async ({ page }) => {
-  const requests = await setup(page);
+  const { requests } = await setup(page);
   await page.goto('/settings/explore');
   const orders = page.getByRole('radiogroup', { name: 'How Explore picks titles' });
   await expect(orders.getByRole('radio')).toHaveCount(3);
@@ -148,102 +111,70 @@ test('a visitor picks the order of the feed and lets mature themes in', async ({
   await expect(orders.getByRole('radio', { name: 'Experimental' })).toBeChecked();
   await expect(page.getByRole('switch', { name: 'Mature themes' })).not.toBeChecked();
   await page.getByRole('switch', { name: 'Mature themes' }).tap();
-  // What needs somebody to go by is there once they sign in.
   await expect(page.getByRole('switch', { name: 'What you’ve already seen' })).toHaveCount(0);
   await page.goto('/explore');
-  await expect(page.getByTestId('poem-card')).toBeVisible();
+  await expect(page.getByTestId('gamelet-frame')).toHaveAttribute('title', 'At dusk');
   expect(requests).toContain('/api/explore?limit=8&sort=experimental&includeMature=true');
 });
 
-test('a feed without what was seen comes to an end, and starts over on request', async ({ page }) => {
+test('a feed without seen previews ends and starts over on request', async ({ page }) => {
   await signedIn(page);
-  await setup(page);
-  const seen: string[] = [];
-  await page.route('**/api/settings', (route) => route.fulfill({ json: { 'explore.seen': false } }));
-  await page.route('**/api/explore?*', (route) => {
-    const left = cards.slice(0, 2).filter((c) => !seen.includes(c.gameId));
-    return route.fulfill({ json: { items: left, nextCursor: null } });
-  });
-  await page.route('**/api/explore/seen**', (route) => {
-    if (route.request().method() === 'DELETE') seen.length = 0;
-    else seen.push(route.request().url().split('/').at(-1)!);
-    return route.fulfill({ status: 204 });
-  });
+  const { seen, requests } = await setup(page, cards.slice(0, 2));
   await page.goto('/explore');
   const next = page.getByTestId('explore-next');
-  await expect(page.getByTestId('poem-card')).toBeVisible();
-  await expect.poll(() => seen).toEqual(['tides']);
+  await expect.poll(() => [...seen]).toEqual(['dusk']);
   await next.tap();
-  await expect(page.getByTestId('graphic-card')).toBeVisible();
-  await expect.poll(() => seen).toEqual(['tides', 'harbor']);
+  await expect.poll(() => [...seen]).toEqual(['dusk', 'intro']);
   await next.tap();
   await expect(page.getByRole('heading', { name: 'You’ve seen everything' })).toBeVisible();
   await expect(page).toHaveURL('/explore');
   await expect(page.getByRole('link', { name: 'Change what Explore shows' })).toBeVisible();
   await passesAxe(page);
   await page.getByRole('button', { name: 'Start over' }).tap();
-  await expect(page.getByTestId('poem-card')).toBeVisible();
+  await expect(page.getByTestId('gamelet-frame')).toHaveAttribute('title', 'At dusk');
+  expect(requests).toContain('/api/explore/seen');
 });
 
-test('a feed without what was seen asks once about a title, also when it is the only one left', async ({ page }) => {
+test('skipping the last advisory marks the preview seen without launching it', async ({ page }) => {
   await signedIn(page);
-  await setup(page);
-  const asks = card('story', 'wake', 'The Wake', {
-    gameletId: 'first', author: null, objective: '', requiresAcknowledgement: true, contentNotes: 'Grief and violence', warmupAllowed: false,
-  });
-  const seen: string[] = [];
-  await page.route('**/api/settings', (route) => route.fulfill({ json: { 'explore.seen': false, 'explore.mature': true } }));
-  await page.route('**/api/explore?*', (route) =>
-    route.fulfill({ json: { items: seen.includes('first') ? [] : [asks], nextCursor: null } }));
-  await page.route('**/api/explore/seen/*', (route) => {
-    seen.push(route.request().url().split('/').at(-1)!);
-    return route.fulfill({ status: 204 });
-  });
+  const { seen, requests } = await setup(page, [notice]);
   await page.goto('/explore');
   await expect(page.getByText('Grief and violence')).toBeVisible();
-  // The question alone doesn't count as seen.
-  await page.waitForTimeout(1500);
-  expect(seen).toEqual([]);
+  expect(seen.size).toBe(0);
   await page.getByRole('button', { name: 'Skip' }).tap();
   await expect(page.getByRole('heading', { name: 'You’ve seen everything' })).toBeVisible();
-  expect(seen).toEqual(['first']);
+  expect([...seen]).toEqual(['first']);
+  expect(requests.some((url) => url.includes('/launch'))).toBe(false);
 });
 
-test('a card with mature themes says no more than that until the person wants to see it', async ({ page }) => {
-  const requests = await setup(page);
-  const asks = card('story', 'wake', 'The Wake', {
-    gameletId: 'first', author: null, objective: '', requiresAcknowledgement: true, contentNotes: 'Grief and violence', warmupAllowed: false,
-  });
-  const full = { ...asks, title: 'At the river', objective: 'A boat comes in.', entry: 'excerpt', requiresAcknowledgement: false };
-  const second = { ...asks, gameletId: 'second' };
-  await page.route('**/api/explore?*', (route) => route.fulfill({ json: { items: [asks, cards[0], second], nextCursor: null } }));
-  await page.route('**/api/stories/wake/excerpts', (route) =>
-    route.fulfill({ json: [full, { ...full, gameletId: 'second', title: 'The last guest' }] }));
+test('a mature title reveals its previews only after acknowledgement', async ({ page }) => {
+  const second = { ...notice, gameletId: 'second', revisionId: 'revision-second', slug: 'second' };
+  const { requests } = await setup(page, [notice, cards[0], second]);
+  await page.route('**/api/games/wake/gamelets', (route) => route.fulfill({ json: [
+    preview('wake', 'first', 'At the river', 'view'), preview('wake', 'second', 'The last guest', 'view'),
+  ] }));
   await page.route('**/api/games/wake/acknowledge', (route) => {
     expect(route.request().postDataJSON()).toEqual({ contentNotes: 'Grief and violence' });
     return route.fulfill({ status: 204 });
   });
   await page.goto('/explore');
   await expect(page.getByText('Grief and violence')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'The Wake' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Before you read' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Before you open' })).toBeVisible();
   await passesAxe(page);
-  for (const control of ['explore-like', 'explore-share', 'explore-sound', 'explore-pause'])
+  for (const control of ['gamelet-frame', 'full-title', 'explore-like', 'explore-share', 'explore-sound', 'explore-pause'])
     await expect(page.getByTestId(control)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Report this story' })).toBeVisible();
-  // Its address would open with the question alone.
+  await expect(page.getByRole('button', { name: 'Report this artifact' })).toBeVisible();
   await expect(page).toHaveURL('/explore');
-  expect(requests.some((url) => url.includes('launch'))).toBe(false);
+  expect(requests.some((url) => url.includes('/launch'))).toBe(false);
 
   await page.getByRole('button', { name: 'Skip' }).tap();
-  await expect(page.getByTestId('poem-card')).toBeVisible();
+  await expect(page.getByTestId('gamelet-frame')).toHaveAttribute('title', 'At dusk');
   await page.getByTestId('explore-prev').tap();
-  await page.getByRole('button', { name: 'Show this story' }).tap();
-  await expect(page.getByRole('heading', { name: 'At the river' })).toBeVisible();
-  await expect(page.getByTestId('explore-like')).toBeVisible();
-  await expect(page).toHaveURL('/explore?story=wake&excerpt=first');
-  // The other scene of the same story doesn't ask again.
+  await page.getByRole('button', { name: 'Show this artifact' }).tap();
+  await expect(page.getByTestId('gamelet-frame')).toHaveAttribute('title', 'At the river');
+  await expect(page).toHaveURL('/explore?game=wake&gamelet=first');
   await page.getByTestId('explore-next').tap();
+  await expect(page.getByTestId('gamelet-frame')).toHaveAttribute('title', 'At dusk');
   await page.getByTestId('explore-next').tap();
-  await expect(page.getByRole('heading', { name: 'The last guest' })).toBeVisible();
+  await expect(page.getByTestId('gamelet-frame')).toHaveAttribute('title', 'The last guest');
 });

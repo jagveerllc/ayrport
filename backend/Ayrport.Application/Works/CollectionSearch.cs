@@ -70,11 +70,11 @@ public sealed class ListCollectionsQueryValidator : AbstractValidator<ListCollec
 }
 
 public sealed class ListCollectionsQueryHandler(ICollectionStore store, CollectionCards cards, CatalogOptions catalog,
-    StoryOptions stories, TimeProvider clock) : IRequestHandler<ListCollectionsQuery, CollectionList?>
+    TimeProvider clock) : IRequestHandler<ListCollectionsQuery, CollectionList?>
 {
     public async Task<CollectionList?> Handle(ListCollectionsQuery request, CancellationToken cancellationToken)
     {
-        if (request.Kind is { } kind && !catalog.Discoverable(kind, stories)) return null;
+        if (request.Kind is { } kind && !catalog.Enabled(kind)) return null;
         var cursor = WorkCursor.Parse(request.Cursor, clock.GetUtcNow())!.Value;
         var found = await store.PageAsync(new CollectionSearch(CatalogSearch.WordsOf(request.Query), request.Kind,
             request.Color, request.Maker, request.Mine, request.Following, request.Sort, cursor), request.Viewer, cancellationToken);

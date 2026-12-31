@@ -1,4 +1,5 @@
 using Ayrport.Application.Access;
+using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Domain.Media;
 using MediatR;
@@ -37,8 +38,7 @@ public sealed class ReadGameMediaQueryHandler(
         {
             case MediaReadRoute.Player:
                 var read = await reads.ReadSampleAsync(request.GameId, request.Subject, request.Preview, toPlay: false, cancellationToken);
-                // Native art must belong to the active edition. Its dedicated route also meters bytes.
-                if (read.Game is not { } title || Publishing.PublicationKinds.IsNative(title.Kind))
+                if (read.Game is not { Kind: PublicationKinds.Game } title)
                     return MediaOutcome.NotFound;
                 var now = clock.GetUtcNow();
                 isPublic = !request.Preview && !title.Rating.IsMature &&
@@ -54,7 +54,10 @@ public sealed class ReadGameMediaQueryHandler(
             default:
                 return MediaOutcome.NotFound;
         }
-        var item = await media.GetAsync(request.GameId, request.MediaId, cancellationToken);
+        // Only Studio and an authorized editor preview can use artwork outside the live listing.
+        var item = request is { Route: MediaReadRoute.Player, Preview: false }
+            ? await media.GetLiveAsync(request.GameId, request.MediaId, cancellationToken)
+            : await media.GetAsync(request.GameId, request.MediaId, cancellationToken);
         var rendition = item?.Status == GameMediaStatus.Ready
             ? item.Renditions.FirstOrDefault(r => r.Name == request.Rendition)
             : null;

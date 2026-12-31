@@ -7,7 +7,6 @@ using Ayrport.Api.Storage;
 using Ayrport.Application.Works;
 using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
-using Ayrport.Tests.Api;
 using Ayrport.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -172,12 +171,8 @@ public sealed class WorkspaceAssetsPostgresTests
     [PostgresFact]
     public async Task Title_placements_are_private_pinned_and_detach_one_copy_at_a_time()
     {
-        await using var api = await StartAsync(native: true, studioMedia: true);
-        var games = $"/api/workspaces/{api.WorkspaceId}/games";
-        var title = new { title = "Stars", slug = "stars", kind = "image", description = "Night sky" };
-        var game = (await Read<JsonElement>(await api.SendAsync(HttpMethod.Post, games, Owner, JsonContent.Create(title))))
-            .GetProperty("id").GetGuid();
-        var studio = $"{games}/{game}";
+        await using var api = await StartAsync(studioMedia: true, projects: true);
+        var game = await api.CreateGameAsync(GameAudience.Private, published: false);
         var path = api.StudioBase(game);
         var png = TestImages.Png(640, 360);
         var source = await Save(api, Project(png) with { Kind = "image", ContentType = "image/png" }, png);
@@ -206,149 +201,19 @@ public sealed class WorkspaceAssetsPostgresTests
         using var listing = await api.GetAsync(path, Owner);
         Assert.DoesNotContain(source.Id.ToString(), await listing.Content.ReadAsStringAsync());
 
-        var release = (await Read<JsonElement>(await api.SendAsync(HttpMethod.Post, $"{studio}/editions", Owner,
-            JsonContent.Create(new { mediaIds = new[] { first } })))).GetProperty("releaseId").GetGuid();
-        using var edition = await api.GetAsync($"{studio}/editions/{release}/export", Owner);
-        Assert.Equal(HttpStatusCode.OK, edition.StatusCode);
-        Assert.DoesNotContain(source.Id.ToString(), await edition.Content.ReadAsStringAsync());
-        var content = new { edition = new { mediaIds = new[] { second } } };
-        var revision = (await Read<JsonElement>(await api.SendAsync(HttpMethod.Put, $"{studio}/draft", Owner,
-            JsonContent.Create(new { content })))).GetProperty("revision").GetGuid();
-        var uses = await Uses();
-        Assert.Equal(release, Assert.Single(uses.Single(u => u.MediaId == first).ReleaseIds));
-        Assert.True(uses.Single(u => u.MediaId == second).Draft);
-        foreach (var id in new[] { first, second })
-            Assert.Equal(HttpStatusCode.Conflict, (await api.SendAsync(HttpMethod.Delete, $"{path}/{id}", Owner)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent,
-            (await api.SendAsync(HttpMethod.Delete, $"{studio}/draft?revision={revision}", Owner)).StatusCode);
+        Assert.All(await Uses(), use =>
+        {
+            Assert.Equal(game, use.GameId);
+            Assert.False(use.Draft);
+            Assert.Empty(use.ReleaseIds);
+            Assert.False(use.Live);
+        });
         Assert.Equal(HttpStatusCode.NoContent, (await api.SendAsync(HttpMethod.Delete, $"{path}/{second}", Owner)).StatusCode);
         Assert.Equal(first, Assert.Single(await Uses()).MediaId);
         Assert.Equal(HttpStatusCode.Conflict, (await Delete(api, source)).StatusCode);
-    }
-
-    [PostgresFact]
-    public async Task Story_pictures_pin_private_sources_until_the_last_scene_releases_them()
-    {
-        await using var api = await StartAsync(studioMedia: true);
-        var game = await api.CreateGameAsync(GameAudience.Team, published: false, story: true);
-        var draft = $"/api/workspaces/{api.WorkspaceId}/games/{game}/draft";
-        var original = TestImages.Png(640, 360);
-        var upload = Project(original) with { Kind = "image", ContentType = "image/png" };
-        var source = await Save(api, upload, original);
-        var data = "{}"u8.ToArray();
-        var project = await Save(api, Project(data), data);
-        var sound = await Save(api, Project(data) with { Kind = "sound" }, data);
-        var other = api.Accounts.Team("other", Owner);
-        var foreign = await Read<AssetReservation>(await Reserve(api, upload, other));
-        await Read<AssetVersion>(await api.SendAsync(HttpMethod.Put, $"/api/workspaces/{other}/assets/{foreign.Id}",
-            Owner, new ByteArrayContent(original)));
-
-        var rendered = TestImages.Png(320, 180);
-        var hash = Convert.ToHexStringLower(SHA256.HashData(rendered));
-        Assert.NotEqual(source.Sha256, hash);
-        const string path = "art/stars.png";
-        var files = new Dictionary<string, string> { [path] = hash, ["art/../stars.png"] = hash };
-        Task<HttpResponseMessage> SaveScenes(object[] scenes, Guid? revision = null, bool retain = true) =>
-            api.SendAsync(HttpMethod.Put, draft, Owner, JsonContent.Create(new
-            {
-                content = new { story = new { scenes }, files },
-                revision, files = retain ? new[] { hash } : Array.Empty<string>()
-            }));
-        async Task<AssetTitleUse[]> Uses(AssetVersion asset) =>
-            (await Read<AssetVersion[]>(await api.GetAsync(PathFor(api), Owner))).Single(v => v.Id == asset.Id).TitleUses;
-
-        var first = new { id = "first", image = path, artSources = new[] { source.Id, project.Id, source.Id } };
-        var second = new { id = "second", image = path, artSources = new[] { source.Id } };
-        Assert.Equal(HttpStatusCode.Conflict, (await SaveScenes([first])).StatusCode);
-        using var file = await api.SendAsync(HttpMethod.Put, $"{draft}/files/{hash}", Owner, new ByteArrayContent(rendered));
-        file.EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.Conflict, (await SaveScenes([first], retain: false)).StatusCode);
-        foreach (var invalid in new object[]
-        {
-            new { first.artSources }, new { image = "art/missing.png", first.artSources },
-            new { image = "art/../stars.png", first.artSources }, new { image = path, artSources = source.Id },
-            new { image = path, artSources = new[] { "invalid" } },
-            new { image = path, artSources = Enumerable.Repeat(source.Id, 257) },
-            new { image = path, artSources = new[] { source.Id, sound.Id } },
-            new { image = path, artSources = new[] { foreign.Id } },
-            new { image = path, artSources = new[] { await Begin(api, upload) } }
-        })
-            Assert.Equal(HttpStatusCode.Conflict, (await SaveScenes([invalid])).StatusCode);
-
-        var attached = await Read<SavedDraft>(await SaveScenes([first, second]));
-        var uses = await Uses(source);
-        Assert.Equal(2, uses.Length);
-        Assert.All(uses, use =>
-        {
-            Assert.Equal((game, true, false), (use.GameId, use.Draft, use.Live));
-            Assert.Equal(attached.Revision, use.DraftRevision);
-            Assert.Empty(use.ReleaseIds);
-        });
-        Assert.Equal(uses[0].MediaId, Assert.Single(await Uses(project)).MediaId);
-        var newer = await Save(api, upload with { PreviousId = source.Id }, original);
-        Assert.Empty(await Uses(newer));
-        Assert.Equal(HttpStatusCode.Conflict, (await Delete(api, project)).StatusCode);
-        var remaining = await Read<SavedDraft>(await SaveScenes([second], attached.Revision));
-        Assert.Equal(remaining.Revision, Assert.Single(await Uses(source)).DraftRevision);
-        Assert.Equal(HttpStatusCode.NoContent, (await Delete(api, project)).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await Delete(api, newer)).StatusCode);
-        var detached = await Read<SavedDraft>(await SaveScenes([new { image = path, description = source.Id }], remaining.Revision));
-        Assert.Empty(await Uses(source));
-        Assert.Equal(HttpStatusCode.NoContent, (await Delete(api, newer)).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await SaveScenes([second], detached.Revision)).StatusCode);
-    }
-
-    [PostgresFact]
-    public async Task Story_takes_pin_only_matching_private_audio_until_the_current_draft_detaches_them()
-    {
-        await using var api = await StartAsync(studioMedia: true);
-        var game = await api.CreateGameAsync(GameAudience.Team, published: false, story: true);
-        var draft = $"/api/workspaces/{api.WorkspaceId}/games/{game}/draft";
-        var wav = AudioPublicationTests.Tone();
-        var upload = Project(wav) with { Kind = "audio", ContentType = "audio/wav" };
-        var source = await Save(api, upload, wav);
-        var other = api.Accounts.Team("other", Owner);
-        var foreign = await Read<AssetReservation>(await Reserve(api, upload, other));
-        await Read<AssetVersion>(await api.SendAsync(HttpMethod.Put, $"/api/workspaces/{other}/assets/{foreign.Id}",
-            Owner, new ByteArrayContent(wav)));
-        var id = Guid.NewGuid();
-        var path = $"takes/{id:D}.bin";
-        var files = new Dictionary<string, string> { [path] = source.Sha256 };
-        using var file = await api.SendAsync(HttpMethod.Put, $"{draft}/files/{source.Sha256}", Owner, new ByteArrayContent(wav));
-        file.EnsureSuccessStatusCode();
-        Task<HttpResponseMessage> SaveScene(object[] takes, Guid? revision = null) =>
-            api.SendAsync(HttpMethod.Put, draft, Owner, JsonContent.Create(new
-            {
-                content = new
-                {
-                    story = new { scenes = new[] { new { text = source.Id.ToString(), narration = new { takes } } } },
-                    files
-                },
-                revision, files = new[] { source.Sha256 }
-            }));
-        async Task<AssetTitleUse[]> Uses() =>
-            (await Read<AssetVersion[]>(await api.GetAsync(PathFor(api), Owner))).Single(v => v.Id == source.Id).TitleUses;
-
-        Assert.Equal(HttpStatusCode.Conflict, (await SaveScene([new { path, versionId = foreign.Id }])).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await SaveScene([new { path, versionId = 1 }])).StatusCode);
-        var another = AudioPublicationTests.Tone(2);
-        var mismatch = await Save(api, Project(another) with { Kind = "audio", ContentType = "audio/wav" }, another);
-        Assert.Equal(HttpStatusCode.Conflict, (await SaveScene([new { path, versionId = mismatch.Id }])).StatusCode);
-
-        var take = new { path, versionId = source.Id };
-        var attached = await Read<SavedDraft>(await SaveScene([take]));
-        var use = Assert.Single(await Uses());
-        Assert.Equal((game, id, true, false), (use.GameId, use.MediaId, use.Draft, use.Live));
-        Assert.Equal(attached.Revision, use.DraftRevision);
-        Assert.Empty(use.ReleaseIds);
-        var newer = await Save(api, upload with { PreviousId = source.Id }, wav);
-        Assert.Equal(HttpStatusCode.Conflict, (await SaveScene([], Guid.NewGuid())).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await Delete(api, newer)).StatusCode);
-        var detached = await Read<SavedDraft>(await SaveScene([new { path, transcript = source.Id }], attached.Revision));
+        Assert.Equal(HttpStatusCode.NoContent, (await api.SendAsync(HttpMethod.Delete, $"{path}/{first}", Owner)).StatusCode);
         Assert.Empty(await Uses());
-        Assert.Equal(HttpStatusCode.Conflict, (await Delete(api, source)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await Delete(api, newer)).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await SaveScene([take], detached.Revision)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Delete(api, source)).StatusCode);
     }
 
     [PostgresFact]

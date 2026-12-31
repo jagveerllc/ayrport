@@ -21,8 +21,9 @@ public sealed class GameletPublishingTests
     private static async Task<Guid> Declare(AyrportDbContext db, Guid game, params string[] slugs)
     {
         var release = (await db.Games.SingleAsync(g => g.Id == game)).ActiveReleaseId!.Value;
-        db.Set<ReleaseGameletRecord>().AddRange(slugs.Select((slug, i) => ReleaseGameletRecord.From(release,
-            new(slug, "First light", "Tap the sun", 15, slug == "challenge" ? "gamelet_first" : null), i)));
+        var profile = new ArtifactProfile("play", ["game"], [], [],
+            [.. slugs.Select(slug => new ArtifactPreview(slug, "challenge", "First light", 15, "Tap the sun"))]);
+        PreviewFixtures.AddPreviews(db, await db.GameReleases.SingleAsync(r => r.Id == release), profile);
         await db.SaveChangesAsync();
         return release;
     }
@@ -84,13 +85,15 @@ public sealed class GameletPublishingTests
         Assert.Equal(revision.Id, published.ActiveRevisionId);
         Assert.Equal(revision.Id, Assert.Single((await visitor.GetFromJsonAsync<ExploreCard[]>(publicPath))!).RevisionId);
         var next = Guid.NewGuid();
-        db.GameReleases.Add(new GameReleaseRecord
+        var replacement = new GameReleaseRecord
         {
             Id = next, GameId = game, Sha256 = new string('d', 64), StorageKey = "releases/" + next.ToString("N"),
             IsValidated = true, CreatedAt = DateTimeOffset.UtcNow, ValidatedAt = DateTimeOffset.UtcNow
-        });
-        db.Set<ReleaseGameletRecord>().Add(ReleaseGameletRecord.From(next,
-            new("day-one", "New sun", "Find the sun", 20, null), 0));
+        };
+        db.GameReleases.Add(replacement);
+        db.ReleaseFiles.Add(new ReleaseFileRecord { ReleaseId = next, Path = "index.html", Bytes = 10, Sha256 = new string('b', 64) });
+        PreviewFixtures.AddPreviews(db, replacement, new("play", ["game"], [], [],
+            [new("day-one", "challenge", "New sun", 20, "Find the sun")]));
         await db.SaveChangesAsync();
         await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(q => q.SetProperty(g => g.ActiveReleaseId, next));
         Assert.Empty((await visitor.GetFromJsonAsync<ExploreCard[]>(publicPath))!);
@@ -107,7 +110,9 @@ public sealed class GameletPublishingTests
         Assert.Equal(HttpStatusCode.NoContent,
             (await owner.DeleteAsync($"{path}/{draft.Id}?stateToken={updated.StateToken}")).StatusCode);
         Assert.Empty((await visitor.GetFromJsonAsync<ExploreCard[]>(publicPath))!);
-        Assert.Equal(bytes, await RetainedStorage.UsedBytesAsync(db, workspace, default));
+        // Retiring a preview does not discard either version's release files or bill them twice.
+        var replacementBytes = await db.ReleaseFiles.Where(f => f.ReleaseId == next).SumAsync(f => f.Bytes);
+        Assert.Equal(bytes + replacementBytes, await RetainedStorage.UsedBytesAsync(db, workspace, default));
     }
 
     [PostgresFact]
@@ -244,6 +249,7 @@ public sealed class GameletPublishingTests
                 (cursor is null ? "" : $"&cursor={cursor}"));
             var card = Assert.Single(page!.Items);
             Assert.Contains(card.GameId, eligible);
+            Assert.Equal("challenge", card.Mode);
             Assert.Null(card.Liked);
             cards.Add(card);
             cursor = page.NextCursor;
@@ -284,8 +290,10 @@ public sealed class GameletPublishingTests
         var path = $"/api/workspaces/{workspace}/games/{game}/gamelets";
         const int mb = 1024 * 1024;
         people.Accounts.Publish(workspace, limits: new() { ["retained_bytes_mb"] = 1, ["monthly_delivery_mb"] = 1 });
-        await db.ReleaseFiles.ExecuteUpdateAsync(set => set.SetProperty(f => f.Bytes, mb));
         var release = await Declare(db, game, "full");
+        var previewBytes = await db.ReleaseFiles.Where(f => f.ReleaseId == release && f.Path != "index.html").SumAsync(f => f.Bytes);
+        await db.ReleaseFiles.Where(f => f.ReleaseId == release && f.Path == "index.html")
+            .ExecuteUpdateAsync(set => set.SetProperty(f => f.Bytes, mb - previewBytes));
         var slot = await Create(owner, path, release, "full");
         Assert.Equal(mb, await RetainedStorage.UsedBytesAsync(db, workspace, default));
         var revision = slot.Revisions[0].Id;

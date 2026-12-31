@@ -7,12 +7,12 @@ using Jagveer.Platform.Runtime.Accounts;
 namespace Ayrport.Application.Access;
 
 /// <summary>
-/// The public games or stories, in a <see cref="CatalogSorts">sort</see> (popular this week by default), each checked against its publisher's current availability and delivery allowance, and whether the viewer may see them. Reads on in batches after the last
+/// Public artifacts in a <see cref="CatalogSorts">sort</see> (popular this week by default), each checked against its publisher's current availability and delivery allowance, and whether the viewer may see them. Reads on in batches after the last
 /// title it read, so a page deep in the catalog costs what the first one does.
 /// </summary>
 public sealed class GameCatalogService(
     IGameRepository games, IWorkspaceEntitlements entitlements, IMakers makers, TimeProvider clock,
-    IWorkspaceDeliveryUsage? deliveryUsage = null, StoryOptions? stories = null, CatalogOptions? catalog = null,
+    IWorkspaceDeliveryUsage? deliveryUsage = null, CatalogOptions? catalog = null,
     Purchases? purchases = null, CreatorMarket? market = null, GameReadService? access = null)
 {
     public const int PageSize = 24;
@@ -37,8 +37,7 @@ public sealed class GameCatalogService(
     public async Task<IReadOnlyList<CatalogCandidate>> ListAsync(string? viewer, int count, CatalogCursor? after = null,
         CatalogSearch? search = null, string? sort = null, CancellationToken ct = default)
     {
-        if (catalog?.Enabled(search?.Story is null ? "game" : "story") == false) return [];
-        if (search?.Story != null && stories is not { Reading: true, Discovery: true }) return [];
+        if (catalog?.Enabled(PublicationKinds.Game) == false) return [];
         var order = CatalogOrder.For(sort, clock.GetUtcNow());
         var result = new List<CatalogCandidate>(count);
         while (result.Count < count)
@@ -53,9 +52,7 @@ public sealed class GameCatalogService(
             foreach (var candidate in candidates)
             {
                 var game = candidate.Game;
-                if (search?.Story is null ? game.Kind != PublicationKinds.Game :
-                    game.Kind != PublicationKinds.Story || !PublicationKinds.Valid(game.Kind, game.Work))
-                    continue;
+                if (game.Kind != PublicationKinds.Game || !PublicationKinds.Valid(game.Kind, game.Work)) continue;
                 if (game.Rating.IsMature && search?.IncludeMature != true) continue;
                 // Editors can play many audiences. Never surface drafts or invited games here.
                 if (game.Access.Audience != GameAudience.Public ||

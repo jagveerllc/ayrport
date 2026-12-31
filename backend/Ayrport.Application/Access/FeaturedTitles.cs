@@ -5,7 +5,7 @@ using MediatR;
 
 namespace Ayrport.Application.Access;
 
-/// <summary>The games and stories that operators chose for the first page.</summary>
+/// <summary>The artifacts that operators chose for the first page.</summary>
 public interface IFeaturedTitles
 {
     Task<bool> HasAsync(Guid gameId, CancellationToken ct = default);
@@ -36,9 +36,9 @@ public sealed class FeatureTitleCommandHandler(GameReadService access, IGameMedi
         if (request.Featured)
         {
             var read = await access.ReadNoticeAsync(request.GameId, request.Subject, cancellationToken);
-            if (read.Game is not { } game) return FeatureOutcome.NotFound;
+            if (read.Game is not { Kind: PublicationKinds.Game } game) return FeatureOutcome.NotFound;
             if (game.Access is not { Audience: GameAudience.Public, IsHidden: false } || game.Rating.IsMature ||
-                PublicationKinds.IsNative(game.Kind) || !await HasPictureAsync(request.GameId, cancellationToken))
+                !await HasPictureAsync(request.GameId, cancellationToken))
                 return FeatureOutcome.NotFeaturable;
         }
         await titles.SetAsync(request.GameId, request.Featured, cancellationToken);

@@ -22,11 +22,6 @@ public static class GameletLaunchEndpoints
     {
         app.MapPost(Base + "/{gameletId:guid}/launch", LaunchAsync)
             .AllowKeys(AgentScopes.Read).LimitGameletLaunches().WithMetadata(new RequestSizeLimitAttribute(2048));
-        app.MapPost("/api/stories/{gameId:guid}/excerpts/{gameletId:guid}/launch",
-            (Guid gameId, Guid gameletId, LaunchBody body, HttpContext http, GameDeliverySettings delivery,
-                ISender sender, CancellationToken ct) =>
-                IssueAsync(gameId, gameletId, body, http, delivery, sender, true, ct))
-            .AllowKeys(AgentScopes.Read).LimitGameletLaunches().WithMetadata(new RequestSizeLimitAttribute(2048));
         app.MapGet(Base + "/progress", ProgressAsync).RequireAuthorization().LimitPlayerData();
         app.MapPost(Base + "/{gameletId:guid}/launches/{launchId:guid}/complete", CompleteAsync).MeasureOnSuccess("gamelet_completed")
             .RequireAuthorization().LimitPlayerData().WithMetadata(new RequestSizeLimitAttribute(1024));
@@ -38,12 +33,8 @@ public static class GameletLaunchEndpoints
             .WithMetadata(new RequestSizeLimitAttribute(1024));
     }
 
-    private static Task<IResult> LaunchAsync(Guid gameId, Guid gameletId, LaunchBody body, HttpContext http,
-        GameDeliverySettings delivery, ISender sender, CancellationToken ct) =>
-        IssueAsync(gameId, gameletId, body, http, delivery, sender, false, ct);
-
-    private static async Task<IResult> IssueAsync(Guid gameId, Guid gameletId, LaunchBody body, HttpContext http,
-        GameDeliverySettings delivery, ISender sender, bool excerpt, CancellationToken ct)
+    private static async Task<IResult> LaunchAsync(Guid gameId, Guid gameletId, LaunchBody body, HttpContext http,
+        GameDeliverySettings delivery, ISender sender, CancellationToken ct)
     {
         string? workspace = null;
         if (http.User.IsKey())
@@ -54,17 +45,17 @@ public static class GameletLaunchEndpoints
                     "A gamelet key can only preview its own workspace.");
             workspace = grant.WorkspaceId;
         }
-        DeliveryHealth.Track(http, body.Preview ? DeliveryAction.Preview : excerpt ? DeliveryAction.Excerpt :
+        DeliveryHealth.Track(http, body.Preview ? DeliveryAction.Preview :
             http.Request.Headers["X-Ayrport-Prefetch"] == "1" ? DeliveryAction.Prefetch : DeliveryAction.Gamelet);
         var result = await sender.Send(new LaunchGamelet(http.User.Subject(), workspace, gameId, gameletId,
-            body.RevisionId, body.Preview, excerpt), ct);
+            body.RevisionId, body.Preview), ct);
         if (result.Value is not { } launch) return Refuse(result.Outcome, http);
         var origin = delivery.Origin(launch.LaunchId);
         return Results.Ok(new
         {
             launch.LaunchId, EmbedUrl = origin + "/__gamelet#ticket=" + Uri.EscapeDataString(launch.Ticket),
             ContentOrigin = origin, launch.BridgeNonce, launch.ExpiresAt, launch.CanSave,
-            Entry = excerpt ? "excerpt" : "project",
+            Entry = "project",
             launch.Entry.Slug, launch.Entry.ReleaseId, launch.Entry.PackageBytes, launch.Entry.Mode
         });
     }
@@ -113,16 +104,8 @@ public static class GameletLaunchEndpoints
         var redeemed = await sender.Send(new RedeemGamelet(attempt), ct);
         if (redeemed.Value is not { } session) return Refuse(redeemed.Outcome, http);
         http.Response.Headers.CacheControl = "no-store";
-        if (session.Entry.Mode is { } mode)
-            http.Response.Headers["X-Ayrport-Preview"] = mode;
-        else if (session.Entry.Excerpt)
-            http.Response.Headers["X-Ayrport-Excerpt"] = session.Entry.Slug;
-        else
-        {
-            http.Response.Headers["X-Ayrport-Gamelet"] = session.Entry.Slug;
-            if (session.Entry.PackageBytes is { } bytes)
-                http.Response.Headers["X-Ayrport-Package-Bytes"] = bytes.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        }
+        if (session.Entry.Mode is not { } mode) return ApiProblems.NotFound();
+        http.Response.Headers["X-Ayrport-Preview"] = mode;
         http.Response.Cookies.Append(Cookie(delivery), session.Token,
             GameDeliveryEndpoints.SessionCookieOptions(delivery, session.ExpiresAt));
         return Results.NoContent();
