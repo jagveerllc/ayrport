@@ -303,109 +303,80 @@ limit on games. A game that a moderator hides can't be deleted until they show i
 
 ## If the upload fails
 
-Some uploads are refused before Ayrport checks them, and the studio says why at once:
+Some uploads are refused before Ayrport checks the file, and the studio says why at once:
 
 | Code | What to change |
 |---|---|
-| `upload-too-large` | The ZIP is over 256 MiB or your workspace's upload limit. See [`package-too-large`](#package-too-large) |
-| `zip-required`, `empty-upload` | Choose the ZIP file itself, not an empty one or another kind of archive |
-| `invalid-request` | The version is one line of at most 40 characters, without control characters. If the message names the `Ayrport-Release-Schema` header, download the upload script from your Ayrport again |
+| `upload-too-large` | The file is over 256 MiB or your workspace's upload limit. See [`package-too-large`](#package-too-large) |
+| `file-type-required`, `empty-upload` | Choose the `.ayr` file itself, not an empty one or another kind of archive |
 | `publishing-plan-required` | Your workspace can't publish right now ([publishing rights](workspaces.md#publishing-rights)) |
-| `title-hidden` | A moderator hides the game; it takes no new versions until they show it again |
+| `title-hidden` | A moderator hides the title; it takes no new versions until they show it again |
 | `uploads-unavailable` | Your Ayrport has no storage or package processing configured: tell its operator |
 
-Every other problem is found by the check. The studio then explains it under **Upload a version**, with what to change
-and a link to its section below; the [upload script](#upload-from-a-build-pipeline) prints the same
-explanation and the code. Fix the package and upload it again.
+Every other problem is found by the check. The studio then explains it, with what to change and a link to its section below. Fix the
+file and upload it again.
 
-### `package-not-zip`
+### `package-refused`
 
-The file isn't a ZIP archive Ayrport can read, or the archive is damaged. Compress your export as a standard `.zip`
-(not `.rar`, `.7z` or `.tar.gz`), and if you made the ZIP yourself, make it again.
+The file breaks a rule of the Ayrport format. The message names the rule and the place in the file, such as `/title` in its
+`ayr.json` or the name of a file. `ayrport check` says the same on your computer, with what to change.
+
+### `package-damaged`
+
+A file isn't what the contents list says of it: its size or its SHA-256 differs. Something changed it after it was packed, or a part
+got lost on the way. Pack the work again and upload that.
+
+### `package-other-format`
+
+The file follows a version of the Ayrport format that this Ayrport doesn't know. Pack it again with the current tools. If you did,
+your Ayrport may need an update: tell its operator.
 
 ### `package-too-large`
 
-The ZIP is over 256 MiB. Leave out source files, unused assets and debug symbols, and compress large audio and video.
+The file is over 256 MiB, or has over 512 MiB or 2,000 files once it is unpacked. Leave out what the work doesn't load, pack small
+assets together (a texture atlas, an audio sprite or your engine's data file), and compress large audio and video.
 Your workspace may also have a lower upload limit, which the upload is refused for at once (`upload-too-large`).
-
-### `package-expands-too-large`
-
-The game is over 512 MiB once unzipped. Remove files the game doesn't load, and use compressed formats for textures,
-audio and video.
-
-### `package-too-many-files`
-
-The ZIP has more than 2,000 files, or more than 4,000 entries counting folders. Pack small assets together (a texture
-atlas, an audio sprite or your engine's data file) and leave out files the game doesn't load.
-
-### `package-unsafe-path`
-
-A file or folder has a name that can't be used. The message says which one. Names can have letters of every language,
-digits, spaces and most punctuation, as in `été (1)@2x.png`. They can't:
-
-- have one of `< > : " | ? * \ # %`, or a character that nobody sees, such as a line break or a zero-width space
-- start or end with a dot or a space
-- be `..`, or make a path that starts with `/`
-- be too long: a path may have 512 characters and 900 bytes, and each name in it 255 bytes. A letter of the Latin
-  alphabet is one byte, a Chinese or Japanese character three
-
-Rename the file, also where your pages load it, and make the ZIP again from the export folder.
 
 ### `package-private-file`
 
 A file has the name of something that is usually private: a key or certificate (`.pem`, `.key`, `.p12`), a file of passwords
 (`.env`, `credentials.json`, `secrets.txt`), a database (`.sqlite`), a source map (`.js.map`, `.css.map`) or a folder such as
 `.git` or `node_modules`. The message says which one. Everybody who can open the title can download each of its files, so
-leave it out. If it is something else that the build needs, rename it.
+leave it out. If it is something else that the work needs, rename it.
 
-### `package-duplicate-path`
+### `package-other-work`
 
-Two entries have the same path, or paths that differ only in upper and lower case (`Logo.png` and `logo.png`), or a
-file has the same name as a folder. Rename one of them: every path must be unique whatever its case.
+You uploaded the file for a certain title, and its `id` is that of another work. Upload it without choosing a title: the `id` then
+finds the right one, or makes a new one. If it is a version of this title, give it the `id` that the versions before have.
 
-### `package-link`
+### `package-remix`
 
-The ZIP holds a symbolic link or another special file. Put a copy of the real file in its place and make the ZIP
-again.
+The title was made from somebody else's project. What it may use of that is written down with the project, so its versions are made
+from it in Studio, not from a file.
 
-### `package-missing-index`
+### `package-version-exists`
 
-There is no `index.html` where Ayrport looks for it: at the top of the ZIP, or inside its only folder. Name your web
-export's start page `index.html`, in lowercase, and see [Package your build](#2-package-your-build).
-
-### `package-index-in-subfolder`
-
-`index.html` is inside a folder that has other files or folders beside it at the top of the ZIP, so Ayrport can't
-tell which folder is the game. Zip the contents of the folder that holds `index.html`, or that folder alone.
-
-### `package-invalid-manifest`
-
-Check the root `ayrport-game.json` against the [release schema](../spec/artifacts/release.schema.json).
-Use schema 3, a local web entry point, unique preview slugs and declared route IDs.
-Send the schema header on direct upload or multipart completion. Run
-`python3 -I tools/artifacts/artifact.py check release.zip` before retrying.
-
-### `package-reserved-name`
-
-The ZIP has a file at a path Ayrport keeps for itself: `release-inventory.json`, `package-rejection.json`,
-`__launch` or `__session` at its top, or anything at or under `__preview`, `api`, `mcp`, `health` or
-`.well-known/oauth-protected-resource` at the root. Ayrport writes the first two itself and answers the rest
-before your game sees them. Rename or move those files.
+The title has a version with this number, with something else in it. Give the file a higher `version`. That is also so when you
+deleted that version, because people may still have it. The same file again is no problem: it is the version that is there.
 
 ### `invalid-package`
 
-The package failed a check not listed above. Make sure it is a web export with `index.html` where Ayrport looks for
-it, then upload it again; if it keeps failing, tell your Ayrport's operator.
+The result of the check wasn't what it should be for this file. Upload it again; if it keeps failing, tell your Ayrport's operator.
 
 ### `processing-failed`
 
-Ayrport couldn't finish checking the package: the check timed out or stopped. This is usually temporary, so upload
+Ayrport couldn't finish checking the file: the check timed out or stopped. This is usually temporary, so upload
 it again in a few minutes.
 
 ### `retained-quota-exceeded`
 
-The new release would take your workspace past its storage for releases. Remove releases you no longer need (or
-delete games you no longer publish), then upload again.
+The new version would take your workspace past its storage. Remove versions you no longer need (or delete titles you no longer
+publish), then upload again. A source part in the file counts too.
+
+### `title-limit`
+
+The file would be a new title, and your workspace has as many as its plan allows. Delete one you no longer need, or change the plan,
+then upload again. If it is a version of a title that you have, give it the `id` of that title.
 
 ### `publishing-ended`
 
@@ -419,7 +390,8 @@ it again; if it keeps happening, tell your Ayrport's operator.
 
 ### `work-retired`
 
-The game was deleted while its upload waited. Create a new game to upload this build.
+The title was deleted, or a moderator hid it, while its upload waited. A deleted title gives its `id` back: upload the file without
+choosing a title, and it becomes a new one. A hidden title takes versions again once a moderator shows it.
 
 ## Try it with the sample game
 

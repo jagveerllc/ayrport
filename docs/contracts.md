@@ -142,34 +142,32 @@ explicitly. Processing alone never replaces the release of a published title.
 
 ### Upload failure reasons
 
-A refused package is an upload with `status` `Failed` and one of a fixed set of `errorCode`s. The
-processor never reports text of its own: when it refuses a package its output is a single
-`package-rejection.json` (`{"code":"<code>","file":"<path>"}`, at most 4 KiB, beside nothing else), and the
-trusted worker records the code only if it is one of the list below, otherwise `invalid-package`. `file` is
-the path in the package that the code is about, if there is one. It is untrusted text: the worker keeps up to
+A refused file is an upload with `status` `Failed` and one of a fixed set of `errorCode`s. The
+processor never reports text of its own: when it refuses a file its output is a single
+`rejection.json` (`{"code":"<code>","rule":"<rule>","place":"<place>"}`, at most 4 KiB, beside nothing else), and the
+trusted worker records the code only if it is one of the first five below, otherwise `invalid-package`. `rule` is the
+rule of the Ayrport format that the file breaks, such as `LIST-4`: anything of another form is dropped. `place` is the path in
+the file, or the place in its contents list, that the code is about. It is untrusted text: the worker keeps up to
 200 characters and replaces those that can't be seen. Output
-that is neither a rejection nor a verifiable release is `invalid-package` too. The upload's `detail`
-says what to change, in the API's own words (`PackageRejections.Explain`), with the name of the file. The studio and the upload
-scripts show it, and the studio links the publishing guide's section named after the code
+that is neither a rejection nor exactly the files of the contents list is `invalid-package` too. The upload has `errorPlace` and
+`errorRule` when they are known, and its `detail` says what to change, in the API's own words (`PackageRejections.Explain`). The
+studio shows it, and links the publishing guide's section named after the code
 (`<Links:documentation>publishing/#<code>`).
 
 The [publishing guide](publishing.md#if-the-upload-fails) explains every code:
 
-- [`package-not-zip`](publishing.md#package-not-zip)
+- [`package-refused`](publishing.md#package-refused)
+- [`package-damaged`](publishing.md#package-damaged)
+- [`package-other-format`](publishing.md#package-other-format)
 - [`package-too-large`](publishing.md#package-too-large)
-- [`package-expands-too-large`](publishing.md#package-expands-too-large)
-- [`package-too-many-files`](publishing.md#package-too-many-files)
-- [`package-unsafe-path`](publishing.md#package-unsafe-path)
 - [`package-private-file`](publishing.md#package-private-file)
-- [`package-duplicate-path`](publishing.md#package-duplicate-path)
-- [`package-link`](publishing.md#package-link)
-- [`package-missing-index`](publishing.md#package-missing-index)
-- [`package-index-in-subfolder`](publishing.md#package-index-in-subfolder)
-- [`package-invalid-manifest`](publishing.md#package-invalid-manifest)
-- [`package-reserved-name`](publishing.md#package-reserved-name)
+- [`package-other-work`](publishing.md#package-other-work)
+- [`package-remix`](publishing.md#package-remix)
+- [`package-version-exists`](publishing.md#package-version-exists)
 - [`invalid-package`](publishing.md#invalid-package)
 - [`processing-failed`](publishing.md#processing-failed)
 - [`retained-quota-exceeded`](publishing.md#retained-quota-exceeded)
+- [`title-limit`](publishing.md#title-limit)
 - [`publishing-ended`](publishing.md#publishing-ended)
 - [`upload-expired`](publishing.md#upload-expired)
 - [`work-retired`](publishing.md#work-retired)
