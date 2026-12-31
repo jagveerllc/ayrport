@@ -131,8 +131,6 @@ public sealed class GcsGameStorage(IOptions<StorageOptions> options) : IProcessi
                 !await db.GameReleases.AnyAsync(r => r.Id == id, ct);
         if (item.Name == GameMediaKeys.Source(id) || item.Name == GameMediaKeys.Output(id))
             return !await db.GameMedia.AnyAsync(m => m.Id == id, ct);
-        if (item.Name == AudioStorage.Key(id, "source") || item.Name == AudioStorage.Key(id, "processed"))
-            return !await db.AudioAssets.AnyAsync(a => a.Id == id, ct);
         return false;
     }
 

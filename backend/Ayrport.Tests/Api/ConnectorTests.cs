@@ -38,17 +38,16 @@ public sealed class ConnectorTests
     }
 
     [Theory]
-    [InlineData("Pebble Path!", "game", "pebble-path")]
-    [InlineData("  Où est la mer ?", "poem", "ou-est-la-mer")]
-    [InlineData("Maya's 2nd dream", "story", "mayas-2nd-dream")]
-    [InlineData("星の海", "image", "graphic")]
-    [InlineData("…", "track", "track")]
-    public void An_address_comes_from_the_title(string title, string kind, string slug) =>
-        Assert.Equal(slug, TitleSlug.Of(title, kind));
+    [InlineData("Pebble Path!", "pebble-path")]
+    [InlineData("  Où est la mer ?", "ou-est-la-mer")]
+    [InlineData("Maya's 2nd dream", "mayas-2nd-dream")]
+    [InlineData("星の海", "title")]
+    [InlineData("…", "title")]
+    public void An_address_comes_from_the_title(string title, string slug) => Assert.Equal(slug, TitleSlug.Of(title));
 
     [Fact]
     public void An_address_stops_at_80_characters() =>
-        Assert.Equal(string.Join('-', Enumerable.Repeat("long", 16)), TitleSlug.Of(string.Join(' ', Enumerable.Repeat("long", 40)), "game"));
+        Assert.Equal(string.Join('-', Enumerable.Repeat("long", 16)), TitleSlug.Of(string.Join(' ', Enumerable.Repeat("long", 40))));
 
     [Fact]
     public async Task An_assistant_reaches_its_tools_and_nothing_else_of_the_api()

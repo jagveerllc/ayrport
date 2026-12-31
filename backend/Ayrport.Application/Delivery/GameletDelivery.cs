@@ -11,11 +11,11 @@ public sealed record GameletAttempt(Guid Id, Guid GameId, Guid GameletId, Guid R
     string? Subject, bool Preview, DateTimeOffset IssuedAt, DateTimeOffset ExpiresAt,
     Guid ReleaseId = default, string? ApprovedNotice = null);
 
-public sealed record GameletEntry(string Slug, Guid ReleaseId, long? PackageBytes, bool Excerpt = false,
+public sealed record GameletEntry(string Slug, Guid ReleaseId, long? PackageBytes,
     bool Standalone = false, long? SampleBytes = null, string? Mode = null, string? RouteId = null)
 {
-    public bool SupportsWins => !Excerpt && Mode is null or "challenge";
-    public bool Available => Mode is null || Standalone;
+    public bool SupportsWins => Mode == "challenge";
+    public bool Available => Standalone;
 }
 public sealed record IssuedGamelet(Guid LaunchId, string Ticket, string BridgeNonce, DateTimeOffset ExpiresAt,
     bool CanSave, GameletEntry Entry);
@@ -26,7 +26,7 @@ public sealed record GameletWin(Guid GameId, Guid GameletId, bool Completed, boo
 public interface IGameletLaunchStore
 {
     Task<GameletEntry?> ResolveAsync(GameletAttempt attempt, string? keyWorkspace, CancellationToken ct);
-    Task<string?> ContinuationAsync(Guid storyId, Guid releaseId, Guid? excerptId, Guid revisionId,
+    Task<string?> ContinuationAsync(Guid gameId, Guid releaseId, Guid? gameletId, Guid revisionId,
         bool preview, CancellationToken ct);
     Task<bool> AddAsync(GameletAttempt attempt, string ticketHash, CancellationToken ct);
     Task<GameletAttempt?> FindAsync(Guid launchId, string hash, bool ticket, DateTimeOffset now, CancellationToken ct);
@@ -41,7 +41,7 @@ public interface IGameletLaunchStore
 }
 
 public sealed record LaunchGamelet(string? Subject, string? KeyWorkspace, Guid GameId, Guid GameletId,
-    Guid RevisionId, bool Preview, bool Excerpt = false) : IRequest<DeliveryResult<IssuedGamelet>>;
+    Guid RevisionId, bool Preview) : IRequest<DeliveryResult<IssuedGamelet>>;
 /// <summary>
 /// The unredeemed attempt a ticket belongs to. The endpoint counts the redemption against its player before
 /// <see cref="RedeemGamelet"/> checks access and spends the ticket, as a game's session route does.
@@ -83,7 +83,7 @@ public sealed class GameletDeliveryHandler(
         var attempt = new GameletAttempt(Guid.NewGuid(), request.GameId, request.GameletId, request.RevisionId,
             request.Subject, request.Preview, now, now + AttemptLifetime);
         var entry = await store.ResolveAsync(attempt, request.KeyWorkspace, ct);
-        if (entry == null || !entry.Available || entry.Excerpt != request.Excerpt) return DeliveryOutcome.NotFound;
+        if (entry == null || !entry.Available) return DeliveryOutcome.NotFound;
         attempt = attempt with { ReleaseId = entry.ReleaseId };
         var read = await access.ReadSampleAsync(attempt.GameId, attempt.Subject, attempt.Preview, true, ct);
         if (read.Game == null)

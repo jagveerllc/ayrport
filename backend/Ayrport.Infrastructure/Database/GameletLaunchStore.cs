@@ -35,7 +35,7 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
               (keyWorkspace == null || g.WorkspaceId == keyWorkspace) &&
               (preview || t.ActiveRevisionId == r.Id && g.IsPublished && g.Audience == GameAudience.Public)
         select new GameletEntry(t.Slug, g.ActiveReleaseId!.Value,
-            null, false, db.ReleaseFiles.Any(f => f.ReleaseId == g.ActiveReleaseId && f.Bytes > 0 &&
+            null, db.ReleaseFiles.Any(f => f.ReleaseId == g.ActiveReleaseId && f.Bytes > 0 &&
                 f.Path == "previews/" + t.Slug + "/index.html"), null, d.Mode, d.RouteId);
 
     public Task<GameletEntry?> ResolveAsync(GameletAttempt attempt, string? keyWorkspace, CancellationToken ct) =>
@@ -43,11 +43,11 @@ public sealed class GameletLaunchStore(AyrportDbContext db, IGameAchievementStor
             .SingleOrDefaultAsync(ct);
 
     // The same visibility check runs at Continue and at ticket redemption. A revision has exactly
-    // one parent slot. Resolve its declared slug from the server, never from a URL or reader message.
-    public async Task<string?> ContinuationAsync(Guid storyId, Guid releaseId, Guid? excerptId, Guid revisionId,
+    // one parent slot. Resolve its declared slug from the server, never from a URL or a message.
+    public async Task<string?> ContinuationAsync(Guid gameId, Guid releaseId, Guid? gameletId, Guid revisionId,
         bool preview, CancellationToken ct)
     {
-        var entry = await Visible(storyId, excerptId, revisionId, preview, null).SingleOrDefaultAsync(ct);
+        var entry = await Visible(gameId, gameletId, revisionId, preview, null).SingleOrDefaultAsync(ct);
         if (entry == null || entry.ReleaseId != releaseId) return null;
         return entry is { Mode: "continue", Available: true } ? entry.RouteId : null;
     }

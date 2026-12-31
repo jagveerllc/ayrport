@@ -4,13 +4,12 @@ using Jagveer.Platform.Contracts.Problems;
 namespace Ayrport.Api.Storage;
 
 /// <summary>
-/// Dispatches credentialless processor Jobs, verifies their output and commits releases, game media and recordings
-/// (<see cref="HostedPackageProcessing"/>, <see cref="HostedMediaProcessing"/>, <see cref="AudioProcessing"/>). They share
-/// the places that the processor namespace's quota has for Jobs, in the order of <see cref="ProcessingTurns"/>.
+/// Dispatches credentialless processor Jobs, verifies their output and commits releases and game media
+/// (<see cref="HostedPackageProcessing"/>, <see cref="HostedMediaProcessing"/>). They share the places that the processor namespace's quota has for Jobs, in the order of <see cref="ProcessingTurns"/>.
 /// </summary>
 public sealed class HostedProcessingWorker(
     IServiceScopeFactory scopes, HostedPackageProcessing packages, HostedMediaProcessing media,
-    TimeProvider clock, ILogger<HostedProcessingWorker> logger, AudioProcessing? tracks = null) : BackgroundService
+    TimeProvider clock, ILogger<HostedProcessingWorker> logger) : BackgroundService
 {
     private DateTimeOffset nextArtifactSweep;
 
@@ -27,6 +26,8 @@ public sealed class HostedProcessingWorker(
                     nextArtifactSweep = clock.GetUtcNow().AddMinutes(1);
                     await packages.SweepArtifactsAsync(stoppingToken);
                     await media.SweepArtifactsAsync(stoppingToken);
+                    using var scope = scopes.CreateScope();
+                    await ProcessingLease.PruneAsync(scope.ServiceProvider.GetRequiredService<AyrportDbContext>(), stoppingToken);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
@@ -44,18 +45,14 @@ public sealed class HostedProcessingWorker(
         await media.StopDeletedAsync(ct);
         IReadOnlyList<ProcessingTurn> turns;
         using (var scope = scopes.CreateScope())
-            turns = await ProcessingTurns.NextAsync(scope.ServiceProvider.GetRequiredService<AyrportDbContext>(), tracks is not null, 25, ct);
+            turns = await ProcessingTurns.NextAsync(scope.ServiceProvider.GetRequiredService<AyrportDbContext>(), 25, ct);
         foreach (var turn in turns)
         {
             var placed = true;
             try
             {
-                placed = turn.Kind switch
-                {
-                    ProcessingKind.Package => await packages.ProcessOneAsync(turn.Id, ct),
-                    ProcessingKind.Media => await media.ProcessOneAsync(turn.Id, ct),
-                    _ => await tracks!.ProcessAsync(turn.Id, ct)
-                };
+                placed = turn.Kind == ProcessingKind.Package
+                    ? await packages.ProcessOneAsync(turn.Id, ct) : await media.ProcessOneAsync(turn.Id, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (AccountsUnavailableException error)

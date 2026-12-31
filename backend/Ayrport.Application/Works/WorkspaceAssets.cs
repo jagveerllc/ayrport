@@ -1,6 +1,5 @@
 using System.Data;
 using System.Security.Cryptography;
-using System.Text.Json.Serialization;
 using Ayrport.Application.Access;
 using Ayrport.Application.Common;
 using Ayrport.Application.Publishing;
@@ -8,8 +7,8 @@ using MediatR;
 
 namespace Ayrport.Application.Works;
 
-public sealed record AssetTitleUse(Guid GameId, string Title, Guid MediaId, bool Draft, Guid[] ReleaseIds, bool Live,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? DraftRevision = null);
+/// <summary>A title's picture that was made from this asset. <paramref name="Live"/>: players see it now.</summary>
+public sealed record AssetTitleUse(Guid GameId, string Title, Guid MediaId, bool Live);
 
 /// <summary>Ids in Dependencies and UsedBy always identify immutable versions, never a moving asset head.</summary>
 public sealed record AssetVersion(Guid Id, Guid AssetId, int Version, string Name, string Rights, string[] Tags,

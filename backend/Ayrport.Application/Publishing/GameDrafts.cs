@@ -173,7 +173,7 @@ public sealed class CreateGameCommandHandler(
             };
         }
         var receipt = CreationReceipt.For(request);
-        foreach (var slug in request.Slug is { } given ? [given] : TitleSlug.Choices(request.Title, request.Kind))
+        foreach (var slug in request.Slug is { } given ? [given] : TitleSlug.Choices(request.Title))
         {
             var draft = new GameDraft(Guid.NewGuid(), request.WorkspaceId, slug, request.Title.Trim(),
                 request.Description.Trim(), GameAudience.Private, clock.GetUtcNow(), Kind: PublicationKinds.Game,
@@ -188,14 +188,14 @@ public sealed class CreateGameCommandHandler(
 /// <summary>The slug of a title that was made without one. All titles here share one set of slugs, so a common name may be taken.</summary>
 public static class TitleSlug
 {
-    public static IReadOnlyList<string> Choices(string title, string kind)
+    public static IReadOnlyList<string> Choices(string title)
     {
-        var slug = Of(title, kind);
+        var slug = Of(title);
         return [slug, slug + "-2", slug + "-3", $"{slug}-{Guid.NewGuid().ToString("N")[..8]}"];
     }
 
-    /// <summary>"Où est la mer ?" is ou-est-la-mer. A name without Latin letters or digits has the kind's.</summary>
-    public static string Of(string title, string kind)
+    /// <summary>"Où est la mer ?" is ou-est-la-mer. A name without Latin letters or digits has "title".</summary>
+    public static string Of(string title)
     {
         var slug = new StringBuilder();
         foreach (var c in title.Normalize(NormalizationForm.FormD).ToLowerInvariant())
@@ -203,7 +203,7 @@ public static class TitleSlug
             else if (c != '\'' && c != '’' && CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark &&
                 slug.Length > 0 && slug[^1] != '-') slug.Append('-');
         var text = slug.ToString()[..Math.Min(slug.Length, 80)].Trim('-');
-        return text.Length > 0 ? text : kind == PublicationKinds.Image ? "graphic" : kind;
+        return text.Length > 0 ? text : "title";
     }
 }
 

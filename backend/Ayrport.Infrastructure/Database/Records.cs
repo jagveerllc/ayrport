@@ -127,19 +127,16 @@ public sealed class GameRecord : IEditableGame
 
 public sealed class GameReleaseRecord : IEditableRelease
 {
-    // Native documents are immutable, including the ordered snapshot of approved image metadata.
+    // Columns of earlier versions, which nothing reads or writes.
     public string? NativeJson { get; set; }
     public long NativeBytes { get; set; }
+    public string? StoryManifestJson { get; set; }
 
     public void Invalidate()
     {
         IsValidated = false;
-        NativeJson = null;
         ArtifactJson = null;
-        NativeBytes = 0;
     }
-
-    public string? StoryManifestJson { get; set; }
 
     /// <summary>Verified release declaration for a web artifact. Never populated from an editable listing or draft.</summary>
     public string? ArtifactJson { get; set; }

@@ -13,23 +13,6 @@ if (args is ["--artifact-protocol"])
     return 0;
 }
 
-if (args.Length is 4 or 6 && args[0] is "--audio" or "--audio-remote")
-{
-    try
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
-        int? start = args.Length == 6 ? int.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture) : null;
-        int? duration = args.Length == 6 ? int.Parse(args[5], System.Globalization.CultureInfo.InvariantCulture) : null;
-        if (args[0] == "--audio") await AudioProcessor.ProcessAsync(args[1], args[2], args[3], timeout.Token, start, duration);
-        else await AudioProcessor.RemoteAsync(args[1], args[2], args[3], timeout.Token, start, duration);
-        return 0;
-    }
-    catch (Exception error) when (error is not OutOfMemoryException)
-    {
-        Console.Error.WriteLine("Audio processing failed.");
-        return 1;
-    }
-}
 if (args.Length == 3 && args[0] == "--remote")
 {
     try

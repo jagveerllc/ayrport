@@ -124,7 +124,7 @@ try
         app.MapReports();
         app.MapProfiles();
         app.MapSettings();
-        app.MapBrowserActions("game_started", "story_opened", "music_played", "title_shared");
+        app.MapBrowserActions("game_started", "title_shared");
         app.MapAyrportMcp();
         app.MapAyrportEndpoints();
         MediaJobEndpoints.Map(app);

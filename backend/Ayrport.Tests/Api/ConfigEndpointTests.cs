@@ -89,21 +89,18 @@ public sealed class ConfigEndpointTests
         await using var factory = new AyrportApiFactory(AyrportApiFactory.Production(), "Production");
         using var config = JsonDocument.Parse(await factory.CreateClient().GetStringAsync("/api/config"));
         Assert.Equal(("game", "game"), (Kinds(config, "readable"), Kinds(config, "discoverable")));
-        Assert.False(config.RootElement.GetProperty("settings").TryGetProperty("storyExcerpts", out _));
     }
 
     [Fact]
-    public async Task Retired_catalog_and_story_switches_cannot_enable_legacy_formats()
+    public async Task Retired_catalog_switches_cannot_enable_legacy_formats()
     {
         using var config = await GetConfigAsync(new()
         {
             ["Catalog:EnabledKinds:0"] = "game", ["Catalog:EnabledKinds:1"] = "story", ["Catalog:EnabledKinds:2"] = "image",
-            ["Catalog:EnabledKinds:3"] = "poem", ["Catalog:EnabledKinds:4"] = "track", ["Processing:Mode"] = "local",
-            ["Stories:Reading"] = "true", ["Stories:Discovery"] = "true", ["Stories:Excerpts"] = "true"
+            ["Catalog:EnabledKinds:3"] = "poem", ["Catalog:EnabledKinds:4"] = "track", ["Processing:Mode"] = "local"
         });
         foreach (var key in new[] { "enabledKinds", "readable", "discoverable", "publishable" })
             Assert.Equal("game", Kinds(config, key));
-        Assert.False(config.RootElement.GetProperty("settings").TryGetProperty("storyExcerpts", out _));
     }
 
     [Theory]

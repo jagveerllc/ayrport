@@ -45,11 +45,9 @@ public static class StorageServiceCollectionExtensions
         else
             services.AddSingleton<IGameMediaStorage, DisabledGameMediaStorage>();
         var processUploads = instance.Enabled("processing");
-        services.AddSingleton<AudioStorage>();
         services.AddSingleton<ReleaseStorage>();
         services.AddSingleton<DraftFileStorage>();
         services.AddSingleton<IDraftFiles>(sp => sp.GetRequiredService<DraftFileStorage>());
-        services.AddSingleton<ITrackFiles>(sp => sp.GetRequiredService<AudioStorage>());
         if (processing.WorkerEnabled)
         {
             // A disabled worker retains its health-only role. Never fall through to the API workers.

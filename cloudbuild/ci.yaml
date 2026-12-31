@@ -64,8 +64,6 @@ steps:
       - |
         . cloudbuild/lib.sh
         backend() {
-          apt-get update -qq
-          apt-get install -qq --no-install-recommends -y ffmpeg
           cd backend
           dotnet restore --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1903,NU1904
           dotnet build --no-restore --configuration Release

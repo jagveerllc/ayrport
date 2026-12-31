@@ -372,8 +372,6 @@ public sealed class DeliveryHandlersTests
         public HashSet<(Guid, string)> Missing { get; } = [];
 
         public bool HasFile(Guid releaseId, string path) => !Missing.Contains((releaseId, path));
-        public bool HasTrack(Guid audioId) => CanServeFiles;
-        public bool HasGraphic(Guid mediaId, bool svg) => CanServeFiles;
     }
 
     private sealed class FakeUsage : IWorkspaceDeliveryUsage

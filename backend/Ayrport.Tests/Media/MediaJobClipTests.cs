@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -17,11 +16,22 @@ public sealed partial class MediaJobTests
 {
     private static byte[] Clip(int seconds = 1)
     {
-        // Play the existing test tone at 16 kHz.
-        var wav = AudioPublicationTests.Tone(2 * seconds);
-        BinaryPrimitives.WriteInt32LittleEndian(wav.AsSpan(24), 16000);
-        BinaryPrimitives.WriteInt32LittleEndian(wav.AsSpan(28), 32000);
-        return wav;
+        using var stream = new MemoryStream();
+        using var wav = new BinaryWriter(stream);
+        wav.Write("RIFF"u8);
+        wav.Write(36 + 32000 * seconds);
+        wav.Write("WAVEfmt "u8);
+        wav.Write(16);
+        wav.Write((short)1);
+        wav.Write((short)1);
+        wav.Write(16000);
+        wav.Write(32000);
+        wav.Write((short)2);
+        wav.Write((short)16);
+        wav.Write("data"u8);
+        wav.Write(32000 * seconds);
+        for (var i = 0; i < 16000 * seconds; i++) wav.Write((short)(10000 * Math.Sin(i * 0.2)));
+        return stream.ToArray();
     }
 
     [Fact]

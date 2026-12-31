@@ -41,8 +41,6 @@ public sealed class ArtifactReleasePostgresTests
         }
 
         var row = db.GameReleases.Where(r => r.Id == release.Id);
-        await RejectAsync(row.ExecuteUpdateAsync(s => s.SetProperty(r => r.NativeJson, "{}")));
-        await RejectAsync(row.ExecuteUpdateAsync(s => s.SetProperty(r => r.StoryManifestJson, "{}")));
         await RejectAsync(row.ExecuteUpdateAsync(s => s.SetProperty(r => r.ArtifactJson, "[]")));
 
         Assert.Equal(1, await new RetentionRepository(db).RemoveBuildsAsync([title], DateTimeOffset.UtcNow, default));

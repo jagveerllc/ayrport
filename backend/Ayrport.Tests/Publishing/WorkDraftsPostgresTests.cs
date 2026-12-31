@@ -90,8 +90,6 @@ public sealed class WorkDraftsPostgresTests
             await Refused(await api.GetAsync(Draft(api, story), other), HttpStatusCode.NotFound, "not-found");
             await Refused(await Save(api, story, "x", second, other), HttpStatusCode.NotFound, "not-found");
         }
-        var game = await api.CreateGameAsync(GameAudience.Team, published: false, story: true);
-        await Refused(await Save(api, game, "x", null), HttpStatusCode.NotFound, "not-found");
         await Refused(await api.SendAsync(HttpMethod.Put, Draft(api, story), Owner, JsonContent.Create(new { content = "x", revision = second })),
             HttpStatusCode.BadRequest, "invalid-request");
 

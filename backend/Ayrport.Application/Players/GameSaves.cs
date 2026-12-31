@@ -121,11 +121,7 @@ internal static class SaveAccess
         if (subject is null)
             return GameSaveOutcome.SignInRequired;
         var read = await access.ReadAsync(gameId, subject, preview, ct);
-        // Studio hosts keep draft reading state only in memory. Never read, overwrite or erase a
-        // real bookmark on behalf of a candidate build, even when its editor can also read it live.
-        return read.Game is null || preview && read.Game.Kind == "story"
-            ? GameSaveOutcome.NotFound
-            : GameSaveOutcome.Ok;
+        return read.Game is null ? GameSaveOutcome.NotFound : GameSaveOutcome.Ok;
     }
 }
 

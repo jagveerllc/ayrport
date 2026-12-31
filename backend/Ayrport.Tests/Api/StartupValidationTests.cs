@@ -82,7 +82,6 @@ public sealed class StartupValidationTests
     [InlineData("Database:Migrate", "always")]
     [InlineData("Processing:WorkerEnabled", "sometimes")]
     [InlineData("GameDelivery:Port", "eighty")]
-    [InlineData("Stories:Comments", "true")]
     [InlineData("Retention:LapsedPublishingDays", "ninety")]
     public async Task A_value_of_the_wrong_type_or_a_removed_name_refuses_startup(string key, string value)
     {

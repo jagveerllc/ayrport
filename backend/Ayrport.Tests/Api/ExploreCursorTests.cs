@@ -38,10 +38,7 @@ public sealed class ExploreCursorTests
     public async Task Empty_pages_advance_past_unavailable_publishers()
     {
         var offline = new Offline();
-        await using var api = new AyrportApiFactory(new()
-        {
-            ["Stories:Reading"] = "true", ["Stories:Discovery"] = "true", ["Stories:Excerpts"] = "true"
-        }, configure: web => web.ConfigureTestServices(services =>
+        await using var api = new AyrportApiFactory(configure: web => web.ConfigureTestServices(services =>
         {
             services.AddSingleton<IExploreSelector>(offline);
             services.AddSingleton<IWorkspaceDeliveryUsage>(offline);

@@ -40,7 +40,7 @@ public sealed class GameMediaApi : IAsyncDisposable
     public string WorkspaceId { get; }
     public HttpClient Client { get; }
 
-    private GameMediaApi(TemporaryDatabase database, string storageMode, bool native, bool studioMedia, bool track, bool projects)
+    private GameMediaApi(TemporaryDatabase database, string storageMode, bool studioMedia, bool projects)
     {
         this.database = database;
         WorkspaceId = Accounts.Team("media", Owner, (Viewer, WorkspaceRole.Viewer));
@@ -49,8 +49,6 @@ public sealed class GameMediaApi : IAsyncDisposable
         factory = new AyrportApiFactory(new Dictionary<string, string?>
         {
             ["ConnectionStrings:Database"] = database.ConnectionString,
-            ["Catalog:EnabledKinds:0"] = track ? "track" : native ? "image" : "game",
-            ["Catalog:EnabledKinds:1"] = "story",
             ["StudioMedia:Enabled"] = studioMedia.ToString(), ["Projects:Enabled"] = projects.ToString(),
             ["Storage:Mode"] = storageMode,
             ["Storage:Root"] = Root,
@@ -71,15 +69,15 @@ public sealed class GameMediaApi : IAsyncDisposable
         Client = factory.CreateClient();
     }
 
-    public static async Task<GameMediaApi> StartAsync(string storageMode = "local", bool native = false,
-        bool studioMedia = false, bool track = false, bool projects = false)
+    public static async Task<GameMediaApi> StartAsync(string storageMode = "local",
+        bool studioMedia = false, bool projects = false)
     {
         var connection = PostgresFactAttribute.ServerConnectionString;
         var database = await TemporaryDatabase.CreateAsync(connection);
         await using (var migration = new AyrportDbContext(
             new DbContextOptionsBuilder<AyrportDbContext>().UseNpgsql(database.ConnectionString).Options))
             await migration.Database.MigrateAsync();
-        var api = new GameMediaApi(database, storageMode, native, studioMedia, track, projects);
+        var api = new GameMediaApi(database, storageMode, studioMedia, projects);
         await api.DbAsync(db => db.KnowAsync(api.WorkspaceId));
         return api;
     }
@@ -87,10 +85,9 @@ public sealed class GameMediaApi : IAsyncDisposable
     public IServiceProvider Services => factory.Services;
 
     // A second host shares the fixtures and files but uses Ayrport's real bearer authentication.
-    public AyrportApiFactory KeyServer(bool storyUploads = true, Dictionary<string, string?>? settings = null) => new(new(settings ?? [])
+    public AyrportApiFactory KeyServer(Dictionary<string, string?>? settings = null) => new(new(settings ?? [])
     {
         ["ConnectionStrings:Database"] = database.ConnectionString,
-        ["Stories:Uploads"] = storyUploads.ToString(),
         ["Storage:Mode"] = "local",
         ["Storage:Root"] = Root,
         ["Processing:Mode"] = "local",
@@ -106,20 +103,14 @@ public sealed class GameMediaApi : IAsyncDisposable
     public Task DbAsync(Func<AyrportDbContext, Task> action) => DbAsync(async db => { await action(db); return 0; });
 
     /// <summary>A game with a validated active release.</summary>
-    public Task<Guid> CreateGameAsync(GameAudience audience, bool published, bool hidden = false,
-        bool story = false) => DbAsync(async db =>
+    public Task<Guid> CreateGameAsync(GameAudience audience, bool published, bool hidden = false) => DbAsync(async db =>
     {
         var now = DateTimeOffset.UtcNow;
         var gameId = Guid.NewGuid();
         var releaseId = Guid.NewGuid();
         var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(releaseId.ToByteArray()));
-        var metadata = story ? new WorkMetadata
-        {
-            Author = "Ada", Language = "en", Minutes = 3
-        } : null;
         db.Games.Add(new GameRecord
         {
-            Kind = story ? PublicationKinds.Story : PublicationKinds.Game, Work = metadata, LiveWork = metadata,
             Id = gameId, WorkspaceId = WorkspaceId, Slug = "media-" + gameId.ToString("N"), Title = "Media game",
             Description = "A test game", LiveTitle = "Media game", LiveDescription = "A test game",
             Audience = audience, IsPublished = published,
@@ -129,7 +120,7 @@ public sealed class GameMediaApi : IAsyncDisposable
         db.GameReleases.Add(new GameReleaseRecord
         {
             Id = releaseId, GameId = gameId, Sha256 = sha, StorageKey = "releases/test", IsValidated = true,
-            ArtifactJson = story ? null : Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
+            ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
             CreatedAt = now, ValidatedAt = now
         });
         await db.SaveChangesAsync();

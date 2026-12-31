@@ -32,7 +32,7 @@ public sealed partial class AdministrationEndpointsTests
     {
         ["Administration:Enabled"] = "true", ["Administration:Subjects:0"] = Operator,
         ["Administration:SigningKey"] = Convert.ToBase64String(key),
-        ["Operator:Subjects:0"] = "legacy", ["Stories:Reading"] = "true", ["Stories:Discovery"] = "true"
+        ["Operator:Subjects:0"] = "legacy"
     };
 
     private HttpRequestMessage Request(string path, string capability, string subject = Operator, byte[]? payload = null,

@@ -98,9 +98,6 @@ public sealed class HostedPackageProcessing(
             if (await db.GameUploads.Where(u => u.Id == upload.Id && u.Status == GameUploadStatus.Processing)
                     .ExecuteUpdateAsync(s => s.SetProperty(u => u.ReleaseCopiesPending, true), ct) != 1)
                 return true;
-            // The chart drains older workers (Recreate). Also defer to an existing legacy copy lock.
-            // This statement is only a probe. The committed lease coordinates current workers.
-            if (!await TryClaimCopiesAsync(db, upload.Id, ct)) return true;
             await Parallel.ForEachAsync(package.Files,
                 new ParallelOptions { MaxDegreeOfParallelism = 6, CancellationToken = ct },
                 async (file, token) =>
@@ -124,8 +121,7 @@ public sealed class HostedPackageProcessing(
                 }, ct);
             var rights = await committer.RightsAsync(upload, ct);
             await using var commit = await db.Database.BeginTransactionAsync(ct);
-            if (!await lease.StillHeldAsync(ct) || !await TryClaimCopiesAsync(db, upload.Id, ct))
-                return true;
+            if (!await lease.StillHeldAsync(ct)) return true;
             // CommitAsync checks the upload status atomically. An expired upload follows the
             // refusal path below so its copies, processor job and temporary objects are removed.
             await committer.CommitAsync(upload, package, brotli, $"releases/{upload.Id:N}", rights, ct);
@@ -160,8 +156,7 @@ public sealed class HostedPackageProcessing(
 
     /// <summary>
     /// Removes the bucket objects of uploads whose result was recorded at least five minutes ago but whose objects
-    /// may still be there: a delete that failed, or uploads processed before this cleanup existed. Returns how many
-    /// uploads it cleaned.
+    /// may still be there: a delete that failed. Returns how many uploads it cleaned.
     /// </summary>
     public async Task<int> SweepArtifactsAsync(CancellationToken ct)
     {
@@ -191,18 +186,10 @@ public sealed class HostedPackageProcessing(
     }
 
     // Failed is terminal. Never remove a prefix with a committed release, even if a stale
-    // marker survives a rolling upgrade. The caller rechecks after acquiring the copy lock.
+    // marker survives a rolling upgrade. The caller rechecks after acquiring the lease.
     private static IQueryable<GameUploadRecord> AbandonedCopies(AyrportDbContext db) =>
         db.GameUploads.Where(u => u.ReleaseCopiesPending && u.Status == GameUploadStatus.Failed &&
             u.ReleaseId == null && !db.GameReleases.Any(r => r.Id == u.Id));
-
-    private static Task<bool> TryClaimCopiesAsync(AyrportDbContext db, Guid uploadId, CancellationToken ct)
-    {
-        var key = "ayrport:release-copies:" + uploadId.ToString("N");
-        return db.Database.SqlQuery<bool>($"""
-            SELECT pg_try_advisory_xact_lock(hashtextextended({key}, 0)) AS "Value"
-            """).SingleAsync(ct);
-    }
 
     private async Task RecoverCopiesAsync(Guid uploadId, CancellationToken ct)
     {
@@ -213,9 +200,7 @@ public sealed class HostedPackageProcessing(
             await using var lease = await ProcessingLease.TryTakeAsync(db, $"release:{uploadId:N}", ct);
             if (lease is null) return;
             ct = lease.Token;
-            if (!await TryClaimCopiesAsync(db, uploadId, ct) ||
-                !await AbandonedCopies(db).AnyAsync(u => u.Id == uploadId, ct))
-                return;
+            if (!await AbandonedCopies(db).AnyAsync(u => u.Id == uploadId, ct)) return;
             await storage.DeleteUnclaimedCopiesAsync(uploadId, ct);
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             if (!await lease.StillHeldAsync(ct)) return;

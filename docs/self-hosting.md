@@ -534,7 +534,7 @@ collector, and send log events 7110 and 7112 to whoever is on call. Ayrport send
 
 | Signal | Meaning |
 |---|---|
-| `ayrport.delivery.requests` | Completed requests by `action` (`Game`, `Gamelet`, `Story`, `Continue`, `Excerpt`, `Preview`, `Prefetch`, `Save`) and `result`: `ok`, `rejected` (an expected 4xx) or `error` (429 and 5xx) |
+| `ayrport.delivery.requests` | Completed requests by `action` (`Game`, `Gamelet`, `Continue`, `Preview`, `Prefetch`, `Save`) and `result`: `ok`, `rejected` (an expected 4xx) or `error` (429 and 5xx) |
 | Event 7110 | A workspace used 80% of its month's downloads. From 70% on, new Explore pages stop downloading its titles ahead of time. At 100% its titles pause until the 1st ([limits](workspaces.md#limits)). The event can repeat, because servers count ahead and return what they didn't need |
 | Event 7111 | Requests and errors per action over the last five minutes, for one replica |
 | Event 7112 | More than 1% errors for the same action in two five-minute windows in a row |

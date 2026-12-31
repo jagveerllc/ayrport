@@ -8,7 +8,7 @@ namespace Ayrport.Infrastructure.Database;
 /// Takes games down for good, in the caller's transaction: when the publisher deletes one (<see cref="GameRetirement"/>),
 /// and when Accounts says that their workspace was deleted (<see cref="EraseWorkspaceAsync"/>). They are never served,
 /// edited or shared again, and what the publisher made is erased: the cleanup workers delete the files of the releases,
-/// images and recordings within minutes. The rows stay, because saves, scores, achievements and likes belong to the
+/// and images within minutes. The rows stay, because saves, scores, achievements and likes belong to the
 /// players.
 /// </summary>
 public static class GameTakedown
@@ -20,8 +20,6 @@ public static class GameTakedown
     public static async Task EraseAsync(AyrportDbContext db, Guid[] games, DateTimeOffset now, CancellationToken ct)
     {
         var erased = db.Games.Where(g => games.Contains(g.Id));
-        await erased.Where(g => g.Kind != PublicationKinds.Game).ExecuteUpdateAsync(set => set
-            .SetProperty(g => g.Work, new WorkMetadata()).SetProperty(g => g.LiveWork, new WorkMetadata()), ct);
         await erased.ExecuteUpdateAsync(set => set
             .SetProperty(g => g.IsPublished, false)
             .SetProperty(g => g.Audience, GameAudience.Private)
@@ -43,9 +41,7 @@ public static class GameTakedown
         await EndAsync(db, games, now, ct);
         await db.GameReleases.Where(r => games.Contains(r.GameId))
             .ExecuteUpdateAsync(set => set.SetProperty(r => r.IsValidated, false)
-                .SetProperty(r => r.NativeJson, (string?)null).SetProperty(r => r.NativeBytes, 0L)
                 .SetProperty(r => r.ArtifactJson, (string?)null)
-                .SetProperty(r => r.StoryManifestJson, (string?)null)
                 .SetProperty(r => r.Version, (string?)null).SetProperty(r => r.Notes, (string?)null), ct);
         await db.Set<ReleaseGameletRecord>()
             .Where(d => db.GameReleases.Any(r => r.Id == d.ReleaseId && games.Contains(r.GameId))).ExecuteDeleteAsync(ct);
@@ -121,9 +117,6 @@ public static class GameTakedown
         await db.WorkDrafts.Where(d => games.Contains(d.GameId)).ExecuteDeleteAsync(ct);
         await db.WorkDraftFiles.Where(f => games.Contains(f.GameId))
             .ExecuteUpdateAsync(set => set.SetProperty(f => f.ExpiresAt, now), ct);
-        await db.AudioAssets.Where(a => games.Contains(a.GameId) && a.CompletedAt == null)
-            .ExecuteUpdateAsync(set => set.SetProperty(a => a.Status, "Failed")
-                .SetProperty(a => a.CompletedAt, now), ct);
         // It leaves the jams it was in, with the votes for it.
         await db.JamEntries.Where(e => games.Contains(e.GameId)).ExecuteDeleteAsync(ct);
         await db.GamePlayGrants.Where(g => games.Contains(g.GameId)).ExecuteDeleteAsync(ct);

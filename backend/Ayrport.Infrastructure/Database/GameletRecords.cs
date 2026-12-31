@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Infrastructure.Database;
 
-/// <summary>Immutable metadata from the verified release manifest, for gamelets or story excerpts.</summary>
+/// <summary>Immutable metadata from the verified release manifest, for its previews.</summary>
 public sealed class ReleaseGameletRecord
 {
     public Guid ReleaseId { get; init; }
@@ -16,20 +16,19 @@ public sealed class ReleaseGameletRecord
     public string? AchievementId { get; init; }
     public string? Mode { get; init; }
     public string? RouteId { get; init; }
+    // Columns of earlier versions, which nothing reads or writes.
     public string? Suitability { get; init; }
     public string? ContentNotes { get; init; }
 
     public GameletDeclaration Declaration() => new(Slug, Title, Objective, DurationSeconds, AchievementId,
-        RouteId, Suitability, ContentNotes, Mode);
+        RouteId, Mode);
 
     public static ReleaseGameletRecord From(Guid releaseId, GameletDeclaration d, int position,
-        ProcessedPackage? verified = null) => new()
+        ProcessedPackage verified) => new()
     {
         ReleaseId = releaseId, Slug = d.Slug, Title = d.Title, Objective = d.Objective, Position = position,
         DurationSeconds = d.DurationSeconds, AchievementId = d.AchievementId, Mode = d.Mode,
-        Sha256 = d.Mode is null ? d.Digest() :
-            d.PreviewDigest(releaseId, verified ?? throw new ArgumentNullException(nameof(verified))),
-        RouteId = d.RouteId, Suitability = d.Suitability, ContentNotes = d.ContentNotes
+        Sha256 = d.PreviewDigest(releaseId, verified), RouteId = d.RouteId
     };
 }
 
@@ -50,9 +49,7 @@ public sealed class GameletRevisionRecord
 {
     public Guid Id { get; init; }
     public Guid GameletId { get; init; }
-    /// <summary>
-    /// Reviewed release for artifact previews and excerpts. Only legacy gamelets may omit it.
-    /// </summary>
+    /// <summary>The release that has the reviewed preview.</summary>
     public Guid? ReleaseId { get; init; }
     public required string Title { get; init; }
     public required string Objective { get; init; }
