@@ -51,8 +51,8 @@ internal static class AskPrompts
           const preview = new URLSearchParams(location.search).get('preview');
           const player = await connect({ preview });          // once on every page, before anything else of it
           player.ready();                                     // the first screen is there
-          player.finished('won');                             // each time it comes to its end. Where one can win or lose, as in a game or
-                                                              // a puzzle: 'won' or 'lost'. Everything else: 'completed'
+          player.finished('won');                             // each time a round, a level or the whole comes to its end. Where one can win
+                                                              // or lose, as in a game or a puzzle: 'won' or 'lost'. Everything else: 'completed'
           player.animate((seconds) => { ... });               // draws. seconds since the last picture. It stands still during a pause
           player.follow(({ paused, audible }) => { ... });    // at once and with every change: timers stop while paused, all sound while not audible
           player.reducedMotion                                // true: less motion, no shaking or flashing
@@ -85,7 +85,8 @@ internal static class AskPrompts
           { "wait": 500 }  { "wait": { "text": "Your turn" } }  { "scroll": 1 }
           { "repeat": [ ...steps ], "until": { "finished": true }, "atMost": 60 }
         "on": "wide" or "on": "phone" makes a step only for that screen. The way has to lead to the end on both: where one goes with keys, the
-        other needs its own taps or swipes. Names of controls are exactly as on the screen. It ends when the work has said finished. Where
+        other needs its own taps or swipes. So that the way can be counted, one press or one swipe moves one field in a maze and on a
+        board, and the first level is written out and not left to chance. Names of controls are exactly as on the screen. It ends when the work has said finished. Where
         chance decides what comes, repeat taps that any order can win or lose with. When a change makes another way necessary, change the
         route too.
         """;
