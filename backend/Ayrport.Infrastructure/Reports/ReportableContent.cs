@@ -4,6 +4,7 @@ using Ayrport.Application.Access;
 using Ayrport.Application.Media;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
+using Ayrport.Domain.Media;
 using Ayrport.Infrastructure.Accounts;
 using Ayrport.Infrastructure.Database;
 using Jagveer.Platform.Contracts.Accounts;
@@ -18,9 +19,11 @@ namespace Ayrport.Infrastructure.Reports;
 /// A preview is reported and hidden with the title. No draft or executable is needed for that decision.
 /// </summary>
 public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory people, ICollectionStore collections,
-    GameReadService reads, IGameMediaStorage storage, AppInstance app, TimeProvider clock,
+    GameReadService reads, IGameMediaRepository media, IGameMediaStorage storage, AppInstance app, TimeProvider clock,
     IPlayerAdmission? admission = null) : IReportableContent
 {
+    private const int MaxPictures = 4;
+
     private const string TitleKind = "title";
     private const string CommentKind = "comment";
     private const string CollectionKind = "collection";
@@ -79,9 +82,11 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
         var credit = row.Source is { } source
             ? $"Remix of title {source.SourceGameId}, release {source.ReleaseId}.\nOriginal creator · {title.RemixCredit}"
             : null;
-        // A report can precede a content notice or purchase. Capture references and live listing metadata
-        // only, never the manifest, source, playable files, private images, or pending preview descriptions.
+        // A report can precede a content notice or purchase. Capture references, live listing metadata and the
+        // first pictures of its page only, never the manifest, source, playable files, a picture that isn't live,
+        // or pending preview descriptions.
         var approved = (await ArtifactEvidence.ApprovedAsync(db, [active], ct))[active].ToArray();
+        var pictures = await PicturesAsync(id, ct);
         if (!await db.Games.AnyAsync(g => g.Id == id && g.ActiveReleaseId == active && g.IsPublished &&
                 g.LiveMetadataRevision == row.LiveMetadataRevision && g.Audience == title.Access.Audience &&
                 g.HiddenAt == null && g.RetiredAt == null && db.GameReleases.Any(r =>
@@ -97,7 +102,8 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
                 ArtifactEvidence.Describe(active, title.Rating.Suitability, approved),
                 title.Rating.Notes, title.Description, title.Controls, string.Join(", ", title.Tags ?? []),
                 title.SupportUrl, release.Version, release.Notes
-            ])
+            ]),
+            Images = pictures
         };
     }
 
@@ -129,6 +135,17 @@ public sealed class ReportableContent(AyrportDbContext db, ProfileDirectory peop
             Text = Lines([collection.Introduction, collection.Picture?.AltText, .. collection.Entries.Select(entry => entry.Note)]),
             Images = picture is null ? [] : [await PictureAsync(picture.Id, ct)]
         };
+    }
+
+    private async Task<IReadOnlyList<ReportedImage>> PicturesAsync(Guid title, CancellationToken ct)
+    {
+        if (!storage.CanRead) return [];
+        var shown = (await media.ListLiveAsync([title], ct)).GetValueOrDefault(title) ?? [];
+        var pictures = new List<ReportedImage>();
+        foreach (var picture in shown.Where(m => m.Status == GameMediaStatus.Ready && m.Renditions.Any(r => r.Name == "preview"))
+                     .Take(MaxPictures))
+            pictures.Add(await PictureAsync(picture.Id, ct));
+        return pictures;
     }
 
     private async Task<ReportedImage> PictureAsync(Guid id, CancellationToken ct)

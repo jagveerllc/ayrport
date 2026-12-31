@@ -63,6 +63,7 @@ internal static class ReleaseModel
             b.Property(x => x.Problem).HasMaxLength(500);
             b.HasOne<GameRecord>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Cascade);
             b.HasIndex(x => x.LinkHash).IsUnique();
+            // Of earlier versions. No work has this state any more.
             b.HasIndex(x => new { x.CreatedAt, x.Id }).HasFilter("\"State\" = 'Checking'");
             b.HasIndex(x => x.ExpiresAt);
         });

@@ -20,7 +20,7 @@ public sealed class WorkDraftRecord
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-/// <summary>A picture or sound that a story's draft uses. Storage has it under its ID.</summary>
+/// <summary>A picture or sound that a draft uses. Storage has it under its ID.</summary>
 public sealed class WorkDraftFileRecord
 {
     public Guid Id { get; set; }

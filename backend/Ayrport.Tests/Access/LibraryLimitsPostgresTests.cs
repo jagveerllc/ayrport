@@ -27,7 +27,7 @@ public sealed class LibraryLimitsPostgresTests
         {
             await using var own = Open();
             return await new CollectionStore(own, own.People()).SaveAsync(
-                new StoredCollection(id, "ada", "Tides", "", CollectionVisibility.Private, revision, null, []), [], 2, T0);
+                new StoredCollection(id, "ada", "Tides", "", CollectionVisibility.Private, revision, null, []), 2, T0);
         }
         var made = await Task.WhenAll(games.Select(id => Collect(id)));
         Assert.Equal(2, made.Count(result => result is { Outcome: CollectionOutcome.Ok, Value.Revision: 1 }));

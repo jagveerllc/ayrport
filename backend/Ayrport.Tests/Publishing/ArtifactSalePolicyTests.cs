@@ -4,6 +4,7 @@ using Ayrport.Domain.Access;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Ayrport.Tests.Publishing;
 
@@ -156,8 +157,9 @@ public sealed class ArtifactSalePolicyTests
         db.GameletRevisions.Add(revision);
         await db.SaveChangesAsync();
         var storage = new Storage();
-        Task<string?> Check(bool live = true) =>
-            ArtifactSalePolicy.IssueAsync(db, storage, game, release.Id, profile, live, default);
+        using var passed = new MemoryCache(new MemoryCacheOptions());
+        Task<string?> Check(bool live = true, bool list = false) =>
+            ArtifactSalePolicy.IssueAsync(db, storage, game, release.Id, profile, live, default, list ? passed : null);
         Assert.Null(await Check(false));
         Assert.NotNull(await Check());
         slot.ActiveRevisionId = revision.Id;
@@ -181,5 +183,22 @@ public sealed class ArtifactSalePolicyTests
             .ExecuteUpdateAsync(set => set.SetProperty(f => f.Sha256, new string('f', 64)));
         Assert.NotNull(await Check(false));
         Assert.NotNull(await Check());
+
+        // A list reads the files of a version until they pass, then only what can change.
+        Assert.NotNull(await Check(list: true));
+        await db.ReleaseFiles.Where(f => f.ReleaseId == release.Id && f.Path == files[2].Path)
+            .ExecuteUpdateAsync(set => set.SetProperty(f => f.Sha256, files[2].Sha256));
+        Assert.Null(await Check(list: true));
+        await db.ReleaseFiles.Where(f => f.ReleaseId == release.Id).ExecuteDeleteAsync();
+        Assert.Null(await Check(list: true));
+        storage.Missing = files[2].Path;
+        Assert.NotNull(await Check(list: true));
+        storage.Missing = null;
+        await db.Gamelets.Where(s => s.Id == slot.Id).ExecuteUpdateAsync(set => set.SetProperty(s => s.ActiveRevisionId, (Guid?)null));
+        Assert.NotNull(await Check(list: true));
+        await db.Gamelets.Where(s => s.Id == slot.Id).ExecuteUpdateAsync(set => set.SetProperty(s => s.ActiveRevisionId, revision.Id));
+        Assert.Null(await Check(list: true));
+        await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(set => set.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
+        Assert.NotNull(await Check(list: true));
     }
 }

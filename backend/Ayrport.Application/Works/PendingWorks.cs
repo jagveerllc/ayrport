@@ -33,9 +33,6 @@ public enum PendingWorkState
     /// <summary>Files are missing.</summary>
     Waiting,
 
-    /// <summary>Every picture and recording arrived. The processor checks them.</summary>
-    Checking,
-
     /// <summary>The build or the artwork arrived. Its upload, or its pictures, say how it goes on.</summary>
     Uploaded,
 
@@ -50,7 +47,7 @@ public enum PendingWorkState
 public sealed record PendingWork(Guid Id, Guid GameId, string WorkspaceId, string Kind, string Title, string Subject,
     PendingWorkState State, WorkPlan Plan, string? Problem, DateTimeOffset LinkEndsAt);
 
-/// <summary>How the processor got on with a work's pictures and recording.</summary>
+/// <summary>How the processor got on with the pictures of a work.</summary>
 public enum WorkFilesState { Checking, Ready, Failed }
 
 public interface IPendingWorkStore
@@ -150,8 +147,7 @@ public sealed class FindWorkByLinkQueryHandler(IPendingWorkStore works, TimeProv
 }
 
 /// <summary>
-/// Records what a file of the work became. Null when another one took its place, or the work is gone. With the last file
-/// the work waits for the processor.
+/// Records what a file of the work became. Null when another one took its place, or the work is gone.
 /// </summary>
 public sealed record AttachWorkFileCommand(Guid WorkId, int Index, Guid Id) : IRequest<PendingWork?>;
 
@@ -199,12 +195,7 @@ public sealed class GetWorkStatusQueryHandler(IPendingWorkStore works, IStudioGa
         var work = await works.FindAsync(id, cancellationToken);
         if (work is not null && work.GameId != gameId) return null;
         if (work is { State: not PendingWorkState.Uploaded })
-            return new(id, work.State switch
-            {
-                PendingWorkState.Waiting => "Waiting",
-                PendingWorkState.Failed => "Failed",
-                _ => "Processing"
-            }, Problem: work.Problem, Work: work);
+            return new(id, work.State.ToString(), Problem: work.Problem, Work: work);
         if (work is { Plan.Artwork: true })
             return await works.FilesStateAsync(work, cancellationToken) switch
             {

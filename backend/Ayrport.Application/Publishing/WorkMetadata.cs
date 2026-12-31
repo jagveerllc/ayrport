@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 namespace Ayrport.Application.Publishing;
 
 public static class PublicationKinds
@@ -17,7 +15,7 @@ public static class PublicationKinds
 }
 
 /// <summary>Stored metadata for historical database rows. New artifacts use the release profile.</summary>
-public sealed partial record WorkMetadata
+public sealed record WorkMetadata
 {
     public const string Invalid = "Check the byline, the language and the other details of the work.";
 
@@ -35,12 +33,6 @@ public sealed partial record WorkMetadata
 
     /// <summary>A story that is read aloud.</summary>
     public bool Narrated { get; init; }
-
-    [GeneratedRegex(@"\A[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{1,8})*\z")]
-    private static partial Regex LanguageTag();
-
-    public static bool KnownLanguage(string? language) =>
-        language is { Length: <= 35 } && LanguageTag().IsMatch(language);
 
     public bool Matches(WorkMetadata? other) =>
         other is not null && (other with { Accessibility = Accessibility }) == this &&

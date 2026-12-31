@@ -37,8 +37,8 @@ AYRPORT_TEST_POSTGRES='Host=localhost;Port=5436;Database=ayrport_test;Username=a
   ./test.sh
 ```
 
-Without `AYRPORT_TEST_POSTGRES` the PostgreSQL tests are reported as skipped. Name a
-dedicated database: the tests write to it, and create temporary ones next to it, so the user needs `CREATEDB`.
+Without `AYRPORT_TEST_POSTGRES` the PostgreSQL tests are reported as skipped, and without `psql` those of the operators'
+scripts. Name a dedicated database: the tests write to it, and create temporary ones next to it, so the user needs `CREATEDB`.
 
 Where to look for a behaviour:
 
@@ -52,6 +52,7 @@ Where to look for a behaviour:
 | Brotli copies of release files | `BrotliDeliveryPostgresTests`, `ReleaseEncodingsTests` |
 | Shared library redirects, cache headers and access checks | `SharedLibraryDeliveryTests` |
 | Quotas and retention | `PublishingQuotaPostgresTests`, `RetentionPostgresTests` |
+| Starting over with an empty catalog | `ClearedCatalogPostgresTests` |
 | Catalog, search, plays | `CatalogPagingPostgresTests`, `PlayStatsPostgresTests` |
 | API keys | `ApiKeyTests` |
 | Team access and share invitations | `TeamMembershipAccessPostgresTests`, `ShareInvitationsPostgresTests` |

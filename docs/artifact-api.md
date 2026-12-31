@@ -49,18 +49,43 @@ creation request ID only for an identical retry.
 
 ## Cutover
 
-1. Freeze writes and drain uploads. Preserve a matched database and file backup.
-2. In a disposable restore, apply migrations with the matching version of the API.
-   Run `psql -X -f tools/artifacts/check-cutover.sql` using the target's connection
-   settings. It runs in a read-only transaction and prints counts and fingerprints.
-   A nonzero exit blocks the switch. Verify stored bytes separately.
-3. This release has no conversion path for earlier content. Provision fresh content
-   storage and a fresh Ayrport database when starting over. Keep the previous
-   installation offline with its originals. Protect receipts, grants and reports.
-   Never point an empty installation at a paid catalog with unresolved grants.
-4. Compare the same report after restore, test a buyer and a guest, then switch
-   readers and writers together. A rollback restores the matched old installation.
-   Do not let an old processor take new work.
+Titles from before schema 3 can't be converted, and the app doesn't open them: while the database has one that isn't
+deleted, the new version doesn't start. Start over with an empty catalog.
+
+1. Stop the API and the workers. Preserve a matched backup of the database and the files.
+2. Rehearse the next steps on a disposable restore first.
+3. [Empty the catalog](#start-with-an-empty-catalog), or provision a fresh database and fresh storage.
+4. Apply the migrations with the matching version of the API. Run
+   `psql -X -f tools/artifacts/check-cutover.sql` with the target's connection settings. It runs in a
+   read-only transaction and prints counts and fingerprints. A nonzero exit blocks the switch.
+5. Start readers and writers together, and test a buyer and a guest. A rollback restores the matched old
+   installation. Do not let an old processor take new work.
+
+### Start with an empty catalog
+
+This script works before and after the new version's migrations. Run it as the role that owns the tables, while the
+API and the workers are stopped:
+
+```bash
+psql -X -v confirm=empty -f tools/artifacts/clear-catalog.sql
+```
+
+In one transaction it removes every title with its releases, uploads, pictures, recordings, drafts and projects, and what
+people left on titles: saves, scores, achievements, settings of a game, plays, likes, comments, bookmarks, collections and
+jams. API keys, names beside scores, profiles and who follows them, addresses, notification settings, records of deleted
+accounts, used allowances and spending stay. It prints the number of rows of every table before and after.
+
+It stops when a title is or was for sale in Studio. Accounts knows who bought what: end the listings and settle the purchases
+there, then add `-v sales=settled`. Titles that you [sell yourself](workspaces.md#paid-titles) are in `Commerce:Resources`,
+which the script can't see. Settle those too, and take them out of the settings.
+
+Then empty the storage. Ayrport won't: it only deletes the files of releases that are in its database.
+
+| Storage | Delete | Keep |
+|---|---|---|
+| Upload bucket | everything: `uploads/`, `upload-parts/`, `media/`, `audio/` | |
+| Release bucket | `releases/`, `encoded/`, `media/`, `audio/`, `drafts/` | `shared/`, the [shared libraries](configuration.md#shared-libraries) |
+| `Storage:Root` | `uploads`, `upload-parts`, `staging`, `releases`, `encoded`, `media-sources`, `media-staging`, `media`, `audio`, `drafts` | `shared` |
 
 ### Verify stored bytes
 

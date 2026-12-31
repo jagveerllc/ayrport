@@ -12,15 +12,13 @@ using MediatR;
 
 namespace Ayrport.Application.Works;
 
-/// <summary>What a list shows of a published work of any kind.</summary>
-/// <param name="Author">Whom the work itself names as its author, when it does. <paramref name="Maker"/> publishes it.</param>
+/// <summary>What a list shows of a published work.</summary>
 /// <param name="Color">What its page stands on (<see cref="TitleColor"/>). Null for none.</param>
 /// <param name="Purchase">What it costs and where to buy it, for a viewer who has to before they can open it.</param>
 /// <param name="ThumbUrl">Its cover as small as there is, for where many show at once.</param>
-public sealed record WorkCard(Guid Id, string Kind, string Title, string Description, string? Author, ProfileSummary? Maker,
-    string? Language, [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string> Labels, string? ContentNotes, string? CoverUrl, string? Alt,
-    string? Excerpt, int? DurationSeconds, DateTimeOffset? PublishedAt,
-    int? FileCount = null, bool Animated = false, string? Color = null, PartForSale? Purchase = null,
+public sealed record WorkCard(Guid Id, string Kind, string Title, string Description, ProfileSummary? Maker,
+    [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string> Labels, string? ContentNotes, string? CoverUrl, string? Alt,
+    DateTimeOffset? PublishedAt, string? Color = null, PartForSale? Purchase = null,
     [property: JsonIgnore] string? ThumbUrl = null, string? RemixCredit = null, ArtifactCard? Artifact = null);
 
 public static class WorkSorts
@@ -66,7 +64,7 @@ public readonly record struct WorkCursor(int Page, DateTimeOffset At)
 /// <param name="Maker">Only the works of this profile.</param>
 /// <param name="Following">Only the works of the people and Teams that the viewer follows.</param>
 /// <param name="Team">What this Team shares with its members, instead of the public works.</param>
-public sealed record WorkSearch(string? Kind, IReadOnlyList<string> Words, string? Language, string Sort,
+public sealed record WorkSearch(string? Kind, IReadOnlyList<string> Words, string Sort,
     WorkCursor Cursor, IReadOnlyList<LabelFilter>? Labels = null, string? Maker = null, bool Following = false,
     bool MobileFriendly = false, bool Controller = false, WorkspaceMembership? Team = null, string? Category = null);
 
@@ -125,7 +123,7 @@ public interface IWorkCatalog
 /// public list has those, so membership is checked for every page. Null for a kind this installation doesn't list and
 /// for a Team that the viewer isn't in.
 /// </summary>
-public sealed record ListWorksQuery(string? Viewer, string? Kind, string? Query, string? Cursor, string? Language,
+public sealed record ListWorksQuery(string? Viewer, string? Kind, string? Query, string? Cursor,
     string Sort, string? Maker = null, bool Following = false, IReadOnlyList<string>? Labels = null,
     bool MobileFriendly = false, bool Controller = false, string? Team = null, string? Category = null) : IRequest<ListPage<WorkCard>?>;
 
@@ -136,8 +134,6 @@ public sealed class ListWorksQueryValidator : AbstractValidator<ListWorksQuery>
         RuleFor(x => x.Sort).Must(WorkSorts.IsSort).WithMessage("Sort by new, undiscovered, popular or surprise.");
         RuleFor(x => x.Query).MaximumLength(CatalogSearch.MaxLength);
         RuleFor(x => x.Maker).MaximumLength(64);
-        RuleFor(x => x.Language).Must(language => language is null || WorkMetadata.KnownLanguage(language))
-            .WithMessage("Use a language tag such as en or pt-BR.");
         RuleFor(x => x.Labels).Custom((labels, context) =>
         {
             if (labels is not { Count: > 0 }) return;
@@ -167,7 +163,7 @@ public sealed class ListWorksQueryHandler(IWorkCatalog works, IWorkspaceMembersh
             team = request.Viewer is { Length: > 0 } viewer ? await memberships.GetAsync(id, viewer, cancellationToken) : null;
             if (team is null || team.WorkspaceId != id || team.Subject != request.Viewer) return null;
         }
-        var search = new WorkSearch(request.Kind, CatalogSearch.WordsOf(request.Query), request.Language,
+        var search = new WorkSearch(request.Kind, CatalogSearch.WordsOf(request.Query),
             request.Sort, WorkCursor.Parse(request.Cursor, clock.GetUtcNow(), request.Category, request.Sort)!.Value,
             request.Kind is null ? null : catalog.Labels.Filter(request.Kind, request.Labels ?? []),
             request.Maker, request.Following, request.MobileFriendly, request.Controller, team, request.Category);

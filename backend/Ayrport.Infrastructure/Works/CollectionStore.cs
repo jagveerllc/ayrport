@@ -35,6 +35,17 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
             !db.DeletedAccounts.Any(a => a.Subject == c.Owner));
     }
 
+    /// <summary>What a list for everyone has: public collections in which there is something to open.</summary>
+    private IQueryable<ExhibitionRecord> Listed(string? viewer, IQueryable<Profile> seen)
+    {
+        var works = Works(seen);
+        return Visible(db, viewer, seen, byAddress: false, founding).Where(c => c.Visibility == CollectionVisibility.Public &&
+            c.HiddenAt == null && works.Any(g => c.WorkIds.Contains(g.Id)));
+    }
+
+    private IQueryable<GameRecord> Works(IQueryable<Profile> seen) => db.Games.PublishedArtifacts(db.GameReleases).Where(g =>
+        g.Audience == GameAudience.Public && g.LiveSuitability == ContentRating.General && seen.Any(p => p.Id == g.WorkspaceId));
+
     /// <summary>The most collections that one search looks at, the newest first.</summary>
     private const int MaxSearched = 5000;
 
@@ -45,20 +56,17 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
     {
         var me = await people.FindIdAsync(viewer, ct);
         var seen = people.VisibleTo(me);
-        var (words, kind, color, maker, mine, following, sort, (page, at)) = search;
+        var (words, color, maker, mine, following, sort, (page, at)) = search;
         var found = mine ? db.Set<ExhibitionRecord>().AsNoTracking().Where(c => c.Owner == viewer)
-            : Visible(db, viewer, seen, byAddress: false, founding).Where(c => c.Visibility == CollectionVisibility.Public && c.HiddenAt == null);
+            : Listed(viewer, seen);
         if (maker is not null) found = found.Where(c => seen.Any(p => p.Id == maker && p.Sub == c.Owner));
         if (following)
             found = found.Where(c => db.Set<Profile>().Any(p => p.Sub == c.Owner && db.Set<ProfileRelation>().Any(r =>
                 r.SourceId == me && r.Kind == RelationKinds.Follow && r.TargetId == p.Id)));
-        if (kind is not null) found = found.Where(c => c.Kinds.Contains(kind));
         foreach (var word in words)
         {
             var pattern = CatalogNames.Containing(word);
-            var named = await db.Games.Where(g => g.IsPublished && g.Audience == GameAudience.Public && g.HiddenAt == null &&
-                    g.RetiredAt == null && g.LiveSuitability == ContentRating.General && seen.Any(p => p.Id == g.WorkspaceId) &&
-                    EF.Functions.ILike(g.LiveNames, pattern, "\\"))
+            var named = await Works(seen).Where(g => EF.Functions.ILike(g.LiveNames, pattern, "\\"))
                 .OrderByDescending(g => g.FirstPublishedAt).Take(MaxNamed).Select(g => g.Id).ToArrayAsync(ct);
             found = found.Where(c => EF.Functions.ILike(c.Title, pattern, "\\") || EF.Functions.ILike(c.Introduction, pattern, "\\") ||
                 c.WorkIds.Any(id => named.Contains(id)) ||
@@ -122,17 +130,17 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
         select new Made { Row = c, Maker = maker };
 
     public async Task<IReadOnlyList<CollectionPage>> ListPublicAsync(int most, CancellationToken ct = default) =>
-        await Visible(db, viewer: null, people.VisibleTo(null), byAddress: false, founding).OrderByDescending(c => c.UpdatedAt).Take(most)
+        await Listed(viewer: null, people.VisibleTo(null)).OrderByDescending(c => c.UpdatedAt).Take(most)
             .Select(c => new CollectionPage(c.Id, c.UpdatedAt)).ToArrayAsync(ct);
 
     public async Task<StoredCollection?> FindVisibleAsync(Guid id, string? viewer, CancellationToken ct = default) =>
         (await FindVisibleAsync([id], viewer, ct)).SingleOrDefault();
 
     public Task<OwnCollection?> FindOwnAsync(Guid id, string owner, CancellationToken ct = default) =>
-        Own(id, owner).Select(c => new OwnCollection(c.Revision, c.Visibility)).SingleOrDefaultAsync(ct);
+        Own(id, owner).Select(c => new OwnCollection(c.Revision, c.Visibility, c.CoverId, Entries(c.ItemsJson))).SingleOrDefaultAsync(ct);
 
-    public async Task<CollectionResult> SaveAsync(StoredCollection collection, IReadOnlyList<string> kinds, int most,
-        DateTimeOffset at, CancellationToken ct = default)
+    public async Task<CollectionResult> SaveAsync(StoredCollection collection, int most, DateTimeOffset at,
+        CancellationToken ct = default)
     {
         var items = JsonSerializer.Serialize(collection.Entries);
         var works = collection.Entries.Select(e => e.Id).ToArray();
@@ -146,7 +154,6 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
                     .SetProperty(c => c.Visibility, collection.Visibility)
                     .SetProperty(c => c.ItemsJson, items)
                     .SetProperty(c => c.WorkIds, works)
-                    .SetProperty(c => c.Kinds, kinds.ToArray())
                     .SetProperty(c => c.CoverId, collection.CoverId)
                     .SetProperty(c => c.Color, collection.Color)
                     .SetProperty(c => c.UpdatedAt, at)
@@ -165,7 +172,7 @@ public sealed class CollectionStore(AyrportDbContext db, ProfileDirectory people
         {
             Id = collection.Id, Owner = collection.Owner, Title = collection.Title,
             Introduction = collection.Introduction, Visibility = collection.Visibility, ItemsJson = items,
-            WorkIds = works, Kinds = [.. kinds], CoverId = collection.CoverId, Color = collection.Color, UpdatedAt = at, Revision = next
+            WorkIds = works, CoverId = collection.CoverId, Color = collection.Color, UpdatedAt = at, Revision = next
         });
         try
         {

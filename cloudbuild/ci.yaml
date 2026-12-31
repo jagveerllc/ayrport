@@ -1,7 +1,7 @@
 # CI on Cloud Build: every push to main (trigger ci-<repo>), in parallel lines on one machine:
 #
 #   scripts    shellcheck, yamllint, and no secrets in the repository's history
-#   backend    restore, build, missing-migration check and every test, against PostgreSQL 17 and with FFmpeg
+#   backend    restore, build, missing-migration check and every test, against PostgreSQL 17 and with FFmpeg and psql
 #   frontend   the packager, builders, assistant's broker and examples, then lint, format, typecheck, unit tests and
 #              production build of the SPA
 #   sdk        the SDK and its types, the pipeline uploader, creators' downloads, and the end-to-end suite's lint and typecheck
@@ -67,7 +67,7 @@ steps:
         . cloudbuild/lib.sh
         backend() {
           apt-get update -qq
-          apt-get install -qq --no-install-recommends -y ffmpeg
+          apt-get install -qq --no-install-recommends -y ffmpeg postgresql-client
           cd backend
           dotnet restore --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1903,NU1904
           dotnet build --no-restore --configuration Release

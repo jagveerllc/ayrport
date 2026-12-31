@@ -58,7 +58,7 @@ public interface IPlayStatsStore
     /// <summary>The game's plays from <paramref name="from"/> to <paramref name="to"/>.</summary>
     Task<GamePlayFacts> GetAsync(Guid gameId, DateOnly from, DateOnly to, CancellationToken ct = default);
 
-    /// <summary>The games the player started most recently, newest first. Stories and other works aren't games.</summary>
+    /// <summary>The titles the player started most recently, newest first.</summary>
     Task<IReadOnlyList<RecentPlay>> RecentAsync(string subject, int take, CancellationToken ct = default);
 }
 

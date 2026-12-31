@@ -2,6 +2,7 @@ using Ayrport.Application.Delivery;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Ayrport.Infrastructure.Database;
 
@@ -14,8 +15,12 @@ public static class ArtifactSalePolicy
     private const string Review = "Review all previews against this exact version before opening sales.";
     private const string Inventory = "Rebuild the title and its complete preview folders before selling this version.";
 
+    /// <param name="passed">
+    /// Keeps for a while which versions passed, for lists that ask about many titles on every read: what is in a version never
+    /// changes. What can change is asked each time: whether its files are there, and it and its previews are live.
+    /// </param>
     public static async Task<string?> IssueAsync(AyrportDbContext db, IGameDeliveryConfig delivery, Guid gameId,
-        Guid releaseId, ArtifactProfile profile, bool live, CancellationToken ct)
+        Guid releaseId, ArtifactProfile profile, bool live, CancellationToken ct, IMemoryCache? passed = null)
     {
         var release = await (from r in db.GameReleases.AsNoTracking()
             join g in db.Games on r.GameId equals g.Id
@@ -25,28 +30,15 @@ public static class ArtifactSalePolicy
             select new { r.Sha256, r.ArtifactJson }).SingleOrDefaultAsync(ct);
         if (release?.ArtifactJson == null || !delivery.Enabled || !delivery.CanServeFiles) return Inventory;
 
-        var files = await db.ReleaseFiles.AsNoTracking().Where(f => f.ReleaseId == releaseId)
-            .Select(f => new ProcessedFile(f.Path, f.Bytes, f.Sha256)).ToArrayAsync(ct);
-        var slots = await db.Set<ReleaseGameletRecord>().AsNoTracking().Where(s => s.ReleaseId == releaseId)
-            .OrderBy(s => s.Position).ToArrayAsync(ct);
-        try
+        var key = (typeof(ArtifactSalePolicy), releaseId, release.ArtifactJson);
+        if (passed?.Get<Content>(key) is not { } content)
         {
-            var stored = ArtifactProfile.Read(release.ArtifactJson);
-            if (stored is null || stored.ToJson() != profile.ToJson()) return Inventory;
-            var samples = GamePackageManifest.ValidateStored(stored, files).Samples.ToArray();
-            var verified = new ProcessedPackage("index.html", release.Sha256, files, files.Sum(f => f.Bytes));
-            if (samples.Length != slots.Length || samples.Where((d, i) => slots[i].Position != i ||
-                d with { Shared = null } != slots[i].Declaration() || slots[i].Sha256 != d.PreviewDigest(releaseId, verified)).Any())
-                return Review;
+            content = await ReadAsync(db, releaseId, release.Sha256, release.ArtifactJson, profile, delivery, ct);
+            if (content.Issue == null) passed?.Set(key, content, TimeSpan.FromMinutes(10));
         }
-        catch (PackageRejectedException)
-        {
-            return Inventory;
-        }
-
-        if (files.Any(f => !delivery.HasFile(releaseId, f.Path))) return Inventory;
-        var issue = OfferingIssue(profile, files, delivery.IsEngineFile);
-        if (!live || issue != null) return issue;
+        if (content.Files.Any(path => !delivery.HasFile(releaseId, path))) return Inventory;
+        if (!live || content.Issue != null) return content.Issue;
+        var slots = content.Slots;
 
         // All and only these slots must be live. Neither a stale revision with the same slug nor an
         // unapproved member of a hybrid title can borrow another preview's authorization.
@@ -56,6 +48,33 @@ public static class ArtifactSalePolicy
             select new { s.Slug, r.ReleaseId, r.Sha256 }).ToArrayAsync(ct);
         return approved.Length == slots.Length && slots.All(s => approved.Any(a =>
             a.Slug == s.Slug && a.ReleaseId == releaseId && a.Sha256 == s.Sha256)) ? null : Review;
+    }
+
+    private sealed record Content(string? Issue, string[] Files, ReleaseGameletRecord[] Slots);
+
+    private static async Task<Content> ReadAsync(AyrportDbContext db, Guid releaseId, string sha256, string manifest,
+        ArtifactProfile profile, GameDeliveryOptions delivery, CancellationToken ct)
+    {
+        var files = await db.ReleaseFiles.AsNoTracking().Where(f => f.ReleaseId == releaseId)
+            .Select(f => new ProcessedFile(f.Path, f.Bytes, f.Sha256)).ToArrayAsync(ct);
+        var slots = await db.Set<ReleaseGameletRecord>().AsNoTracking().Where(s => s.ReleaseId == releaseId)
+            .OrderBy(s => s.Position).ToArrayAsync(ct);
+        try
+        {
+            var stored = ArtifactProfile.Read(manifest);
+            if (stored is null || stored.ToJson() != profile.ToJson()) return new(Inventory, [], slots);
+            var samples = GamePackageManifest.ValidateStored(stored, files).Samples.ToArray();
+            var verified = new ProcessedPackage("index.html", sha256, files, files.Sum(f => f.Bytes));
+            if (samples.Length != slots.Length || samples.Where((d, i) => slots[i].Position != i ||
+                d with { Shared = null } != slots[i].Declaration() || slots[i].Sha256 != d.PreviewDigest(releaseId, verified)).Any())
+                return new(Review, [], slots);
+        }
+        catch (PackageRejectedException)
+        {
+            return new(Inventory, [], slots);
+        }
+
+        return new(OfferingIssue(profile, files, delivery.IsEngineFile), [.. files.Select(f => f.Path)], slots);
     }
 
     /// <summary>Content checks over a previously verified v3 inventory. Semantic review remains mandatory.</summary>

@@ -147,18 +147,69 @@ public sealed class CollectionListTests
     }
 
     [PostgresFact]
+    public async Task A_work_that_goes_offline_comes_back_to_its_place()
+    {
+        await using var people = await StartAsync();
+        using var ada = people.As("ada");
+        using var guest = people.Anonymous();
+        var workspace = people.Accounts.Team("works", "ada");
+        people.Accounts.Publish(workspace);
+        await using var db = people.Db();
+        var works = new List<Guid>();
+        for (var i = 0; i < 4; i++) works.Add(await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: $"Work {i}"));
+        var id = Guid.NewGuid();
+        var path = $"/api/collections/{id}";
+        async Task SaveAsync(long revision, Guid[] items, Guid? coverId = null, string title = "Shelf") =>
+            (await ada.PutAsJsonAsync(path, new
+            {
+                title, visibility = "public", revision, coverId, items = items.Select(work => new { id = work, note = "About " + works.IndexOf(work) })
+            })).EnsureSuccessStatusCode();
+        async Task<Guid[]> InsideAsync() => [.. (await ada.GetFromJsonAsync<JsonElement>(path)).GetProperty("items").EnumerateArray()
+            .Select(i => i.GetProperty("work").GetProperty("id").GetGuid())];
+        Task ShowAsync(bool shown, params Guid[] ids) => db.Games.Where(g => ids.Contains(g.Id))
+            .ExecuteUpdateAsync(set => set.SetProperty(g => g.IsPublished, shown));
+
+        await SaveAsync(0, [.. works], coverId: works[1]);
+        await ShowAsync(false, works[1]);
+        Assert.Equal([works[0], works[2], works[3]], await InsideAsync());
+        // Its owner changes what they see: another title, and one work less.
+        await SaveAsync(1, [works[0], works[2]], title: "Quiet shelf");
+        await ShowAsync(true, works[1]);
+        Assert.Equal([works[0], works[1], works[2]], await InsideAsync());
+        var back = await guest.GetFromJsonAsync<JsonElement>(path);
+        Assert.Equal(("Quiet shelf", works[1], "About 1"), (back.GetProperty("title").GetString(), back.GetProperty("coverId").GetGuid(),
+            back.GetProperty("items")[1].GetProperty("note").GetString()));
+
+        // With nothing left to open it is in no list, and its owner still finds it.
+        Assert.Equal([id], Ids(await ReadAsync(guest)));
+        await ShowAsync(false, [.. works]);
+        Assert.Empty(Ids(await ReadAsync(guest)));
+        Assert.DoesNotContain(id.ToString(), await guest.GetStringAsync("/sitemap.xml"));
+        Assert.Equal([id], Ids(await ReadAsync(ada, "?mine=true")));
+        Assert.Equal(HttpStatusCode.OK, (await guest.GetAsync(path)).StatusCode);
+        await SaveAsync(2, []);
+        await ShowAsync(true, [.. works]);
+        Assert.Equal([works[0], works[1], works[2]], await InsideAsync());
+        Assert.Contains(id.ToString(), await guest.GetStringAsync("/sitemap.xml"));
+        // What the owner sees and leaves out is gone.
+        await SaveAsync(3, [works[2]]);
+        Assert.Equal([works[2]], await InsideAsync());
+    }
+
+    [PostgresFact]
     public async Task Pages_continue_the_same_order_also_when_it_is_shuffled()
     {
         await using var people = await StartAsync();
         using var guest = people.Anonymous();
         await using var db = people.Db();
         await db.KnowAsync(people.Accounts.Personal("ada"), "ada", people.Accounts.Handle("ada"));
+        var work = await PlayableGames.SeedAsync(db, people.Accounts.Team("works", "ada"), GameAudience.Public);
         var start = DateTimeOffset.UtcNow.AddDays(-1);
         for (var i = 0; i < 60; i++)
             db.Set<ExhibitionRecord>().Add(new ExhibitionRecord
             {
                 Id = Guid.NewGuid(), Owner = "ada", Title = $"Shelf {i}", Visibility = CollectionVisibility.Public, Revision = 1,
-                UpdatedAt = start.AddMinutes(i)
+                WorkIds = [work], UpdatedAt = start.AddMinutes(i)
             });
         await db.SaveChangesAsync();
         var newest = await db.Set<ExhibitionRecord>().OrderByDescending(c => c.UpdatedAt).Select(c => c.Id).ToArrayAsync();
