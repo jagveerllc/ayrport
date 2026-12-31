@@ -74,6 +74,9 @@ public sealed class ActivateReleaseCommandHandler(
                 throw new RuleException(409,
                     "People may have bought this title, so a new version needs a review first. Send it for review, and publish it once it is approved.");
         }
+        else if (market?.OperatorSale(work.Id) == true && work.ActiveReleaseId != release.Id &&
+            await market.Bindings.SampleIssueAsync(work.Id, release.Id, live: false, cancellationToken) is { } issue)
+            throw new RuleException(400, issue);
         // One transaction, the release claimed first: a retention pass removing inactive releases either removed it
         // already (it is gone, as for any removed release) or waits and then passes it by, so the work never gets an
         // active release the pass invalidated. The previous one's inactive-release clock starts with the change.

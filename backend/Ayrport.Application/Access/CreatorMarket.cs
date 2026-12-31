@@ -35,12 +35,14 @@ public interface ITitleBindings
     Task WithdrawDisabledAsync(string product, bool unavailable, CancellationToken ct);
     Task<bool> WaitingAsync(Guid id, CancellationToken ct);
     Task<IReadOnlyDictionary<Guid, TitleBinding>> FindAsync(Guid[] ids, CancellationToken ct);
-    const string ClassificationIssue = "Say in the title’s file what it is: one of the categories game, story, poem, music or image, and the action that goes with it. A title that is several of them, or none, stays free.";
+    const string ClassificationIssue = "Say in the title’s file what it is: one of the categories game, story, poem, music or picture, and the action that goes with it. A title that is several of them, or none, stays free.";
 
     /// <summary>What this version is sold as; null when it doesn't say it, or says several.</summary>
     Task<TitleOffering?> OfferingAsync(Guid id, Guid release, CancellationToken ct);
     /// <param name="opening">The title becomes public with the change that this check is for.</param>
     Task<string?> SampleIssueAsync(Guid id, Guid release, bool live, CancellationToken ct, bool opening = false);
+    /// <summary>Which of these versions have previews that may be opened before the title is bought.</summary>
+    Task<IReadOnlySet<Guid>> WithFreePreviewsAsync(IReadOnlyCollection<Guid> releases, CancellationToken ct);
     /// <summary>Which of these titles for sale have a live version that can be sold, in one question for all of them.</summary>
     Task<IReadOnlySet<Guid>> SellableAsync(IEnumerable<TitleBinding> titles, CancellationToken ct);
 }

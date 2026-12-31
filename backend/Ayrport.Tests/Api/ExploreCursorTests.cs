@@ -26,7 +26,7 @@ public sealed class ExploreCursorTests
             Seeds.Add(cursor.Seed);
             var count = (int)Math.Min(take, 257 - cursor.Turn);
             return Task.FromResult<IReadOnlyList<ExploreCandidate>>(Enumerable.Range(1, count).Select(offset =>
-                new ExploreCandidate(Guid.NewGuid(), "offline", "Title", "slug", Guid.NewGuid(), Guid.NewGuid(), "sample", NamesFiles: true,
+                new ExploreCandidate(Guid.NewGuid(), "offline", "Title", "slug", Guid.NewGuid(), Guid.NewGuid(), "sample",
                     new(ContentRating.ForEveryone, []), cursor.Turn + offset)).ToArray());
         }
 

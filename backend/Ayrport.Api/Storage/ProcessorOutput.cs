@@ -108,5 +108,6 @@ public static class ProcessorOutput
     private static IEnumerable<ReleaseFile> Files(JsonElement contents) =>
         contents.GetProperty("files").EnumerateArray().Select(file => new ReleaseFile(file.GetProperty("path").GetString()!,
             file.GetProperty("size").GetInt64(), file.GetProperty("sha256").GetString()!, file.GetProperty("type").GetString()!,
-            file.TryGetProperty("license", out var license) && license.TryGetProperty("spdx", out _)));
+            file.TryGetProperty("license", out var license) && license.TryGetProperty("spdx", out var spdx) &&
+                OpenLicenses.Cover(spdx.GetString())));
 }

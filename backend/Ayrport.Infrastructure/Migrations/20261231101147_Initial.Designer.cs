@@ -637,9 +637,6 @@ namespace Ayrport.Infrastructure.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
-                    b.Property<bool>("NamesFiles")
-                        .HasColumnType("boolean");
-
                     b.Property<Guid>("ReleaseId")
                         .HasColumnType("uuid");
 

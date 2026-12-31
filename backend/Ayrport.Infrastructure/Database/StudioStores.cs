@@ -79,7 +79,6 @@ public sealed class WorkReleaseStore(AyrportDbContext db) : IWorkReleaseStore
                 db.Previews.Add(row = new PreviewRecord { Id = Guid.CreateVersion7(), WorkId = workId, Name = preview.Id, Mode = preview.Mode });
             row.ReleaseId = releaseId;
             row.Mode = preview.Mode;
-            row.NamesFiles = preview.Files is not null;
         }
         await db.SaveChangesAsync(ct);
     }

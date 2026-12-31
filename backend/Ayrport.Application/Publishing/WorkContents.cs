@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.Frozen;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -153,8 +154,22 @@ public sealed record WorkAchievement(string Id, string Title, string Description
 
 /// <summary>One file of a version.</summary>
 /// <param name="Type">The media type that its maker gave it, which browsers get.</param>
-/// <param name="IsOpen">It has an open license of its own, such as an engine or a font: no part of what somebody sells.</param>
+/// <param name="IsOpen">It has an <see cref="OpenLicenses">open license</see> of its own, such as an engine or a font: no part of what somebody sells.</param>
 public sealed record ReleaseFile(string Path, long Bytes, string Sha256, string Type, bool IsOpen = false);
+
+/// <summary>Licenses that let everybody pass a file on and sell it, so that a preview gives nothing away with one.</summary>
+public static class OpenLicenses
+{
+    private static readonly FrozenSet<string> Names = new[]
+    {
+        "0BSD", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "BSL-1.0", "CC-BY-3.0", "CC-BY-4.0", "CC-BY-SA-3.0", "CC-BY-SA-4.0",
+        "CC0-1.0", "ISC", "MIT", "MIT-0", "MPL-2.0", "OFL-1.1", "Unlicense", "Zlib"
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <param name="spdx">An SPDX expression. Every license in it has to be open, also where one of them could be chosen.</param>
+    public static bool Cover(string? spdx) => spdx?.Split([' ', '(', ')'], StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } words &&
+        words.All(word => word is "OR" or "AND" || Names.Contains(word));
+}
 
 /// <summary>A version whose every file was compared with its contents list, on the way to become a release.</summary>
 /// <param name="Contents"><see cref="WorkContents.Keep"/>.</param>

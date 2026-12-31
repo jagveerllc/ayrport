@@ -109,6 +109,9 @@ public interface IEditableRelease
     /// (or was made without being) its work's active one; null while it is active.
     /// </summary>
     DateTimeOffset? InactiveSince { get; set; }
+
+    /// <summary>Whether people could ever open it. A version starts as inactive, at the moment when it was made.</summary>
+    bool WasLive => InactiveSince is not { } since || since > CreatedAt;
 }
 
 /// <summary>

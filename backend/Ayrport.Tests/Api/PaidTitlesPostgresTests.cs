@@ -123,6 +123,34 @@ public sealed class PaidTitlesPostgresTests : IDisposable
         Assert.Equal("", Price(Item(await ReadAsync(guest, "/api/works"), id)));
         Assert.Equal(HttpStatusCode.PaymentRequired, (await guest.PostAsync(path + "/launch", null)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await buyer.PostAsync(path + "/launch", null)).StatusCode);
+
+        // Nor does another version without them go live.
+        var poem = await WorkAsync(db, workspace, "Tides", TestVersions.Kind("read", "poem"));
+        sold.Clear();
+        Sell(poem, "tides");
+        using var curator = people.As("curator");
+        Guid Next(WorkContents says)
+        {
+            var next = TestVersions.Release(poem, says);
+            db.WorkReleases.Add(next);
+            db.ReleaseFiles.AddRange(TestVersions.File(next.Id), TestVersions.File(next.Id, "text.js", "text/javascript", sha256: new string('c', 64)));
+            Directory.CreateDirectory(Path.Combine(root, "releases", next.Id.ToString("N")));
+            foreach (var file in new[] { "index.html", "text.js" })
+                File.WriteAllText(Path.Combine(root, "releases", next.Id.ToString("N"), file), file);
+            return next.Id;
+        }
+        var says = TestVersions.Says("Tides", "1.1.0") with { Action = "read", Categories = ["poem"] };
+        var (telling, good) = (Next(says with { Previews = [TestVersions.Excerpt() with { Files = ["sample/index.html", "text.js"] }] }), Next(says with { Version = "1.2.0" }));
+        await db.SaveChangesAsync();
+        Task<HttpResponseMessage> Activate(Guid release) =>
+            curator.PutAsJsonAsync($"/api/workspaces/{workspace}/works/{poem}/active-release", new { releaseId = release });
+        using (var refused = await Activate(telling))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Contains("A preview", await refused.Content.ReadAsStringAsync());
+        }
+        using var live = await Activate(good);
+        Assert.True(live.IsSuccessStatusCode, await live.Content.ReadAsStringAsync());
     }
 
     [PostgresFact]

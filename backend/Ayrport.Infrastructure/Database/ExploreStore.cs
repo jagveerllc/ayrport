@@ -86,7 +86,7 @@ public sealed class ShuffledExploreSelector(AyrportDbContext db, ProfileDirector
               FROM placed p
             )
             SELECT s."WorkId", g."WorkspaceId", g."Title" AS "WorkTitle", g."Slug" AS "WorkSlug", p."ReleaseId",
-                   s."PreviewId", p."Name" AS "Preview", p."NamesFiles", g."ContentAudience" AS "Audience", g."ContentNotes" AS "Notes",
+                   s."PreviewId", p."Name" AS "Preview", g."ContentAudience" AS "Audience", g."ContentNotes" AS "Notes",
                    s."Turn", g."CreatorSale" AS "Paid", remix."Credit" AS "RemixCredit"
             FROM shuffled s
             JOIN "Works" g ON g."Id" = s."WorkId"
@@ -97,11 +97,11 @@ public sealed class ShuffledExploreSelector(AyrportDbContext db, ProfileDirector
             LIMIT {take}
             """).ToListAsync(ct);
         return [.. rows.Select(row => new ExploreCandidate(row.WorkId, row.WorkspaceId, row.WorkTitle, row.WorkSlug, row.ReleaseId,
-            row.PreviewId, row.Preview, row.NamesFiles, new ContentRating(row.Audience, row.Notes), row.Turn, row.Paid, row.RemixCredit))];
+            row.PreviewId, row.Preview, new ContentRating(row.Audience, row.Notes), row.Turn, row.Paid, row.RemixCredit))];
     }
 
     private sealed record Row(Guid WorkId, string WorkspaceId, string WorkTitle, string WorkSlug, Guid ReleaseId, Guid PreviewId,
-        string Preview, bool NamesFiles, string Audience, string[] Notes, long Turn, bool Paid, string? RemixCredit);
+        string Preview, string Audience, string[] Notes, long Turn, bool Paid, string? RemixCredit);
 
     public async Task<IReadOnlyDictionary<Guid, WorkContents>> ReadAsync(IReadOnlyCollection<Guid> releases, CancellationToken ct) =>
         await db.WorkReleases.AsNoTracking().Where(r => releases.Contains(r.Id) && r.IsValidated)

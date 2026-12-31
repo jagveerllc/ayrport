@@ -79,9 +79,8 @@ public sealed record ExploreQuery(string? Subject, int Limit, string? Cursor = n
     IReadOnlyCollection<string>? Hide = null, bool ChallengesOnly = false) : IRequest<ListPage<ExploreCard>?>;
 
 /// <summary>A preview from the shuffle.</summary>
-/// <param name="NamesFiles">It says what it loads, so that it can be opened before the title is bought.</param>
 public sealed record ExploreCandidate(Guid WorkId, string WorkspaceId, string WorkTitle, string WorkSlug, Guid ReleaseId,
-    Guid PreviewId, string Preview, bool NamesFiles, ContentRating Content, long Turn, bool Paid = false, string? RemixCredit = null);
+    Guid PreviewId, string Preview, ContentRating Content, long Turn, bool Paid = false, string? RemixCredit = null);
 
 /// <summary>
 /// Where a feed continues: after <see cref="Turn"/> of the shuffle that <see cref="Seed"/> makes of what was
@@ -195,13 +194,15 @@ public sealed class ExploreHandler(IExploreSelector selector, IExploreViewerStor
             var seen = await makers.FindAsync(workspaces, query.Subject, ct);
             var now = clock.GetUtcNow();
             var used = await usage.GetManyAsync(workspaces, ct);
+            bool Sold(ExploreCandidate row) => row.Paid || purchases.Sells(row.WorkId);
+            var free = market is null ? new HashSet<Guid>()
+                : await market.Bindings.WithFreePreviewsAsync([.. candidates.Where(Sold).Select(c => c.ReleaseId).Distinct()], ct);
             foreach (var row in candidates)
             {
                 var spent = used.GetValueOrDefault(row.WorkspaceId);
-                var sold = row.Paid || purchases.Sells(row.WorkId);
                 if (grants.GetValueOrDefault(row.WorkspaceId) is { } grant && grant.WorkspaceId == row.WorkspaceId &&
                     grant.IsActiveAt(now) && seen.TryGetValue(row.WorkspaceId, out var maker) && grant.HasDeliveryLeft(spent) &&
-                    (!sold || row.NamesFiles && row.RemixCredit is null))
+                    (!Sold(row) || free.Contains(row.ReleaseId) && row.RemixCredit is null))
                 {
                     if (picks.Count == query.Limit) return (picks, after);
                     picks.Add(new(row, DeliveryBudget.AllowWarmup(spent, grant.DeliveryLimitMb, options.DisableWarmup),

@@ -139,6 +139,7 @@ public sealed class WorkServicesTests
         var (maker, player) = (people.As("maker"), people.As("player"));
         var work = await SeedAsync(people);
         var next = TestVersions.Release(work, TestVersions.Says(version: "2.0.0") with { Boards = [Points] });
+        next.InactiveSince = next.CreatedAt;
         Guid first;
         string workspace;
         await using (var db = people.Db())
@@ -161,7 +162,10 @@ public sealed class WorkServicesTests
         await player.AskAsync(work, "scores.submit", new { board = "points", score = 5 });
         await player.AskAsync(work, "achievements.unlock", new { id = "first" });
 
+        // Nobody but its maker gets anything from a version before it is out.
+        Assert.Equal("unavailable", await player.RefusedAsync(work, "scores.top", new { board = "points" }, next.Id));
         await Activate(next.Id);
+        await player.AskAsync(work, "scores.top", new { board = "points" }, next.Id);
 
         Assert.Equal(("one", "1.0.0"), await Save());
         Assert.True((await player.AskAsync(work, "settings.load")).GetProperty("settings").GetProperty("loud").GetBoolean());

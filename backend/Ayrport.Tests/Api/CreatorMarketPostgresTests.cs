@@ -364,7 +364,7 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
     [InlineData("read", "story", null)]
     [InlineData("read", "poem", null)]
     [InlineData("listen", "music", "audio/mpeg")]
-    [InlineData("view", "image", "image/png")]
+    [InlineData("view", "picture", "image/png")]
     public async Task The_previews_of_a_title_for_sale_are_free_and_open_nothing_else_of_it(string action, string category, string? type)
     {
         await using var people = await StartAsync();

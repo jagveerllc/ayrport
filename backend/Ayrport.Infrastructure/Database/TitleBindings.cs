@@ -60,6 +60,9 @@ public sealed class TitleBindings(AyrportDbContext db, IWorkDeliveryConfig deliv
     public async Task<string?> SampleIssueAsync(Guid id, Guid release, bool live, CancellationToken ct, bool opening = false) =>
         (await SalePolicy.IssuesAsync(db, delivery, [(id, release)], live, ct, cache, opening))[release];
 
+    public Task<IReadOnlySet<Guid>> WithFreePreviewsAsync(IReadOnlyCollection<Guid> releases, CancellationToken ct) =>
+        SalePolicy.WithFreePreviewsAsync(db, delivery, releases, cache, ct);
+
     public async Task<IReadOnlySet<Guid>> SellableAsync(IEnumerable<TitleBinding> titles, CancellationToken ct)
     {
         var versions = titles.Where(t => t.Version is not null).ToDictionary(t => t.Id, t => t.Version!.Value);

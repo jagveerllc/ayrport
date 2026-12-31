@@ -64,8 +64,7 @@ public static class TestVersions
     {
         var shown = release.Contents!.Previews.Select(preview => new PreviewRecord
         {
-            Id = Guid.NewGuid(), WorkId = release.WorkId, Name = preview.Id, ReleaseId = release.Id, Mode = preview.Mode,
-            NamesFiles = preview.Files is not null
+            Id = Guid.NewGuid(), WorkId = release.WorkId, Name = preview.Id, ReleaseId = release.Id, Mode = preview.Mode
         }).ToList();
         db.Previews.AddRange(shown);
         return shown;

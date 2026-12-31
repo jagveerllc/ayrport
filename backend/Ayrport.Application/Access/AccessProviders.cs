@@ -262,23 +262,30 @@ public sealed class WorkReadService(
         ReadCoreAsync(workId, subject, preview, toPlay: true, cancellationToken, approvedNotice, offer: offer);
 
     /// <summary>
-    /// All the checks but the purchase, for what a title shows before it: its pictures and previews. A preview
-    /// of a title for sale can only load the files that it names.
+    /// All the checks but the purchase, for what a title shows before it: its pictures and previews. Whoever opens a preview also asks
+    /// <see cref="OpensPreviewsAsync"/>.
     /// </summary>
     internal Task<WorkReadResult> ReadSampleAsync(Guid workId, string? subject, bool preview, bool toPlay,
         CancellationToken ct, string? approvedNotice = null) =>
         ReadCoreAsync(workId, subject, preview, toPlay, ct, approvedNotice, sample: true);
 
     /// <summary>
-    /// The decision again for what was already started, at each request for its files. A preview of a title that isn't bought has
-    /// to say which files it can load.
+    /// The decision again for what was already started, at each request for its files.
     /// </summary>
     internal async Task<WorkReadResult> ReadLaunchedAsync(LaunchRow launch, CancellationToken ct)
     {
         if (launch.Preview is null) return await ReadAsync(launch.WorkId, launch.Subject, launch.Test, ct, launch.ApprovedNotice);
         var read = await ReadSampleAsync(launch.WorkId, launch.Subject, launch.Test, toPlay: false, ct, launch.ApprovedNotice);
-        return read.Work is { } work && launch.Files is null && Paid(work) ? new(null, AccessDecision.NotFound) : read;
+        return read.Work is not { } work || launch.Test || await OpensPreviewsAsync(work, launch.ReleaseId, ct)
+            ? read : new(null, AccessDecision.NotFound);
     }
+
+    /// <summary>
+    /// Whether anybody may open the previews of this version. Those of a title for sale show nothing of what is sold, which is
+    /// checked for the version that runs: it can be from before the price, or one that nobody reviewed.
+    /// </summary>
+    internal async Task<bool> OpensPreviewsAsync(WorkDetails work, Guid release, CancellationToken ct) =>
+        !Paid(work) || market is not null && (await market.Bindings.WithFreePreviewsAsync([release], ct)).Contains(release);
 
     /// <summary>Who may play it may keep its file, when its maker allows that. Never one for sale, or a remix, which stays here.</summary>
     internal bool MayDownload(WorkReadResult read) => read.Work is { Download: true, RemixCredit: null } work && !Paid(work);

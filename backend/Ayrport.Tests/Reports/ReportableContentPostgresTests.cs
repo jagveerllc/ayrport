@@ -163,7 +163,7 @@ public sealed class ReportableContentPostgresTests
         {
             db.Previews.AddRange(new[] { "ending", "opening" }.Select(name => new PreviewRecord
             {
-                Id = Guid.NewGuid(), WorkId = work, ReleaseId = release.Id, Name = name, Mode = "excerpt", NamesFiles = true
+                Id = Guid.NewGuid(), WorkId = work, ReleaseId = release.Id, Name = name, Mode = "excerpt"
             }));
             await db.SaveChangesAsync();
             await db.Works.Where(g => g.Id == work).ExecuteUpdateAsync(set => set

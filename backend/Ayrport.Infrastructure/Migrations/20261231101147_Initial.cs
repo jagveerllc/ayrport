@@ -557,7 +557,6 @@ namespace Ayrport.Infrastructure.Migrations
                     Name = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     ReleaseId = table.Column<Guid>(type: "uuid", nullable: false),
                     Mode = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
-                    NamesFiles = table.Column<bool>(type: "boolean", nullable: false),
                     HiddenAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
                 constraints: table =>

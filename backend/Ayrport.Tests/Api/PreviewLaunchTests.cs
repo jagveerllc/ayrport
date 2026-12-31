@@ -22,12 +22,12 @@ public sealed class PreviewLaunchTests
     private static readonly (string, string, string)[] Files =
     [
         ("index.html", "text/html", "whole page"), ("private.txt", "text/plain", "only in the whole work"),
-        ("data.bin", "application/octet-stream", "shared data"),
+        ("tide/data.bin", "application/octet-stream", "shared data"),
         ("engine.wasm", "application/wasm", Engine), ("tide/index.html", "text/html", Page), ("tide/more.js", "text/javascript", "more()")
     ];
 
     private static readonly WorkPreview Tide = new("tide", WorkPreview.Challenge, "Tide", 30, "tide/index.html?level=1", "Ride a wave",
-        Files: ["tide/index.html", "data.bin", "engine.wasm"]);
+        Files: ["tide/index.html", "tide/data.bin", "engine.wasm"]);
 
     private static Task<WorkHosts> HostsAsync() => WorkHosts.CreateAsync(new()
     {
@@ -35,11 +35,11 @@ public sealed class PreviewLaunchTests
         ["WorkDelivery:SharedLibraries:0:Sha256"] = AyrBuilder.Sha256(Encoding.UTF8.GetBytes(Engine))
     });
 
-    /// <summary>A public title with a chapter, a challenge and an excerpt that goes on at the chapter.</summary>
+    /// <summary>A public title with two chapters, a challenge and an excerpt that goes on at the second one.</summary>
     private static Task<Guid> SeedAsync(WorkHosts hosts, AyrportDbContext db, string workspace, ContentRating? rating = null) =>
         hosts.SeedAsync(db, workspace, Files, says => says with
         {
-            Entry = "index.html?start", Chapters = [new("deep", "The deep", "index.html#secret-place")],
+            Entry = "index.html?start", Chapters = [new("shore", "The shore", "index.html"), new("deep", "The deep", "index.html#secret-place")],
             Previews = [Tide, new("sample", WorkPreview.Excerpt, "Sample", 15, "tide/index.html",
                     ContinueAt: "deep", Files: ["tide/index.html"])]
         }, rating: rating);
@@ -84,7 +84,7 @@ public sealed class PreviewLaunchTests
 
         var cookie = await launch.OpenAsync(guest);
         Assert.Equal(Page, await launch.ReadAsync(guest, "tide/index.html?level=1", cookie));
-        Assert.Equal("shared data", await launch.ReadAsync(guest, "data.bin", cookie));
+        Assert.Equal("shared data", await launch.ReadAsync(guest, "tide/data.bin", cookie));
         foreach (var path in new[] { "", "index.html", "private.txt", "tide/more.js",
                 "TIDE/index.html", "tide/", "tide/../index.html", "tide%2Findex.html/", "ayr.json" })
             Assert.True(await launch.StatusAsync(guest, path, cookie) == HttpStatusCode.NotFound, path);
@@ -105,9 +105,59 @@ public sealed class PreviewLaunchTests
         var maker = hosts.People.As("publisher");
         var test = await LaunchedWork.StartAsync(maker, work, new { preview = "tide", test = true });
         Assert.Equal(HttpStatusCode.NotFound, await test.StatusAsync(guest, "private.txt", await test.OpenAsync(guest)));
-        // One that names no files could load everything. It isn't offered, and an open session of it ends.
-        await db.WorkLaunches.ExecuteUpdateAsync(set => set.SetProperty(l => l.Files, (string[]?)null));
-        Assert.Equal(HttpStatusCode.NotFound, await launch.StatusAsync(guest, "tide/index.html", cookie));
+    }
+
+    /// <summary>
+    /// Its version is from before the price, or nobody looked at it. The first one names a file of the whole work, the other
+    /// could load all of them.
+    /// </summary>
+    [PostgresTheory]
+    [InlineData("tide/index.html", "private.txt")]
+    [InlineData]
+    public async Task A_title_for_sale_shows_no_preview_of_a_version_that_gives_away_what_is_sold(params string[] files)
+    {
+        await using var hosts = await HostsAsync();
+        await using var db = hosts.Db();
+        var workspace = hosts.Publisher();
+        var work = await hosts.SeedAsync(db, workspace, Files, says => says with { Previews = [Tide with { Files = files is [] ? null : files }] });
+        var (guest, maker) = (hosts.People.Anonymous(), hosts.People.As("publisher"));
+        var before = await LaunchedWork.StartAsync(guest, work, Start);
+        var cookie = await before.OpenAsync(guest);
+        Assert.Equal("only in the whole work", await before.ReadAsync(guest, "private.txt", cookie));
+        string[] lists = [$"/api/works/{work}/previews", "/api/explore", "/api/explore/daily"];
+        async Task<int> ListedAsync()
+        {
+            var listed = 0;
+            foreach (var list in lists)
+            {
+                using var answer = await guest.GetAsync(list);
+                if ((await answer.Content.ReadAsStringAsync()).Contains(work.ToString())) listed++;
+            }
+            return listed;
+        }
+        Assert.Equal(lists.Length, await ListedAsync());
+
+        await db.Works.ExecuteUpdateAsync(set => set.SetProperty(w => w.CreatorSale, true).SetProperty(w => w.CreatorProduct, "ayrport")
+            .SetProperty(w => w.CreatorPrice, 500));
+        foreach (var path in new[] { "tide/index.html", "private.txt" })
+            Assert.Equal(HttpStatusCode.NotFound, await before.StatusAsync(guest, path, cookie));
+        using (var refused = await LaunchedWork.AskAsync(guest, work, Start)) Assert.Equal(HttpStatusCode.NotFound, refused.StatusCode);
+        Assert.Equal(0, await ListedAsync());
+        // Its maker still tries it.
+        var test = await LaunchedWork.StartAsync(maker, work, new { preview = "tide", test = true });
+        Assert.Equal(Page, await test.ReadAsync(guest, "tide/index.html", await test.OpenAsync(guest)));
+
+        // Its next version is all right, which changes nothing for who still has the first one open.
+        var next = TestVersions.Release(work, TestVersions.Says(version: "1.1.0") with { Previews = [Tide] });
+        db.WorkReleases.Add(next);
+        await db.SaveChangesAsync();
+        await hosts.StoreAsync(db, next.Id, Files);
+        await db.Previews.ExecuteUpdateAsync(set => set.SetProperty(p => p.ReleaseId, next.Id));
+        await db.Works.ExecuteUpdateAsync(set => set.SetProperty(w => w.ActiveReleaseId, next.Id));
+        Assert.Equal(HttpStatusCode.NotFound, await before.StatusAsync(guest, "private.txt", cookie));
+        var after = await LaunchedWork.StartAsync(guest, work, Start);
+        Assert.Equal(Page, await after.ReadAsync(guest, "tide/index.html", await after.OpenAsync(guest)));
+        Assert.Equal(lists.Length, await ListedAsync());
     }
 
     [PostgresFact]
@@ -167,7 +217,7 @@ public sealed class PreviewLaunchTests
         using (var part = await launch.SendAsync(frame, "tide/index.html", cookie, headers: ("Range", "bytes=0-0")))
             Assert.Equal(HttpStatusCode.PartialContent, part.StatusCode);
         Assert.Equal(limit, await db.Downloads.SumAsync(d => d.Bytes));
-        Assert.Equal(HttpStatusCode.TooManyRequests, await launch.StatusAsync(frame, "data.bin", cookie));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await launch.StatusAsync(frame, "tide/data.bin", cookie));
 
         Assert.Equal(HttpStatusCode.NotFound, (await WinAsync(player, work, launch)).StatusCode);
         // The answer is the same for everybody, and only theirs counts.

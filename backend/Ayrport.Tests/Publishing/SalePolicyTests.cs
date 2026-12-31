@@ -83,6 +83,21 @@ public sealed class SalePolicyTests
         else Assert.Contains($"A preview has all of “{path}”", issue);
     }
 
+    [Theory]
+    [InlineData("MIT", true)]
+    [InlineData("OFL-1.1", true)]
+    [InlineData("(MIT OR Apache-2.0) AND CC0-1.0", true)]
+    [InlineData("CC-BY-NC-ND-4.0", false)]
+    [InlineData("CC-BY-ND-4.0", false)]
+    [InlineData("MIT OR LicenseRef-Mine", false)]
+    [InlineData("GPL-3.0-only WITH GCC-exception-3.1", false)]
+    [InlineData("LicenseRef-Mine", false)]
+    [InlineData("NONE", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void A_file_is_open_only_under_a_license_that_lets_everybody_sell_it(string? spdx, bool open) =>
+        Assert.Equal(open, OpenLicenses.Cover(spdx));
+
     [Fact]
     public void Previews_can_share_files_among_themselves()
     {
@@ -170,9 +185,9 @@ public sealed class SalePolicyTests
         db.ReleaseFiles.Add(TestVersions.File(release.Id, "free/index.html", sha256: new string('c', 64)));
         await db.SaveChangesAsync();
         var storage = new Storage();
-        using var passed = new MemoryCache(new MemoryCacheOptions());
+        using var known = new MemoryCache(new MemoryCacheOptions());
         async Task<string?> Check(bool live = true, bool list = false, bool opening = false) => (await SalePolicy.IssuesAsync(db, storage,
-            [(work, release.Id)], live, default, list ? passed : null, opening))[release.Id];
+            [(work, release.Id)], live, default, list ? known : null, opening))[release.Id];
         var title = db.Works.Where(w => w.Id == work);
 
         Assert.Null(await Check());
@@ -193,12 +208,17 @@ public sealed class SalePolicyTests
         Assert.Null(await Check(opening: true));
         await title.ExecuteUpdateAsync(set => set.SetProperty(w => w.Audience, WorkAudience.Public));
 
-        // What a version has never changes, so a list keeps for a while that it passed. The rest it asks each time.
+        // What a version has never changes, so a list keeps for a while what it found. The rest it asks each time.
         var copy = db.ReleaseFiles.Where(f => f.ReleaseId == release.Id && f.Path == "free/index.html");
         await copy.ExecuteUpdateAsync(set => set.SetProperty(f => f.Sha256, new string('b', 64)));
         Assert.Contains("A preview has all of", await Check(list: true));
+        async Task<bool> Free() => (await SalePolicy.WithFreePreviewsAsync(db, storage, [release.Id], known, default)).Contains(release.Id);
+        Assert.False(await Free());
         await copy.ExecuteUpdateAsync(set => set.SetProperty(f => f.Sha256, new string('c', 64)));
+        Assert.Contains("A preview has all of", await Check(list: true));
+        known.Clear();
         Assert.Null(await Check(list: true));
+        Assert.True(await Free());
         await db.ReleaseFiles.Where(f => f.ReleaseId == release.Id).ExecuteDeleteAsync();
         Assert.Null(await Check(list: true));
         storage.Missing = "free/index.html";

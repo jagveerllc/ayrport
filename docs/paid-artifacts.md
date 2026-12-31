@@ -57,10 +57,20 @@ The checks below apply together. Ayrport also makes them for films. Passing them
 | Film | An excerpt of 5 to 30 seconds with a video file of its own | The full film |
 | Picture | An excerpt with one of the pictures | At least one other picture, besides the cover |
 
-A preview can't have a file of the whole work, neither under its own name nor as a copy. The exceptions are the cover, styles, fonts, and the
-engine files that the operator [serves for every game](configuration.md#shared-libraries), by their exact digest. Of several pictures, one can
-be seen whole. Any other JavaScript, WebAssembly or Godot pack file of a preview must be its own build. The title, the description, the names of
-the chapters and the rest of what the maker says are on the title's page for everybody.
+A preview can't have a file of the whole work, neither under its own name nor as a copy. The exceptions are:
+
+- the cover, styles and fonts
+- the engine files that the operator [serves for every game](configuration.md#shared-libraries), by their exact digest
+- files whose own `license` in `ayr.json` lets everybody pass them on and sell them: 0BSD, Apache-2.0, BSD-2-Clause, BSD-3-Clause, BSL-1.0,
+  CC0-1.0, CC-BY and CC-BY-SA (3.0 and 4.0), ISC, MIT, MIT-0, MPL-2.0, OFL-1.1, Unlicense and Zlib. Every license of an expression with `AND` or
+  `OR` has to be one of these.
+
+Of several pictures, one can be seen whole. Any other JavaScript, WebAssembly or Godot pack file of a preview must be its own build. The title,
+the description, the names of the chapters and the rest of what the maker says are on the title's page for everybody.
+
+These checks are for a version, and Ayrport makes them again when somebody opens a preview. While a title is for sale, the previews of a version
+that doesn't pass aren't shown and don't open, also when that version is from before the title had a price. Its maker can still test them. A
+title that the [operator sells](configuration.md) gets no new version that doesn't pass.
 
 ## Review before sale
 

@@ -77,7 +77,9 @@ public sealed class WorkServiceAccess(WorkReadService access) : IWorkServiceAcce
 /// <c>POST /api/works/{workId}/services</c>: one request of a running work, as <c>spec/messages.md</c> of the format has it, for a
 /// signed-in player. Access comes first. Then <see cref="WorkServiceRequests"/> reads the request, whose handler has its rules.
 /// </summary>
-/// <param name="ReleaseId">The version that runs, which has the boards and achievements. Null for the active one.</param>
+/// <param name="ReleaseId">
+/// The version that runs, which has the boards and achievements: one that people get, or got when they started. Null for the active one.
+/// </param>
 public sealed record CallWorkServiceCommand(string Subject, Guid WorkId, Guid? ReleaseId, bool Test, string? Service,
     JsonElement With) : IRequest<WorkServiceAnswer>
 {
@@ -99,7 +101,7 @@ public sealed class CallWorkServiceCommandHandler(IWorkServiceAccess access, ISt
             var release = request.ReleaseId ?? (request.Test ? null
                 : (await works.FindAsync(request.WorkId, edit: false, either.Token))?.ActiveReleaseId);
             if (release is not { } id || await releases.FindReleaseAsync(request.WorkId, id, validatedOnly: true, edit: false,
-                    either.Token) is not { Contents: { } contents })
+                    either.Token) is not { Contents: { } contents } version || !request.Test && !version.WasLive)
                 throw new WorkServiceException(ServiceErrors.Unavailable, "This version isn't there any more. Open the title again.");
             return new(await sender.Send(WorkServiceRequests.Read(caller, contents, request.Service, request.With), either.Token));
         }

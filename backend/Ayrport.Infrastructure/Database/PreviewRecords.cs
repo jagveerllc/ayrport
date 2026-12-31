@@ -17,9 +17,6 @@ public sealed class PreviewRecord
     /// <summary>The active version that last had it. Another one than the title has now: it is gone.</summary>
     public Guid ReleaseId { get; set; }
     public required string Mode { get; set; }
-
-    /// <summary>It says which files it loads, as a title for sale needs.</summary>
-    public bool NamesFiles { get; set; }
     public DateTimeOffset? HiddenAt { get; set; }
 }
 

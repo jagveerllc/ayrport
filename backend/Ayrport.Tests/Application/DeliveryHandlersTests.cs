@@ -133,10 +133,10 @@ public sealed class DeliveryHandlersTests
     [Theory]
     [InlineData(DeliveryOutcome.PurchaseRequired, null, "one", false)]
     [InlineData(DeliveryOutcome.PurchaseRequired, null, null, false)]
-    [InlineData(DeliveryOutcome.Ok, "five", null, false)]
+    [InlineData(DeliveryOutcome.NotFound, "five", null, false)]
     [InlineData(DeliveryOutcome.NotFound, "sample", null, false)]
-    [InlineData(DeliveryOutcome.NotFound, "sample", null, true)]
-    public async Task A_title_for_sale_opens_only_a_preview_that_names_its_files(DeliveryOutcome expected, string? preview,
+    [InlineData(DeliveryOutcome.Ok, "sample", null, true)]
+    public async Task A_title_for_sale_opens_no_preview_while_nothing_can_check_it_except_for_its_maker(DeliveryOutcome expected, string? preview,
         string? chapter, bool test)
     {
         var work = PlayableWork(says: Parts(), sold: true);
@@ -303,7 +303,7 @@ public sealed class DeliveryHandlersTests
     [InlineData("editor", true)]
     public async Task A_preview_loads_only_the_files_it_names_for_everyone(string subject, bool test)
     {
-        var work = PlayableWork(says: Parts(), sold: true);
+        var work = PlayableWork(says: Parts());
         previews.Shown.Add((work.Id, "five"));
         LaunchRow launch = new(Guid.NewGuid(), work.Id, work.ActiveReleaseId!.Value, subject, test, "five", ["five/index.html"]);
         foreach (var path in new[] { "five/index.html", "five/a.js", "index.html" })
@@ -314,9 +314,9 @@ public sealed class DeliveryHandlersTests
         Assert.Equal(DeliveryOutcome.Ok, await Get("five/index.html"));
         foreach (var path in new[] { "five/a.js", "index.html", "FIVE/index.html", "five/../index.html", "five/" })
             Assert.Equal(DeliveryOutcome.NotFound, await Get(path));
-        // One that names none could load all of what is for sale.
+        // One that names none loads what it needs, like the work itself.
         launches.BySession = launch with { Files = null };
-        Assert.Equal(DeliveryOutcome.NotFound, await Get("five/index.html"));
+        Assert.Equal(DeliveryOutcome.Ok, await Get("index.html"));
         launches.BySession = launch;
         previews.Shown.Clear();
         Assert.Equal(test ? DeliveryOutcome.Ok : DeliveryOutcome.NotFound, await Get("five/index.html"));
