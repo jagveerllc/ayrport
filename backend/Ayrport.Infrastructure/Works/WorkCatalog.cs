@@ -37,7 +37,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
 
     private async Task<ListPage<WorkCard>> PageAsync(WorkSearch search, bool close, string? viewer, CancellationToken ct)
     {
-        var (kind, words, language, sort, cursor, labels, by, following, mobile, controller, team, category) = search;
+        var (kind, words, sort, cursor, labels, by, following, mobile, controller, team, category) = search;
         if (kind is not (null or PublicationKinds.Game) || !catalog.Enabled(PublicationKinds.Game)) return new([], null);
         var me = await people.FindIdAsync(viewer, ct);
         var seen = people.VisibleTo(me);
@@ -66,7 +66,6 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
         {
             foreach (var card in await CardsAsync(rows, viewer, ct, team: team))
             {
-                if (language != null && !language.Equals(card.Language, StringComparison.OrdinalIgnoreCase)) continue;
                 if (skip > 0)
                 {
                     skip--;
@@ -181,10 +180,10 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
     {
         if (ids.Count == 0 || !On) return (new Dictionary<Guid, string>(), Publishers.None);
         var rows = await Eligible().Where(g => ids.Contains(g.Id))
-            .Select(g => new { g.Id, g.Kind, g.WorkspaceId, g.LiveWork, g.LiveSuitability }).ToArrayAsync(ct);
+            .Select(g => new { g.Id, g.Kind, g.WorkspaceId, g.LiveSuitability }).ToArrayAsync(ct);
         var publishers = await PublishersAsync(rows.Select(r => r.WorkspaceId), viewer, ct);
         return (rows.Where(r => publishers.Seen.ContainsKey(r.WorkspaceId) &&
-            Admits(r.Id, r.Kind, r.WorkspaceId, r.LiveWork, r.LiveSuitability, publishers.Grants.GetValueOrDefault(r.WorkspaceId),
+            Admits(r.Id, r.WorkspaceId, r.LiveSuitability, publishers.Grants.GetValueOrDefault(r.WorkspaceId),
                 publishers.Used.GetValueOrDefault(r.WorkspaceId), viewer)).ToDictionary(r => r.Id, r => r.Kind), publishers);
     }
 
@@ -218,7 +217,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
         var rows = await Eligible()
             .Select(g => new
             {
-                g.Id, g.Kind, g.WorkspaceId, g.LiveWork, g.LiveSuitability,
+                g.Id, g.WorkspaceId, g.LiveSuitability,
                 At = db.GameReleases.Where(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId).Select(r => r.CreatedAt).First()
             }).OrderByDescending(g => g.At).Take(most).ToArrayAsync(ct);
         var workspaces = rows.Select(r => r.WorkspaceId).Distinct().ToArray();
@@ -226,7 +225,7 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
         var seen = await makers.FindAsync(workspaces, viewer: null, ct);
         var pages = new List<WorkPage>(rows.Length);
         foreach (var row in rows)
-            if (Suits(row.Kind, row.LiveWork, row.LiveSuitability) && seen.ContainsKey(row.WorkspaceId) &&
+            if (Suits(row.LiveSuitability) && seen.ContainsKey(row.WorkspaceId) &&
                 IsServed(row.Id, row.WorkspaceId, grants.GetValueOrDefault(row.WorkspaceId), subject: null))
                 pages.Add(new(row.Id, row.At));
         return pages;
@@ -238,13 +237,12 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
     /// A public list shows titles for a general audience only; the page of another one asks first. A Team sees all of its
     /// own, and a person all that they saved or bought, each with its notice.
     /// </summary>
-    private static bool Suits(string kind, WorkMetadata? work, string suitability, bool own = false) =>
-        (own || suitability == ContentRating.General) && PublicationKinds.Valid(kind, work);
+    private static bool Suits(string suitability, bool own = false) => own || suitability == ContentRating.General;
 
     /// <summary>Whether a list for this viewer, who sees its maker, has it now.</summary>
-    private bool Admits(Guid id, string kind, string workspace, WorkMetadata? work, string suitability, PublishingEntitlement? grant,
+    private bool Admits(Guid id, string workspace, string suitability, PublishingEntitlement? grant,
         long used, string? subject, bool paused = false, WorkspaceMembership? team = null, bool own = false) =>
-        Suits(kind, work, suitability, own || team is not null) &&
+        Suits(suitability, own || team is not null) &&
         (paused || grant?.HasDeliveryLeft(used, team is null ? 1 : DownloadMeter.MemberFactor) == true) &&
         IsServed(id, workspace, grant, subject, team);
 
@@ -268,11 +266,11 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
     private IQueryable<GameRecord> Published() => reader.Titles(db).AsNoTracking().PublishedArtifacts(db.GameReleases);
 
     private sealed record Listing(Guid Id, string Kind, string Workspace, string Title, string Description,
-        string[] Labels, WorkMetadata? Work, DateTimeOffset? Published,
+        string[] Labels, DateTimeOffset? Published,
         GameAudience Audience, ContentRating Rating, string Color, bool Paid, string? RemixCredit, string? ArtifactJson);
 
     private Task<Listing[]> LoadAsync(IQueryable<GameRecord> games, CancellationToken ct) =>
-        games.Select(g => new Listing(g.Id, g.Kind, g.WorkspaceId, g.LiveTitle, g.LiveDescription, g.LiveLabels, g.LiveWork, g.FirstPublishedAt,
+        games.Select(g => new Listing(g.Id, g.Kind, g.WorkspaceId, g.LiveTitle, g.LiveDescription, g.LiveLabels, g.FirstPublishedAt,
             g.Audience, new ContentRating(g.LiveSuitability, g.LiveContentNotes), g.LiveColor, g.CreatorSale,
             db.RemixCopies.Where(c => c.GameId == g.Id).Select(c => c.Credit).FirstOrDefault(),
             db.GameReleases.Where(r => r.GameId == g.Id && r.Id == g.ActiveReleaseId && r.IsValidated)
@@ -293,15 +291,14 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
         {
             var grant = grants.GetValueOrDefault(row.Workspace);
             // A Team's members see its works also while its profile is hidden or it has none.
-            if (!seen.TryGetValue(row.Workspace, out var maker) && team is null || !Admits(row.Id, row.Kind, row.Workspace, row.Work,
+            if (!seen.TryGetValue(row.Workspace, out var maker) && team is null || !Admits(row.Id, row.Workspace,
                     row.Rating.Suitability, grant, used.GetValueOrDefault(row.Workspace), subject, paused, team, own)) continue;
             // A community remix cannot become a paid listing.
             if (row.RemixCredit is not null && (row.Paid || purchases.Sells(row.Id))) continue;
             var by = maker?.NextTo(row.Audience);
             if (row.Rating.IsMature)
             {
-                result.Add(new(row.Id, row.Kind, row.Title, "", null, by, row.Work?.Language, [], row.Rating.Notes, null, null,
-                    null, null, row.Published));
+                result.Add(new(row.Id, row.Kind, row.Title, "", by, [], row.Rating.Notes, null, null, row.Published));
                 continue;
             }
             string? url = null, thumb = null, alt = null;
@@ -315,10 +312,10 @@ public sealed class WorkCatalog(AyrportDbContext db, CatalogOptions catalog,
                 (url, thumb) = (Address(renditions.MinBy(r => Math.Abs(r.Width - 600))!), Address(renditions.MinBy(r => r.Width)!));
                 alt = image.AltText;
             }
-            result.Add(new(row.Id, row.Kind, row.Title, row.Description, row.Work?.Author,
-                by, row.Work?.Language, catalog.Labels.Keep(row.Kind, row.Labels),
+            result.Add(new(row.Id, row.Kind, row.Title, row.Description,
+                by, catalog.Labels.Keep(row.Kind, row.Labels),
                 row.Rating.Notes is { Length: > 0 } notes ? notes : null,
-                url, alt, null, null, row.Published, Color: TitleColor.Shown(row.Color),
+                url, alt, row.Published, Color: TitleColor.Shown(row.Color),
                 ThumbUrl: thumb, RemixCredit: row.RemixCredit, Artifact: ArtifactCard.From(row.ArtifactJson)));
         }
         return result;

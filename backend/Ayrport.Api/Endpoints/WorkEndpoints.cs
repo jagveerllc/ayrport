@@ -14,17 +14,17 @@ public static class WorkEndpoints
     public static void Map(WebApplication app)
     {
         var works = app.MapGroup("/api/works").LimitCatalog();
-        works.MapGet("", async (string? kind, string? q, string? cursor, string? language, string? sort,
+        works.MapGet("", async (string? kind, string? q, string? cursor, string? sort,
             string? maker, bool? following, string[]? label, string? category, HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
-            return await mediator.Send(new ListWorksQuery(http.User.Subject(), kind, q, cursor, language,
+            return await mediator.Send(new ListWorksQuery(http.User.Subject(), kind, q, cursor,
                 sort ?? WorkSorts.New, maker, following == true, label, Category: category), ct) is { } page ? Results.Ok(page) : ApiProblems.NotFound();
         }).AllowKeys(AgentScopes.Read);
         app.MapGet("/api/workspaces/{workspaceId}/team-works", async (string workspaceId, string? kind, string? q,
-            string? cursor, string? language, string? sort, string[]? label, bool? mobile, bool? controller, string? category,
+            string? cursor, string? sort, string[]? label, bool? mobile, bool? controller, string? category,
             HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
-            return await mediator.Send(new ListWorksQuery(http.User.Subject(), kind, q, cursor, language,
+            return await mediator.Send(new ListWorksQuery(http.User.Subject(), kind, q, cursor,
                 sort ?? WorkSorts.New, Labels: label, MobileFriendly: mobile == true, Controller: controller == true,
                 Team: workspaceId, Category: category), ct) is { } page ? Results.Ok(page) : ApiProblems.NotFound();
         }).RequireAuthorization().LimitCatalog().AllowKeys(AgentScopes.Read);

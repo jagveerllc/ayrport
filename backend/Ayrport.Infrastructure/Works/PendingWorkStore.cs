@@ -16,7 +16,7 @@ public sealed class PendingWorkStore(AyrportDbContext db) : IPendingWorkStore
         // many links at once must not bypass the cap. A new link replaces this title's old one.
         await WorkspaceQuotaLock.AcquireAsync(db, work.WorkspaceId, ct);
         // Serialize the replacement with the last file being attached. If that file
-        // wins, its row now counts as Checking. A refusal rolls back both writes.
+        // wins, its row stays. A refusal rolls back both writes.
         var waiting = await db.PendingWorks.FromSql($"""
             SELECT * FROM "PendingWorks" WHERE "GameId" = {work.GameId} AND "State" = 'Waiting' ORDER BY "Id" FOR UPDATE
             """).AsNoTracking().ToListAsync(ct);
@@ -26,7 +26,7 @@ public sealed class PendingWorkStore(AyrportDbContext db) : IPendingWorkStore
         await workspace.Where(w => w.State == PendingWorkState.Waiting && w.LinkEndsAt <= now)
             .ExecuteUpdateAsync(set => set.SetProperty(w => w.State, PendingWorkState.Failed)
                 .SetProperty(w => w.Problem, "upload-link-expired"), ct);
-        var reserved = workspace.Where(w => w.State == PendingWorkState.Checking || w.State == PendingWorkState.Waiting);
+        var reserved = workspace.Where(w => w.State == PendingWorkState.Waiting);
         if (await reserved.CountAsync(w => w.GameId == work.GameId, ct) >= 4 || await reserved.CountAsync(ct) >= 32)
             return false;
         db.PendingWorks.Add(new PendingWorkRecord

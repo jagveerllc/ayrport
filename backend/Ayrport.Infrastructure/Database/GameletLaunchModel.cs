@@ -40,7 +40,7 @@ public sealed class SeenCardRecord
 {
     public required string Subject { get; init; }
 
-    /// <summary>The challenge or scene; the title itself for a poem, graphic or track.</summary>
+    /// <summary>The preview.</summary>
     public Guid CardId { get; init; }
     public Guid GameId { get; init; }
     public DateTimeOffset SeenAt { get; init; }
