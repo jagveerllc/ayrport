@@ -33,7 +33,7 @@ describe('StudioAchievementsComponent', () => {
       fixture.detectChanges();
     };
     fixture.detectChanges();
-    http.expectOne(url).flush(answer);
+    http.expectOne(`${url}?release=r-1`).flush(answer);
     await settle();
     return { fixture, http, settle, element: fixture.nativeElement as HTMLElement };
   }
@@ -58,12 +58,12 @@ describe('StudioAchievementsComponent', () => {
     );
   });
 
-  it('reads them again when another version goes live', async () => {
+  it('reads them again for another version', async () => {
     const { fixture, http, settle, element } = await render([achievement('all-ten')]);
     fixture.componentRef.setInput('release', 'r-2');
     fixture.detectChanges();
-    http.expectOne(url).flush([]);
+    http.expectOne(`${url}?release=r-2`).flush([]);
     await settle();
-    expect(element.textContent).toContain('The live version has none.');
+    expect(element.textContent).toContain('This version has none.');
   });
 });

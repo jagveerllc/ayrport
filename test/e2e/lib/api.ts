@@ -27,7 +27,7 @@ type WorkSummary = {
   description: string;
   audience: Audience;
   isPublished: boolean;
-  hasValidatedRelease: boolean;
+  hasVersion: boolean;
 };
 export type StudioWork = WorkSummary & {
   /** The `id` in its file; null before its first version. */

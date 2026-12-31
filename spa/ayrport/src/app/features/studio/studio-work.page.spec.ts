@@ -32,7 +32,7 @@ const work = {
   description: 'Mind the rocks.',
   audience: 'Public',
   isPublished: true,
-  hasValidatedRelease: true,
+  hasVersion: true,
   isHidden: false,
   content: { audience: 'everyone', notes: [] as string[] },
   activeReleaseId: 'rel-1' as string | null,
@@ -150,24 +150,35 @@ describe('StudioWorkPage', () => {
     expect(fixture.nativeElement.querySelector('app-studio-sale, [name="price-kind"]')).toBeNull();
   });
 
-  it('asks for the previews only once somebody opens them, and again for another version', async () => {
-    const { fixture, http } = await render();
+  it('asks for the previews of the chosen version once somebody opens them', async () => {
+    const versions = [release('rel-2'), release('rel-1')];
+    const { fixture, http } = await render(true, work, versions, noRetention);
     const page = fixture.nativeElement as HTMLElement;
-    http.expectNone(`${base}/previews`);
+    const previews = (version: string) => http.match(`${base}/previews?release=${version}`);
+    expect(previews('rel-2')).toHaveLength(0);
     page.querySelector<HTMLButtonElement>('#previews-tab')!.click();
     fixture.detectChanges();
-    http.expectOne(`${base}/previews`).flush([
-      {
-        preview: 'orbit',
-        mode: 'challenge',
-        title: 'Orbit',
-        objective: 'Fly around it',
-        seconds: 20,
-        shown: true,
-      },
-    ]);
+    const orbit = {
+      preview: 'orbit',
+      mode: 'challenge',
+      title: 'Orbit',
+      objective: 'Fly around it',
+      seconds: 20,
+      shown: true,
+    };
+    // The newest one can be tried before anybody else gets it.
+    previews('rel-2')[0].flush([orbit]);
     fixture.detectChanges();
+    const chosen = () => page.querySelector('#previews [data-testid="chosen-version"]')!;
+    expect(chosen().textContent).toContain('Not live');
     expect(page.querySelector('app-studio-previews li')!.textContent).toContain('Fly around it');
+    expect(page.querySelector('app-studio-previews a')).toBeNull();
+
+    page.querySelector<HTMLInputElement>('#releases input[value="rel-1"]')!.click();
+    fixture.detectChanges();
+    previews('rel-1')[0].flush([orbit]);
+    fixture.detectChanges();
+    expect(chosen().textContent).not.toContain('Not live');
     expect(page.querySelector('app-studio-previews a')!.getAttribute('href')).toBe(
       '/explore?work=g-1&preview=orbit'
     );
@@ -443,7 +454,7 @@ describe('StudioWorkPage', () => {
         ...work,
         audience: 'Private',
         isPublished: false,
-        hasValidatedRelease: false,
+        hasVersion: false,
         activeReleaseId: null,
       },
       [],
@@ -484,11 +495,11 @@ describe('StudioWorkPage', () => {
     expect(location.path(true)).toMatch(/#statistics$/);
 
     const next = [...page.querySelectorAll<HTMLButtonElement>('[data-testid="next-steps"] button')];
-    http.expectNone(`${base}/boards`);
+    http.expectNone(`${base}/boards?release=rel-1`);
     next.find((step) => step.textContent.includes('scoreboards'))!.click();
     fixture.detectChanges();
-    http.expectOne(`${base}/boards`).flush([]);
-    http.expectOne(`${base}/achievements`).flush([]);
+    http.expectOne(`${base}/boards?release=rel-1`).flush([]);
+    http.expectOne(`${base}/achievements?release=rel-1`).flush([]);
     await fixture.whenStable();
     expect(document.activeElement?.id).toBe('scores');
     expect(page.querySelector('#scores-tab')?.getAttribute('aria-selected')).toBe('true');

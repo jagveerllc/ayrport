@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, Injectable, effect, inject, input, signal } from '@angular/core';
+import { Component, Injectable, effect, inject, input, output, signal } from '@angular/core';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { firstValueFrom } from 'rxjs';
-import type { WorkView } from './work-view';
+import { type WorkView, uses } from './work-view';
 
 /** Whether a work may have the person's name. A yes for one is none for the next. */
 @Injectable({ providedIn: 'root' })
@@ -16,11 +16,8 @@ export class NameForWorks {
   }
 }
 
-const has = ({ file }: Pick<WorkView, 'file'>, service: string): boolean =>
-  [file?.requires, file?.uses].some((names) => names?.includes(service));
-
 /** Whether a work asks for the person's name. */
-export const usesName = (work: Pick<WorkView, 'file'>): boolean => has(work, 'person');
+export const usesName = ({ file }: Pick<WorkView, 'file'>): boolean => uses(file, 'person');
 
 /** The answer on the work's page, where the person can change it. Only for a work that asks for the name or has a scoreboard. */
 @Component({
@@ -46,7 +43,9 @@ export class NameForWork {
   protected readonly auth = inject(AuthService);
   private readonly names = inject(NameForWorks);
   readonly work = input.required<WorkView>();
-  protected readonly asks = () => usesName(this.work()) || has(this.work(), 'scores');
+  /** The server knows of the new answer. */
+  readonly changed = output<void>();
+  protected readonly asks = () => uses(this.work().file, 'person', 'scores');
   protected readonly shown = signal(false);
   protected readonly busy = signal(false);
 
@@ -59,6 +58,7 @@ export class NameForWork {
     this.shown.set(shown);
     try {
       await this.names.set(this.work().id, shown);
+      this.changed.emit();
     } catch {
       this.shown.set(!shown);
     } finally {

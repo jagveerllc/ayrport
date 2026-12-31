@@ -267,13 +267,13 @@ export class StudioPublicationComponent {
       : { label: 'Upload your artifact', help: 'Choose its .ayr file.' }
   );
   protected readonly steps = computed((): Step[] => {
-    const { hasValidatedRelease } = this.work();
+    const { hasVersion } = this.work();
     const media = this.media();
     return [
       {
         label: this.firstStep().label,
-        done: hasValidatedRelease,
-        help: hasValidatedRelease
+        done: hasVersion,
+        help: hasVersion
           ? 'Try the selected version in the private preview.'
           : this.firstStep().help,
         section: this.instance.artifactStudioEnabled || this.work().remixCredit ? 'work' : 'upload',

@@ -20,7 +20,7 @@ const failures: Record<string, string> = {
 
 const NOTHING_YET: SaveStatus = {
   label: $localize`Nothing saved yet`,
-  detail: $localize`This game has not checked or saved your progress yet.`,
+  detail: $localize`Your progress has not been checked or saved yet.`,
 };
 
 /**
@@ -28,6 +28,8 @@ const NOTHING_YET: SaveStatus = {
  * never looks at what a work saves.
  */
 export class PlayerSaves {
+  /** Whether the work saves at all. For one that doesn't, the page says nothing about it. */
+  readonly used = signal(false);
   private readonly last = signal<SaveStatus>(NOTHING_YET);
   /** Changes and failures are read out, but not "Saving…" at every step of a game. */
   readonly announcement = computed(() => this.last().detail);
@@ -45,7 +47,7 @@ export class PlayerSaves {
     this.writing() > 0
       ? {
           label: this.deleting() ? $localize`Deleting…` : $localize`Saving…`,
-          detail: $localize`Wait for the change to finish before closing the game.`,
+          detail: $localize`Wait for the change to finish before you close the page.`,
         }
       : this.last()
   );
@@ -65,6 +67,7 @@ export class PlayerSaves {
   }
 
   unavailable(): void {
+    if (!this.used()) return;
     this.last.set({
       label: $localize`Saving off`,
       detail: $localize`Saving is unavailable for this session.`,
@@ -168,7 +171,7 @@ export class PlayerSaves {
       label: device
         ? $localize`Progress stays on this device`
         : $localize`Progress saves to your account`,
-      detail: $localize`The game has not saved any progress yet.`,
+      detail: $localize`No progress has been saved yet.`,
     };
   }
 
@@ -178,7 +181,7 @@ export class PlayerSaves {
       label: failures[code] ?? label,
       detail:
         code === 'conflict'
-          ? $localize`Another session changed this save. Reopen the game to load the latest version.`
+          ? $localize`Your progress was also saved somewhere else. Choose which one to keep if you are asked, or reload the page for the newer one.`
           : device
             ? $localize`Device storage failed. Check browser storage permissions and space.`
             : $localize`Your progress is unconfirmed. Check your connection and available save slots.`,

@@ -91,8 +91,10 @@ export class PreviewFrameComponent {
   /** Its id in the work's file. */
   readonly preview = input.required<string>();
   readonly title = input.required<string>();
-  /** A maker's own test of the active version. Nobody counts it, and it can't be won. */
+  /** A maker's own test. Nobody counts it, and it can't be won. */
   readonly test = input(false);
+  /** Only in a test: the version to try. Without it, the active one. */
+  readonly release = input<string>();
   readonly paused = input(false);
   readonly muted = input(true);
   readonly stateChange = output<PreviewState>();
@@ -119,7 +121,7 @@ export class PreviewFrameComponent {
     open: {
       workId: this.workId(),
       preview: this.preview(),
-      ...(this.test() && { test: true as const }),
+      ...(this.test() && { test: true as const, release: this.release() }),
     },
     owner: this.auth.userId(),
     attempt: this.attempt(),

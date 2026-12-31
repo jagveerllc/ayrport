@@ -1,7 +1,7 @@
 import { HiddenNotice } from '@jagveerllc/platform/accounts';
 import { StudioDetailsComponent } from './studio-details';
 import { StudioDownloadComponent } from './studio-download';
-import { Location } from '@angular/common';
+import { Location, NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import {
   DOCUMENT,
@@ -84,6 +84,7 @@ export class StudioPartDirective {
   selector: 'app-studio-work',
   providers: [StudioSale],
   imports: [
+    NgTemplateOutlet,
     RemixCredit,
     RegionDatePipe,
     BackLink,
@@ -332,26 +333,56 @@ export class StudioPartDirective {
         </div>
         <div appStudioPart="scores" [open]="tab()" class="space-y-6">
           @if (opened().has('scores')) {
-            <app-studio-boards
-              class="block"
-              [base]="base"
-              [release]="item.activeReleaseId"
-              [canEdit]="canChange()"
-            />
-            <app-studio-achievements class="block" [base]="base" [release]="item.activeReleaseId" />
+            <ng-container [ngTemplateOutlet]="chosen" />
+            @if (releaseList.target(); as version) {
+              <app-studio-boards
+                class="block"
+                [base]="base"
+                [release]="version.id"
+                [canEdit]="canChange()"
+              />
+              <app-studio-achievements class="block" [base]="base" [release]="version.id" />
+            }
           }
         </div>
         <div appStudioPart="previews" [open]="tab()">
           @if (opened().has('previews')) {
-            <app-studio-previews
-              [base]="base"
-              [workId]="item.id"
-              [release]="item.activeReleaseId ?? null"
-              [canEdit]="canChange()"
-              [isPublic]="item.isPublished && item.audience === 'Public'"
-            />
+            <ng-container [ngTemplateOutlet]="chosen" />
+            @if (releaseList.target(); as version) {
+              <app-studio-previews
+                [base]="base"
+                [workId]="item.id"
+                [release]="version.id"
+                [canEdit]="canChange()"
+                [inExplore]="
+                  item.isPublished &&
+                  item.audience === 'Public' &&
+                  item.activeReleaseId === version.id
+                "
+              />
+            }
           }
         </div>
+        <ng-template #chosen>
+          <p class="mb-4 text-sm text-fg-2" data-testid="chosen-version">
+            @if (releaseList.target(); as version) {
+              Version {{ version.version }} ·
+              {{ item.isPublished && item.activeReleaseId === version.id ? 'Live' : 'Not live' }}
+              @if (releaseList.releases().length > 1) {
+                ·
+                <button type="button" class="link" (click)="show('releases')">
+                  Choose another version
+                </button>
+              }
+            } @else if (releaseList.loading()) {
+              Loading versions…
+            } @else {
+              {{
+                releaseList.error() || 'Save a version first. It can be tried before it is live.'
+              }}
+            }
+          </p>
+        </ng-template>
         <div appStudioPart="statistics" [open]="tab()">
           @if (opened().has('statistics')) {
             <app-studio-plays [workspaceId]="workspaceId" [item]="item" [seller]="canSell()" />
@@ -540,7 +571,7 @@ export class StudioWorkPage implements OnInit, OnDestroy {
         return;
       }
       this.display(work);
-      this.open(work.hasValidatedRelease ? 'details' : 'work');
+      this.open(work.hasVersion ? 'details' : 'work');
       // The router scrolled before the work was here.
       if (this.route.snapshot.fragment) this.show(this.route.snapshot.fragment);
     } catch (error) {

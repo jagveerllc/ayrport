@@ -19,7 +19,7 @@ const work = {
   audience: 'Private',
   isPublished: false,
   isHidden: false,
-  hasValidatedRelease: false,
+  hasVersion: false,
 };
 const usage = {
   works: 1,
@@ -215,7 +215,7 @@ describe('StudioPage', () => {
   it('puts back in one step what went offline with the plan', async () => {
     const { http, settle, element } = await render();
     const toast = vi.spyOn(TestBed.inject(ToastService), 'success');
-    const offline = { ...work, audience: 'Public', hasValidatedRelease: true, canReturn: true };
+    const offline = { ...work, audience: 'Public', hasVersion: true, canReturn: true };
     const load = (shown: unknown[], published: number, waiting = 0) => {
       titles(http).flush(page(shown));
       http.expectOne('/api/workspaces/ws_1/usage').flush({

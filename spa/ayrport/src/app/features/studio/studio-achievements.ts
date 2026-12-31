@@ -3,7 +3,7 @@ import { Component, input } from '@angular/core';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { LoadErrorComponent } from '@jagveerllc/platform/ui';
 
-/** `GET /api/workspaces/{id}/works/{workId}/achievements`: one of the active version's file, with how many unlocked it. */
+/** `GET /api/workspaces/{id}/works/{workId}/achievements`: one of the chosen version's file, with how many unlocked it. */
 export interface StudioAchievement {
   id: string;
   title: string;
@@ -22,8 +22,8 @@ export interface StudioAchievement {
       <section class="card" aria-labelledby="achievements-title" data-testid="studio-achievements">
         <h2 id="achievements-title" class="section-title">Achievements</h2>
         <p class="mt-2 text-sm text-fg-2">
-          They are in <code>achievements</code> in the live version’s <code>ayr.json</code>. To add
-          or change one, make another version. Whoever unlocked one keeps it while its
+          They are in <code>achievements</code> in this version’s <code>ayr.json</code>. To add or
+          change one, make another version. Whoever unlocked one keeps it while its
           <code>id</code> stays.
         </p>
         @if (achievements.value().length) {
@@ -48,7 +48,7 @@ export interface StudioAchievement {
             }
           </ul>
         } @else {
-          <p class="mt-5 text-sm text-fg-3">The live version has none.</p>
+          <p class="mt-5 text-sm text-fg-3">This version has none.</p>
         }
       </section>
     } @else if (achievements.error()) {
@@ -61,10 +61,10 @@ export interface StudioAchievement {
 })
 export class StudioAchievementsComponent {
   readonly base = input.required<string>();
-  /** The live version. Another one can have others. */
-  readonly release = input<string | null>(null);
-  protected readonly achievements = httpResource<StudioAchievement[]>(() => {
-    this.release();
-    return { url: `${this.base()}/achievements`, ...inlineErrors() };
-  });
+  /** The chosen version. Another one can have others. */
+  readonly release = input.required<string>();
+  protected readonly achievements = httpResource<StudioAchievement[]>(() => ({
+    url: `${this.base()}/achievements?release=${this.release()}`,
+    ...inlineErrors(),
+  }));
 }

@@ -112,7 +112,11 @@ export class WorkBoardsComponent {
       });
     });
     // The person may have a new score.
-    onReturn(() => void this.load(this.workId()));
+    onReturn(() => this.reload());
+  }
+
+  reload(): void {
+    void this.load(this.workId());
   }
 
   private async load(id: string): Promise<void> {

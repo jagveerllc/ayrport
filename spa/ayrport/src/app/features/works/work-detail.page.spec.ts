@@ -492,6 +492,30 @@ describe('WorkDetailPage', () => {
     }
   });
 
+  it('speaks of progress only where a work keeps some', async () => {
+    const { element, http, params, settle } = setup(false);
+    http.expectOne(`/api/works/${work.id}`).flush({ ...work, file });
+    await settle();
+    expect(element.textContent).not.toContain('save your progress');
+    params.next(convertToParamMap({ workId: 'other' }));
+    http
+      .expectOne('/api/works/other')
+      .flush({ ...work, id: 'other', file: { ...file, uses: ['saves'] } });
+    await settle();
+    expect(element.textContent).toContain('Sign in to save your progress across devices.');
+  });
+
+  it('reads the scoreboards again once the person’s name may be on them', async () => {
+    const { element, http, settle } = setup(true);
+    http.expectOne(`/api/works/${work.id}`).flush({ ...work, file: { ...file, uses: ['scores'] } });
+    await settle();
+    http.expectOne(`/api/works/${work.id}/scores`).flush([]);
+    element.querySelector<HTMLInputElement>('[data-testid="name-for-work"]')!.click();
+    http.expectOne(`/api/works/${work.id}/name`).flush({ shown: true });
+    await settle();
+    http.expectOne(`/api/works/${work.id}/scores`).flush([]);
+  });
+
   it('likes the game and takes the like back', async () => {
     const { http, element, settle } = setup(true);
     http.expectOne(`/api/works/${work.id}`).flush({ ...work, likes: 2, liked: false });

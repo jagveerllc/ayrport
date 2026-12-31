@@ -828,6 +828,7 @@ describe('what the page says about progress', () => {
     await player.play();
     expect(await player.work.ask('saves.load', { slot: 'main' })).toBeNull();
     await status(player, 'Progress stays on this device');
+    expect(player.el.textContent).toContain('Your progress stays in this browser');
     await player.work.ask('saves.save', save);
     await status(player, 'Saved on this device');
     expect(await player.work.ask('person.get')).toEqual({ name: null });
@@ -841,6 +842,14 @@ describe('what the page says about progress', () => {
     await player.work.start();
     await player.work.say('ready');
     await status(player, 'Nothing saved yet');
+  });
+
+  it('is nothing for a work that keeps none', async () => {
+    const player = setup({ guest: true });
+    const contents = { ...testLaunch.contents, uses: ['fullscreen'] };
+    await player.play(work, { ...testLaunch, contents });
+    expect(player.find('save-status')).toBeNull();
+    expect(player.el.textContent).not.toContain('progress');
   });
 
   it('is an achievement, once', async () => {

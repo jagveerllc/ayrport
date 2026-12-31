@@ -5,7 +5,7 @@ const path = '/w/arcade/works/g-1';
 const api = '/api/workspaces/team/works/g-1';
 const initial = {
   id: 'g-1', workspaceId: 'team', slug: 'orbit', title: 'Orbit', description: 'A game', audience: 'Team',
-  isPublished: true, isHidden: false, hasValidatedRelease: true, activeReleaseId: 'build-1',
+  isPublished: true, isHidden: false, hasVersion: true, activeReleaseId: 'build-1',
   content: { audience: 'everyone', notes: [] }, stateToken: 'first',
 };
 /** Its version, as the studio lists it. */

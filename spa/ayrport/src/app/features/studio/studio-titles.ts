@@ -180,7 +180,7 @@ const same = (...values: string[]) => values.map((value) => ({ value, label: val
           <p>
             {{
               canCreate()
-                ? 'Nothing here yet. Choose Create to start your first private draft.'
+                ? 'Nothing here yet. Create your first artifact: it stays private until you publish it.'
                 : 'Nothing here yet.'
             }}
           </p>
@@ -206,13 +206,9 @@ export class StudioTitles {
   protected readonly statusOf = studioStatus;
 
   /** For whom it is and what it costs, or how far a draft is. */
-  protected factsOf({ isPublished, audience, hasValidatedRelease, paid, price }: StudioTitle) {
+  protected factsOf({ isPublished, audience, hasVersion, paid, price }: StudioTitle) {
     return [
-      isPublished
-        ? ACCESS[audience]
-        : hasValidatedRelease
-          ? 'Ready to publish'
-          : 'Nothing to publish yet',
+      isPublished ? ACCESS[audience] : hasVersion ? 'Ready to publish' : 'Nothing to publish yet',
       ...(paid && price ? [dollars(price)] : []),
     ].join(' · ');
   }
