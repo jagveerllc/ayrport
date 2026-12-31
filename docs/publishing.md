@@ -215,7 +215,7 @@ On a live game a change of the price, or of who can open it, takes effect as soo
 live. To make it private again, take it offline.
 
 Check the version and the details before publishing. Changes to a live game's
-[details](contracts.md#live-details) take effect as you save them, such as labels, pictures and the download. What the file says
+[details](contracts.md#publication) take effect as you save them, such as labels, pictures and the download. What the file says
 changes with the version.
 
 ## 7. Publish

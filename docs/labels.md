@@ -7,7 +7,7 @@ The [operator](customize.md) sets **types of label** for the entire catalog and 
 the **values** allowed for each type. For example, the Style type could include
 Illustrated and Motion comic.
 
-Publishers answer each type with one of its values, and people browse by them. A title's [tags](contracts.md#game-page-details) are a publisher's own words for the search.
+Publishers answer each type with one of its values, and people browse by them. A title's [tags](contracts.md#a-title-in-studio) are a publisher's own words for the search.
 
 No labels are set at first. Titles then have none, and the catalog shows no filters for them.
 
@@ -80,11 +80,11 @@ A change to a published title's labels is live at once.
 In the API, `labels` is an object with one value for each type, and `true` or `false` for a yes or no. `GET /api/config` lists
 the types and values an instance has, without signing in, as `settings.catalog.labels`.
 
-`PUT /api/workspaces/{id}/works/{workId}` takes `labels` for every title, beside its other
-[details](contracts.md#game-page-details), and so does the request that creates a title:
+`PUT /api/workspaces/{id}/works/{workId}` takes `labels` for every title, beside what else
+[Ayrport keeps about it](contracts.md#a-title-in-studio), and so does the request that creates a title:
 
 ```json
-{"title":"Tide","description":"At sea","audience":"Public","stateToken":"TOKEN","labels":{"style":"illustrated","audience-participation":true}}
+{"audience":"Public","stateToken":"TOKEN","labels":{"style":"illustrated","audience-participation":true}}
 ```
 
 It is the whole set: `{}` removes them all, and leaving `labels` out changes nothing. The answer has them in the instance's

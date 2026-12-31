@@ -36,7 +36,7 @@ limits, and the errors clients see.
 | Editor | A member who may change and publish the workspace's games: Owner, Admin or Member |
 | Moderator | A person who decides on reports in the configured queue. `Operator:Subjects` lets them open and play hidden titles here |
 | [Operator](#operators) | A person named in `Operator:Subjects`, who looks after this Ayrport |
-| Release | One validated upload of a game, immutable and identified by its SHA-256 |
+| Version | One checked `.ayr` file of a title. It never changes. In the API it is a release |
 
 ## Handles and profiles
 
@@ -46,7 +46,7 @@ lowercase letters, digits or hyphens. After a change the old one leads to the ne
 Accounts asks for a handle when somebody signs up, and a person edits their name, picture and links there.
 
 Without a handle a person can play, save, and share titles with named people and their team. Publishing for everyone, writing a
-comment, sharing a collection and being [named on scoreboards](contracts.md#player-names) need one: until then they answer 409
+comment, sharing a collection and being [named on scoreboards](contracts.md#names-in-a-title) need one: until then they answer 409
 `handle-needed`, and the app links to where to choose it.
 
 A profile has a page here once it has something public here: a public title, a comment on one, a public collection, or a score on one
@@ -89,7 +89,7 @@ Player launches also need a validated active release, a workspace with publishin
 and no moderator hiding it. An editor can publish directly. Changing the audience
 of a live game applies at once and keeps it live. Private takes it offline, and
 selecting a playable audience again does not republish it. The Team audience requires a Team workspace (400 `team-required`).
-[Listing changes](contracts.md#live-details) apply at once. Uploading a new build
+[Listing changes](contracts.md#publication) apply at once. Uploading a new build
 doesn't switch out an existing active release. Requests for inaccessible games
 return 404.
 
@@ -131,20 +131,11 @@ title stays beside the saves. A deleted game no longer counts against `games` an
 answers 404 everywhere, the studio included. Once a game was published, its slug
 stays taken, so an old link never leads to another game.
 
-### Release versions and notes
+### Versions
 
-Editors can activate an earlier validated release to roll back. Players starting the
-published game get that release on their next launch. The listing stays current.
-
-A release can carry a version label (one line, at most 40 characters) and
-notes (plain text, at most 2000 characters, line breaks kept). The label can
-come with the upload (`POST .../uploads?version=1.2.0`); either can be set
-later by an editor who may publish (`PATCH
-/api/workspaces/{id}/works/{workId}/releases/{releaseId}` with `version`
-and `notes`; a field left out or null stays as it is, an empty one is
-removed). Edits to the active release's version or notes are visible to players
-immediately. Reload the game before retrying a conflicting edit (409 `work-conflict`).
-A hidden title's releases don't change (409 `title-hidden`).
+A version is one [`.ayr` file](artifacts.md). Its number and what is new in it (`changes`) come from the file and never change afterwards. Editors who may publish can go back
+to an earlier version (`PUT …/works/{workId}/active-release`): people who start the title from then on get that one. The page shows what the active version's file says.
+A hidden title's versions don't change (409 `title-hidden`).
 
 ## Workspaces and members
 
@@ -191,7 +182,7 @@ saved at once. Without an account, the browser keeps it.
 | **Notifications** | What you hear about, and on which device |
 | **Feed and playback** | [How Explore picks titles and what it shows](playing.md#choose-what-explore-shows), and its sound |
 | **My saves** | Your [cloud saves](playing.md#keep-your-progress): download or delete them |
-| **Your data** | Whether games and scoreboards name you, and deleting your player data |
+| **Your data** | Taking back that titles may name you, and deleting your player data |
 | **API keys**, **Connect an assistant** | [How other programs get in](agents.md) |
 | **Account**, **Email** | Your name, sign-in and what you get by email, in Accounts |
 
@@ -341,7 +332,7 @@ config:
   in the currency's smallest unit, before tax, and a `currency`. `purchase` is null for a buyer and for a free title.
   In a list, a title that its creator sells in [Studio](creator-marketplace.md) has its price and an empty `url`: the link is on its page.
 - A listing may show public artwork and [free previews](paid-artifacts.md) before a purchase.
-  No full package or protected asset should be included in a preview.
+  A preview must not have anything in it that is for sale.
 - For operator mappings, Ayrport asks for the prices at most once a minute, and only when it shows a paid title. When only that call
   fails, pages keep the last prices. A price never lets anyone in.
 - While the workspace has no downloads left this month, the page says when the title opens again and doesn't offer it for sale.
@@ -359,20 +350,20 @@ these keys. A null limit is unlimited, except `upload_bytes_mb`.
 |---|---|
 | `games` | games in the workspace, drafts included; deleted games don't count |
 | `published_games` | games published at once |
-| `upload_bytes_mb` | one uploaded ZIP, in MiB (default and maximum 256). Includes gamelet declarations in the manifest |
-| `retained_bytes_mb` | validated release files and WebP image renditions in MiB. Gamelets are part of the release's files. Commits share a workspace lock. Requests that exceed the limit fail with `retained-quota-exceeded`. Removing a release or image frees its bytes once cleanup workers delete its files (within a minute or two) |
-| `monthly_delivery_mb` | what is downloaded of the workspace's titles per UTC calendar month, in MiB: the files of games, stories and gamelets, poems, pictures and recordings. Editor previews count. At the limit play pauses until the 1st of the next month (UTC): titles leave the catalog, and new launches and further files get `429` `download-limit`. The workspace's own members go on to twice the limit. The titles' pages stay up and say when play returns. No one visitor can use the month up: [each has a share](#one-visitors-share). Comments, likes, saves, game services, scores, achievements and reports keep working |
+| `upload_bytes_mb` | one uploaded `.ayr` file, in MiB (default and maximum 256) |
+| `retained_bytes_mb` | what is kept, in MiB: the files of every version, their `source/` parts, pictures, drafts with their files and private assets. What doesn't fit fails with `retained-quota-exceeded`. Removing a version or a picture frees its bytes once cleanup workers delete its files (within a minute or two) |
+| `monthly_delivery_mb` | what is downloaded of the workspace's titles per UTC calendar month, in MiB: the files that a title loads, and [downloads](contracts.md#downloads) of the whole file. Editor previews count. At the limit play pauses until the 1st of the next month (UTC): titles leave the catalog, and new launches and further files get `429` `download-limit`. The workspace's own members go on to twice the limit. The titles' pages stay up and say when play returns. No one visitor can use the month up: [each has a share](#one-visitors-share). Comments, likes, saves, game services, scores, achievements and reports keep working |
 
 HEAD requests, redirects to [shared libraries](configuration.md#shared-libraries) and
 downloads from the shared host don't count as downloads of the workspace. An existing authorized
-session can still receive a redirect at the limit. A library bundled in a release counts toward
+session can still receive a redirect at the limit. A library in a version counts toward
 its upload and retained storage limits as usual.
 
 Creating games and publishing are checked under a PostgreSQL lock, so
 concurrent requests can't exceed `games` or `published_games`. Editors see the
 counts and limits at `GET /api/workspaces/{id}/usage`. All members see storage and downloads under **Settings → Files**
 (`GET /api/workspaces/{slug}/files/usage`). Independently of any
-limit, a package is at most 256 MiB zipped, 512 MiB unpacked and 2,000 files,
+limit, an `.ayr` file has at most 256 MiB, 512 MiB unpacked and 2,000 files,
 and each player has at most 10 save slots of 1 MiB per game, and 100 MiB in all titles together.
 
 ### AI usage
@@ -390,7 +381,7 @@ on-demand usage.
 ### One visitor's share
 
 One visitor can't use up what a workspace's titles may be downloaded in a month. Each has a share of it: a twentieth of
-`monthly_delivery_mb`, or 512 MiB (the largest package unpacked) where that is more, but never more than a quarter. It can go at
+`monthly_delivery_mb`, or 512 MiB (the largest file unpacked) where that is more, but never more than a quarter. It can go at
 once. Then a twentieth of the month comes back over 15 days, so one visitor gets about three twentieths of a month.
 Then launches and further files of that workspace get `429` `visitor-download-limit`, for this visitor only. Someone signed in has a
 share of their own. Everybody signed out behind one address has one together, so a class behind one school's address may
@@ -411,8 +402,8 @@ hidden after an appeal.
 
 - **A hidden title** is gone from every page, list, search and Explore, with its gamelets and excerpts. New launches,
   ticket redemptions and further file requests of open sessions are refused. Its workspace can't change its details,
-  audience, builds, images, boards or achievements, publish it or delete it (409 `title-hidden`). A package that is already processing
-  becomes an inactive release.
+  audience, versions or pictures, publish it or delete it (409 `title-hidden`). A file that is already being checked
+  becomes a version that isn't active.
 - **A hidden comment or collection** is gone for everyone but its author.
 - **A hidden person or Team** has nothing public here: titles for everyone leave the catalog, and nothing new can go
   public (403 `profile-hidden`). A person's comments, collections and board entries go too. Titles shared with named
@@ -453,8 +444,7 @@ Ordinary creator rights still depend on workspace membership. Delegation grants 
 Errors are RFC 9457 problems (`application/problem+json`) whose stable code is both
 their `type` (as in the sibling products) and their `code`; clients branch on it. Their `detail` is a
 sentence for the person, which the app shows as it is.
-Codes for one area are in its guide ([contracts](contracts.md), [media](media.md), [stories](story-publications.md),
-[gamelets](gamelets.md)), and game services answer their own to the game ([game services](game-services.md#limits-and-errors)).
+Codes for one area are in its guide ([contracts](contracts.md), [media](media.md)), and services answer their own to the title ([game services](game-services.md#limits-and-errors)).
 The ones about access and publishing:
 
 | Status | `code` | When |
@@ -469,7 +459,6 @@ The ones about access and publishing:
 | 403 | `profile-hidden` | The same while a moderator hides the person or Team |
 | 429 | `rate-limited` | Too many requests of one kind. Try again after `Retry-After` seconds |
 | 503 | `accounts-unavailable` | Accounts couldn't answer, so nothing is granted |
-| 409 | `board-limit` | A 33rd board, made in the studio or by the first score on it in a preview |
 | 402 | `publishing-plan-required` | The workspace may not publish now |
 | 402 | `purchase-required` | The title needs a [purchase](#paid-titles) before it starts. Sign in, or follow `links.upgrade` when it is there, and try again after the purchase |
 | 402 | `quota-exceeded`, `published-work-limit` | A limit is reached |
@@ -480,7 +469,6 @@ The ones about access and publishing:
 | 400 | `confirmation-mismatch` | Deleting a game without its slug as `confirm` |
 | 403 | `cross-site-request` | A browser sent a change (any method but GET and HEAD) from another site, or from an origin on this site other than the app's, such as a game's |
 | 404 | `not-found` | Missing, or not visible to the caller |
-| 503 | `package-unavailable` | A release's package download when storage can't be read |
 | 413 | `upload-too-large` | Over `upload_bytes_mb`, 256 MiB per `.ayr` file or 8 MiB per part |
 | 415 | `part-type-required` | A [part of a file](publishing.md#upload-a-file-in-parts) requires `Content-Type: application/octet-stream` |
 | 409 | `upload-in-progress` | Another request is assembling the same file. Retry the identical completion request after a short delay |
@@ -489,7 +477,7 @@ The ones about access and publishing:
 | 404 | `title-offline` | everyone could open this title once; its publisher took it offline or may no longer publish |
 | 429 | `download-limit` | `monthly_delivery_mb` used up; play returns on the 1st |
 | 429 | `visitor-download-limit` | This visitor's share of `monthly_delivery_mb` is used up; it refills over about 15 days |
-| 503 | `uploads-busy` | Too many ZIPs are being joined from parts at once. Repeat the identical completion request after `Retry-After` seconds |
+| 503 | `uploads-busy` | Too many files are being joined from parts at once. Repeat the identical completion request after `Retry-After` seconds |
 | 503 | `uploads-unavailable`, `delivery-unavailable` | Storage, processing or game delivery is off |
 | 503 | `catalog-unavailable` | The catalog, search or similar games didn't answer within their time budget |
 | 409 | `work-slug-conflict` | Creating a game with a slug the workspace already uses |
@@ -525,19 +513,14 @@ Sharing and your data:
 | 410 | `invitation-expired` | Past its seven days |
 | 410 | `invitation-revoked` | Withdrawn, or its team was deleted |
 
-Saves ([contracts](contracts.md#player-data)):
+The page **My saves** ([contracts](contracts.md#player-data)). Titles get [the format's codes](game-services.md#limits-and-errors) instead:
 
 | Status | `code` | When |
 |---|---|---|
-| 413 | `save-too-large` | Save data over 1 MiB of JSON |
-| 428 | `save-precondition-required` | Creating without `If-None-Match: *`, or changing or deleting without `If-Match` |
-| 412 | `save-conflict` | The slot changed since the revision in `If-Match`, or exists already for `If-None-Match: *` |
-| 409 | `save-limit` | An 11th slot for the game, or more than 100 MiB of saves in all titles |
-| 409 | `request-key-reused` | A request key reused with different data |
-| 409 | `save-write-conflict` | Another write to the slot committed first; retry the same request |
 | 404 | `save-not-found` | No save in that slot |
+| 409 | `conflict` | It changed on another device since the page was loaded |
 
-Game delivery ([contracts](contracts.md#game-host-and-bridge)):
+Delivery ([contracts](contracts.md#the-host-of-a-work)):
 
 | Status | `code` | When |
 |---|---|---|
@@ -545,7 +528,7 @@ Game delivery ([contracts](contracts.md#game-host-and-bridge)):
 | 409 | `release-changed` | The active release changed between the launch and its ticket's redemption; launch again |
 | 503 | `file-unavailable` | Storage couldn't read a game file |
 
-Game media has its own codes (`image-too-large`, `unsupported-image`, `invalid-image`, `image-dimensions`,
+The pictures of a page have codes of their own (`image-too-large`, `unsupported-image`, `invalid-image`, `image-dimensions`,
 `media-limit-reached`, `media-upload-pending`, `media-unavailable` and others), listed in
 [media.md](media.md#problems).
 
@@ -557,8 +540,7 @@ Game media has its own codes (`image-too-large`, `unsupported-image`, `invalid-i
 | `GET /api/workspaces/{id}/usage` | Counts and limits, for editors |
 | `GET /api/workspaces/{id}/works/{workId}/stats` | The game's daily plays and players over the last 30 days (`?days=` 1 to 30), for editors ([contracts](contracts.md#plays)) |
 | `GET /api/workspaces/{id}/works/{workId}/retention` | When the retention policy will remove the game's builds or inactive releases, for editors ([contracts](contracts.md#retention)) |
-| `GET /api/workspaces/{id}/works/{workId}/releases/{releaseId}/package` | A release's files as a ZIP, for editors, with or without a publishing right |
-| `PATCH /api/workspaces/{id}/works/{workId}/releases/{releaseId}` | `{version, notes}`: a release's version label and notes ([above](#release-versions-and-notes)); answers the release as the studio lists it |
+| `POST /api/workspaces/{id}/works/{workId}/releases/{releaseId}/downloads` | A link to a version's `.ayr` file, for editors, with or without a publishing right ([contracts](contracts.md#downloads)) |
 | `GET /api/workspaces/{id}/works/{workId}/people`, `DELETE …/people/{shareId}` | The people the game is shared with; revoke one by id |
 | `GET\|POST …/people/invitations`, `DELETE …/people/invitations/{invitationId}`, `POST …/{invitationId}/renew` | Share invitations: list the pending ones and those somebody asks to renew, create (`201` with `token` and `link`, shown once, and `emailed`), withdraw, renew |
 | `GET /api/share-invitations`, `POST /api/share-invitations/{id}/accept`, `…/decline`, `…/ask` | The caller's share invitations; accept with `{token}` (answers `{workId, expiresAt}`), decline, ask for a new one |
@@ -596,11 +578,8 @@ body, reply target and spoiler state for the same request ID.
 | 409 | `comment-conflict` | Refresh before resending a duplicate comment or changing a previously submitted request. |
 | 429 | `comment-limit` | Wait before posting. A player can submit five comments in a minute across games. |
 
-## Gamelet progress
+## Won challenges
 
-Gamelet progress belongs to the signed-in player and the full game. A win marks that challenge
-complete once across revisions. Its first win may also unlock an achievement configured by
-the publisher. As with score submissions, the player client reports the outcome. Preview and
-guest launches never award progress. The isolated document has no access to full-game saves.
-
-Losses stay local: the completion endpoint takes only `{"outcome":"won"}`.
+A [challenge](gamelets.md) that someone won stays won, for this person and this title, also with later versions that still have it. The player says that it was won
+(`POST /api/works/{workId}/launches/{launchId}/won`), as with scores. A maker's test counts nothing, and a visitor's wins stay in the browser. A preview can't
+reach the saves of the whole title.

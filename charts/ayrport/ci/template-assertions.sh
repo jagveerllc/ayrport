@@ -144,6 +144,7 @@ expect_has "the worker starts Jobs there" "$worker" 'name: Processing__Mode' 'va
   'name: Processing__RuntimeClassName' 'value: "gvisor"' "type: Recreate" "serviceAccountName: ayrport-processing-worker"
 expect_has "...with the only token of the release" "$worker" "automountServiceAccountToken: true"
 expect_same "...which no other pod has" "1" "$(grep -c 'automountServiceAccountToken: true' <<<"$published")"
+expect_has "the API limits uploads" "$(grep -A1 'name: Processing__UploadsPerMinute' <<<"$backend")" 'value: "5"'
 expect_has "the API never starts one" "$(grep -A1 'name: Processing__WorkerEnabled' <<<"$backend")" 'value: "false"'
 expect_has "both have the buckets and Accounts" "$worker" 'value: "example-uploads"' 'value: "example-releases"' "name: Accounts__ClientSecret"
 role=$(doc Role t-ayrport-processing-jobs <<<"$published")

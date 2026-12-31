@@ -134,6 +134,8 @@ config:
     # job: one restricted Kubernetes Job per upload, created by the
     #      processing worker (processingWorker, processor); needs storage gcs.
     mode: disabled
+    # How many .ayr files one person or key may upload in a minute (1 to 600). Each takes a processor for some seconds.
+    uploadsPerMinute: 5
 
   # How long builds and uploads nobody can use are kept (Retention:*), in days
   # (1 to 3650). Empty keeps them: nothing is deleted automatically unless a

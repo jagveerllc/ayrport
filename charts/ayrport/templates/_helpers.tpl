@@ -51,6 +51,8 @@
 {{- end }}
 - name: Processing__Mode
   value: {{ $v.config.processing.mode | quote }}
+- name: Processing__UploadsPerMinute
+  value: {{ $v.config.processing.uploadsPerMinute | quote }}
 - name: Processing__WorkerEnabled
   value: {{ $worker | quote }}
 {{- if $worker }}

@@ -1,19 +1,19 @@
 ---
 title: Ayrport implementation contracts
-description: "The contracts between Ayrport's parts and with the games it runs: packages, processing, delivery, the bridge and player data."
+description: "The contracts between Ayrport's parts and with the works it plays: files, their check, delivery, services and player data."
 ---
 
-These are the contracts between Ayrport's parts and with the games it runs, as built. How
-workspaces, roles and publishing rights work, and what Ayrport asks Accounts, are in
+These are the contracts between Ayrport's parts and with the works it plays, as built. What a file has to be, and what a work and its
+player say to each other, is in the [Ayrport format](https://ayrport.org/format/). How workspaces, roles and publishing rights work, and what Ayrport asks Accounts, are in
 [workspaces.md](workspaces.md); every setting is in [configuration.md](configuration.md).
 
 Common tasks: [make requests with an API key](#api-keys) · [find a route](#api-families) ·
-[package a game](#browser-game-package-and-processing) or [a story](#story-packages) ·
+[send an `.ayr` file](#ayr-files-and-their-check) ·
 [understand a refused upload](#upload-failure-reasons) · [delete a player's data](#player-data)
 
 ## Ownership and entitlement
 
-- `WorkRecord.WorkspaceId` is the sole publishing owner. Mutations read the game first and check
+- `WorkRecord.WorkspaceId` is the sole publishing owner. Changes read the title first and check
   a path workspace ID only for consistency. Membership and entitlement are checked against that
   stored owner.
 - `WorkAccess.CanPublish` needs an active, unexpired owner entitlement and a matching
@@ -21,12 +21,12 @@ Common tasks: [make requests with an API key](#api-keys) · [find a route](#api-
   time is expired.
 - `WorkAccess.CanPlay` requires a validated release that no moderator has hidden, active owner
   entitlement, publication where applicable, and the chosen audience. Team Viewers may play Team
-  games. A named-person grant binds a stable subject. Anyone can play a published public or unlisted game,
+  titles. A named-person grant binds a stable subject. Anyone can play a published public or unlisted title,
   subject to the same checks of validation, hiding, entitlement and delivery.
 - `AccountsWorkspaceAccess` answers `IWorkspaceDirectory`, `IWorkspaceMemberships` and
   `IWorkspaceEntitlements` from Accounts, with a client-credentials token, and fails closed when
   Accounts is unavailable. Its durable `serving_lost` event feed is consumed with a PostgreSQL
-  cursor and atomically unpublishes games. Request-time access still rechecks current state.
+  cursor and atomically takes titles offline. Request-time access still rechecks current state.
 - People grants bind a stable subject. Editors share by email with an invitation link: nothing
   looks the address up, so the answer is the same whether or not it has an account, and whoever
   signs in with that verified address and opens the link gets the grant (single use, seven days,
@@ -36,35 +36,35 @@ Common tasks: [make requests with an API key](#api-keys) · [find a route](#api-
 
 ## Authorization and isolation invariants
 
-- Anonymous play is limited to published public and unlisted games. Only current workspace editors can
-  preview a validated release. `Operator:Subjects` opens hidden titles, never a private preview, and
+- Anonymous play is limited to published public and unlisted titles. Only current workspace editors can
+  preview a validated version. `Operator:Subjects` opens hidden titles, never a private preview, and
   chooses the titles of [the first page](#the-first-page) unless that is delegated.
 - A moderator's decision to hide a title and a lost publishing right override every audience. `PaidThrough == now`
   is expired. An answer from Accounts is never cached as a lasting grant, and restoring a
-  publishing right never republishes games by itself. The one bounded reuse of a check is a live
-  game-services socket: a successful access and room check covers it for at most 5 seconds
+  publishing right never republishes titles by itself. The one bounded reuse of a check is a live
+  socket of a room: a successful access and room check covers it for at most 5 seconds
   (`WorkRealtimeRelay.MembershipRecheck`), so a lost right, a removal or a hidden title ends it at
   its first event no more than 5 seconds after the change. Every HTTP request is still checked. Two lists
   of what is public may be older: visitors without an account share the first page of
   [collections](catalog.md#the-same-from-the-api) for 30 seconds, and everybody the sitemap for ten minutes. What they link to is checked
   when it is opened.
-- The app keeps its OIDC token in its own origin and sends it only to `/api` there. A game runs in
+- The app keeps its OIDC token in its own origin and sends it only to `/api` there. A work runs in
   a sandboxed iframe on its own origin, with its own CSP and permissions headers, no app token and
-  a host-only [game cookie](#game-host-and-bridge). A state-changing `/api` request a browser marks
+  a host-only [cookie](#the-host-of-a-work). A state-changing `/api` request a browser marks
   `Sec-Fetch-Site: cross-site` or `same-site` is 403 `cross-site-request` unless its `Origin` is
-  the app's; game origins are same-site with the app. Never set an
-  authentication cookie for a parent domain shared with game origins. A cache in front of protected
-  game files must authorize every hit. Only the operator can approve specific public
+  the app's; the origins of works are same-site with the app. Never set an
+  authentication cookie for a parent domain that they share. A cache in front of protected
+  files must authorize every hit. Only the operator can approve specific public
   [shared libraries](configuration.md#shared-libraries) for reuse outside a launch.
-- A browser that already downloaded a game keeps those bytes. "Offline" means the next launch,
+- A browser that already loaded a work keeps those bytes. "Offline" means the next launch,
   file, catalog and save request is refused once the owner's publishing right has ended.
-- Uploads are data, not builds: they never start a source build, a deploy or a workflow. A game's
-  own source and assets keep their publisher's license. The SDK it includes is Apache-2.0.
+- Uploads are data, not builds: they never start a source build, a deploy or a workflow. A work
+  keeps the license that its file names.
 
 ## Assistant connections
 
 [The connector contract](agents.md#server-contract) covers OAuth discovery, the workspace-scoped
-MCP server, desktop ZIP uploads and authorization. Game hosts never serve these endpoints. The
+MCP server, uploads and authorization. The hosts of works never serve these endpoints. The
 connector can open a public player link or a Studio preview link. It never issues a launch ticket.
 
 ### Upload links
@@ -75,7 +75,7 @@ the box in a chat has an origin of its own. No cookie or token is read.
 
 | Request | Answer |
 |---|---|
-| `GET /api/upload-links` | `{kind, title, artwork, state, problem, endsAt, files: [{kind, role, description, received}]}`. A file's `kind` is `picture` or `build`. With `artwork` the files are pictures for the page, and each has a `role`: `logo`, `illustration` or `screenshot`. `state` is `Waiting` for files, `Checking` pictures, `Uploaded` for a build that the processor has, or `Failed` with a `problem` |
+| `GET /api/upload-links` | `{kind, title, artwork, state, problem, endsAt, files: [{kind, role, description, received}]}`. A file's `kind` is `picture`, or `build` for an `.ayr` file. With `artwork` the files are pictures for the page, and each has a `role`: `logo`, `illustration` or `screenshot`. `state` is `Waiting` for files, `Checking` pictures, `Uploaded` for a file that the processor has, or `Failed` with a `problem` |
 | `POST /api/upload-links/files/{index}` | The same, after it took the raw body as the file at that place in `files`, counted from 0. A file that has arrived already is a 409 |
 
 A key that never was one, or has ended, is a 404 `upload-link-ended`. It ends after an hour, when the version is made or the last picture for a page
@@ -84,61 +84,34 @@ page at the same time. The limits and checks are those of the Studio's uploads. 
 role and the workspace's publishing right are asked again for each file. A link can't replace a file, read the workspace or publish. A plan whose files never
 came is deleted a day after its link was made.
 
-## Browser game package and processing
+## .ayr files and their check
 
-All titles use the [multimedia contract](artifact-api.md). Every ZIP needs root-level
-`index.html` and `ayrport-game.json`. A static source project can omit the declaration
-because the packager supplies it before upload. The release needs this minimum.
+A maker sends one `.ayr` file. What it may hold, and every limit, is in the [format](https://ayrport.org/format/). Its contents list, `ayr.json`, is the
+listing of the title: name, description, credits, license, content notes, languages, inputs, how to play, boards, achievements,
+chapters and previews. Ayrport stores the list with each version and has no other place for these. To change them, send another version.
 
-```json
-{"schemaVersion":3,"runtime":"web","entrypoint":"index.html"}
-```
+| Request | |
+|---|---|
+| `POST /api/workspaces/{id}/uploads[?work={workId}]` | The file as the body, with `Content-Type: application/vnd.ayrport.ayr+zip`. 202 `{id, status, bytes}` |
+| `GET /api/workspaces/{id}/uploads/{uploadId}` | `{id, status, bytes, workId, releaseId, version, fingerprint, errorCode, errorPlace, errorRule, detail}`. `status` is `Pending`, `Processing`, `Ready` or `Failed` |
+| `POST /api/workspaces/{id}/upload-parts` | A part of up to 8 MiB as `application/octet-stream`: `{partId, bytes, sha256}` |
+| `POST /api/workspaces/{id}/upload-parts/complete[?work={workId}]` | `{partIds, sha256}` in the order of the file, with the SHA-256 of the whole. The same answer as an upload |
 
-The [release schema](../spec/artifacts/release.schema.json) defines the optional launch
-`action`, up to twelve category slugs, requested capabilities, named routes and up to
-twenty previews. The manifest is bounded to 32 KiB and eight levels of JSON. Duplicate
-or unknown properties are rejected. Include the SDK and every local asset used by the
-site. The processor injects no scripts. Direct uploads and multipart completion require
-`Ayrport-Release-Schema: 3`.
+**Which title it is.** The `id` in the file says that. In one workspace, a file with an `id` that is there already is a new version of that title, and any
+other makes a new private title. With `work`, the file has to belong to that title. Exactly the same file again answers the version that is there, and
+another file with a version that is there is refused.
 
-### Story packages
+**Who checks it.** The API stores the file and never unpacks it. With `Processing:Mode=job` the worker creates one restricted processor Job for each file, with two
+signed URLs: one to read the file and one to write what it found. With `Processing:Mode=local` (Development only) it is a child process with an empty
+environment. The processor checks the file against the rules of the format and answers with a TAR: the files of the work, or a refusal alone.
+The worker compares every path, size and SHA-256 with the contents list that it reads itself, and only then commits the version. No check makes a work trusted. It
+always runs on [an origin of its own](#the-host-of-a-work).
 
-A [branching story](story-publications.md) uses the same page and manifest as any
-other multimedia work. An excerpt is a separate preview folder with `mode: "continue"`.
-Navigation within a title belongs to the artifact. Unknown route values must be ignored.
+**What is kept.** The files of the work, each under its path, and the file as it came, for its editors. The part `source/` is never delivered. The
+worker deletes the Job and the uploaded file once the result is recorded. A sweep every minute repeats a deletion that failed, and Kubernetes removes a
+finished Job after 5 minutes regardless. A temporary failure of storage or Accounts leaves the upload for the next pass.
 
-### Web export compatibility
-
-- Settings for each engine's web export are in the [engine guide](engines.md).
-- Upload built static files, not source projects, development servers or native executables.
-- Bundle dependencies and assets and use relative asset URLs. The game content policy blocks
-  external APIs, CDNs and multiplayer servers.
-- Use uncompressed web build files inside the ZIP. ZIP compression is fine, but serving
-  precompressed `.gz`/`.br` files with engine-specific HTTP encoding headers is not supported.
-- The current host does not enable cross-origin isolation for SharedArrayBuffer/threaded
-  exports. Use single-threaded web exports. An accepted ZIP is not an engine certification;
-  test its private preview in target browsers before publishing.
-- Games run inside an iframe with scripts, same-origin storage and pointer lock permitted.
-  Camera, microphone, geolocation, popups and top-level navigation are not supported.
-- Cloud saves are optional: a game uses the [SDK](game-services.md) for them.
-
-The package inspector allows at most 256 MiB ZIP bytes, 512 MiB expanded bytes, 2,000 files
-and 4,000 archive entries including directories. It rejects paths that are unsafe or too long,
-links, case-colliding names and malformed exports. Local processing
-(`Processing:Mode=local`, Development only) extracts in a child process with an empty environment.
-Job processing (`Processing:Mode=job`) stages the ZIP in a private upload bucket, has the
-processing worker create one restricted processor Job with signed per-object URLs, verifies the
-returned flat TAR/inventory/checksums again in that trusted worker, and writes immutable release
-files into a private bucket. A malformed or truncated TAR is an invalid package. The worker deletes
-the Job once the upload's result is recorded; a transient failure (storage, Accounts)
-keeps it for the next pass, and Kubernetes removes a finished Job after 5 minutes regardless. Once
-the result is recorded, the upload's source ZIP and the processor's output also leave the upload
-bucket (a release keeps its validated files in the release bucket); a delete that fails is retried
-by a sweep every minute, which also removes what uploads processed before this cleanup left behind.
-No package analysis makes game code trusted; it always runs on a separate game origin.
-
-A successful upload produces a verified version. Choose the intended release and publish it
-explicitly. Processing alone never replaces the release of a published title.
+A new version changes nothing for players. Activate it, and [publish](#publication) the title if it isn't.
 
 ### Upload failure reasons
 
@@ -182,22 +155,21 @@ seconds. Copies live beside the release (`Storage:Root/encoded/<release>/br/<pat
 `encoded/<release>/br/<path>` in the release bucket), go with it, and don't count against
 `retained_bytes_mb`. [Shared library delivery](configuration.md#shared-libraries) can still compress matching files.
 
-Workspace limits come with the publishing right, under the keys `games`, `published_games`,
+Workspace limits come with the publishing right, under the keys `games` (titles of any kind), `published_games`,
 `upload_bytes_mb`, `retained_bytes_mb` and `monthly_delivery_mb`
-([workspaces.md](workspaces.md#limits)). Concurrent game creation and publication checks
-are serialized in PostgreSQL. Retained bytes include release files, gamelet revisions and
-image renditions. Each commit checks this total under the workspace's quota lock.
-An editor can mark an inactive release for deletion. It becomes unavailable immediately and a
-background worker deletes its local or private GCS files before freeing its retained-byte count.
-Replace the active release before deleting it. If the Studio [draft](#drafts) still references the
-release as its base, deletion returns 409 `draft-needs-version`. Save the project without that
-reference or remove the draft first. Moderation hides also prevent deletion (409 `title-hidden`).
+([workspaces.md](workspaces.md#limits)). Checks of the number of titles are serialized in PostgreSQL. What a workspace keeps is the files of
+its versions, their `source/` parts, renditions of pictures, drafts with their files and private assets. Each commit checks the total under the
+workspace's quota lock.
+
+An editor can delete a version that isn't active. It is gone at once, and a background worker deletes its files before their bytes are free again. If the Studio
+[draft](#drafts) still names it as its base, the answer is 409 `draft-needs-version`: save the project without that reference or remove the
+draft first. A version of a hidden title can't be deleted (409 `title-hidden`).
 
 ## Retention
 
 No build or upload is deleted automatically unless an operator sets a period (`Retention:*Days`,
-[configuration](configuration.md#retention)): builds of games whose publishing right ended,
-builds of hidden games, inactive releases, and uploads that never finished. A period counts from the later of entering the state and the period first
+[configuration](configuration.md#retention)): versions of titles whose publishing right ended,
+versions of hidden titles, versions that aren't active, and uploads that never finished. A period counts from the later of entering the state and the period first
 being set, so the studio always gives the full period's notice. The inactive-release period
 starts when a release becomes inactive, or on creation if it was never activated. Inactive-release
 cleanup skips the active version, any version still referenced as a draft's base, and the newest version of a title
@@ -206,18 +178,17 @@ a moderation action or the loss of publishing rights.
 
 | Route | Who | Answer |
 |---|---|---|
-| `GET /api/workspaces/{id}/works/{workId}/retention` | Owner, Admin, Member; no publishing right needed | `{builds: {reason: 'publishing-ended' \| 'hidden', since, removeAt} \| null, releases: [{releaseId, inactiveSince, removeAt}]}`, only for periods that are set and while the game has builds; `no-store` |
-| `GET /api/workspaces/{id}/works/{workId}/releases/{releaseId}/package` | Owner, Admin, Member; also after a lapse and while hidden; never a retired game | The release's validated files as a streamed ZIP (`application/zip`, an attachment, `nosniff`, `Content-Security-Policy: sandbox`, `private, no-store`); 10 a minute per person; 404 otherwise, 503 `package-unavailable` when storage can't be read |
+| `GET /api/workspaces/{id}/works/{workId}/retention` | Owner, Admin, Member; no publishing right needed | `{builds: {reason: 'publishing-ended' \| 'hidden', since, removeAt} \| null, releases: [{releaseId, inactiveSince, removeAt}]}`, only for periods that are set and while the title has versions; `no-store` |
+| `POST /api/workspaces/{id}/works/{workId}/releases/{releaseId}/downloads` | Owner, Admin, Member; also after a lapse and while hidden; never a remix or a deleted title | [A download](#downloads) of that version as it was uploaded, with its `source/` part |
 
-The package is the editors' export: what the processor accepted, which can be uploaded again. Both
-routes are under `/api`, which game origins never reach. A retention pass runs hourly on one
+A retention pass runs hourly on one
 replica at a time, removes storage first and file and image rows after, is idempotent, and logs its
 counts. The titles of a [deleted workspace](workspaces.md#a-deleted-workspace) don't wait for a period.
 
 ## Studio media
 
 [Manual assets](artifacts.md#editing-and-recovering-a-project) belong to a private project.
-A release serves only its verified package. A [listing gallery](media.md) is separate.
+A version serves only its own files. The [pictures of the page](media.md) are separate, except the cover, which comes from the file.
 For generated assets, read [media jobs](artifact-api.md#optional-media) first.
 
 On the workspace title's `/media-jobs` route, GET the current disclosures, offers and
@@ -255,16 +226,17 @@ access when offered and copied.
   metadata, permitted components, terms and credit.
 - At `/api/workspaces/{workspaceId}/works/{workId}/remix`, GET as the owner to review
   the exact subset and any active offer ID. POST `releaseId`, `digest`, `termsVersion`,
-  `terms`, `credit` and `rightsConfirmed: true`. On 409 `remix-changed`, review the current
-  release and terms and check for an existing grant before retrying. DELETE with `?grantId={grantId}` to withdraw.
+  `terms`, `credit` and `rightsConfirmed: true`. Only a version that was made from a text project in Studio can be offered. On 409 `remix-changed`,
+  review the current version and terms and check for an existing grant before retrying. DELETE with `?grantId={grantId}` to withdraw.
 - `POST /api/workspaces/{workspaceId}/remixes` accepts `grantId`, `digest`, `termsVersion`,
   `accepted: true`, a UUID `requestId`, `title` and optional `slug`. The server derives the
-  content from the exact approved release under lock. No submitted project or payment
+  content from the exact approved version under lock. The copy is another work: it gets an `id` of its own and version `1.0.0`, names the original
+  in `basedOn` and has none of its rights. No submitted project or payment
   setting is accepted. The workspace quota lock and existing creation receipt protect
   retries. A committed copy returns the same title when retried by that editor.
 - The copy retains its private grant record and public `remixCredit`. Human editors may
   restore versions through Studio. Automation cannot export a copy or read a prior version.
-  A copied title requires its approved Studio source. License, pricing, tips, support links, downloads, new grants
+  A copied title takes only versions of its own Studio project, and no uploaded file. Pricing, tips, support links, downloads, new grants
   and model requests remain restricted even after withdrawal or disabling new grants.
 - Permanent retirement clears a title’s offers and its own acceptance. A different title’s
   acceptance keeps the IDs of the parties, release, terms, credit, digest, components and
@@ -285,7 +257,11 @@ See [editing and recovery](artifacts.md#editing-and-recovering-a-project).
 
 A `draft-conflict` means the base changed. Fetch and compare before saving. Never replace
 a collaborator's draft by silently retrying. Keep unreleased source, pending files and
-one-use test URLs private. The static recipe publishes all files.
+one-use test URLs private. The recipe `static-v1` publishes all files of the project except `source/`.
+
+`POST /api/workspaces/{id}/works/{workId}/versions` with `{revision, releaseRevision}` makes a version of the saved draft: the server packs the
+`.ayr` file, and it goes the way of [every upload](#ayr-files-and-their-check). `releaseRevision` is what the draft's answer said in
+`X-Ayrport-Release-Revision`, so that a change of its versions meanwhile is noticed (409 `draft-conflict`). What the format doesn't allow in the project is a 400 that names it.
 
 | Status | Code | Recovery |
 | --- | --- | --- |
@@ -294,11 +270,11 @@ one-use test URLs private. The static recipe publishes all files.
 | 429 | `build-busy` | Wait for builder capacity before trying again |
 | 422 | `build-failed` | Check recipe, dependencies and entry point or build locally |
 
-### Private game projects
+### Recipes
 
 The three recipes are `static-v1`, `web-v1` and `godot-v1`. Managed projects need a
-fresh `dist/` tree after any source change. Use the [build gateway](../deploy/artifact-builds/README.md)
-or export locally and upload the finished site.
+fresh `dist/` tree after any source change. Use the [build gateway](../deploy/artifact-builds/README.md),
+or make the `.ayr` file on a computer and upload it.
 
 ### The assistant in Studio
 
@@ -327,50 +303,46 @@ Only a person who may edit the title can ask, in the app. An API key gets 403 `i
 | `GET /api/workspaces` | The caller's workspaces (`id`, `externalId`, `slug`, `name`, `kind`, `role`, `canPublish`, `paidThrough`, `entitlements`), from Accounts. `externalId` repeats `id`, and `entitlements` is always `included` with no features or limits: the pages every app shares read both |
 | `GET /api/workspaces/{id}/works[?q=&state=&audience=&page=&cursor=&limit=]` | The workspace's titles for its editors, last changed first: `{items, nextCursor, total}`, 50 to a page or up to 100 with `limit`. `total` counts those on all pages. `page` is the number of a page, from 1, and its answer has no `nextCursor`. To read all titles, follow `cursor` instead: a title that is added meanwhile moves no other to another page. `q` finds words in the title and the slug. `state` is `Draft`, `Published`, `Offline` (it [went offline with the plan](workspaces.md#publishing-rights) and can return) or `Hidden` (by a moderator), and `audience` is `Private`, `People`, `Team`, `Unlisted` or `Public` |
 | `POST /api/workspaces/{id}/works` | Create a private title with `title` and an optional `description` and `slug`. Requires publishing access |
-| `GET /api/workspaces/{id}/usage` | Editor-only counts for games, published games, `offlineWorks` that went offline with the plan and can return, retained bytes, delivered bytes this UTC month, current limits, paid-through, and `hidden` while a moderator has hidden everything the workspace makes public |
-| `GET\|PUT /api/workspaces/{id}/works/{workId}` | Studio metadata, audience, [labels](labels.md#label-a-title), the game page's details and its display setting ([below](#game-page-details)) |
-| `POST .../uploads[?version=]`, `GET .../uploads/{uploadId}` | Bounded ZIP upload, with an optional version label for its release, and processing status |
-| `GET/POST .../media`, `GET/PATCH/DELETE .../media/{mediaId}`, `PUT .../media/order` | [Listing logo and gallery](media.md#api) |
+| `GET /api/workspaces/{id}/usage` | Editor-only counts: `works`, `publishedWorks`, `offlineWorks` that went offline with the plan and can return, retained bytes, delivered bytes this UTC month, current limits, paid-through, and `hidden` while a moderator has hidden everything the workspace makes public |
+| `GET\|PUT /api/workspaces/{id}/works/{workId}` | The title for its editors, and what isn't in its file: audience, [labels](labels.md#label-a-title), support link, price and download ([below](#a-title-in-studio)) |
+| `POST /api/workspaces/{id}/uploads`, `GET .../uploads/{uploadId}` | [Send an `.ayr` file](#ayr-files-and-their-check), and follow its check |
+| `GET/POST .../media`, `GET/PATCH/DELETE .../media/{mediaId}`, `PUT .../media/order` | [Pictures of the page](media.md#api) besides the cover |
 | `GET /api/works/{workId}/media/{mediaId}/{rendition}`, `GET .../media/{mediaId}/{rendition}` | WebP bytes (the access of `GET /api/works/{workId}` for players), or [SVG](media.md#svg-graphics) for the `full` rendition of a drawing. `HEAD` returns the same headers without the bytes. |
-| `GET .../releases`, `PATCH\|DELETE .../releases/{releaseId}`, `PUT .../active-release` | Validated releases (`{id, createdAt, sha256, bytes, version, notes}`), editing the version and notes ([workspaces.md](workspaces.md#release-versions-and-notes)), activation (409 `title-hidden` while a moderator hides the title) and inactive-release cleanup |
-| `GET .../releases/{releaseId}/package`, `GET .../retention` | A release's files as a ZIP for its editors; the retention notice ([above](#retention)) |
-| `GET .../stats[?days=30]` | The game's plays for its editors over the last 1 to 30 UTC days ([below](#plays)) |
-| `GET .../boards`, `PUT\|DELETE .../boards/{board}` | The game's scoreboards for its editors: title, order and format; make a board before the game scores on it, or delete one with its scores ([below](#scoreboards)) |
-| `GET\|PUT .../achievements` | Current achievements and player and preview unlock counts for editors ([below](#achievements)) |
-| `PUT .../publication` | [Publish the reviewed build](#publication) to the chosen audience, or unpublish. Requires an editor. Publishing also requires plan access, available quota and a title that isn't hidden |
+| `GET .../releases`, `DELETE .../releases/{releaseId}`, `PUT .../active-release` | The checked versions, the newest first: `{id, createdAt, version, fingerprint, sha256, bytes, packageBytes, source, title, description, date, changes, content, file}`. `bytes` is what the files weigh, `packageBytes` the download, `source` whether it has a `source/` part, and `file` what [players see](#the-page-of-a-title). Delete one that isn't active, or activate one with `{releaseId, stateToken}` (409 `title-hidden` while a moderator hides the title) |
+| `POST .../releases/{releaseId}/downloads`, `GET .../retention` | [A version as a file](#downloads) for its editors; the retention notice ([above](#retention)) |
+| `GET .../stats[?days=30]` | The title's plays for its editors over the last 1 to 30 UTC days ([below](#plays)) |
+| `GET .../boards`, `DELETE .../boards/{board}/scores` | The boards of the active version with how many players they have; empty one ([below](#scoreboards)) |
+| `GET .../achievements` | The achievements of the active version, with how many players and testers unlocked them ([below](#achievements)) |
+| `PUT .../publication` | [Publish the active version](#publication) to the chosen audience, or unpublish. Requires an editor. Publishing also requires plan access, available quota and a title that isn't hidden |
 | `POST /api/workspaces/{id}/works/return` | Publishes again every title that [went offline with the plan](workspaces.md#publishing-rights) (`state=Offline` in the list above), until a limit refuses one. Answers `{restored, offline}` |
-| `POST .../delete` | Owners and Admins delete the game for good, confirming with its slug as `confirm` ([workspaces.md](workspaces.md#deleting-a-game)) |
+| `POST .../delete` | Owners and Admins delete the title for good, confirming with its slug as `confirm` ([workspaces.md](workspaces.md#deleting-a-game)) |
 | `GET .../people`, `DELETE .../people/{shareId}` | Named-person play grants, listed and revoked by an opaque id |
 | `GET\|POST .../people/invitations`, `DELETE .../people/invitations/{invitationId}`, `POST .../{invitationId}/renew` | Invitations to play, for an email address (emails the link and answers it, once); withdraw; make an expired one work again |
 | `GET /api/share-invitations`, `POST /api/share-invitations/{invitationId}/accept`, `.../decline`, `.../ask` | Share invitations to the caller's verified email; accept with the link's token (play access), decline, or ask for a new one after it expired |
 | `GET /api/me/shares` | The titles shared with the caller, by title: `{workId, workTitle, sharedBy, expiresAt}` each. Only published ones |
 | `POST /api/reports` | Routes a `title`, `comment` or `collection` report to Administration when configured for that kind, otherwise to Accounts. The request contains `{kind, id, category, reason?}`. `category` is `spam`, `harassment`, `unsafe`, `illegal`, `copyright`, `impersonation`, `malware` or `other`, and `other` needs a reason, which has up to 1,000 characters. 204; 404 for what the person can't see. See [moderation](workspaces.md#moderation) |
-| `GET /api/works` | Public catalog, 24 a page: `{items, nextCursor}`. Send `nextCursor` back as `cursor` for the next page, with the same filters; it is null on the last one. `sort` is one of the [catalog's orders](#catalog-order-plays-and-likes), `q` [searches](#catalog-search) in up to 100 characters, `label` keeps those with a [label](labels.md#filter-by-labels), `mobile=true` the mobile-friendly ones, and `controller=true` those played with a gamepad. `category` keeps one category, and `following=true` the titles of people and Teams that the person follows. `featured=true` keeps those [chosen for the first page](#the-first-page) |
-| `GET /api/works/{workId}` | Authorized details with the ready `media`, `labels`, [page details](#game-page-details), `plays` and `likes` as players see them ([live details](#live-details)). Use `?preview=true` for an editor preview |
-| `GET /api/workspaces/{workspaceId}/team-works` | Titles published to the team, including for viewers, the newest first: `{items, nextCursor}`. `q`, `label`, `category`, `mobile` and `controller` filter them as in the catalog |
-| `GET /api/works/{workId}/similar` | "More like this", with the access of `GET /api/works/{workId}`: up to 6 other catalog games sharing one of its [labels](labels.md) of the first type that it has, popular this week first, as catalog cards (`[]` for a game without labels) |
+| `GET /api/works` | Public catalog, 24 a page: `{items, nextCursor}`. Send `nextCursor` back as `cursor` for the next page, with the same filters; it is null on the last one. `sort` is one of the [catalog's orders](#catalog-order-plays-and-likes), `q` [searches](#catalog-search) in up to 100 characters, `label` keeps those with a [label](labels.md#filter-by-labels), `touch=true` those that take touch, and `controller=true` those played with a gamepad. `category` keeps one category, and `following=true` the titles of people and Teams that the person follows. `featured=true` keeps those [chosen for the first page](#the-first-page) |
+| `GET /api/works/{workId}`, `GET /api/makers/{handle}/works/{slug}` | [The page of a title](#the-page-of-a-title), by its ID or by its address. Use `?preview=true` for an editor preview |
+| `GET /api/workspaces/{workspaceId}/team-works` | Titles published to the team, including for viewers, the newest first: `{items, nextCursor}`. `q`, `label`, `category`, `touch` and `controller` filter them as in the catalog |
+| `GET /api/works/{workId}/similar` | "More like this", with the access of `GET /api/works/{workId}`: up to 6 other titles of the catalog that share one of its [labels](labels.md) of the first type that it has, popular this week first, as cards (`[]` for a title without labels) |
 | `PUT\|DELETE /api/works/{workId}/featured` | When selection is local, an operator chooses a title [for the first page](#the-first-page), or takes it out (204, both idempotent, 404 for other people, 409 `not-featurable`) |
-| `PUT\|DELETE /api/works/{workId}/like` | A signed-in player likes the game or takes the like back (both idempotent), with the access of `GET /api/works/{workId}` (404 otherwise, 401 `sign-in-required` signed out; 30 a minute): `{liked, likes}` |
-| `GET /api/works/{workId}/scores` | The game's published scoreboards for its page, with the access of `GET /api/works/{workId}`: `[{board, title, order, format, decimals, players, topScore, myScore, myRank, top: [{rank, player, score, mine}]}]` by board name, boards with published scores only; `topScore` is the best by the board's order, `top` its ten best with the `player` as a [profile](#people) (null: [anonymous](#player-names); never player ids), with the caller's own best and rank (ties share a rank; null when they have no score or aren't signed in) and `mine` on their own entry; never preview scores ([below](#scoreboards)) |
-| `GET /api/works/{workId}/achievements` | The game's achievements for its page, with the access of `GET /api/works/{workId}`: unlock rates among recent players and the caller's own unlocks; hidden ones only once unlocked ([below](#achievements)) |
-| `GET\|PUT /api/me/player-name` | Whether games and scoreboards name the signed-in player ([below](#player-names)) |
-| `POST /api/works/{workId}/launch` | One-use, 60-second fragment ticket for authorized play or publisher preview (`?preview=true`, of a chosen validated release with `&release={releaseId}`) |
+| `PUT\|DELETE /api/works/{workId}/like` | A signed-in player likes the title or takes the like back (both idempotent), with the access of `GET /api/works/{workId}` (404 otherwise, 401 `sign-in-required` signed out; 30 a minute): `{liked, likes}` |
+| `GET /api/works/{workId}/scores` | The title's boards for its page, with the access of `GET /api/works/{workId}`: `[{board, title, order, format, decimals, players, topScore, myScore, myRank, top: [{rank, player, score, mine}]}]` in the order of the file, only those with scores. `topScore` is the best by the board's order, `top` its ten best with the `player` as a [profile](#people) (null: [no name](#names-in-a-title)), with the caller's own best and rank (ties share a rank; null when they have no score or aren't signed in) and `mine` on their own entry. Scores of tests are never in it ([below](#scoreboards)) |
+| `GET /api/works/{workId}/achievements` | The title's achievements for its page, with the access of `GET /api/works/{workId}`: unlock rates among recent players and the caller's own unlocks; hidden ones only once unlocked ([below](#achievements)) |
+| `PUT /api/works/{workId}/name`, `DELETE /api/me/names` | Whether a title gets the signed-in person's name ([below](#names-in-a-title)) |
+| `POST /api/works/{workId}/launch` | [Start a title](#start-a-title), a chapter, a preview or a maker's test |
+| `POST /api/works/{workId}/services` | [What a title asks for](#services-of-a-title): saves, settings, scores, achievements, the person's name and rooms |
+| `POST /api/works/{workId}/downloads`, `GET /api/downloads/{token}`, `GET /api/works/{workId}/license` | [Keep a title as a file](#downloads), and read the license in it |
 | `POST /api/works/{workId}/launches/{launchId}/report` | What the player page says about a play: load time, time played, where the player came from, device and script errors ([below](#plays)) |
-| `GET /api/works/{workId}/saves` | List the signed-in player's own slots for this game |
-| `GET\|PUT\|DELETE /api/works/{workId}/saves/{slot}` | Read, save (`{data, requestKey?}`) or delete a slot via the app. Create with `If-None-Match: *`, update or delete with the current `If-Match` ETag |
-| `GET /api/me/saves`, `GET /api/me/saves/export[?workId=]` | Signed-in player's save inventory and JSON export (every save, or one game's), independent of publisher/game access |
-| `GET\|DELETE /api/me/saves/{workId}/{slot}` | Read or delete the player's own saved slot after access loss; delete requires its current ETag |
-| `DELETE /api/me/saves/{workId}`, `DELETE /api/me/saves` | Delete every slot of one game, or of every game (idempotent) |
-| `GET /api/me/recent-works` | The signed-in player's recently played games they may still play ([below](#plays)) |
+| `GET /api/me/saves`, `GET /api/me/saves/export[?workId=]` | Signed-in player's save inventory and JSON export (every save, or one title's), whether the title can still be opened or not |
+| `GET /api/me/saves/{workId}/{slot}`, `DELETE .../{slot}?revision={n}` | Read or delete one of the player's own saves; delete names the revision that was read (409 `conflict` when there is a newer one) |
+| `DELETE /api/me/saves/{workId}`, `DELETE /api/me/saves` | Delete every slot of one title, or of all (idempotent) |
+| `GET /api/me/recent-works` | What the signed-in player played last and may still open ([below](#plays)) |
 | `GET /api/notifications`, `GET .../count`, `POST .../seen`, `POST .../read` | What happened that is about the caller ([below](#notifications)) |
 | `GET /api/jams`, `GET /api/jams/{id}` | Game jams, and one with its entries ([below](#game-jams)) |
 | `POST /api/me/data/delete` | Delete the caller's [player data](#player-data) after they repeat their email address or subject. |
 
-A game launch returns `{embedUrl, contentOrigin,
-bridgeNonce, expiresAt, canSave}`. `embedUrl` contains only an opaque one-use ticket in its URL
-fragment; it never contains an OIDC bearer.
-
-All denied private game metadata and files use non-disclosing 404 responses. Publisher plan
+What a person may not know about answers 404, for its page and its files alike. Plan
 errors are separate from an Accounts outage, which returns 503 `accounts-unavailable`. String enum JSON and
 camelCase fields follow the shared .NET/Angular conventions.
 
@@ -388,7 +360,7 @@ public. The routes are the same in every app that uses the same Accounts, where 
 | `GET /api/profiles/{handle}/followers`, `/following` | `{items: [profile], nextCursor}`, the newest first |
 | `PUT\|DELETE /api/profiles/{handle}/follow`, `/block` | The person follows or blocks, or no longer does, in every app (204) |
 
-`GET /api/makers/{id}/works?q=&label=&category=&cursor=` has the titles of one of them, the newest first as `{items, nextCursor}`, and `GET /api/collections?maker={id}` their collections.
+`GET /api/makers/{maker}/works?q=&label=&category=&cursor=` has the titles of one of them, the newest first as `{items, nextCursor}`, and `GET /api/collections?maker={id}` their collections.
 
 ### Notifications
 
@@ -416,55 +388,49 @@ more. A comment that has spoilers isn't quoted.
 which the page sends when it opens. `POST /api/notifications/read` with `{ids}` marks up to 100 entries as read, and without
 `ids` all of them. Both answer 204.
 
-### Game page details
+### The page of a title
 
-For a listing edit, send the opaque `stateToken` returned by the studio's
-`GET /api/workspaces/{id}/works/{workId}` with the title, description and audience in
-`PUT` to the same URL. Use the version the editor saw. Missing, stale and wrong-game
-tokens return 409 `work-conflict` on an otherwise valid request, and one without a title, description
-or audience is a 400. While a moderator hides the title, every edit is refused with 409 `title-hidden`. Preserve unsaved
-edits, read the latest listing and review the audience before retrying. A successful
-save returns the new `stateToken`.
+`GET /api/works/{workId}` answers what a card has, and more. Everything but the title's address, labels and numbers is what the active version says about itself.
 
-The studio's `PUT` also takes, each omitted or null to keep it:
+- **On cards too** (`GET /api/works`, `GET /api/me/recent-works` and the other lists): `id`, `slug`, `title`, `description`, `media`, `labels`, `action`,
+  `categories`, `creators` (up to three names), `content` (`{audience, notes}`), `layout`, `inputs`, `color` (null for none), `maker` (a [profile](#people)),
+  `releasedAt` (when the active version was made), `plays`, `likes` and, where it applies, `purchase`, `tip` and `remixCredit`.
+- **Only on the page:** `tags`, `liked`, `public`, `download` (this person can [keep the file](#downloads)), `showsName` ([names](#names-in-a-title)), `supportUrl`
+  (null for none), `playReturnsAt`, `featured` and `file`.
+- **`file`** has the members of `ayr.json` as they are, and only those that the file has: `id`, `version`, `language`, `translations`, `creators`, `copyright`, `license`, `cover`
+  (its `alt`), `date`, `changes`, `homepage`, `basedOn`, `action`, `categories`, `content`, `accessibility`, `display`, `requires`, `uses` and `chapters`. Ayrport adds the
+  `fingerprint` and the `bytes` of the download. It never says where a file of the work is. `license.text` is the address of the license's text, as `text/plain`.
 
-- `controls`: how to play, plain text up to 1,000 characters (trimmed; line breaks kept).
-- `inputDevices`: any of `keyboard`, `mouse`, `touch`, `gamepad` (stored in that order, without
-  duplicates).
-- `labels`: every [label](labels.md#label-a-title) of the title, of any kind.
-- `tags`: up to 10 words or phrases of up to 30 characters each that people may search for, such as another name for
-  the kind of game. Trimmed, without repeats in any case, in the publisher's order; people see them on the title's
-  page. Any kind of title takes them.
-- The verified release's action and categories describe the work. Omit `work` when creating an artifact.
-- `mobileFriendly`: the publisher says the game works on a phone.
-- `suitability` is `general` (default) or `mature`. Include `contentNotes` as plain
-  text up to 500 characters. Mature titles require a note.
-- `supportUrl`: the publisher's own page for tips or a shop, a full `https` address of up to 500 characters with a public
-  host name and no port, name or password. Empty takes it away. Any kind of title takes it. It is stored in its normal form,
-  with the host name in ASCII.
-- `color`: what the top of the title's page stands on, as `#rrggbb`. Empty for none. Any kind of title takes it, and it is stored
-  in lower case. The words on it are black or white, whichever is easier to read.
-- `displayMode`: how the play page frames the game: `wide` (16:9, the default), `standard` (4:3),
-  `portrait` (9:16) or `fill` (all the available space). Phones and short landscape windows
-  start in `fill` and offer the configured ratio as a toggle. Fullscreen fills the screen in
-  every mode.
+All of it is the maker's text: show it as such, and never as HTML.
 
-Players see who made a title as its `maker`, a [profile](#people). The studio view includes `controls`, `inputDevices`, `labels`, `tags`, `mobileFriendly`,
-`displayMode`, `suitability`, `contentNotes`, `supportUrl`, `color` and `liveMetadataRevision`, the revision visible to
-players.
+The address of a page is `/u/{handle}/{slug}`. A title's slug never changes, also when a new version has another name, and a handle that the maker had before leads to
+the page too. `/artifacts/{id}` leads there for good.
 
-Players' game views (`GET /api/works`, `GET /api/works/{workId}`, `GET /api/me/recent-works`) add
-`labels`, `inputDevices`, `mobileFriendly`, `displayMode`, `suitability`, `contentNotes`, `color` (null for none), `maker` and
-`releasedAt` (when the active release was made); the game's own page also has `tags`, `controls`, `supportUrl` (null for none) and `release`: the
-active release's `{version, notes}` as its publisher wrote them (plain text, notes with `\n` line breaks;
-null when it has neither). Edits to the active release's version or notes appear on its page immediately.
+### A title in Studio
+
+`GET /api/workspaces/{id}/works/{workId}` is the title for its editors, with its `stateToken`. `PUT` to the same URL changes what isn't in the file. It takes the `stateToken`
+and any of these, and what is missing or null stays:
+
+- `audience`: who can open it: `Private`, `People`, `Team`, `Unlisted` or `Public`.
+- `labels`: every [label](labels.md#label-a-title) of the title.
+- `supportUrl`: the maker's own page for tips or a shop, a full `https` address of up to 500 characters with a public
+  host name and no port, name or password. Empty takes it away. It is stored in its normal form, with the host name in ASCII.
+- `download`: whether people [may keep the file](#downloads). Off at first. A title for sale and a remix can't have it.
+- `paid` with `price`, in US cents: what the title costs, or the tip that a free one offers. For an owner of the workspace, in the app.
+
+A `stateToken` is good for one state of the title. An older one is 409 `work-conflict`: read the title again and compare before you repeat the change. While a
+moderator hides the title, every change is 409 `title-hidden`.
+
+A change holds at once, also for a title that is public. A published title stays published when its audience changes, and only Private takes it offline. Unlisted and
+Public need a workspace with a handle. Team in a Personal workspace is 400 `team-required`. A file that says `unknown` about its audience can't
+become public (409 `audience-unknown`): the maker says in the file whether it is for everyone or for adults.
 
 ### Mature themes
 
-`GET /api/works` leaves out titles whose `suitability` is `mature`; `includeMature=true` lists them too.
-Until someone chooses to see such a title, its card and its own page hold only its name and `contentNotes`, with
+A title is for adults when `content.audience` in its file is `mature`. `GET /api/works` leaves these out, and `includeMature=true` lists them too.
+Until someone chooses to see such a title, its card and its own page hold only its name and `content.notes`, with
 `requiresAcknowledgement: true`, and a launch answers 404. `POST /api/works/{workId}/acknowledge` with
-`{"contentNotes":"…"}`, the exact notes, records the choice: 204 and a cookie for this browser session and this person,
+`{"notes": ["…"]}`, exactly the list from `content`, records the choice: 204 and a cookie for this browser session and this person,
 or 404 when the notes are other ones now. Changed notes ask again, also for a launch that is
 already open. The choice gives no access and is no check of someone's age.
 
@@ -501,22 +467,14 @@ A refused delegation returns 403 `administration-denied`. A changed title return
 request ID with different inputs returns 409 `request-conflict`. Refresh before choosing again. Ayrport stores the request
 ID, a fingerprint, the resulting revision and time with the change. Administration keeps the reason and operator audit.
 
-### Artifact moderation evidence
+### What moderators see of a title
 
-For a feature-eligible artifact, the signed Administration title list includes the active release ID,
-live suitability and the SHA-256 digest of each approved preview in the existing `status` column.
-Only live slots whose revision matches that release, declaration and preview entry point qualify.
-An unavailable featured row can still be withdrawn but omits this evidence. Feature selection is
-title-wide. Its revision protects changes to the title. Refresh before comparing a report with live
-previews, since a slot can be withdrawn independently of the title.
+Administration's list of titles names the version that is active in its `status` column: its number and ID, the fingerprint, whom it is for and which previews are
+shown. A featured title that nobody can see now has no such line, and can still be taken out. Its revision protects a choice against a change of the title.
 
-A report on a preview targets the parent title. The report version incorporates the release, live metadata
-revision and approved preview revisions. When report copies are enabled, the copy includes the listing,
-rating and digest references. No project source, preview files, private images or raw manifest are attached
-for a web artifact. Disabling copies keeps the references out of Support. Compare the stored references
-with the current release before taking action. A mismatch can indicate a newer edition or a withdrawn slot.
-Hiding a title also removes its previews from discovery and blocks further launches and file requests.
-A restoration reinstates eligibility checks and does not independently approve a replacement preview.
+A report about a preview is about its title. With copies of reports on, the copy has the same line, the texts of the title's page and its first pictures, and never a file of the work, its
+contents list or a project. The version of a report covers the active version and the settings of the title: when they differ now, compare before you decide. Hiding a
+title hides its previews and ends open sessions, and showing it again brings back what its maker had left on.
 
 ### Game jams
 
@@ -534,46 +492,44 @@ Use the same private prefix, token rules and action envelope as [featured titles
 | `GET /resources/jams` with `jams.read` | Includes confidential themes |
 | `POST /resources/jams/actions/create` or `edit` with `jams.create` or `jams.edit` | To create a jam send `new` as `itemId` and `revision`. Add `values` containing all six strings from the form. Use `title`, `theme`, `description` (empty allowed), `startsAt`, `endsAt` and `votingEndsAt`. Use increasing UTC timestamps ending in `Z` with seconds and up to seven fractional digits |
 | `POST /resources/jams/actions/delete` with `jams.delete` | Delete the jam and its entries and votes, preserving all titles |
-| `GET /resources/jam-entries` with `jam-entries.read` | Shows jam title, game ID and time of entry. Keep the item ID and revision opaque |
+| `GET /resources/jam-entries` with `jam-entries.read` | Shows jam title, title ID and time of entry. Keep the item ID and revision opaque |
 | `POST /resources/jam-entries/actions/remove` with `jam-entries.remove` | Remove that entry and its votes |
 
 An action body can be up to 32 KiB. Omit `values` for operations without a form. Use a new request ID for each
 change and the same ID and payload for retries. Read again on a stale revision.
 
-An [operator](workspaces.md#operators) runs a jam: a theme, a time to make a game for it, and a time to vote. `phase` follows from
+An [operator](workspaces.md#operators) runs a jam: a theme, a time to make a title for it, and a time to vote. `phase` follows from
 its three dates: `upcoming` before `startsAt`, `open` before `endsAt`, `voting` before `votingEndsAt`, and then `over`.
 
 - `GET /api/jams` answers `{items, canManage}` for anyone: up to 100 jams, the one that starts last first, each `{id, title, theme,
   description, startsAt, endsAt, votingEndsAt, phase, entries}`. `entries` counts those that are public now. `theme` is null
   until the jam starts, except for operators, who have `canManage`.
-- `GET /api/jams/{id}` answers `{jam, canManage, entries, enterable, votesLeft}`. An entry is `{game, mine, voted, votes}`, with the
+- `GET /api/jams/{id}` answers `{jam, canManage, entries, enterable, votesLeft}`. An entry is `{work, mine, voted, votes}`, with the
   catalog's card, and only what the catalog would show now is in it. `mine` says that the caller belongs to its workspace. `votes`
   is null until the jam is over; then the entries with the most votes come first, and until then the order changes every day.
   `enterable` is what the caller can enter while the jam is open.
-- `PUT /api/jams/{id}/entries/{workId}` enters a game in place of its workspace's earlier entry, for an editor of it. The jam has to be
-  `open` (409 `jam-phase`), and the game public and added after the jam started (409 `not-enterable`). A jam takes 200 entries (409
+- `PUT /api/jams/{id}/entries/{workId}` enters a title in place of its workspace's earlier entry, for an editor of it. The jam has to be
+  `open` (409 `jam-phase`), and the title public and added after the jam started (409 `not-enterable`). A jam takes 200 entries (409
   `jam-full`). `DELETE` takes it out at any time, with its votes, for an editor or an operator.
 - `PUT /api/jams/{id}/votes/{workId}` votes for an entry during `voting` (409 `jam-phase`), and `DELETE` takes the vote back. Each
-  signed-in person has 3 votes (409 `no-votes-left`), and none for a game of their own workspaces (409 `own-entry`). Nobody sees who
+  signed-in person has 3 votes (409 `no-votes-left`), and none for a title of their own workspaces (409 `own-entry`). Nobody sees who
   voted for what.
 - `POST /api/jams`, `PUT /api/jams/{id}` and `DELETE /api/jams/{id}` are for operators (404 for anyone else), with `{title, theme,
   description, startsAt, endsAt, votingEndsAt}`. The dates can change at any time. Deleting a jam deletes its entries and votes, never
-  the games.
+  the titles.
 
 All of these answer 204 except the reads, `POST` (201) and an operator's `PUT` (200), which answer the jam.
 
 ### Catalog search
 
-Use `GET /api/works?q=harbor` for a catalog search and
-`GET /api/works?category=illustration` to filter by a release category. A work can
-match multiple categories and appears once per result set. Changing the category or
-ordering requires a new cursor sequence. The response reflects the active release.
+`GET /api/works?q=harbor` finds words, and `GET /api/works?category=picture` keeps one of the format's categories. A title with several
+is in each of them, and once in a list. Another filter or order needs a new sequence of cursors. All of it is about the active version.
 See the [catalog guide](catalog.md#the-same-from-the-api) for related endpoints.
 
 ### Public pages
 
 A link that someone posts shows the title, text and picture of the page it opens, because the web server puts them into
-the page it sends. It asks `GET /api/pages/titles/{id}`, `.../collections/{id}`, `.../jams/{id}` or `.../profiles/{handle}`, which answer HTML elements for
+the page it sends. It asks `GET /api/pages/makers/{handle}/{slug}`, `.../titles/{id}`, `.../collections/{id}`, `.../jams/{id}` or `.../profiles/{handle}`, which answer HTML elements for
 the page's `head` with every value escaped, and 404 for what a visitor without an account can't open. A title with
 mature themes keeps the site's own head. An unlisted title or collection can still show a picture and text
 when someone shares the link. Its head includes `noindex`. The [static body and structured data](#public-title-previews)
@@ -581,12 +537,12 @@ are available only for listed titles.
 
 `GET /api/pages/titles/{id}/card` is a small page that any site may frame. It shows the same title, text and picture, with
 a link that opens the title here. It has no script, and answers 404 with a card that says so for a title that has no
-head above, or an unlisted one. The app's own pages and running games still refuse to be framed by other sites.
+head above, or an unlisted one. The app's own pages and works that run still refuse to be framed by other sites.
 The card endpoint uses the catalog's rate limit.
 
 `/sitemap.xml` lists up to 50,000 public titles and collections in total, most recently updated first.
 The API caches the result for ten minutes. Changing the query string does not refresh it.
-`/robots.txt` keeps search engines away from pages that start a game, because each start uses the creator's
+`/robots.txt` keeps search engines away from pages that start a title, because each start uses the maker's
 traffic, and from people's own pages. With [`publicAccess` or `discovery`](configuration.md#what-people-can-do-here) off it keeps
 them away from everything.
 
@@ -596,46 +552,29 @@ the site's own head. The limit does not apply to `/robots.txt`.
 
 ### Public title previews
 
-A listed title's canonical URL stays the same when its name changes.
-Use `/artifacts/{id}` to share or index it. `/artifacts/{id}/open` is the full player.
-Public indexing must never launch the artifact or expose a draft or private test.
+The canonical address of a listed title is `/u/{handle}/{slug}`, in its head, in the sitemap and in `/artifacts/{id}` too. The page that plays it is `/u/{handle}/{slug}/open`.
+Reading a page never starts the title, and never shows a draft or a private test.
 
-The public head includes JSON-LD for the medium. Before the app mounts, nginx can also include
-`GET /api/pages/titles/{id}/preview`. This returns static HTML for a listed title, with a description,
-available cover, controls and public screenshots for games, and links to other public titles. It never
-launches the game. Browsers that run scripts don't show it, and the app replaces it on startup. A failed preview leaves the app shell intact.
-Unlisted, private and restricted titles never get this preview, even for their publisher.
+The head has JSON-LD for the kind of work. Before the app starts, nginx can also include
+`GET /api/pages/makers/{handle}/{slug}/preview`, or `.../titles/{id}/preview`. This is static HTML for a listed title, with a description,
+its cover, how to play it and public pictures, and links to other public titles.
+Browsers that run scripts don't show it, and the app replaces it. When it fails, the page is the app alone.
+Unlisted, private and restricted titles never have it, not even for their maker.
 
 ### Publication
 
-An editor publishing through `PUT .../publication` sends the target they reviewed
-on `GET .../works/{workId}`. Use `metadataRevision` for `revision` and
-`liveMetadataRevision` for `liveRevision`. For example:
+`PUT .../publication` with `{"published": true, "stateToken": "…"}` publishes the active version for the chosen audience. The token is the one that the
+[title](#a-title-in-studio) had when the editor looked at it. When it is missing or old, the answer is 409 `work-conflict`: show the version and the audience as they are now before
+you try again. Taking a title offline works without a token in the app, and an API key always needs one.
 
-```json
-{"published":true,"expected":{"revision":3,"liveRevision":3,"audience":"Team","activeReleaseId":"15386439-0568-465a-aa3b-b5bfcd86b81a"}}
-```
+Activating another version of a published title gives it to everybody who starts the title from then on. Who plays already goes on with theirs.
 
-If the target is missing or stale, an otherwise valid publish returns
-409 `work-conflict`. Show the user the current build and audience before
-trying again. Studio includes the reviewed `stateToken` in `expected` when publishing
-and taking a title offline. The server checks any supplied target in both directions.
-Older interactive clients may still send `{"published":false}` without a target.
+### Tests
 
-### Live details
+A maker can [start any version](#start-a-title) before it is active, for everybody in the workspace who may edit. A test has the person's own saves and settings of the title, and
+scores, achievements and rooms apart from the players'. The [private test of a draft](artifact-api.md#private-tests) and previews have no saves at all.
 
-Editors can publish a game directly after choosing an audience and activating a validated
-release. A published game stays published when its audience changes, and the change applies at once. Only Private takes it
-offline. Unlisted and Public need a workspace with a handle, as publishing for them does. Choosing Team in a Personal workspace returns
-400 `team-required`. Activating a different validated release on a published game switches
-the build for new launches.
-
-A saved listing change updates the game's player-visible details and metadata revision
-together. This includes title, description, labels, controls, supported devices, mobile
-support, achievements, board titles and [ready media](media.md#live-images).
-The display mode applies immediately without changing the metadata revision.
-[Game previews share saves and preferences](publishing.md#4-try-the-private-preview). Draft tests and public preview folders have no full player session. A title that a [moderator hides](workspaces.md#moderation)
-can't be played or changed until they show it again, and then is as it was.
+A title that a [moderator hides](workspaces.md#moderation) can't be played or changed until they show it again, and then is as it was.
 
 ### API keys
 
@@ -664,14 +603,11 @@ and the routes below. Relative paths start at `/api/workspaces/{id}` for the sel
 
 | Scope | HTTP operations |
 |---|---|
-| `ayrport.read` | `GET /api/works` (public catalog), `GET team-works`, `GET usage`, `GET works`, `GET works/{workId}` and its `stats`, `releases` and `uploads/{uploadId}` |
+| `ayrport.read` | `GET /api/works` (public catalog), `GET team-works`, `GET usage`, `GET uploads/{uploadId}`, `GET works`, `GET works/{workId}` and its `stats` and `releases` |
 | `ayrport.read` | Under `works/{workId}/` use `GET media`, `GET media/{mediaId}`, `GET` or `HEAD media/{mediaId}/{rendition}`, `GET boards` and `GET achievements` |
-| `ayrport.write` | `POST works`, `PUT works/{workId}`, `POST works/{workId}/uploads`, `PATCH works/{workId}/releases/{releaseId}` |
-| `ayrport.write` | [Upload a ZIP in parts](publishing.md#upload-a-file-in-parts) with `POST works/{workId}/upload-parts` and `POST works/{workId}/upload-parts/complete` |
-| `ayrport.write` | Under `works/{workId}/` use `POST media`, `PATCH` or `DELETE media/{mediaId}`, `PUT media/order`, `PUT boards/{board}` and `PUT achievements` |
-| `ayrport.read` | `GET works/{workId}/previews` and `POST /api/works/{workId}/previews/{previewId}/launch` in editor preview mode |
-| `ayrport.write` | `POST works/{workId}/previews` and `POST works/{workId}/previews/{previewId}/revisions` |
-| `ayrport.write` and `ayrport.publish` | `PUT works/{workId}/previews/{previewId}/publication` |
+| `ayrport.write` | `POST uploads`, `POST upload-parts`, `POST upload-parts/complete`, `POST works`, `PUT works/{workId}` |
+| `ayrport.read` | `GET works/{workId}/previews`, and `GET /api/makers/{maker}/works` |
+| `ayrport.write` | Under `works/{workId}/` use `POST media`, `PATCH` or `DELETE media/{mediaId}`, `PUT media/order` and `PUT previews/{preview}` |
 | `ayrport.publish` | `PUT works/{workId}/active-release` and `PUT works/{workId}/publication` |
 | `ayrport.read` | `GET /api/collections`, `GET /api/collections/{id}` and `GET` or `HEAD` of its cover, with a key of a Personal workspace |
 | `ayrport.write` | `PUT /api/collections/{id}`, and `PUT` or `DELETE` at its `/cover`, for a private collection, with a key of a Personal workspace. A shared one also needs `ayrport.publish` |
@@ -680,90 +616,54 @@ and the routes below. Relative paths start at `/api/workspaces/{id}` for the sel
 gets `403 insufficient-scope` for them. With a key of their Personal workspace, a script sees and saves the collections of
 the key's owner. Only the owner can delete one, in the app.
 
-Studio operations still require an editor. Changing the audience, editing a live listing or
-editing its active release requires both Write and Publish. That includes edits to
-[media](media.md#api), [scoreboards](#scoreboards) and [achievements](#achievements) on a
-published game. A key without a scope it needs gets `403 insufficient-scope`.
-Use Studio to delete boards. `PUT achievements` replaces the whole list. To preserve
-concurrent edits, read the game's `stateToken` before reading the current list, then pass it
-alongside `achievements` in the PUT body. A stale token returns 409 `work-conflict`.
+Studio operations still require an editor. Changing the audience or a title that is published requires both Write and Publish, and so do changes to its
+[pictures](media.md#api) and [previews](#previews). A key without a scope it needs gets `403 insufficient-scope`.
 
-Supply the game's current
-`stateToken` for edits and activation. Include the [reviewed target](#publication) when
-publishing or unpublishing. Reload and review again after a conflict. API keys cannot manage
-members, credentials or player data, delete games or collections, or report anything.
+Supply the title's current `stateToken` for changes, activation, publishing and taking offline, and read and review it again after a conflict. API keys cannot manage
+members, credentials, prices or player data, start or download a title, empty a board, delete titles or collections, or report anything.
 
 ## Scoreboards
 
-A board is a game's named list of players' best scores (`scores.submit`, [SDK setup](game-services.md)).
-A game has at most 32, published and preview partitions together. Players can't make one: their score on a key without a board is 404
-`unknown-board`. The first score in a private preview makes the board with the default settings. To edit or
-delete a board, an editor needs publishing access and the game must be free of a moderator's decision to hide it. Titles, order and format apply
-immediately. A title change also updates the listing's metadata revision.
+A board is a list of players' best scores. Which boards a title has, their names, their order and how a score reads say `boards` in its file. Players send scores with
+[`scores.submit`](game-services.md), and a score for a board that the file doesn't have is `not-found`.
 
-- `title`: up to 40 characters of one line (trimmed; no control, format or private-use characters), or null to
-  show the key made readable (`best_time` reads "Best time").
-- `order`: `descending` (higher wins, the default) or `ascending` (lower wins: times, moves). A player's stored
-  best is kept by the order it was submitted under; changing the order doesn't rewrite it.
-- `format`: how the integer scores read: `integer` (12,345), `time` (milliseconds: 1:23.456) or `decimal`
-  (the score over 10^`decimals`: 12.34), with `decimals` 1 to 4 for `decimal` and 0 otherwise.
+- A player has one score on a board, their best. A worse one never replaces it. A score is a whole number up to 1,000,000,000,000 either way, and it is
+  what the player's browser says: nobody checked it.
+- `order` is `highest` or `lowest`, and `format` is `number`, with `decimals` for how many of its digits are after the point, or `time`, in milliseconds.
+- Scores belong to the `id` of a board. When a new version leaves a board out, its scores stay, and are there again when a later one has it.
+- `GET /api/workspaces/{id}/works/{workId}/boards` answers editors `[{board, title, order, format, decimals, players, testPlayers}]` in the order of the file.
+- `DELETE .../boards/{board}/scores` removes every score on it, of players and of tests (204). It needs publishing access, and is 409 `title-hidden` while a moderator hides the title.
 
-- `GET /api/workspaces/{id}/works/{workId}/boards` (editors: Owners, Admins and Members; anyone else 404) answers
-  `[{board, title, order, format, decimals, players, previewPlayers, createdAt}]` by key.
-- `PUT .../boards/{board}` with `{title?, order, format, decimals?}` sets a board's settings, making it if it is
-  new, and answers it as listed; 409 `board-limit` for a 33rd board.
-- `DELETE .../boards/{board}` deletes the board and every score on it (204; 404 when there is none). Players' scores
-  on it are refused from then on.
-- Both answer 403 `publisher-role-required` for Viewers, 402 `publishing-plan-required` while the workspace may not
-  publish and 409 `title-hidden` while a moderator hides the title, as every change in the studio does.
+## Names in a title
 
-## Player names
+Nobody is named in a title before they say yes, and a yes for one title is none for the next. With it, that title gets the person's handle from
+`person.get` and in `scores.top`, and its page shows them in each board's top ten.
 
-Being named is opt-in: without it a player is anonymous, to games (which see only their per-game
-`playerId`) and on game pages. With it, games get the player's handle from `getPlayer` and in `leaderboard`
-entries, and game pages show the player in each board's top ten. It is the same in every game, so it links
-the player's ids across games for anyone who sees both.
-
-- `GET /api/me/player-name` answers `{shown, name}`: `name` is what others see, null for an anonymous player.
-- `PUT /api/me/player-name {shown}` answers the same. `true` needs a handle (409 `handle-needed`) and is refused while a
+- `PUT /api/works/{workId}/name` with `{"shown": true}`, or `false`, is the person's answer, and says it back. `true` needs a handle (409 `handle-needed`) and is refused while a
   moderator hides the person (403 `profile-hidden`).
-- Nobody sees the name of a hidden person, or of someone with a block between them. Deleting player data makes the player
-  anonymous again.
+- `DELETE /api/me/names` takes every yes back (204).
+- `showsName` on the title's page is what the person chose, and null when nobody asked them or the title has no use for a name.
+- Nobody sees the name of a hidden person, or of someone with a block between them. Deleting player data forgets every choice.
 
 ## Achievements
 
-A game has up to 100 achievements, which it unlocks for the player through the game services
-(`achievements.unlock(id)`, [SDK setup](game-services.md)). Each is
-`{id, name, description, hidden}`: `id` is 1 to 32 letters, digits, `-` and `_`; `name` 1 to 60
-characters and `description` (or null) up to 200, each one line (trimmed; no control, format or
-private-use characters or runs of spaces); `hidden` keeps it off the game page until the player
-unlocks it. Editors' changes take effect immediately for previews and players. Preview
-unlocks stay separate from player unlocks.
+Which achievements a title has says `achievements` in its file: `id`, `title`, `description` and `hidden`. The title unlocks one with
+[`achievements.unlock`](game-services.md), once for each person. `hidden` keeps it off the page until the person has it. Unlocks of tests are apart from the players'.
 
-- `GET /api/workspaces/{id}/works/{workId}/achievements` returns `{achievements}` to editors.
-  Each entry contains `{id, name, description, hidden, players, previewPlayers}` in studio
-  order, with separate counts for player and preview unlocks. Other callers get 404.
-- `PUT .../achievements {achievements: [{id, name, description?, hidden?}]}` replaces the list,
-  in that order (`[]` removes them all), and answers as `GET`. A change is a new metadata
-  revision. 403 `publisher-role-required` for Viewers, 402
-  `publishing-plan-required` while the workspace may not publish, 409 `work-conflict` when the
-  game changed meanwhile. Unlocks of a removed achievement stay, and count again if it comes back.
-- `GET /api/works/{workId}/achievements` (the access of `GET /api/works/{workId}`, else 404
-  `not-found`) answers `{total, unlocked, players, windowDays, hiddenLocked, achievements: [{id,
-  name, description, hidden, rate, unlockedAt}]}` from the list players get. `rate` is the share
-  of the game's distinct signed-in players in the last `windowDays` (30) UTC days who have
+- `GET /api/workspaces/{id}/works/{workId}/achievements` answers editors `[{id, title, description, hidden, players, testPlayers}]` in the order of the file.
+- `GET /api/works/{workId}/achievements` (the access of `GET /api/works/{workId}`, else 404) answers `{total, unlocked, players, windowDays, hiddenLocked,
+  achievements: [{id, title, description, hidden, rate, unlockedAt}]}`. `rate` is the share of the title's distinct signed-in players in the last `windowDays` (30) UTC days who have
   unlocked it, 0 to 1 with four decimals (null when nobody played in the window), and `players`
-  that count. `unlocked` and `unlockedAt` are the caller's own (null when anonymous). A hidden
-  achievement the caller hasn't unlocked is left out and counted in `hiddenLocked`. Preview
-  unlocks never count.
-- Deleting a player's data deletes their unlocks (`achievements` in its answer); deleting a game
-  deletes all of its unlocks.
+  that count. `unlocked` and `unlockedAt` are the caller's own (null when signed out). A hidden
+  achievement that the caller doesn't have is left out and counted in `hiddenLocked`.
+- When a new version leaves an achievement out, its unlocks stay, and count again when a later one has it.
+- Deleting a player's data deletes their unlocks (`achievements` in its answer), and deleting a title deletes all of its.
 
 ## Plays
 
-Ayrport counts a play when a player redeems a full launch ticket on the isolated origin.
-Editor previews do not count. If recording a play fails, Ayrport logs the error and lets the game
-continue. Per game and UTC day Ayrport keeps the plays, the signed-in plays and
+Ayrport counts a play when the frame of a whole title trades its ticket.
+Tests and previews do not count. If recording a play fails, Ayrport logs the error and lets the title
+continue. Per title and UTC day Ayrport keeps the plays, the signed-in plays and
 the distinct signed-in players, and for 31 days which players those were, as a SHA-256 of their
 subject (never the subject), so a window's distinct players can be counted; after that only the
 day's numbers remain. Anonymous plays count without a player.
@@ -783,25 +683,25 @@ day's numbers remain. Anonymous plays count without a player.
 - Explore and its daily challenge include [free samples](creator-marketplace.md) from paid titles. A paid title's details, its pictures and its price
   ([`purchase`](workspaces.md#paid-titles)) are for everyone who may see the title. Unlisted artwork is private, even when the
   caller may read the title.
-- `POST /api/works/{workId}/launches/{launchId}/report` is what the player page says about a play, when the game calls
-  `Ayrport.game.ready()`, when the page is put away, and at the end. Its body is at most 32 KiB.
+- `POST /api/works/{workId}/launches/{launchId}/report` is what the player page says about a play, when the title says
+  `ready`, when the page is put away, and at the end. Its body is at most 32 KiB.
   - `source` is how the player came to the title: `here`, `explore`, `embed` (the card on another site), `link` (its address
     alone), or the host of the site that linked to it. `device` is `phone`, `tablet` or `computer`. The first of each counts.
-  - `loadMilliseconds` (0 to 600000) is the time from navigating the frame to the game's origin to `ready()`. The first counts.
-  - `seconds` (0 to 43200) is how long the game was on the screen so far. The longest counts.
+  - `loadMilliseconds` (0 to 600000) is the time from navigating the frame to the title's origin to `ready`. The first counts.
+  - `seconds` (0 to 43200) is how long the title was on the screen so far. The longest counts.
   - `errors` is up to 10 `[{type, file, line, column}]` that are new: where a script failed, never the text of the error. One
     play has up to 10, and only files of its release count.
 
   It counts while the play's session lasts, and only from the person who launched it (a guest's launch from anyone). The
-  answer is 204 whether it counted or not. The launch id is the one in the launch's `contentOrigin` (`g-l<launch id>.`).
+  answer is 204 whether it counted or not. The ID is the `launchId` of the [start](#start-a-title).
   Ayrport keeps a row for each play with these facts and without who played, and deletes it after 31 days.
 
-- `GET /api/me/recent-works` answers the signed-in player's last 12 games, newest first, as
-  `[{game: {id, slug, title, description, media, ...}, lastPlayedAt}]` (the catalog's card), keeping
-  only games `GET /api/works/{workId}` would still show them. A game leaves the list 180 days
+- `GET /api/me/recent-works` answers the signed-in player's last 12 titles, newest first, as
+  `[{work: {id, slug, title, description, media, ...}, lastPlayedAt}]` (the catalog's card), keeping
+  only those that `GET /api/works/{workId}` would still show them. A title leaves the list 180 days
   after its last play.
 
-Deleting a player's data removes their recently played games and their place in the daily
+Deleting a player's data removes their recently played titles and their place in the daily
 players; the days' counts stay.
 
 ### Catalog order, plays and likes
@@ -812,39 +712,37 @@ publication), then by id:
 - `popular` (the default): played most this week, that is the last seven UTC days with today: the
   week's distinct signed-in players plus its anonymous plays, which count up to 50 so that no one
   client can buy a place.
-- `new`: by when the game was first published to the catalog (a later edit or release doesn't
+- `new`: by when the title was first published to the catalog (a later edit or release doesn't
   move it).
 - `updated`: by when its active release was made.
 - `top`: by its likes.
 
-Every card (the catalog, "More like this", recent games and the game's page) has `plays`, its
-plays of all time, and `likes`. The game's page adds `liked` for a signed-in caller (null
-signed out). A like is one per signed-in player and game; deleting a player's data removes their
+Every card (the catalog, "More like this", recent titles and the title's page) has `plays`, its
+plays of all time, and `likes`. The title's page adds `liked` for a signed-in caller (null
+signed out). A like is one per signed-in player and title; deleting a player's data removes their
 likes (`likes` in its answer) and with them their part of each count.
 
 ## Player data
 
-Saves, preferences, scores, achievements, gamelet progress, bookmarks, collections, comments and play grants belong to
+Saves, settings, scores, achievements, won challenges, bookmarks, collections, comments and play grants belong to
 the player, keyed by their subject.
 
 - **Saves** stay listable, readable, exportable and deletable at `/api/me/saves` whatever
-  happened to their games: unpublished, hidden, retired, or their publisher's right ended.
+  happened to their titles: unpublished, hidden, deleted, or their publisher's right ended.
   The export is one JSON document, `{exportedAt, saves: [{workId, workTitle, slot, revision,
   updatedAt, data}]}`, read from the database row by row and sent once it is complete;
-  `?workId=` narrows it to one game. Deleting a game's saves, or
-  all of them, also forgets their recorded save requests, so a retried write can't replay a
-  result for a save that is gone.
+  `?workId=` narrows it to one title.
 - **Deleting my data** (`POST /api/me/data/delete {confirm}`, `confirm` being the caller's email
   address in any case, or their subject) runs in one transaction and answers
-  `{deleted: {saves, preferences, scores, rooms, playGrants, invitations, launches,
+  `{deleted: {saves, settings, scores, rooms, playGrants, invitations, launches,
   playHistory, apiKeys, likes, achievements}}`.
-  Repeated, it answers zeros. It removes their saves and save requests, preferences, scores,
-  achievement unlocks, gamelet progress, bookmarks and collections with their covers, play grants, launches
+  Repeated, it answers zeros. It removes their saves, settings, scores,
+  achievement unlocks, won challenges, bookmarks and collections with their covers, play grants, launches
   and socket tickets, their API keys, their "Recently played"
-  (`playHistory` counts its games), their likes, the cards they saw in [Explore](#the-explore-feed), their votes in
+  (`playHistory` counts its titles), their likes, the cards they saw in [Explore](#the-explore-feed), their votes in
   [game jams](#game-jams) and their place in
-  the games' daily player counts, their choice to be [named](#player-names), and their presence and
-  messages in game rooms. The text of their comments goes too, with the likes on them and the likes
+  the titles' daily player counts, their choices to be [named](#names-in-a-title), their downloads that are under way, and their presence and
+  messages in rooms. The text of their comments goes too, with the likes on them and the likes
   they gave; each comment stays as a withdrawn one, so other people's replies keep their place.
   It also removes the share invitations they answered and those sent to any address Ayrport has
   seen verified as theirs (the one they confirm with, and those recorded when they accepted a
@@ -859,46 +757,45 @@ the player, keyed by their subject.
   kept in `DeletedAccounts` and its signed-in requests answer `403 account-deleted`: that account
   can't come back.
 
-## Game host and bridge
+## The host of a work
 
-Each launch gets its own content host, `g-l<32-hex launch id>.<WorkDelivery:RootDomain>`,
-so storage, service workers and Ayrport's own host-only cookies never carry over between games or
-launches. A game's script can still set a cookie with `Domain=<RootDomain>`, which every later launch
-of any game on that domain receives, unless the root domain is on the Public Suffix List
-([self-hosting](self-hosting.md#game-delivery)). Its bootstrap
-exchanges the fragment ticket for a host-only, HttpOnly cookie at path `/` and removes the fragment
-before loading `index.html`. HTTPS uses `__Host-ayrport-work` with `Secure`, `SameSite=None` and
-`Partitioned`, on the app's site or not: a game domain under the app's domain becomes a site of its own
+Every start gets a host of its own, `g-l<32-hex launch id>.<WorkDelivery:RootDomain>`, and the private test of a draft one that begins with `t-`,
+so storage and host-only cookies never carry over between works or
+starts. A work's script can still set a cookie with `Domain=<RootDomain>`, which every later start
+of any work on that domain receives, unless the root domain is on the Public Suffix List
+([self-hosting](self-hosting.md#game-delivery)).
+
+**The way in.** `/__ayr/open` is Ayrport's first page there. It takes the ticket out of the address, trades it at `/__ayr/session` for a host-only,
+HttpOnly cookie at path `/` and tells the app ([the frame](#the-frame-of-a-title)). HTTPS uses `__Host-ayrport-work` with `Secure`, `SameSite=None` and
+`Partitioned`, on the app's site or not: a domain under the app's domain becomes a site of its own
 once it is on the Public Suffix List, and browsers pick up the list at different times. On HTTP in
 Development, including default Compose, the cookie is `ayrport-work`, with the same attributes on
 `*.localhost` and `SameSite=Lax` elsewhere.
 
-The OIDC token stays on the app origin. For every protected file request, including HEAD and
-range requests, the API rechecks the owner entitlement and player ACL. It serves files from
-the validated release inventory without exposing storage URLs to players.
-A player's launch serves the release that was active when it started; an
-editor's preview may name any validated release of the game (`?preview=true&release={id}`, 404
-for anyone else, outside a preview, or for a release the game doesn't have), so an update can be
-tried before it is activated. Either way activating
-another release doesn't break a game in progress, while deleting that release (by its publisher
-or the retention policy) ends its sessions. Both player sessions and editor previews last two
-hours. A file request in the last hour renews the same cookie for two hours from the request,
-up to twelve hours after redemption. A launch's file requests, GET and HEAD alike, are rate-limited on its origin:
-a burst of 2,000 (the most files a package has), then 10 a second, and 429 beyond that. Once the
-session names its launch, each request also counts for the launch's player across all their
-launches (an anonymous launch's for its address), before the access recheck: a burst of 10,000
-(five launches of the largest package), then 50 a second (five launches at the per-launch
-rate), and 429 beyond that. A
-ticket redemption (`/__session`) counts for its launch's player (30 a minute; an anonymous
-launch's for its address), under a guard of 300 a minute per address. On a game
-host only the launch, its session and the game's files exist: the app's own routes, such as `/api`,
-`/health`, `/robots.txt` and `/sitemap.xml`, answer 404 there. Service workers are refused. The game's response CSP names
-the app origin as the only frame ancestor. By default it uses `connect-src 'self' blob: data:` and
-`frame-src blob: data:`: a game may fetch its own files and memory, and nothing else. Every answer on
-a game host, a refusal too, has a CSP and `Connection-Allowlist: (response-origin)`, with which Chrome
-and Edge (152 and later) hold every connection to the launch's own origin.
+**What is there.** The files of the version, each at its exact path and with the type of the contents list, and nothing else: no `ayr.json`, no `source/`, no list of a folder, no
+packed file, and none of the app's own addresses. A work may have a file such as `api/levels.json`. For a preview that lists `files`, only these are there.
+A page that isn't in a frame, a service worker and everything but GET and HEAD is a 404.
 
-**Shared libraries.** When an operator [approves libraries](configuration.md#shared-libraries),
+**Who may have it.** For every request, including HEAD and ranges, the API checks again that the person may open the title and that its owner may publish.
+A session keeps the version that it began with, so another active version doesn't break it, and deleting its version ends it. Hiding the title ends it too, and
+turning a preview off ends that preview. A session lasts two
+hours. A request in the last hour renews the same cookie for two hours,
+up to twelve hours after it began.
+
+**Limits.** A start's requests are limited on its origin:
+a burst of 2,000 (the most files that a work has), then 10 a second, and 429 beyond that. Once the
+session names its start, each request also counts for that person across all their
+starts (a guest's for their address), before the access check: a burst of 10,000,
+then 50 a second, and 429 beyond that. A
+ticket (`/__ayr/session`) counts for its person (30 a minute, and as many previews as [may be started](#start-a-title); a guest's for their
+address), under a guard of 300 a minute per address.
+
+**What a work can reach.** The Content-Security-Policy of its files is that of the [format's players](https://ayrport.org/format/): its own files and what it has in memory, no other host,
+and only the app may frame it. Every answer on
+the host, a refusal too, has a policy and `Connection-Allowlist: (response-origin)`, with which Chrome
+and Edge (152 and later) hold every connection to that origin.
+
+**Shared libraries.** A game has its engine in its own file, so that it plays everywhere, and each visitor needs the engine only once. When an operator [approves libraries](configuration.md#shared-libraries),
 Ayrport adds the shared host's `/_shared/` path to `connect-src`, to `Connection-Allowlist` (which
 then also allows redirects) and, if JavaScript is approved, to `script-src`. With redirects enabled,
 a whole-file GET matching the approved SHA-256 and file type can return `302` with
@@ -909,13 +806,13 @@ not verify or prepare.
 
 The redirect targets `{Scheme}://shared.<RootDomain>[:Port]/_shared/<sha256>/library.wasm`
 (`application/wasm`) or `library.js` (`application/javascript`). This public GET/HEAD route
-requires no game session. It serves only the exact configured paths with verified content,
+requires no session. It serves only the exact configured paths with verified content,
 refuses query strings and limits requests to 300 per client address per minute per replica.
 Responses allow anonymous cross-origin reads (`Access-Control-Allow-Origin: *`,
 `Cross-Origin-Resource-Policy: cross-origin`) and carry
 `Cache-Control: public, max-age=31536000, immutable` and `Vary: Accept-Encoding`. The redirect and
-public download don't count as downloads of the workspace. The game's own copy still counts toward
-its release size.
+public download don't count as downloads of the workspace. The work's own copy still counts toward
+what the workspace keeps.
 
 For normal delivery, a whole-file GET or HEAD whose `Accept-Encoding` accepts `br` gets the file's
 Brotli copy, when it has one, with `Content-Encoding: br`, the copy's `Content-Length` and the
@@ -924,12 +821,12 @@ Range requests, browsers that don't accept `br`, and a copy local storage has lo
 stored (`"<sha256>"`). Every response for a file with a copy carries `Vary: Accept-Encoding`. A
 Godot web export's `index.wasm` (35-40 MB) is sent as about a quarter of that.
 
-Each game-file GET, including an editor preview, counts the bytes it sends (the Brotli copy, the full file or its single
+Each GET of a file, a maker's test included, counts the bytes it sends (the Brotli copy, the full file or its single
 range) against the owning workspace's `monthly_delivery_mb` limit for the current UTC month. HEAD requests count nothing.
 Once a workspace has reached its limit, play of its titles pauses until the next month: they leave the public catalog, and
 launches and further file GETs receive `429 download-limit`. The workspace's own members go on to twice the limit. A
 title's page stays up with `playReturnsAt`, the moment play returns. An existing authorized session can still receive a
-shared library redirect. Images, comments, likes, saves, game services, scores, achievements and reports go on. Publisher
+shared library redirect. Images, comments, likes, saves, rooms, scores, achievements and reports go on. Publisher
 entitlement checks still apply. It is a limit, and nobody is charged for more. A visitor who isn't a member also has
 [a share of their own](workspaces.md#one-visitors-share): at its end launches and further GETs receive `429 visitor-download-limit`.
 
@@ -937,6 +834,19 @@ The shared packages' `DownloadMeter` counts, as in every app. Servers never pass
 response counts exactly. Before that, each server takes up to 8 MiB (and at most a 32nd of the limit) at a time, serves the
 next files from it and gives back what is left after 30 quiet seconds or when it stops. So the usage people see can be ahead
 of what was sent by that much for each server.
+
+## Downloads
+
+`POST /api/works/{workId}/downloads` prepares the active version as a file to keep, for whoever may play the title, when its maker turned that on. A title for sale and a
+remix have none (404). The answer is `{address, name, bytes, expiresAt}`: put `address` into a link. It needs no sign-in, because a browser that saves a file sends
+none, and works for ten minutes, for this one version, also in ranges. Every request checks the right to the title again and counts for the
+workspace's downloads.
+
+The file has no `source/` part. That changes neither its contents list nor its fingerprint, and it is the same work for every player. Editors download any version
+as it was uploaded, with its source, at `POST /api/workspaces/{id}/works/{workId}/releases/{releaseId}/downloads`. They need no publishing right for it, and
+get it also while a moderator hides the title.
+
+`GET /api/works/{workId}/license` is the text of the license in the file, as `text/plain`, for whoever sees the title's page.
 
 ## Start a title
 
@@ -1015,7 +925,7 @@ sign-in, and answers with the format's results:
 ## The Explore feed
 
 `GET /api/explore?limit=8&cursor=…` returns `{items,nextCursor}` for approved previews
-of public artifacts on hosts with discovery enabled. Use the current [feed preferences](playing.md#choose-what-explore-shows).
+of public titles, where discovery is on. Use the current [feed preferences](playing.md#choose-what-explore-shows).
 
 | Parameter | Values |
 |---|---|
@@ -1048,7 +958,7 @@ A card is one [preview](#previews). Ask for a new launch each time it is opened.
 
 `GET /api/explore/daily` returns `{day,challenge}`: the UTC date, and the one challenge that everybody gets on that day, or
 null while no title has one. It is the first of that day's own random shuffle, so it only changes during the day when its
-game goes offline or a new one comes before it. It never has mature themes.
+title goes offline or a new one comes before it. It never has mature themes.
 
 ## Previews
 

@@ -16,13 +16,14 @@ public static class AyrportEndpoints
             http.Response.Headers.CacheControl = "no-store";
             return Results.Ok(new
             {
-                version = 2, file = Ayrport.Format.AyrFile.MediaType,
+                version = 1, file = Ayrport.Format.AyrFile.MediaType,
                 projectFormat = "artifact-v1", studio = config.ArtifactStudioEnabled,
                 managedBuilds = config.ArtifactStudioEnabled && config.ManagedBuilds,
                 operations = new
                 {
                     metadata = root, draft = root + "/draft", test = root + "/builds", compile = root + "/builds/compile",
                     make = root + "/versions", upload = "/api/workspaces/{workspaceId}/uploads",
+                    parts = "/api/workspaces/{workspaceId}/upload-parts",
                     complete = "/api/workspaces/{workspaceId}/upload-parts/complete",
                     review = root + "/releases", source = root + "/releases/{releaseId}/source",
                     activate = root + "/active-release", open = "/artifacts/{artifactId}/open"

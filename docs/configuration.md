@@ -87,8 +87,8 @@ setting.
 | `discovery` | No catalog, Explore, search or collections. Titles open by their address |
 | `delivery` | Nothing can be opened or played, nothing is listed, and comments are closed. People can still delete theirs |
 | `publishing` | No new titles, uploads, comments or shared collections, and no changes to what players see. Taking a title offline still works |
-| `processing` | No package processing or Studio tests |
-| `authoring` | Turns off private projects, optional media, the [assistant in Studio](#the-assistant-in-studio) and community remixes, whatever their own settings say. Publishing an external ZIP still requires processing and publishing |
+| `processing` | No uploads are checked, so there are no new versions, and no tests in Studio |
+| `authoring` | Turns off private projects, optional media, the [assistant in Studio](#the-assistant-in-studio) and community remixes, whatever their own settings say. Publishing an uploaded file still requires processing and publishing |
 
 `apiKeys`, `mcp` and `connectors` are in [Shared settings](shared-settings.md#features).
 
@@ -359,21 +359,22 @@ game rooms and live events. Count both for the replicas that a rollout adds. Com
 
 ## Storage and processing
 
-Uploaded ZIPs are untrusted. They are never unpacked by the API: a processor
-checks them (paths, sizes, manifest, file counts) and writes a flat, checked
-inventory, which trusted code verifies again before it commits a release.
-[contracts.md](contracts.md#browser-game-package-and-processing) has the
-package rules. Game images take the same path, with the same settings: the
+Uploaded `.ayr` files are untrusted. The API never unpacks them: a processor
+checks them against the format's rules and writes a flat, checked
+inventory, which trusted code verifies again before it commits a version.
+[contracts.md](contracts.md#ayr-files-and-their-check) says
+how. Pictures take the same path, with the same settings: the
 processor decodes them and trusted code checks its WebP output
 ([media.md](media.md#processing-and-isolation)).
 
 | Key | Default | Env var | Helm | Notes |
 |---|---|---|---|---|
-| `Storage:Mode` | `disabled` | `Storage__Mode` | `config.storage.mode` (`disabled`, `gcs`) | `disabled` refuses uploads (503) and serves no game files. `local` uses the filesystem under `Storage:Root` in **Development only** (Compose). `gcs` uses private Google Cloud Storage buckets. The API streams files to players. Processor Jobs receive short-lived signed URLs for their input and output. |
+| `Storage:Mode` | `disabled` | `Storage__Mode` | `config.storage.mode` (`disabled`, `gcs`) | `disabled` refuses uploads (503) and serves no files of titles. `local` uses the filesystem under `Storage:Root` in **Development only** (Compose). `gcs` uses private Google Cloud Storage buckets. The API streams files to players. Processor Jobs receive short-lived signed URLs for their input and output. |
 | `Storage:Root` | | `Storage__Root` | | `local` only, required there: relative to the content root unless absolute. Compose uses `/app/data` on the `work-data` volume |
-| `Storage:UploadBucket` | | `Storage__UploadBucket` | `config.storage.uploadBucket` | `gcs` only, required there. Uploaded ZIPs, and game images before processing (`media/`) |
-| `Storage:ReleaseBucket` | | `Storage__ReleaseBucket` | `config.storage.releaseBucket` | `gcs` only, required there. Validated release files (`releases/`), their Brotli copies (`encoded/`), game image renditions (`media/`) and optional [shared libraries](#shared-libraries) (`shared/`) |
+| `Storage:UploadBucket` | | `Storage__UploadBucket` | `config.storage.uploadBucket` | `gcs` only, required there. Uploaded `.ayr` files, and pictures before processing (`media/`) |
+| `Storage:ReleaseBucket` | | `Storage__ReleaseBucket` | `config.storage.releaseBucket` | `gcs` only, required there. The checked files of every version (`releases/`), their Brotli copies (`encoded/`), pictures (`media/`) and optional [shared libraries](#shared-libraries) (`shared/`) |
 | `Processing:Mode` | `disabled` | `Processing__Mode` | `config.processing.mode` (`disabled`, `job`) | `disabled`: uploads refused, no new releases. `local`: a child process with an empty environment on the same machine, **Development only**, with local storage. `job`: one restricted Kubernetes Job per upload, with `gcs` storage |
+| `Processing:UploadsPerMinute` | `5` | `Processing__UploadsPerMinute` | `config.processing.uploadsPerMinute` | How many `.ayr` files one person or key may upload in a minute, 1 to 600. The parts of a large file count as one. Each file takes a processor for some seconds, so raise it for a while to fill a catalog |
 | `Processing:WorkerEnabled` | `false` | `Processing__WorkerEnabled` | set by the chart (`processingWorker.enabled`) | True only on the trusted processing worker, which creates the Jobs. Needs `Storage:Mode=gcs`, `Processing:Mode=job` and the three settings below. The public API never runs it |
 | `Processing:Namespace` | | `Processing__Namespace` | `processor.serviceAccount.namespace` | The processor Jobs' namespace. Never the app's |
 | `Processing:Image` | | `Processing__Image` | `processor.image` | The processor image, pinned by digest (the chart refuses a tag) |
@@ -394,12 +395,12 @@ anything else stops startup.
 | `Retention:LapsedPublishingDays` | empty (keep) | `Retention__LapsedPublishingDays` | `config.retention.lapsedPublishingDays` | Every release of the games of a workspace whose publishing right ended. The games, their details and images stay, so restoring the right and uploading again brings them back |
 | `Retention:HiddenWorksDays` | empty (keep) | `Retention__HiddenWorksDays` | `config.retention.hiddenWorksDays` | Every release of a title a moderator has hidden, counted from that decision. Showing it again first keeps them. Consider what your moderation and legal obligations need before setting this |
 | `Retention:InactiveReleasesDays` | empty (keep) | `Retention__InactiveReleasesDays` | `config.retention.inactiveReleasesDays` | A release other than the active one, counted from when it stopped being active or was created without being activated |
-| `Retention:OrphanedUploadsDays` | empty (keep) | `Retention__OrphanedUploadsDays` | `config.retention.orphanedUploadsDays` | Abandoned package and image uploads still waiting or processing after the period. Recent processing, release references, live images and existing renditions prevent expiry. Expired uploads fail (`upload-expired`). The GCS sweep also removes old, untracked temporary objects by exact key and generation. Leave age-only bucket expiry disabled so active jobs keep their sources |
+| `Retention:OrphanedUploadsDays` | empty (keep) | `Retention__OrphanedUploadsDays` | `config.retention.orphanedUploadsDays` | Abandoned uploads of files and pictures still waiting or processing after the period. Recent processing, release references, live images and existing renditions prevent expiry. Expired uploads fail (`upload-expired`). The GCS sweep also removes old, untracked temporary objects by exact key and generation. Leave age-only bucket expiry disabled so active jobs keep their sources |
 
 - **Notice.** A period counts from the later of when something entered its state and when the period was first set
   (Ayrport records that). So setting a period, or shortening one, never removes anything without the whole period's
   notice: the studio shows the game's editors the date its builds, or an inactive release, will be removed, and
-  they can download each release as a ZIP until then. Clearing a period and setting it again starts afresh.
+  they can download each version until then. Clearing a period and setting it again starts afresh.
 - **The worker.** API replicas run an hourly retention pass, one at a time. Processing workers skip this pass. It
   records each workspace's standing, marks what is due, and then deletes it from storage first and its file and
   image rows after; the game, its upload history and players' saves stay. Every step can run again
@@ -433,7 +434,7 @@ Install the isolated workers separately and validate resource limits, network de
 credential isolation, expiry and output inspection before connecting the API. For local
 development use the Compose overlay `deploy/compose.builds.yaml`. Keep builder tokens,
 cluster credentials and container sockets out of project jobs. With builders off, creators
-can still download source and upload a finished release.
+can still download the source and upload a finished `.ayr` file.
 
 ## Game delivery
 
@@ -501,7 +502,7 @@ this. Put the build that most of your games use first.
    A smaller Brotli copy can sit alongside it with a `.br` suffix. The uncompressed file limit
    is 64 MiB. If the API cannot prepare a copy it serves the game file normally.
 3. Launch two matching games with browser caching enabled and check the Network panel. The
-   [game host](contracts.md#game-host-and-bridge) checks access each time, then redirects
+   [host of a work](contracts.md#the-host-of-a-work) checks access each time, then redirects
    eligible requests to the same public URL. Cache eviction, private browsing or separate
    cache partitions can cause a repeat download.
 
@@ -541,8 +542,8 @@ The nginx image serves the SPA with a strict Content-Security-Policy
 | `INSTANCE_ORIGIN` | from `config.publicUrl` | The app's HTTPS origin, for absolute links in previews |
 | `WORK_DELIVERY_ROOT_DOMAIN` | (not set) | In Compose, nginx forwards `g-l<launch id>.<root>` and `shared.<root>` to `API_UPSTREAM` on the app's public port. In Kubernetes the Ingress or HTTPRoute routes both hosts |
 
-The frontend proxy allows 257 MiB for ZIP uploads under `/api` and `/mcp` and for files sent with an
-[upload link](contracts.md#upload-links), 17 MiB for media forms and 4 MiB for MCP messages. An ingress in front needs at least
+The frontend proxy allows 257 MiB for uploads under `/api`, those with an
+[upload link](contracts.md#upload-links) included, 17 MiB for forms with a picture and 4 MiB for MCP messages. An ingress in front needs at least
 the same (`proxy-body-size: 257m` for ingress-nginx) and WebSocket support for
 the game services.
 

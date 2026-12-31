@@ -134,7 +134,7 @@ A published game shows an image as soon as it is ready. While a new logo is proc
 the old one stays visible. A failed upload leaves the listing untouched.
 
 Editing a ready image's alt text, caption or type, reordering ready images, or deleting
-one changes the [live listing](contracts.md#live-details) and its metadata revision in the
+one changes the [live listing](contracts.md#publication) and its metadata revision in the
 same transaction. Removing an image hides it immediately. A cleanup worker deletes its
 files and then its database rows. Previously cached public images can remain visible
 until their cache entry expires.

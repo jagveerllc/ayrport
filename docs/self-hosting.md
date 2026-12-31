@@ -57,7 +57,7 @@ An installation from before 0.60.0 follows [Upgrade to 0.60.0](#upgrade-to-0600)
 | API | `ayrport-backend` | The HTTP API, and the files of every game origin. Runs the migrations (in the chart's hook Job), retention and the readers of [Accounts' feeds](workspaces.md#accounts) |
 | Web app | `ayrport-frontend` | nginx serving the Angular SPA, with a strict Content-Security-Policy |
 | Processing worker | `ayrport-backend` | Optional, one replica. Creates one processor Job per upload, verifies its output and commits the release. The only pod with a Kubernetes token |
-| Processor Jobs | `ayrport-processor` | One per package or media upload, in a namespace of their own. Validate the ZIP or process the image using signed URLs |
+| Processor Jobs | `ayrport-processor` | One for each uploaded file or picture, in a namespace of their own. Check the `.ayr` file or make the picture's sizes, with signed URLs |
 | PostgreSQL | yours | Everything but the game files: games, releases, saves, scores, rooms, usage |
 | Accounts | [its own](https://github.com/jagveerllc/accounts) | Sign-in, workspaces, members, plans, publishing rights, reports and connections to assistants |
 | Object storage | Google Cloud Storage | Upload staging, protected project assets and verified release files in private storage |
@@ -77,7 +77,7 @@ under `config` in [Make an Ayrport your own](customize.md) go into the `config` 
 values file of your own, which you give Helm as well.
 
 You still [build the images](#install-with-helm) and set up [game delivery](#game-delivery) and [publishing](#publishing) as below.
-The Compose file that the script also writes runs everything on a single server. Production publication requires an isolated package processor. Use local processing only in development.
+The Compose file that the script also writes runs everything on a single server. In production, uploads need an isolated processor. Use local processing only in development.
 
 ## Install with Helm
 
@@ -397,7 +397,7 @@ Browser cache partitions can limit reuse when each launch is a separate site.
 ## Publishing
 
 Publishing needs object storage, the processing worker and processor Jobs.
-Uploaded ZIPs are never unpacked by the API.
+The API never unpacks an uploaded file.
 
 1. Create two private Google Cloud Storage buckets, for uploads and releases.
    Give the API's and the processing worker's identities read and write access
@@ -439,7 +439,7 @@ a Job reach nothing but Cloud Storage, not even DNS, set
 `processor.storageAddresses`: on Google Cloud, `199.36.153.8` to
 `199.36.153.11`, which a subnet with Private Google Access reaches. Try an
 upload after you set it. For
-each upload the worker creates a Job with signed URLs for that upload's ZIP
+each upload the worker creates a Job with signed URLs for that upload's file
 and its output only ([example](../charts/ayrport/examples/processor-job.yaml));
 the Job has no token, Secret or identity, a read-only root filesystem, and
 10 minutes. The worker then checks the output's inventory, paths and checksums
@@ -479,7 +479,7 @@ Google Analytics 4 (GA4) is **off by default**. To count the actions below, use 
 [configure the API and website consent flow](shared-settings.md#google-analytics). The API counts successful actions by
 signed-in visitors who opted in. The first eligible action also sends `activation`.
 
-Keep analytics out of game packages and game origins. The app reports the action without the title or the player's content.
+Keep analytics out of titles: their addresses can reach nobody else. The app reports the action without the title or the player's content.
 
 | Event | When Ayrport counts it |
 | --- | --- |
@@ -491,8 +491,8 @@ Keep analytics out of game packages and game origins. The app reports the action
 ## Backups
 
 Back up PostgreSQL (everything but game files) and the release bucket (game
-files, their Brotli copies under `encoded/`, and image renditions). The upload bucket only holds ZIPs and images until
-they are processed: the processing worker deletes each upload's source and
+files, their Brotli copies under `encoded/`, and image renditions). The upload bucket only holds files and pictures until
+they are checked: the processing worker deletes each upload's source and
 processor output once its result is recorded, and sweeps up any it missed
 every minute. Restoring
 a database older than the bucket is safe: releases it doesn't know are never
@@ -577,14 +577,13 @@ Titles from before 0.60.0 can't be opened or converted, and 0.60.0 needs a datab
    listings and settle the purchases in Accounts first.
 4. Create an empty database, and empty the storage: both buckets, or `Storage:Root`. Only the
    [shared libraries](configuration.md#shared-libraries) under `shared/` can stay. Then upgrade.
-5. Tell publishers to take the new upload scripts and [SDK](game-services.md) from Studio. The scripts from before are refused,
-   because every upload needs the header `Ayrport-Release-Schema: 3` and a [schema 3 manifest](artifacts.md). A pipeline that
-   relied on the first version becoming active by itself needs `--activate` now.
+5. Tell publishers that everything is an [`.ayr` file](artifacts.md) now. Ayrport's own upload scripts and SDK are gone: the
+   [format's command](engines.md) packs, tests and [uploads](publishing.md#upload-from-a-build-pipeline) a title, and the format has an
+   [SDK](game-services.md). To fill a catalog again, raise [`Processing:UploadsPerMinute`](configuration.md#storage-and-processing) for a while.
 
 ## Limits worth knowing
 
-- A package is at most 256 MiB zipped, 512 MiB unpacked, 2,000 files and
-  4,000 archive entries. Games run single-threaded (no cross-origin
+- An `.ayr` file is at most 256 MiB, 512 MiB unpacked and 2,000 files. Titles run single-threaded (no cross-origin
   isolation, so no `SharedArrayBuffer`), can't open popups or navigate the
   top window, and can fetch files only from their own origin and the
   optional shared library path.
@@ -593,12 +592,12 @@ Titles from before 0.60.0 can't be opened or converted, and 0.60.0 needs a datab
   anonymous callers: 30 launches a minute (including editor previews), 30 ticket redemptions on game origins (counted for the launch's
   player), 30 live-connection handshakes (counted for the ticket's player),
   120 game save requests, 60 requests for the person's own data, 6 exports of it, 8 requests to the assistant in Studio,
-  5 package uploads, 20 image uploads, 60 times creating, changing, publishing or deleting a title, 120 changes to galleries,
+  5 uploads of `.ayr` files ([a setting](configuration.md#storage-and-processing)), 20 image uploads, 60 times creating, changing, publishing or deleting a title, 120 changes to galleries,
   gamelets, collections and jams, 90 cards of Explore marked as seen, and 20 of each sensitive action (reports, invitations, API keys, the choice to be named
   and deleting data) a minute; browsing the catalog and game
   pages, 120 requests at once and then 2 a second; images, 600 at once and
   then 10 a second, up to 4 GiB a day; 300 game-service calls a minute per person and game; game files per
-  launch, 2,000 at once (the most files a package has) and then 10 a second,
+  launch, 2,000 at once (the most files a title has) and then 10 a second,
   and per launch's player across all their launches (an anonymous launch's
   address), 10,000 at once and then 50 a second.
   Redemptions and handshakes carry no token, so their routes also allow at
@@ -612,7 +611,7 @@ Titles from before 0.60.0 can't be opened or converted, and 0.60.0 needs a datab
   connection is rechecked at most every 5 seconds.
 - Workspace limits are in [workspaces.md](workspaces.md#limits).
 - One processing worker, and at most `processor.quota.activeJobs` processor
-  Jobs at once, one per package or listing image upload
+  Jobs at once, one for each uploaded file or picture
   ([media.md](media.md#processing-and-isolation)). Workspaces take turns, whatever they send, so one that sends many
   files at once waits for itself and doesn't hold up the others. What finds no place waits for one. Finished Jobs count too
   until they are deleted: the worker deletes each as soon as its result is
@@ -641,7 +640,7 @@ origins over plain HTTP rely on. Its
 [guide](https://github.com/jagveerllc/accounts/blob/main/dev/README.md) lists what it
 needs. It is for your own machine: don't expose it to a network you don't trust.
 
-Then [build the sample ZIP](publishing.md#try-it-with-the-sample-game), upload it
+Then take [the sample game](publishing.md#try-it-with-the-sample-game), upload it
 in **Creator studio** and [open a private preview](publishing.md#4-try-the-private-preview).
 
 ## External profile images
