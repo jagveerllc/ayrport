@@ -8,20 +8,22 @@ title with an editor, an address and rules each.
 **Titles from before this version can't be opened, and nothing converts them.** An installation starts over with a new database and empty storage:
 [Upgrade to 0.60.0](docs/self-hosting.md#upgrade-to-0600) has the steps.
 
-- **One format.** Every version is a ZIP with `index.html` and an [`ayrport-game.json` of schema 3](docs/artifacts.md): what people do with it (play, read, watch,
-  listen or view), its categories, its sections and its previews. The catalog has one list with these categories. A title is at `/artifacts/{id}`, and the
-  addresses of the old lists lead to their category.
+- **One open format.** Every version is an [`.ayr` file](docs/artifacts.md) of the Ayrport format, which plays in any player of the format, also offline. Its `ayr.json` says
+  what people do with it (play, read, watch, listen or view), its categories, its chapters and its previews, and the title, cover and description come from there too. The
+  catalog has one list with these categories. The addresses of the old lists lead to their category.
 - **One Studio.** A [private project](docs/native-studio.md) holds the source of any title. Test it on a host of its own, then save a version of exactly what you
-  tested. There are examples to start from, in HTML and in Godot. With [builders](docs/artifacts.md#building-web-and-godot-projects) of the operator's, Studio also
+  tested. With [builders](docs/artifacts.md#building-web-and-godot-projects) of the operator's, Studio also
   compiles Web and Godot projects.
 - **Previews instead of samples and gamelets.** A version has up to twenty [free previews](docs/gamelets.md): a challenge to win, the beginning of a story, a clip or a
-  view. Each is approved for one version. A preview can share files of the version that it names, so a game's engine and data are in the ZIP once.
+  view. They are entries in the file and need no files of their own. Explore has them while the title is public, and Studio has a switch for each. A preview of a title for
+  sale names the only files that it can load.
 - **Titles play by the format's rules for players.** The player page and Explore use the format's own library for what a title and its player say to each other, so a title behaves here
   as it does in any other player. [What a title can ask for](docs/game-services.md): saves, settings, scores, achievements, the person's name and, as an addition of
   Ayrport's, rooms. A visitor has them too, in this browser, and takes everything along when they sign in. Nothing of a title runs before its frame is let in to its own address.
 - **A title's page shows what its maker says**: credits, license, languages, how it is played, accessibility and content notes, all from the file and marked as the
   maker's words. Chapters open where they begin. If the browser or the player lacks what a title needs, Ayrport says so before the start.
 - **Addresses name the maker and the title**: `/u/{maker}/{title}`. `/artifacts/{id}` leads there.
+- **After a lost challenge in Explore you can try again.** The next card came by itself before, also after a loss.
 - **Makers can offer their file for download**, with a switch in Studio that is off at first. Titles for sale can't be downloaded.
 - **A title gets a person's name only with a yes for this title.** Ayrport asks before the start, on its own page. The switch for all titles at once is gone, and Settings has a
   button that takes every yes back.
@@ -32,22 +34,24 @@ title with an editor, an address and rules each.
 - **An assistant in Studio**, where the installation has [an AI model](docs/configuration.md#the-assistant-in-studio): select text in your files, say what should
   change, and compare the answer before you save it. It uses the shared AI settings, and workspaces pay for it from the usage that they have already. It is off by
   default. The suggestions of 0.58.0, with a service, a price and a list of workspaces of their own, are gone.
-- **A refused ZIP** says which file is the reason. Keys, passwords, databases and source maps have [a reason of their own](docs/publishing.md#package-private-file).
+- **A refused file** says which rule of the format it breaks, and where. Keys, passwords, databases and source maps have [a reason of their own](docs/publishing.md#package-private-file).
 - **An upload whose plan ended meanwhile** [says so](docs/publishing.md#publishing-ended). The cleanup of old versions keeps the newest version of a title that has none in use.
 - **"Game" is "work" in the API, the settings and the database**, because it can be anything. `/api/games…` is `/api/works…`, also under a workspace and under `/mcp`,
   `gameId` is `workId`, and `…/gamelets` is `…/previews`. `GET /api/works` is the catalog, and `GET /api/makers/{maker}/works` what one maker shows. Problem codes
   follow, such as [`work-conflict`](docs/workspaces.md#problems) and [`work-retired`](docs/publishing.md#work-retired), and so do `GameDelivery` (`WorkDelivery`), the
   chart's `gameContent` (`workContent`), `Retention:HiddenGamesDays` (`HiddenWorksDays`), and the events `work_started` and `preview_completed` for analytics. The
   limits `games` and `published_games` of a plan keep their names. What people read says game, story or song, as before.
-- **For tools**: `GET /api/artifacts/v1` [describes the API](docs/artifact-api.md), and `tools/artifacts/artifact.py` packs and checks a ZIP offline. The
-  pipelines' upload script also works through a symbolic link: it sent nothing before.
+- **For tools**: `GET /api/artifacts/v1` [describes the API](docs/artifact-api.md). The format's own command makes, checks and plays a file offline
+  ([Engines and tools](docs/engines.md)). The pipelines' upload script also works through a symbolic link: it sent nothing before.
 
 What is gone:
 
 - the editors for stories, poems, graphics and music, the game designers, and the starters and story tools in `sdk/`
 - `ayrport_save_game`, `ayrport_save_story`, `ayrport_save_poem`, `ayrport_save_graphic` and `ayrport_save_track`
 - in the API, the old `GET /api/works/{id}` with its pictures, sound and `opens`, `/api/stories`, `/api/continue`, and `…/editions` and `…/audio` of a title
-- packages of schema 2, and those without `ayrport-game.json`. Ayrport no longer adds the SDK to a ZIP: ship your copy of `ayrport.v2.js`
+- ZIP packages with an `ayrport-game.json`, whatever their schema. [What the format has instead](docs/engines.md)
+- Ayrport's own SDK (`ayrport.v2.js`), its Godot add-on and the examples that used them. The format has an SDK, a Godot add-on and templates, and `examples/rocket-run` shows how a
+  game uses them
 - achievements that a gamelet named in the manifest. A game can still unlock one itself
 - `Catalog:EnabledKinds`. `Catalog:Labels` is one list for all titles
 - in the API, `kind` of a title. The lists of `/api/workspaces/{id}/team-works` and of a maker have the newest first
@@ -55,7 +59,7 @@ What is gone:
 - `--allow` of the desktop uploader. Ayrport refused those files anyway
 
 **To do for an operator**: follow [the upgrade](docs/self-hosting.md#upgrade-to-0600). In short: update Accounts to 0.47.0 right before, take the settings of stories, of the kinds of titles and of
-the old suggestions out of your Helm values, create a new database, empty the storage, and give publishers the new upload scripts, which send the header `Ayrport-Release-Schema: 3`.
+the old suggestions out of your Helm values, create a new database, empty the storage, and give publishers the new upload scripts.
 The manifest for Administration hasn't changed.
 
 ## 0.59.1 (2026-12-31)

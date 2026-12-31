@@ -121,7 +121,7 @@ CI runs on Google Cloud Build, from the configs in [`cloudbuild/`](cloudbuild/):
   against PostgreSQL and the missing-migration check, the web app's lint, typecheck, unit tests and build, the
   [Chromium checks](test/e2e/README.md#browser-checks-without-compose), the uploaders and builders, the chart
   checks above, the three images, and from those a compose stack with the smoke test and the
-  [end-to-end scenarios](test/e2e/README.md), except the one that needs Godot. Every check runs even when another fails,
+  [end-to-end scenarios](test/e2e/README.md). Every check runs even when another fails,
   and the build names the ones that failed.
 - `publish.yaml`, on every push to `main`: the images that `images.txt` lists, tagged `sha-<commit>`
   (the 7-character short sha) and `main`, for testing.

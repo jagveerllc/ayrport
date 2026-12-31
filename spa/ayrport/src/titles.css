@@ -275,6 +275,8 @@ app-made-by app-profile-picture,
   min-height: 17.5rem;
   max-height: 40rem;
   object-fit: cover;
+  /* Its place, until it is loaded. */
+  background: var(--color-surface-2);
 }
 /* Without a picture its logo stands there. */
 /* It has no picture yet: its initials, on the color that its buttons have. */

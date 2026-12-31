@@ -13,7 +13,7 @@
 #
 # A failed check doesn't stop the others; the last step fails the build and names them. Test results go to
 # $_CI_REPORTS/$BUILD_ID/ when the trigger sets _CI_REPORTS. Nothing is pushed: publish.yaml publishes. The cb_ functions
-# are lib.sh's. The Godot scenario needs Godot and runs with test/e2e/run.sh only.
+# are lib.sh's.
 
 substitutions:
   _REGISTRY: ""

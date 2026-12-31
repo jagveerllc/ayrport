@@ -120,9 +120,8 @@ export class ExplorePage implements OnDestroy {
   private readonly updateLimit = () => this.loadsAhead.set(mayLoadAhead(this.device));
   private readonly hidden = signal(this.document.hidden);
   private readonly pendingEnd = signal<PreviewRound | null>(null);
-  /** How the round went on a card that stays: one that someone was challenged to, or the day's. */
+  /** How the round went on a card that stays: a lost one, one that someone was challenged to, or the day's. */
   protected readonly result = signal<PreviewRound | null>(null);
-  protected readonly feedback = signal('');
   /** The card that was just won, for as long as its hint is shown on the next one. */
   protected readonly justWon = signal<ExploreCard | null>(null);
   private readonly sharing = inject(LinkSharing);
@@ -158,7 +157,6 @@ export class ExplorePage implements OnDestroy {
   protected readonly liking = signal<string | null>(null);
   protected readonly hint = computed(() => {
     const card = this.current();
-    if (this.feedback()) return this.feedback();
     if (!this.plays()) return '';
     if (card?.beat) return $localize`Beat ${formatDuration(card.beat, 'second')}:time:`;
     if (card?.daily) return $localize`Today’s challenge`;
@@ -269,7 +267,8 @@ export class ExplorePage implements OnDestroy {
       if (card.daily) this.streak.win(card.daily);
     }
     if (this.stays()) return;
-    if (card.beat || card.daily) this.result.set(round);
+    // Who lost can try once more. A win goes on by itself, unless somebody waits for its time.
+    if (round.outcome === 'lost' || card.beat || card.daily) this.result.set(round);
     else this.pendingEnd.set(round);
   }
 
@@ -298,7 +297,6 @@ export class ExplorePage implements OnDestroy {
     this.paused.set(false);
     this.discussing.set(false);
     this.swiped.set(false);
-    this.feedback.set('');
     this.pendingEnd.set(null);
     this.result.set(null);
     this.justWon.set(null);
@@ -483,17 +481,8 @@ export class ExplorePage implements OnDestroy {
     this.deferredAdvance = false;
     this.swiped.set(true);
     clearTimeout(this.hintTimer);
-    const won = round?.outcome === 'won';
-    this.justWon.set(won && before ? before : null);
-    this.feedback.set(round?.outcome === 'lost' ? $localize`Round lost` : '');
-    if (round)
-      this.hintTimer = setTimeout(
-        () => {
-          this.feedback.set('');
-          this.justWon.set(null);
-        },
-        won ? 8000 : 2200
-      );
+    this.justWon.set(round ? (before ?? null) : null);
+    if (round) this.hintTimer = setTimeout(() => this.justWon.set(null), 8000);
     this.audio.set(false);
     if (next >= WINDOW) {
       this.cards.update((list) => list.slice(next - WINDOW + 1));

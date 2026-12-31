@@ -10,13 +10,13 @@ import { TestWork, testLaunch } from '@/core/work/work.testing';
 import { PreviewFrameComponent } from './preview-frame';
 
 const challenge = { id: 'moon', mode: 'challenge', title: 'Moon', seconds: 20 };
-const launch: Launch = { ...testLaunch, preview: challenge };
+// No preview keeps a save, also for somebody who is signed in.
+const launch: Launch = { ...testLaunch, canSave: false, preview: challenge };
 const path = '/api/works/game/launch';
 const won = `/api/works/game/launches/${launch.launchId}/won`;
 const round = (outcome: string) => ({ outcome, seconds: expect.any(Number) });
 
-function setup(inputs: Record<string, unknown> = {}) {
-  const auth = new StubAuthProvider().signIn();
+function setup(inputs: Record<string, unknown> = {}, auth = new StubAuthProvider().signIn()) {
   TestBed.configureTestingModule({
     providers: [
       provideHttpClient(),
@@ -134,11 +134,11 @@ describe('PreviewFrameComponent', () => {
   });
 
   it.each([
-    ['a maker’s own test', { test: true }, launch],
-    ['an excerpt', {}, { ...launch, preview: { ...challenge, mode: 'excerpt' } }],
-    ['a visitor', {}, { ...launch, canSave: false }],
-  ])('records no win of %s', async (_, inputs, given) => {
-    const preview = setup(inputs);
+    ['a maker’s own test', { test: true }, launch, undefined],
+    ['an excerpt', {}, { ...launch, preview: { ...challenge, mode: 'excerpt' } }, undefined],
+    ['a visitor', {}, launch, new StubAuthProvider()],
+  ])('records no win of %s', async (_, inputs, given, auth) => {
+    const preview = setup(inputs, auth);
     await preview.play(preview.work, given);
     await preview.work.say('finished', { result: 'won' });
     preview.fixture.detectChanges();

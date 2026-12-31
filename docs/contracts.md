@@ -948,7 +948,7 @@ of what was sent by that much for each server.
 | `{ "preview": "five-lights", "ahead": true }` | Loaded before the person gets there: it counts only from `…/launches/{launchId}/shown` on |
 | `{ "test": true, "release": "…" }` | A maker's own test of any version, also of a chapter or a preview |
 
-The answer has `launchId`, `releaseId`, `address`, `origin`, `expiresAt`, `entry`, `chapter`, `bytes`, `canSave` (somebody is signed in), `preview` and `contents`: what the player has to
+The answer has `launchId`, `releaseId`, `address`, `origin`, `expiresAt`, `entry`, `chapter`, `bytes`, `canSave` (somebody is signed in, and it is no preview), `preview` and `contents`: what the player has to
 know of `ayr.json`. `address` works once, until `expiresAt`. Problems: `not-found` (404), `purchase-required` (402, with its `url`), `release-changed` (409), the download limits (429) and
 `delivery-unavailable` (503).
 

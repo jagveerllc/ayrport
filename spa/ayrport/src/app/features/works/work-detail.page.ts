@@ -158,9 +158,12 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
           </div>
         </div>
         @if (item.media?.gallery?.[0]; as cover) {
+          @let picture = still(cover);
           <img
             class="title-picture"
-            [appMediaSrc]="still(cover).url"
+            [attr.width]="picture.width"
+            [attr.height]="picture.height"
+            [appMediaSrc]="picture.url"
             [mediaPublic]="cover.public"
             [alt]="cover.altText"
           />

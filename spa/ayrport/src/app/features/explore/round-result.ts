@@ -14,7 +14,7 @@ import type { ExploreCard } from './explore-card';
 import type { PreviewRound } from './preview-frame';
 import { formatDuration } from '@/shared/utils/duration';
 
-/** How a round went that someone was challenged to, or the day's: the feed waits for them here. */
+/** How a round went that was lost, that someone was challenged to, or the day's: the feed waits for them here. */
 @Component({
   selector: 'app-round-result',
   imports: [ShareButton],
@@ -79,8 +79,8 @@ export class RoundResult {
     return $localize`Round lost`;
   });
   protected readonly lines = computed(() => {
-    const { beat, daily } = this.card();
-    const lines: string[] = [];
+    const { beat, daily, objective } = this.card();
+    const lines: string[] = this.won() || !objective ? [] : [objective];
     if (beat) {
       const time = formatDuration(beat, 'second');
       lines.push(

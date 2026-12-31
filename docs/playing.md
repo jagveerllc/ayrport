@@ -60,6 +60,7 @@ work, the same button lets you send a copyright notice by email without an accou
 **Explore** shows short [previews](gamelets.md) of public titles, one card at a time. A card can be an excerpt to read, watch or hear, or a
 challenge to win.
 Use the arrows or **Page Down** to move on, or swipe up on what is below the preview: a swipe on the preview itself belongs to it.
+After a challenge that you win, the next card comes by itself. After one that you lose you can try again, and an excerpt stays until you move on.
 Previews start without sound. The full title can require a purchase even when its preview is free.
 
 ### Choose what Explore shows

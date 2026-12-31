@@ -200,7 +200,7 @@ export class PreviewFrameComponent {
   private recordWin(run: PreviewRun): void {
     const launch = run.launch();
     const owner = this.auth.userId();
-    if (this.recorded || !owner || !launch?.canSave || this.test()) return;
+    if (this.recorded || !owner || !launch || this.test()) return;
     if (launch.preview?.mode !== 'challenge') return;
     this.recorded = true;
     // Somebody who goes on at once has won all the same.
