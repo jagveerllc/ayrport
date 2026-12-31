@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- A copy of spec/ayr.schema.json in the format's repository. test/fixtures/ayr-format/README.md says how to renew it. -->
+    <EmbeddedResource Include="ayr.schema.json" LogicalName="ayr.schema.json" />
+    <InternalsVisibleTo Include="Ayrport.Tests" />
+  </ItemGroup>
+
+</Project>

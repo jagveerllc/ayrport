@@ -2,6 +2,7 @@
   <Project Path="Ayrport.Api/Ayrport.Api.csproj" />
   <Project Path="Ayrport.Application/Ayrport.Application.csproj" />
   <Project Path="Ayrport.Domain/Ayrport.Domain.csproj" />
+  <Project Path="Ayrport.Format/Ayrport.Format.csproj" />
   <Project Path="Ayrport.Infrastructure/Ayrport.Infrastructure.csproj" />
   <Project Path="Ayrport.Processor/Ayrport.Processor.csproj" />
   <Project Path="Ayrport.Tests/Ayrport.Tests.csproj" />

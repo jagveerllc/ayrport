@@ -19,6 +19,7 @@ backend/              .NET 10 solution
   Ayrport.Application/   MediatR handlers and validators, with the interfaces they use
   Ayrport.Domain/        Entities and access models
   Ayrport.Infrastructure/ AyrportDbContext, migrations, stores, the questions to Accounts (Accounts/)
+  Ayrport.Format/        Reads .ayr files as the format's specification says, for the upload API and the isolated check
   Ayrport.Processor/     The package and media processor: a child process (development) or a Kubernetes Job
   Ayrport.Tests/         xUnit; database tests need AYRPORT_TEST_POSTGRES
 spa/ayrport/         Angular SPA: core/ (auth, config, the player and game-services bridges), features/, layouts/, shared/

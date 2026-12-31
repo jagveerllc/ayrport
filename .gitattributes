@@ -1,1 +1,3 @@
 backend/Ayrport.Tests/Api/Fixtures/administration-manifest.json -text
+# Test files with broken bytes on purpose.
+test/fixtures/ayr-format/** -text

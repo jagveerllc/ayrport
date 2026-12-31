@@ -27,6 +27,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Ayrport.Application\Ayrport.Application.csproj" />
     <ProjectReference Include="..\Ayrport.Api\Ayrport.Api.csproj" />
+    <ProjectReference Include="..\Ayrport.Format\Ayrport.Format.csproj" />
     <ProjectReference Include="..\Ayrport.Infrastructure\Ayrport.Infrastructure.csproj" />
     <ProjectReference Include="..\Ayrport.Processor\Ayrport.Processor.csproj" />
   </ItemGroup>

@@ -901,6 +901,9 @@
       "ayrport.domain": {
         "type": "Project"
       },
+      "ayrport.format": {
+        "type": "Project"
+      },
       "ayrport.infrastructure": {
         "type": "Project",
         "dependencies": {

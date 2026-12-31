@@ -48,6 +48,7 @@ Where to look for a behaviour:
 | Publishing, replacement releases, moderation | `PublicReleaseWorkflowPostgresTests`, `ReportableContentPostgresTests`, `HiddenTitleDeliveryPostgresTests`, `GamePackageInspectorTests` |
 | Project source and assistant | `ArtifactSourcePostgresTests`, `ConnectorProjectTests`, `DraftAssistantTests`, `MediaJobTests` |
 | Explore feed, order and cursors | `ExploreFeedTests`, `ExploreChoiceTests`, `ExploreCursorTests` |
+| Reading `.ayr` files | `AyrCollectionTests`, with [the format's test collection](../test/fixtures/ayr-format/README.md), and `AyrFileTests` |
 | Processing and verification | `HostedArtifactExtractorTests`, `HostedPackageProcessingPostgresTests` |
 | Brotli copies of release files | `BrotliDeliveryPostgresTests`, `ReleaseEncodingsTests` |
 | Shared library redirects, cache headers and access checks | `SharedLibraryDeliveryTests` |

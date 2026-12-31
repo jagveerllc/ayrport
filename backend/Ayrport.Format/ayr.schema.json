@@ -1,0 +1,324 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ayrport.org/format/0.9/ayr.schema.json",
+  "title": "The contents list of an .ayr file",
+  "description": "The form of ayr.json. What the members mean, and what a schema can't check, is in contents.md. The form of source/source.json is in $defs/sourceList.",
+  "type": "object",
+  "required": [
+    "format",
+    "id",
+    "version",
+    "title",
+    "description",
+    "language",
+    "creators",
+    "cover",
+    "entry",
+    "content",
+    "accessibility",
+    "files"
+  ],
+  "properties": {
+    "format": { "const": "0.9" },
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "version": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?$"
+    },
+    "title": { "$ref": "#/$defs/line", "maxLength": 120 },
+    "description": { "$ref": "#/$defs/text", "maxLength": 5000 },
+    "language": { "$ref": "#/$defs/language" },
+    "translations": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/language" },
+      "maxProperties": 200,
+      "additionalProperties": {
+        "type": "object",
+        "required": ["title", "description"],
+        "properties": {
+          "title": { "$ref": "#/$defs/line", "maxLength": 120 },
+          "description": { "$ref": "#/$defs/text", "maxLength": 5000 }
+        }
+      }
+    },
+    "creators": { "$ref": "#/$defs/creators" },
+    "copyright": { "$ref": "#/$defs/line", "maxLength": 500 },
+    "license": { "$ref": "#/$defs/license" },
+    "date": { "type": "string", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$" },
+    "changes": { "$ref": "#/$defs/text", "maxLength": 5000 },
+    "homepage": { "$ref": "#/$defs/address" },
+    "basedOn": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": ["title", "creators"],
+        "properties": {
+          "id": { "$ref": "#/properties/id" },
+          "title": { "$ref": "#/$defs/line", "maxLength": 120 },
+          "creators": { "$ref": "#/$defs/creators" },
+          "license": { "$ref": "#/$defs/license" },
+          "homepage": { "$ref": "#/$defs/address" }
+        }
+      }
+    },
+    "cover": {
+      "type": "object",
+      "required": ["file", "alt"],
+      "properties": {
+        "file": { "$ref": "#/$defs/path" },
+        "alt": { "$ref": "#/$defs/line", "maxLength": 1000 }
+      }
+    },
+    "color": { "type": "string", "pattern": "^#[0-9a-f]{6}$" },
+    "action": { "$ref": "#/$defs/name" },
+    "categories": { "$ref": "#/$defs/names", "maxItems": 12 },
+    "tags": {
+      "type": "array",
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/line", "maxLength": 40 }
+    },
+    "entry": { "$ref": "#/$defs/entry" },
+    "content": {
+      "type": "object",
+      "required": ["audience", "notes"],
+      "properties": {
+        "audience": { "enum": ["everyone", "mature", "unknown"] },
+        "notes": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/line", "maxLength": 300 }
+        }
+      },
+      "if": { "type": "object", "properties": { "audience": { "const": "mature" } } },
+      "then": { "type": "object", "properties": { "notes": { "type": "array", "minItems": 1 } } }
+    },
+    "accessibility": {
+      "type": "object",
+      "required": ["features", "hazards", "controls"],
+      "properties": {
+        "features": { "$ref": "#/$defs/names", "minItems": 1 },
+        "hazards": { "$ref": "#/$defs/names", "minItems": 1 },
+        "controls": { "$ref": "#/$defs/names", "minItems": 1 },
+        "summary": { "$ref": "#/$defs/text", "maxLength": 2000 }
+      }
+    },
+    "display": {
+      "type": "object",
+      "properties": {
+        "layout": { "enum": ["any", "wide", "tall"] },
+        "inputs": { "$ref": "#/$defs/names", "minItems": 1 },
+        "sound": { "enum": ["none", "optional", "needed"] },
+        "howTo": { "$ref": "#/$defs/text", "maxLength": 2000 }
+      }
+    },
+    "requires": { "$ref": "#/$defs/names" },
+    "uses": { "$ref": "#/$defs/names" },
+    "chapters": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "entry"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "title": { "$ref": "#/$defs/line", "maxLength": 120 },
+          "entry": { "$ref": "#/$defs/entry" }
+        }
+      }
+    },
+    "previews": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "required": ["id", "mode", "title", "seconds", "entry"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "mode": { "enum": ["challenge", "excerpt"] },
+          "title": { "$ref": "#/$defs/line", "maxLength": 120 },
+          "objective": { "$ref": "#/$defs/line", "maxLength": 200 },
+          "seconds": { "type": "integer", "minimum": 1, "maximum": 120 },
+          "entry": { "$ref": "#/$defs/entry" },
+          "continueAt": { "$ref": "#/$defs/id" },
+          "files": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/path" }
+          }
+        },
+        "if": { "type": "object", "properties": { "mode": { "const": "challenge" } } },
+        "then": { "type": "object", "required": ["objective"] }
+      }
+    },
+    "boards": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "order", "format"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "title": { "$ref": "#/$defs/line", "maxLength": 60 },
+          "order": { "enum": ["highest", "lowest"] },
+          "format": { "enum": ["number", "time"] },
+          "decimals": { "type": "integer", "minimum": 0, "maximum": 4 }
+        }
+      }
+    },
+    "achievements": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "description", "hidden"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "title": { "$ref": "#/$defs/line", "maxLength": 60 },
+          "description": { "$ref": "#/$defs/line", "maxLength": 200 },
+          "hidden": { "type": "boolean" }
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": ["sha256"],
+      "properties": { "sha256": { "$ref": "#/$defs/sha256" } }
+    },
+    "files": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "required": ["path", "type", "size", "sha256"],
+        "properties": {
+          "path": { "$ref": "#/$defs/path" },
+          "type": {
+            "type": "string",
+            "maxLength": 127,
+            "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+          },
+          "size": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "sha256": { "$ref": "#/$defs/sha256" },
+          "description": { "$ref": "#/$defs/text", "maxLength": 5000 },
+          "transcript": { "$ref": "#/$defs/path" },
+          "creators": { "$ref": "#/$defs/creators" },
+          "copyright": { "$ref": "#/$defs/line", "maxLength": 500 },
+          "license": { "$ref": "#/$defs/license" },
+          "origin": { "$ref": "#/$defs/address" },
+          "digitalSourceType": { "type": "string", "pattern": "^[A-Za-z]{1,64}$" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "line": {
+      "description": "One line of text for people, with something to see and without hidden characters.",
+      "type": "string",
+      "pattern": "^(?=.*[^ \\n\\u00a0\\u00ad\\u034f\\u061c\\u115f\\u1160\\u1680\\u17b4\\u17b5\\u180b-\\u180f\\u2000-\\u200f\\u202f\\u205f-\\u206f\\u2800\\u3000\\u3164\\ufe00-\\ufe0f\\uffa0])[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069\\ufeff\\ufff0-\\ufffb\\ufffe\\uffff\udb40\udc00-\udb40\udc7f]+$"
+    },
+    "text": {
+      "description": "Plain text for people with line breaks (U+000A), with something to see and without hidden characters.",
+      "type": "string",
+      "pattern": "^(?=[\\s\\S]*[^ \\n\\u00a0\\u00ad\\u034f\\u061c\\u115f\\u1160\\u1680\\u17b4\\u17b5\\u180b-\\u180f\\u2000-\\u200f\\u202f\\u205f-\\u206f\\u2800\\u3000\\u3164\\ufe00-\\ufe0f\\uffa0])[^\\u0000-\\u0009\\u000b-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069\\ufeff\\ufff0-\\ufffb\\ufffe\\uffff\udb40\udc00-\udb40\udc7f]+$"
+    },
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
+    "name": {
+      "description": "A name of this specification, or of an addition after the domain name of its inventor and a colon.",
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+:)?[A-Za-z0-9][A-Za-z0-9_-]*$"
+    },
+    "names": {
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/name" }
+    },
+    "language": {
+      "type": "string",
+      "maxLength": 35,
+      "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$"
+    },
+    "address": {
+      "type": "string",
+      "maxLength": 2000,
+      "pattern": "^https?://[^\\u0000-\\u0020\\u007f-\\u00a0\\\\\"<>^`{|}]+$"
+    },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "sourceList": {
+      "description": "The form of source/source.json (source.md).",
+      "type": "object",
+      "required": ["kind", "files"],
+      "properties": {
+        "kind": { "$ref": "#/$defs/name" },
+        "tool": {
+          "type": "object",
+          "required": ["name"],
+          "properties": {
+            "name": { "$ref": "#/$defs/line", "maxLength": 200 },
+            "version": { "$ref": "#/$defs/line", "maxLength": 100 }
+          }
+        },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["path", "size", "sha256"],
+            "properties": {
+              "path": { "$ref": "#/$defs/path" },
+              "size": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "sha256": { "$ref": "#/$defs/sha256" }
+            }
+          }
+        }
+      }
+    },
+    "path": {
+      "description": "The name of an entry. container.md has the rules for names.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240,
+      "pattern": "^[^\\u0000-\\u001f\\\\:*?\"<>|#%]+$"
+    },
+    "entry": {
+      "description": "The name of a page in the file, and after it the query and the fragment it starts with.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000,
+      "pattern": "^[^\\u0000-\\u001f\\\\:*?\"<>|#%]+(\\?[A-Za-z0-9._~!$&'()*+,;=:@/?%-]*)?(#[A-Za-z0-9._~!$&'()*+,;=:@/?%-]*)?$"
+    },
+    "creators": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "$ref": "#/$defs/line", "maxLength": 200 },
+          "role": { "$ref": "#/$defs/line", "maxLength": 100 },
+          "homepage": { "$ref": "#/$defs/address" }
+        }
+      }
+    },
+    "license": {
+      "description": "A license by its SPDX expression, or by its name with the text in a file.",
+      "type": "object",
+      "properties": {
+        "spdx": { "type": "string", "maxLength": 200, "pattern": "^[A-Za-z0-9.+() -]+$" },
+        "name": { "$ref": "#/$defs/line", "maxLength": 200 },
+        "file": { "$ref": "#/$defs/path" }
+      },
+      "anyOf": [{ "required": ["spdx"] }, { "required": ["name", "file"] }]
+    }
+  }
+}
