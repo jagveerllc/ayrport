@@ -28,6 +28,7 @@ test('the shelves, a feed with previews and the workspace pass axe', async ({ pa
   test.setTimeout(180_000);
   await signedIn(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  const content = { audience: 'everyone', notes: [] };
   const responses: Record<string, unknown> = {
     '/api/config': { ...site, settings: { ...site.settings, projectsEnabled: true, artifactStudioEnabled: true } },
     '/api/workspaces': [team],
@@ -43,12 +44,9 @@ test('the shelves, a feed with previews and the workspace pass axe', async ({ pa
     [`/api/works/${id(1)}/launch`]: launchOf('https://g-ldawn.works.example.test', {
       preview: { id: 'dawn', mode: 'excerpt', title: 'At dawn', seconds: 20 },
     }),
-    [project]: { ...titles[0], workspaceId: 'team', activeReleaseId: 'v-1' },
-    [project + '/releases']: [{ id: 'v-1', sha256: 'a'.repeat(64), createdAt: '2026-11-19T10:00:00Z', version: '1.0' }],
-    [project + '/builds']: {
-      id: id(7), embedUrl: `https://t-${id(7).replaceAll('-', '')}.example.test/__launch#ticket=${'e'.repeat(64)}`,
-      expiresAt: '2040-01-01T00:00:00Z',
-    },
+    [project]: { ...titles[0], workspaceId: 'team', activeReleaseId: 'v-1', content },
+    [project + '/releases']: [{ id: 'v-1', createdAt: '2026-11-19T10:00:00Z', version: '1.0.0', title: 'Verse', content }],
+    [project + '/builds']: { ...launchOf('https://t-dawn.works.example.test'), releaseId: null },
   };
   await page.route('**/api/**', (route) => {
     const { pathname } = new URL(route.request().url());
@@ -62,8 +60,7 @@ test('the shelves, a feed with previews and the workspace pass axe', async ({ pa
     });
     return route.fulfill({ json: responses[pathname] ?? [] });
   });
-  await serveWorks(page, 'https://g-l*.works.example.test', workPage('player.ready();', '<p>Waves</p>'));
-  await page.route('https://t-*.example.test/**', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Waves</h1>' }));
+  await serveWorks(page, 'https://*.works.example.test', workPage('player.ready();', '<p>Waves</p>'));
 
   for (const [state, path, content] of [
     ['a collection', `/collections/${collection.id}`, 'Seascape'],
@@ -87,11 +84,6 @@ test('the shelves, a feed with previews and the workspace pass axe', async ({ pa
   await page.getByRole('button', { name: 'Save version' }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await expectAccessible(page, 'the question before a version is saved');
-  await page.getByRole('button', { name: 'Cancel' }).click();
-  await page.getByRole('button', { name: 'Examples' }).click();
-  await page.getByRole('button', { name: /Paper Lighthouse/ }).click();
-  await expect(page.getByRole('alertdialog')).toBeVisible();
-  await expectAccessible(page, 'the question before an example replaces the draft');
 });
 
 /** A title whose file says everything that the format has words for. */

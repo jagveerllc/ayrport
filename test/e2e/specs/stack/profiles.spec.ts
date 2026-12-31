@@ -20,7 +20,7 @@ test('publishing for everyone waits for a handle, which people choose when they 
   work = await readyWork(maker, id, 'handle');
   await maker.updateWork(id, work.id, { audience: 'Public' });
   const early = await maker.call<{ code: string; links: { welcome: string } }>(
-    'PUT', `/workspaces/${id}/works/${work.id}/publication`, { published: true });
+    'PUT', `/workspaces/${id}/works/${work.id}/publication`, { published: true, stateToken: (await maker.work(id, work.id)).stateToken });
   expect([early.status, early.json.code]).toEqual([409, 'handle-needed']);
   expect(early.json.links.welcome).toContain('/welcome');
 
@@ -43,7 +43,7 @@ test('publishing for everyone waits for a handle, which people choose when they 
   // The name of their account is theirs alone.
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`@${maker.username}`);
   await expect(page.locator('body')).not.toContainText('Their Full Name');
-  await expect(page.locator('app-maker-works').getByRole('link', { name: work.title })).toHaveAttribute('href', `/artifacts/${work.id}`);
+  await expect(page.locator('app-maker-works').getByRole('link', { name: work.title })).toHaveAttribute('href', `/u/${maker.username}/${work.slug}`);
   await context.close();
 });
 
@@ -80,8 +80,7 @@ test('people follow a maker, comment under their handle, and show their name on 
   await page.getByRole('button', { name: 'Post comment' }).click();
   await expect(page.locator('app-comment-row')).toContainText(`@${fan.username}`);
 
-  await maker.ok('PUT', `/workspaces/${work.workspaceId}/works/${work.id}/boards/rings`, { order: 'descending', format: 'integer' });
-  await fan.post(`/works/${work.id}/services`, { method: 'submitScore', payload: { board: 'rings', score: 7 } });
+  expect((await fan.service(work.id, 'scores.submit', { board: 'rockets', score: 7 })).status).toBe(200);
   await page.reload();
   await expect(page.getByTestId('work-boards')).toContainText('Anonymous (you)');
   await page.goto(`${APP}/me/data`);

@@ -7,7 +7,7 @@ import { Api, type StudioWork } from '../../lib/api.ts';
 import { workFile, openSession } from '../../lib/delivery.ts';
 import { ACCOUNTS, APP } from '../../lib/env.ts';
 import { publishingWorkspace, publishPublic, readyWork } from '../../lib/works.ts';
-import { expectUnplayable, play, serviceAction } from '../../lib/player.ts';
+import { GONE, expectUnplayable, play, serviceAction } from '../../lib/player.ts';
 import { signIn, visitor } from '../../lib/session.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -48,7 +48,7 @@ test('a player signs in to report a game from its page, and the report reaches A
       reporter: await subjectOf('player'),
       category: 'malware',
       reason: 'It tries to open popups.',
-      item: expect.objectContaining({ kind: 'title', url: `${APP}/artifacts/${work.id}` }),
+      item: expect.objectContaining({ kind: 'title', url: `${APP}/u/${workspaceSlug}/${work.slug}` }),
     }),
   ]);
 });
@@ -58,7 +58,7 @@ test('once a moderator hides the game nobody plays it, open sessions included, a
   expect((await workFile(open.host, '/index.html', { cookie: open.cookie })).status).toBe(200);
   const playing = await signIn(browser, 'player');
   const frame = await play(playing.page, work.id);
-  expect(await serviceAction(frame, '#leaderboard')).toBe('Ready.');
+  expect(await serviceAction(frame, '#leaderboard')).toBe('Done.');
 
   await decide(work.id, true);
   await expect.poll(async () => (await player.details(work.id)).status, { timeout: 45_000, intervals: [1000] }).toBe(404);
@@ -66,14 +66,14 @@ test('once a moderator hides the game nobody plays it, open sessions included, a
   // From then on: the open session's next file, the running work's next service call, a new launch, the catalog and
   // the publisher's attempt to publish again.
   expect((await workFile(open.host, '/index.html', { cookie: open.cookie })).status).toBe(404);
-  expect((await workFile(open.host, '/game.mjs', { cookie: open.cookie, method: 'HEAD' })).status).toBe(404);
-  expect(await serviceAction(frame, '#leaderboard')).toBe('not-found: Game unavailable.');
+  expect((await workFile(open.host, '/game.js', { cookie: open.cookie, method: 'HEAD' })).status).toBe(404);
+  expect(await serviceAction(frame, '#leaderboard')).toMatch(GONE);
   expect((await anonymous.launch(work.id)).status).toBe(404);
   expect((await anonymous.catalog()).map((g) => g.id)).not.toContain(work.id);
-  const republish = await publisher.call<{ code: string }>('PUT', `/workspaces/${work.workspaceId}/works/${work.id}/publication`, { published: true });
+  const republish = await publisher.call<{ code: string }>('PUT', `/workspaces/${work.workspaceId}/works/${work.id}/publication`, { published: true, stateToken: (await publisher.work(work.workspaceId, work.id)).stateToken });
   expect([republish.status, republish.json.code]).toEqual([409, 'title-hidden']);
   // Its editors can't preview it either.
-  expect((await publisher.launch(work.id, true)).status).toBe(404);
+  expect((await publisher.launch(work.id, { test: true })).status).toBe(404);
   await expectUnplayable(playing.page, work.id);
   await playing.context.close();
 

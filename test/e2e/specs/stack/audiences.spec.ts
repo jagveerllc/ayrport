@@ -5,7 +5,7 @@
 import { expect, test } from '@playwright/test';
 import { emailOf, subjectOf, team } from '../../lib/accounts.ts';
 import { Api, type StudioWork } from '../../lib/api.ts';
-import { readyWork, shareWith } from '../../lib/works.ts';
+import { nextVersion, readyWork, shareWith } from '../../lib/works.ts';
 import { screenshot } from '../../lib/images.ts';
 import { spend } from '../../lib/pace.ts';
 import { expectUnplayable, workFrame, play } from '../../lib/player.ts';
@@ -41,7 +41,7 @@ async function expectAccess(allowed: Actor[], { preview = false, publicMedia = f
   for (const [name, api] of Object.entries(actors)) {
     const media = await api.call('GET', `/works/${work.id}/media/${mediaId}/thumb${preview ? '?preview=true' : ''}`);
     if (media.status === 200) caching.add(`${media.headers.get('cache-control')} ${media.headers.get('cross-origin-resource-policy')}`);
-    seen[name] = [(await api.details(work.id, preview)).status, media.status, (await api.launch(work.id, preview)).status];
+    seen[name] = [(await api.details(work.id, preview)).status, media.status, (await api.launch(work.id, preview ? { test: true } : {})).status];
     expected[name] = allowed.includes(name as Actor) ? [200, 200, 200] : [404, 404, 404];
   }
   expect(seen, preview ? 'private preview' : 'play').toEqual(expected);
@@ -68,21 +68,23 @@ test('in a team, the Owner and Members edit and publish; a Viewer and outsiders 
 
   const studio = `/workspaces/${teamId}/works`;
   expect((await actors.member.get<{ items: StudioWork[] }>(studio)).items.map((g) => g.id)).toContain(work.id);
-  expect((await actors.member.updateWork(teamId, work.id, { description: 'Edited by a Member.' })).description).toBe('Edited by a Member.');
-  const viewerEdit = await actors.viewer.call<{ code: string }>('PUT', `${studio}/${work.id}`, { title: 'x', description: 'x', audience: 'Private' });
+  expect((await actors.member.updateWork(teamId, work.id, { supportUrl: 'https://ko-fi.com/rockets' })).supportUrl).toBe('https://ko-fi.com/rockets');
+  const viewerEdit = await actors.viewer.call<{ code: string }>('PUT', `${studio}/${work.id}`, { audience: 'Private' });
   expect([viewerEdit.status, viewerEdit.json.code]).toEqual([403, 'publisher-role-required']);
   expect((await actors.viewer.call('GET', studio)).status).toBe(404);
   expect((await actors.viewer.call('GET', `${studio}/${work.id}`)).status).toBe(404);
-  expect((await actors.viewer.call('POST', `${studio}/${work.id}/uploads`, Buffer.from('PK'), { 'Ayrport-Release-Schema': '3' })).status).toBe(403);
+  expect((await actors.viewer.call('POST', `/workspaces/${teamId}/uploads`, Buffer.from('PK'))).status).toBe(403);
   for (const outsider of [actors.named, actors.stranger]) {
     expect((await outsider.call('GET', studio)).status).toBe(404);
-    expect((await outsider.call('PUT', `${studio}/${work.id}`, { title: 'x', description: 'x', audience: 'Public' })).status).toBe(404);
+    expect((await outsider.call('PUT', `${studio}/${work.id}`, { audience: 'Public' })).status).toBe(404);
   }
 });
 
 test('Private: nobody plays it, and only the workspace’s editors preview it', async () => {
+  work = await owner.work(teamId, work.id);
   expect(work.audience).toBe('Private');
-  const publish = await owner.call<{ code: string }>('PUT', `/workspaces/${teamId}/works/${work.id}/publication`, { published: true });
+  const publish = await owner.call<{ code: string }>('PUT', `/workspaces/${teamId}/works/${work.id}/publication`,
+    { published: true, stateToken: work.stateToken });
   expect([publish.status, publish.json.code]).toEqual([400, 'audience-required']);
   await expectAccess([]);
   await expectAccess(['owner', 'member'], { preview: true });
@@ -166,16 +168,9 @@ test('Public access for everyone at once, and the game stays live', async ({ bro
   await expectAccess(['owner', 'member'], { preview: true });
 });
 
-test('Mature themes: the catalog lists the game on request, and its page opens after its content notes', async ({ browser }) => {
-  const studio = await signIn(browser, 'publisher', { path: `/w/${teamSlug}/works/${work.id}` });
-  await studio.page.getByLabel('Audience suitability').selectOption('Mature themes');
-  await expect(studio.page.getByRole('button', { name: 'Update live listing' })).toBeDisabled();
-  await studio.page.getByLabel('Content notes').fill('Rockets are lost.');
-  await studio.page.getByTestId('more-details').locator('summary').click();
-  await studio.page.getByLabel('Support link').fill('https://ko-fi.com/rockets');
-  await studio.page.getByRole('button', { name: 'Update live listing' }).click();
-  await expect(studio.page.getByText('Saved.', { exact: true })).toBeVisible();
-  await studio.context.close();
+test('Mature themes: the catalog lists a version that has them on request, and its page opens after its content notes', async ({ browser }) => {
+  const next = await nextVersion(work, 'mature', { content: { audience: 'mature', notes: ['Rockets are lost.'] } });
+  await owner.activate(teamId, work.id, (await owner.ready(teamId, next)).releaseId);
   expect((await actors.stranger.launch(work.id)).status, 'a launch without the choice to see it').toBe(404);
 
   const guest = await visitor(browser, `/artifacts?q=${encodeURIComponent(work.title)}`);

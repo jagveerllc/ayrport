@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 import { Api } from '../../lib/api.ts';
 import { workFile, openSession } from '../../lib/delivery.ts';
 import { APP, RUN } from '../../lib/env.ts';
-import { markedZip, publishingWorkspace, sampleZipPath } from '../../lib/works.ts';
+import { nextVersion, publishingWorkspace, sampleFile } from '../../lib/works.ts';
 import { oldLinks } from '../../lib/old-links.ts';
 import { spend } from '../../lib/pace.ts';
 import { WORK_FRAME, catchRocket, play, serviceStatus } from '../../lib/player.ts';
@@ -30,19 +30,14 @@ test.beforeAll(async () => {
 test('the publisher creates a game, uploads the sample until it is Ready and previews it privately', async ({ browser }) => {
   const { context, page } = await signIn(browser, 'publisher', { path: '/studio', fresh: true });
   await expect(page).toHaveURL(new RegExp(`/w/${workspaceSlug}$`));
-  await page.getByRole('button', { name: 'Upload ZIP' }).click();
-  await page.getByLabel('Web release ZIP').setInputFiles(sampleZipPath());
-  await page.locator('#work-title').fill(title);
-  await page.getByRole('button', { name: 'Create draft' }).click();
-  // A new draft opens at once, with what is left to do and the file that waits to be sent.
-  await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
-  await expect(page.getByTestId('publish-steps').getByRole('listitem')).toHaveCount(4);
+  await page.getByRole('button', { name: 'Upload a file' }).click();
+  await page.getByLabel('.ayr file').setInputFiles({ name: 'rocket-run.ayr', mimeType: '', buffer: await sampleFile({ title }) });
+  await page.getByRole('button', { name: 'Upload', exact: true }).click();
+  // The title opens once its file is checked, with its name from the file and what is left to do.
+  await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByTestId('publish-steps').getByRole('listitem')).toHaveCount(3);
   workId = new URL(page.url()).pathname.split('/works/')[1]!;
   await expect(page.getByTestId('title-status')).toHaveText('Draft');
-
-  await spend('upload');
-  await page.getByRole('button', { name: 'Upload version' }).click();
-  await expect(page.getByText('Your version is ready.')).toBeVisible( { timeout: 90_000 });
   // A version is only offered: nothing is active before somebody publishes it.
   expect((await publisher.work(workspaceId, workId)).activeReleaseId).toBeNull();
   const releases = await publisher.releases(workspaceId, workId);
@@ -52,10 +47,11 @@ test('the publisher creates a game, uploads the sample until it is Ready and pre
   // Nobody else can see the draft, and only its editors can preview it.
   expect((await player.details(workId)).status).toBe(404);
   expect((await anonymous.details(workId)).status).toBe(404);
-  expect((await player.launch(workId, true)).status).toBe(404);
+  expect((await player.launch(workId, { test: true })).status).toBe(404);
   expect((await player.call('GET', `/workspaces/${workspaceId}/works/${workId}`)).status).toBe(404);
 
   // The page chooses the version as soon as it is ready, without a refresh.
+  await page.getByRole('tab', { name: 'Artifact', exact: true }).click();
   await expect(page.getByText('· Goes live when you publish')).toBeVisible();
   await spend('launch', 2);
   await page.getByRole('link', { name: 'Open private preview' }).click();
@@ -71,8 +67,6 @@ test('the creator publishes a validated build directly for everyone', async ({ b
   await page.getByRole('button', { name: /Set the price and who can open it/ }).click();
   await expect(page.locator('#audience')).toBeFocused();
   await expect(page.locator('#who')).toHaveValue('Public');
-  // Publishing saves what is typed in the details too.
-  await page.getByLabel('Description').fill('Catch the rocket ten times.');
   await expect(page.getByRole('button', { name: 'Publish artifact' })).toBeEnabled();
   expect((await anonymous.details(workId)).status).toBe(404);
   await page.getByRole('button', { name: 'Publish artifact' }).click();
@@ -83,30 +77,32 @@ test('the creator publishes a validated build directly for everyone', async ({ b
 });
 
 test('the catalog lists the game, and the player and an anonymous visitor play it', async ({ browser }) => {
-  const guest = await visitor(browser, '/artifacts');
+  const guest = await visitor(browser, `/artifacts?q=${encodeURIComponent(title)}`);
   await guest.page.getByRole('link', { name: title, exact: true }).click();
-  await expect(guest.page.getByRole('heading', { name: title })).toBeVisible();
+  await expect(guest.page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
   await spend('launch', 2);
   await guest.page.getByRole('link', { name: 'Play', exact: true }).click();
   const guestFrame = guest.page.frameLocator(WORK_FRAME);
   await catchRocket(guestFrame, 2);
-  await expect(guest.page.getByText('Your progress stays on this device. Sign in to keep it in your account.')).toBeVisible();
-  await expect(serviceStatus(guestFrame)).toHaveText('Sign in to Ayrport to use game services.');
+  await expect(guest.page.getByText('Saved on this device', { exact: true })).toBeVisible();
+  await expect(serviceStatus(guestFrame)).toHaveText('Your progress is saved.');
   await guest.context.close();
 
   const { context, page } = await signIn(browser, 'player');
-  await page.goto(`${APP}/artifacts`);
+  await page.goto(`${APP}/artifacts?q=${encodeURIComponent(title)}`);
   await expect(page.getByRole('link', { name: title, exact: true })).toBeVisible();
   const frame = await play(page, workId);
   await catchRocket(frame, 1);
-  await expect(serviceStatus(frame)).toContainText('Ayrport connected.');
   await context.close();
 });
 
 test('a link to the public game shows what it is, and search engines find it', async ({ request }) => {
-  const page = await (await request.get(`${APP}/artifacts/${workId}`)).text();
+  const { slug } = await publisher.work(workspaceId, workId);
+  const address = `${APP}/u/${workspaceSlug}/${slug}`;
+  const page = await (await request.get(address)).text();
+  expect(await (await request.get(`${APP}/artifacts/${workId}`)).text()).toBe(page);
   expect(page).toContain(`<title>${title} · Ayrport</title>`);
-  expect(page).toContain(`<link rel="canonical" href="${APP}/artifacts/${workId}">`);
+  expect(page).toContain(`<link rel="canonical" href="${address}">`);
   expect(page).toContain('<meta property="og:description"');
   expect(page).toContain('<script type="application/ld+json">');
   expect(page).toContain('<main class="public-title-preview">');
@@ -148,14 +144,13 @@ test('another site can frame the card of the public game, which opens it here, a
   await expect.poll(() => page.frames().at(-1)!.url()).toContain('chrome-error:');
   const opened = context.waitForEvent('page');
   await shown.getByRole('link', { name: 'Play on Ayrport' }).click();
-  await expect(await opened).toHaveURL(`${APP}/artifacts/${workId}`);
+  await expect(await opened).toHaveURL(`${APP}/u/${workspaceSlug}/${(await publisher.work(workspaceId, workId)).slug}`);
   blog.close();
 });
 
 test('the creator publishes a newer version without interrupting existing sessions', async ({ browser }) => {
-  const upload = await publisher.upload(workspaceId, workId, markedZip(`second-${RUN}`));
-  expect(upload.status).toBe('Ready');
-  const second = upload.releaseId!;
+  const next = await nextVersion(await publisher.work(workspaceId, workId), `second-${RUN}`);
+  const { releaseId: second } = await publisher.ready(workspaceId, next);
   // Uploading alone does not replace what players receive.
   expect((await publisher.work(workspaceId, workId)).activeReleaseId).toBe(firstRelease);
   expect((await publisher.releases(workspaceId, workId)).some((r) => r.id === second)).toBe(true);

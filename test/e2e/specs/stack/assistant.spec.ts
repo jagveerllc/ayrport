@@ -6,7 +6,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { Api } from '../../lib/api.ts';
 import { Assistant, type ToolResult } from '../../lib/assistant.ts';
 import { APP, RUN } from '../../lib/env.ts';
-import { markedZip, publishingWorkspace } from '../../lib/works.ts';
+import { nextVersion, publishingWorkspace, textProject } from '../../lib/works.ts';
 import { movingCircle, screenshot } from '../../lib/images.ts';
 import { spend } from '../../lib/pace.ts';
 import { play } from '../../lib/player.ts';
@@ -28,12 +28,12 @@ test.beforeAll(async () => {
   assistant = await Assistant.of(publisher);
 });
 
+/** What the assistant's `ayr.json` says, also whom the title is for: without that nobody can publish it. */
+const saidOf = (title: string) => ({ path: 'ayr.json', content: textProject(title, {}).files[0]!.text });
+
 test('an assistant edits an approved project and the creator opens the exact revision in Studio', async ({ browser }) => {
   const editor = await Assistant.of(publisher, ['ayrport.read', 'ayrport.write', 'ayrport.project']);
-  const project = (text: string) => ({
-    kit: 'artifact-v1', recipe: 'static-v1', files: [{ path: 'index.html', text }],
-  });
-  await spend('upload', 2);
+  const project = (text: string) => textProject('A crossing', { 'index.html': text });
   const { titleId } = await editor.tool<{ titleId: string }>('ayrport_create_project', {
     title: `A crossing ${RUN}`, project: project('<p>First light</p>'), requestId: crypto.randomUUID(),
   });
@@ -63,10 +63,10 @@ test('a connection that may only read is offered no tool that changes something,
 });
 
 test('a small game is played, and a larger one comes from the assistant’s shell', async ({ browser }) => {
-  await spend('upload', 2);
   const title = `Gates ${RUN}`;
   const first = await assistant.tool('ayrport_save_artifact', {
     title, files: [
+      saidOf(title),
       { path: 'index.html', content: '<!doctype html><title>Gates</title><script src="game.js" defer></script><p id="boat"></p>' },
       { path: 'game.js', content: 'document.querySelector("#boat").textContent = "The boat floats."' },
     ],
@@ -77,12 +77,12 @@ test('a small game is played, and a larger one comes from the assistant’s shel
   await page.goto(`${APP}/artifacts/${first.titleId}/open`);
   await expect(page.frameLocator('iframe[data-testid="work-frame"]').locator('#boat')).toHaveText('The boat floats.', { timeout: 30_000 });
 
-  // Without files the tool asks for a ZIP. The published version stays until the new one is published.
-  const second = await assistant.tool('ayrport_save_artifact', { titleId: first.titleId, version: '2.0' });
+  // Without files the tool asks for an .ayr file. The published version stays until the new one is published.
+  const second = await assistant.tool('ayrport_save_artifact', { titleId: first.titleId });
   expect(second.missingFiles).toMatchObject([{ index: 0, kind: 'build' }]);
   const { address, key: link, command } = second.upload!;
   expect(command).toBe(`curl -X POST -T FILE -H 'X-Upload-Link: ${link}' ${address}/files/0`);
-  const sent = await fetch(`${address}/files/0`, { method: 'POST', headers: { 'X-Upload-Link': link }, body: new Blob([new Uint8Array(markedZip(`chat-${RUN}`))]) });
+  const sent = await fetch(`${address}/files/0`, { method: 'POST', headers: { 'X-Upload-Link': link }, body: new Blob([new Uint8Array(await nextVersion(await publisher.work(workspaceId, first.titleId), `chat-${RUN}`))]) });
   expect(sent.status, await sent.text()).toBe(200);
   const update = await assistant.ready(second);
   expect((await publisher.work(workspaceId, first.titleId)).activeReleaseId).not.toBe(update.releaseId);
@@ -91,11 +91,10 @@ test('a small game is played, and a larger one comes from the assistant’s shel
   await context.close();
 });
 
-test('the logo, cover and screenshot of a game go to its page', async ({ browser }) => {
+test('the logo, a drawing and a screenshot of a game go to its page', async ({ browser }) => {
   const title = `Night ferry ${RUN}`;
-  await spend('upload', 2);
-  const work = await assistant.ready(await assistant.tool('ayrport_save_artifact', { title, files: [{ path: 'index.html', content: '<!doctype html><title>Ferry</title><p>All aboard.</p>' }] }));
-  // The cover is drawn, and the person drops the rest on the link's page.
+  const work = await assistant.ready(await assistant.tool('ayrport_save_artifact', { title, files: [saidOf(title), { path: 'index.html', content: '<!doctype html><title>Ferry</title><p>All aboard.</p>' }] }));
+  // The assistant draws one, and the person drops the rest on the link's page.
   await spend('media', 3);
   const saved = await assistant.tool('ayrport_save_artwork', {
     titleId: work.titleId, logoAltText: 'A small ferry.',
@@ -112,10 +111,10 @@ test('the logo, cover and screenshot of a game go to its page', async ({ browser
 
   await assistant.publish(work);
   const listing = await publicPage(browser, `/artifacts/${work.titleId}`, title);
-  // The cover moves, but not on the page.
-  await expect(listing.locator('.title-picture')).toHaveAttribute('src', /\/preview$/);
-  await expect(listing.locator('.title-picture')).toHaveAttribute('alt', 'A ferry between two moons.');
-  await expect(listing.locator('.shot')).toHaveCount(1);
+  // The cover stays the file's own.
+  await expect(listing.locator('.title-picture')).toHaveAttribute('alt', 'A plain color.');
+  await expect(listing.locator('.shot')).toHaveCount(2);
+  await expect(listing.getByRole('button', { name: 'Enlarge image: A ferry between two moons.' })).toBeVisible();
   await listing.getByRole('button', { name: 'Enlarge image: The first crossing.' }).click();
   await expect(listing.locator('.gallery-dialog-image')).toHaveAttribute('src', /\/full$/);
   await expect.poll(() => listing.locator('.gallery-dialog-image').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
@@ -124,7 +123,6 @@ test('the logo, cover and screenshot of a game go to its page', async ({ browser
 
 test('a picture goes into the box that the chat shows', async ({ page }) => {
   const title = `Two suns ${RUN}`;
-  await spend('upload', 2);
   const { titleId } = await assistant.ready(await assistant.tool('ayrport_save_artifact', {
     title, files: [{ path: 'index.html', content: '<p>Two suns</p>' }],
   }));

@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { person, personalWorkspace } from '../../lib/accounts.ts';
 import { Api } from '../../lib/api.ts';
 import { APP, RUN } from '../../lib/env.ts';
-import { challengeZip, publishPublic, readyWork } from '../../lib/works.ts';
+import { publishPublic, readyWork } from '../../lib/works.ts';
 import { spend } from '../../lib/pace.ts';
 import { signIn } from '../../lib/session.ts';
 import { publishPoem } from '../../lib/poems.ts';
@@ -29,12 +29,8 @@ async function open(page: Page): Promise<void> {
 test('the feed has only creators whom the person follows, nothing twice, and mature themes on request', async ({ browser }) => {
   const { id } = await personalWorkspace(maker);
   const poem = await publishPoem(maker, id, 'feed-poem');
-  const work = await publishPublic(maker, await readyWork(maker, id, 'feed-work', challengeZip()));
-  const previews = `/workspaces/${id}/works/${work.id}/previews`;
-  const draft = await maker.post<{ id: string; stateToken: string; revisions: { id: string }[] }>(previews,
-    { entry: 'project', slug: 'quick-catch', releaseId: work.activeReleaseId });
-  await maker.put(`${previews}/${draft.id}/publication`, { stateToken: draft.stateToken, revisionId: draft.revisions[0]!.id });
-  await maker.updateWork(id, work.id, { suitability: 'mature', contentNotes: 'Rockets are lost.' });
+  const mature = { content: { audience: 'mature', notes: ['Rockets are lost.'] } };
+  const work = await publishPublic(maker, await readyWork(maker, id, 'feed-work', mature));
 
   await person(fan);
   const { context, page } = await signIn(browser, fan, { path: `/u/${maker.username}` });
@@ -60,12 +56,11 @@ test('the feed has only creators whom the person follows, nothing twice, and mat
   await spend('launch', 2);
   const seen = page.waitForResponse((r) => r.url().includes('/api/explore/seen/') && r.status() === 204);
   await page.getByRole('button', { name: 'Show this artifact' }).click();
-  await expect(page.getByRole('heading', { name: 'Quick Catch' })).toBeVisible();
-  // The challenge is told which round it is and to start. Its files but the page come from the work itself.
+  await expect(page.getByRole('heading', { name: 'Quick catch' })).toBeVisible();
   const challenge = page.locator('app-preview-frame iframe').contentFrame();
-  await expect(challenge.getByText('Launches: 0 / 3')).toBeVisible({ timeout: 30_000 });
+  await expect(challenge.getByText('Caught: 0 / 3')).toBeVisible({ timeout: 30_000 });
   await seen;
-  const won = page.waitForResponse((r) => r.url().endsWith('/complete') && r.ok());
+  const won = page.waitForResponse((r) => r.url().endsWith('/won') && r.ok());
   for (let caught = 0; caught < 3; caught += 1) await challenge.locator('#rocket').click();
   expect(await (await won).json()).toMatchObject({ completed: true, firstWin: true });
 

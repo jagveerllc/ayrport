@@ -3,8 +3,8 @@
 import { expect, test } from '@playwright/test';
 import { decide } from '../../lib/accounts.ts';
 import { Api, type StudioWork, type StudioMedia } from '../../lib/api.ts';
-import { APP, RUN } from '../../lib/env.ts';
-import { markedZip, publishingWorkspace, publishPublic, readyWork } from '../../lib/works.ts';
+import { APP } from '../../lib/env.ts';
+import { publishingWorkspace, publishPublic, readyWork, sampleFile } from '../../lib/works.ts';
 import { logo, png, screenshot } from '../../lib/images.ts';
 import { spend } from '../../lib/pace.ts';
 import { signIn } from '../../lib/session.ts';
@@ -16,6 +16,7 @@ const player = new Api('player');
 const anonymous = new Api();
 let workspaceSlug = '';
 let work: StudioWork;
+let cover: StudioMedia;
 let shot: StudioMedia;
 let added: StudioMedia;
 
@@ -57,9 +58,11 @@ test('the publisher adds a logo and a screenshot in the studio, and the private 
   const items = (await publisher.studioMedia(work.workspaceId, work.id)).items;
   expect(items.map((i) => [i.kind, i.status])).toEqual([
     ['logo', 'Ready'],
+    ['cover', 'Ready'],
     ['screenshot', 'Ready'],
   ]);
-  shot = items[1]!;
+  cover = items[1]!;
+  shot = items[2]!;
   expect(shot.image!.renditions['full']).toMatchObject({ width: 640, height: 360 });
   expect(shot.image!.renditions['thumb']).toMatchObject({ width: 480, height: 270 });
   expect(items[0]!.image!.renditions['full']).toMatchObject({ width: 256, height: 256 });
@@ -84,7 +87,7 @@ test('the publisher adds a logo and a screenshot in the studio, and the private 
 test('new gallery images and edits appear on a live public game as soon as they are ready', async () => {
   work = await publishPublic(publisher, work);
   const listed = await anonymous.details(work.id);
-  expect(listed.json.media.gallery.map((m) => [m.id, m.public])).toEqual([[shot.id, true]]);
+  expect(listed.json.media.gallery.map((m) => [m.id, m.public])).toEqual([[cover.id, true], [shot.id, true]]);
   expect(listed.json.media.logo?.altText).toBe('An orange planet');
   const open = await bytes(anonymous, playerPath(shot.id));
   expect(open).toMatchObject({ status: 200, type: 'image/webp', cache: expect.stringMatching(/^public, max-age=(29\d|300)$/), corp: null });
@@ -105,21 +108,21 @@ test('new gallery images and edits appear on a live public game as soon as they 
   expect((await publisher.work(work.workspaceId, work.id)).isPublished).toBe(true);
   expect((await anonymous.details(work.id)).status).toBe(200);
 
-  const revision = (await publisher.work(work.workspaceId, work.id)).metadataRevision;
   added = await publisher.media(work.workspaceId, work.id, { file: screenshot([200, 40, 90]), kind: 'illustration', altText: 'A red nebula', caption: 'Out there.' });
   expect(added.status).toBe('Ready');
   work = await publisher.work(work.workspaceId, work.id);
-  expect([work.isPublished, work.metadataRevision]).toEqual([true, revision + 1]);
+  expect(work.isPublished).toBe(true);
   const live = await anonymous.details(work.id);
   expect(live.status).toBe(200);
-  expect(live.json.media.gallery.map((m) => m.id)).toEqual([shot.id, added.id]);
+  expect(live.json.media.gallery.map((m) => m.id)).toEqual([cover.id, shot.id, added.id]);
   expect((await bytes(anonymous, playerPath(added.id))).status).toBe(200);
   expect((await bytes(anonymous, playerPath(shot.id))).status).toBe(200);
-  expect((await publisher.details(work.id, true)).json.media.gallery.map((m) => m.id)).toEqual([shot.id, added.id]);
+  expect((await publisher.details(work.id, true)).json.media.gallery.map((m) => m.id)).toEqual([cover.id, shot.id, added.id]);
 
   await publisher.call('PATCH', `/workspaces/${work.workspaceId}/works/${work.id}/media/${added.id}`, { altText: 'A red nebula, far away', caption: 'Out there.' });
   const updated = await anonymous.details(work.id);
   expect(updated.json.media.gallery.map((m) => [m.altText, m.caption])).toEqual([
+    [cover.altText, null],
     ['A rocket over a blue sky', null],
     ['A red nebula, far away', 'Out there.'],
   ]);
@@ -173,7 +176,7 @@ test('anything but one plain still PNG, JPEG or WebP or a safe drawing is refuse
     ['an SVG with a linked picture', { file: drawing('<image href="https://example.com/x.png" width="9" height="9"/>'), name: 'x.svg', type: 'image/svg+xml', kind: 'screenshot', altText: 'x' }, 422, 'invalid-image'],
     ['an SVG as the logo', { file: drawing(''), name: 'x.svg', type: 'image/svg+xml', kind: 'logo', altText: 'x' }, 415, 'unsupported-image'],
     ['GIF', { file: Buffer.from('GIF89a\x80\x02\x68\x01\x00\x00\x00;', 'latin1'), name: 'x.gif', type: 'image/gif', kind: 'screenshot', altText: 'x' }, 415, 'unsupported-image'],
-    ['a ZIP after the image (polyglot)', { file: Buffer.concat([shotPng, markedZip(`polyglot-${RUN}`)]), kind: 'screenshot', altText: 'x' }, 422, 'invalid-image'],
+    ['a ZIP after the image (polyglot)', { file: Buffer.concat([shotPng, await sampleFile()]), kind: 'screenshot', altText: 'x' }, 422, 'invalid-image'],
     ['markup in a metadata chunk (polyglot)', { file: png(640, 360, { text: '<html><script>alert(1)</script></html>' }), kind: 'screenshot', altText: 'x' }, 422, 'invalid-image'],
     ['a truncated image', { file: shotPng.subarray(0, shotPng.length - 20), kind: 'screenshot', altText: 'x' }, 422, 'invalid-image'],
     ['a gallery image too small', { file: png(200, 100), kind: 'screenshot', altText: 'x' }, 422, 'image-dimensions'],

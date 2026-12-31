@@ -6,7 +6,7 @@ import { Api } from '../../lib/api.ts';
 import { Assistant } from '../../lib/assistant.ts';
 import { expectAccessible } from '../../lib/axe.ts';
 import { APP } from '../../lib/env.ts';
-import { publishPublic, readyWork, unique } from '../../lib/works.ts';
+import { nextVersion, publishPublic, readyWork, textProject, unique } from '../../lib/works.ts';
 import { play } from '../../lib/player.ts';
 import { signIn } from '../../lib/session.ts';
 
@@ -82,8 +82,9 @@ test('every page passes axe, menus open and at a phone width', async ({ browser 
   await expect(page.getByRole('menu')).toBeVisible();
   await expectAccessible(page, 'the account menu open');
 
-  // A work with mature themes asks first. The choice counts for the player too.
-  await demo.updateWork(personal.id, work.id, { suitability: 'mature', contentNotes: 'Rockets are lost.' });
+  // A version with mature themes asks first. The choice counts for the player too.
+  const next = await nextVersion(work, 'mature', { content: { audience: 'mature', notes: ['Rockets are lost.'] } });
+  await demo.activate(personal.id, work.id, (await demo.ready(personal.id, next)).releaseId);
   await page.goto(`${APP}/artifacts/${work.id}`);
   await expect(page.getByText('Rockets are lost.')).toBeVisible();
   await expectAccessible(page, 'the content notice');
@@ -122,7 +123,7 @@ test('the universal workspace and private assistant pass axe in both themes', as
   const editor = await Assistant.of(demo, ['ayrport.read', 'ayrport.write', 'ayrport.project']);
   const { titleId } = await editor.tool<{ titleId: string }>('ayrport_create_project', {
     title: unique('a11y-poem'), requestId: crypto.randomUUID(),
-    project: { kit: 'artifact-v1', recipe: 'static-v1', files: [{ path: 'index.html', text: '<h1>Waves</h1>' }] },
+    project: textProject('Waves', { 'index.html': '<h1>Waves</h1>' }),
   });
   const { upload } = await editor.tool('ayrport_save_artifact', { titleId });
   const { context, page } = await signIn(browser, 'demo');
@@ -134,7 +135,7 @@ test('the universal workspace and private assistant pass axe in both themes', as
     ['a link for files that has ended', '/send'],
     ['the multimedia editor', `/w/${personal.slug}/works/${titleId}/edit`],
   ]);
-  for (const name of ['Assistant', 'Preview', 'History', 'Examples', 'Files & code']) {
+  for (const name of ['Assistant', 'Preview', 'History', 'Files & code']) {
     await page.getByRole('button', { name, exact: true }).click();
     await expectAccessible(page, name);
     await expectFitsBetweenWidths(page, name);

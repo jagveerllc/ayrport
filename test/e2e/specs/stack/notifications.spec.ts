@@ -2,7 +2,7 @@
 // whose list opens the title at its comments. The publisher's answer reaches the player.
 import { expect, test } from '@playwright/test';
 import { Api } from '../../lib/api.ts';
-import { RUN } from '../../lib/env.ts';
+import { APP, RUN } from '../../lib/env.ts';
 import { publishingWorkspace, publishPublic, readyWork } from '../../lib/works.ts';
 import { signIn } from '../../lib/session.ts';
 
@@ -24,7 +24,7 @@ test('a comment reaches the publisher, and the answer its author', async ({ brow
   await expect(entry).not.toContainText('2');
   await expect(studio.page.getByText(`The new version of ${work.title} is ready`)).toBeVisible();
   await studio.page.getByRole('link', { name: `@${player.username} commented on ${work.title}` }).click();
-  await expect(studio.page).toHaveURL(new RegExp(`/artifacts/${work.id}#comments$`));
+  await expect(studio.page).toHaveURL(`${APP}/u/${publisher.username}/${work.slug}#comments`);
   await expect(studio.page.getByText('The last level is great')).toBeInViewport();
   await studio.context.close();
 

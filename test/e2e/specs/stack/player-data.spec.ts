@@ -23,7 +23,7 @@ test.beforeAll(async () => {
   sharedWork = await publishTo(publisher, await readyWork(publisher, await publishingWorkspace(publisher), 'leaver-shared-work'), 'People');
   await shareWith(publisher, sharedWork, leaver);
   for (const work of [teamWork, sharedWork])
-    expect((await leaver.call('PUT', `/works/${work.id}/saves/main`, { data: { level: 3 } }, { 'If-None-Match': '*' })).status).toBe(200);
+    expect((await leaver.service(work.id, 'saves.save', { slot: 'main', data: { level: 3 }, revision: null })).status).toBe(200);
   ownWork = await publishPublic(leaver, await readyWork(leaver, await publishingWorkspace(leaver), 'leaver-own-work'));
 });
 

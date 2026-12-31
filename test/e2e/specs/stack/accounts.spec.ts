@@ -33,6 +33,8 @@ const outcome = async (request: Promise<{ status: number; json: unknown }>) => {
   const r = await request;
   return [r.status, (r.json as { code?: string } | null)?.code ?? null];
 };
+/** What makes a title without a file. */
+const draft = (title: string) => ({ title, description: '' });
 const NOT_READY = [503, 'accounts-unavailable'];
 
 test.beforeAll(async () => {
@@ -75,8 +77,8 @@ test('with publishing granted, the publisher publishes; roles resolve live', asy
   expect((await anonymous.catalog()).map((g) => g.id)).toContain(publicWork.id);
 
   teamWork = await readyWork(publisher, teamId, 'accounts-team');
-  expect((await member.updateWork(teamId, teamWork.id, { description: 'Edited by a Member.' })).description).toBe('Edited by a Member.');
-  expect(await outcome(viewer.call('PUT', `/workspaces/${teamId}/works/${teamWork.id}`, { title: 'x', description: 'x', audience: 'Team' }))).toEqual([
+  expect((await member.updateWork(teamId, teamWork.id, { supportUrl: 'https://ko-fi.com/rockets' })).supportUrl).toBe('https://ko-fi.com/rockets');
+  expect(await outcome(viewer.call('PUT', `/workspaces/${teamId}/works/${teamWork.id}`, { audience: 'Team' }))).toEqual([
     403,
     'publisher-role-required',
   ]);
@@ -112,11 +114,11 @@ test('without the right to publish: no new games or uploads, and its games are n
   const session = await openSession(anonymous, publicWork.id);
   await setPublishing(personalId, false);
   expect((await publisher.workspaces()).find((w) => w.id === personalId)?.canPublish).toBe(false);
-  expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/works`, { slug: `accounts-late-${RUN}`, title: 'Late', description: '' }))).toEqual([
+  expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/works`, draft('Late')))).toEqual([
     402,
     'publishing-plan-required',
   ]);
-  expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/works/${publicWork.id}/uploads`, Buffer.from('PK'), { 'Ayrport-Release-Schema': '3' }))).toEqual([
+  expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/uploads`, Buffer.from('PK')))).toEqual([
     402,
     'publishing-plan-required',
   ]);
@@ -140,8 +142,8 @@ test('fail closed while Accounts answers 503: no publishing, no serving, no assu
   await setDown(true);
   try {
     expect(await outcome(publisher.call('GET', '/workspaces'))).toEqual(NOT_READY);
-    expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/works`, { slug: `accounts-down-${RUN}`, title: 'Down', description: '' }))).toEqual(NOT_READY);
-    expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/works/${publicWork.id}/uploads`, Buffer.from('PK'), { 'Ayrport-Release-Schema': '3' }))).toEqual(NOT_READY);
+    expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/works`, draft('Down')))).toEqual(NOT_READY);
+    expect(await outcome(publisher.call('POST', `/workspaces/${personalId}/uploads`, Buffer.from('PK')))).toEqual(NOT_READY);
     expect(await outcome(publisher.call('PUT', `/workspaces/${teamId}/works/${teamWork.id}/publication`, { published: false }))).toEqual(NOT_READY);
     expect(await outcome(publisher.call('GET', `/workspaces/${teamId}/works/${teamWork.id}`))).toEqual(NOT_READY);
     expect(await outcome(publisher.call('GET', `/workspaces/${teamId}/works`))).toEqual(NOT_READY);
@@ -181,7 +183,7 @@ test('fail closed while Accounts does not answer', async () => {
       outcome(anonymous.details(publicWork.id)),
       outcome(anonymous.launch(publicWork.id)),
       outcome(viewer.details(teamWork.id)),
-      outcome(publisher.call('POST', `/workspaces/${teamId}/works`, { slug: `gone-${RUN}`, title: 'Gone', description: '' })),
+      outcome(publisher.call('POST', `/workspaces/${teamId}/works`, draft('Gone'))),
     ]);
     expect(refused).toEqual(refused.map(() => NOT_READY));
     expect((await player.call('GET', '/me/saves')).status).toBe(200);

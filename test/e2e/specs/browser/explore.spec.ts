@@ -454,10 +454,16 @@ test('a game keeps every touch on it, a swipe below it leads on, and sound start
   await expect(body).toHaveAttribute('data-audio', 'muted');
   await page.reload();
   await expect(sound).toHaveAccessibleName('Turn sound on');
+  // Who lost can try again, or go on.
   await body.getByRole('button', { name: 'Lose' }).tap();
+  const lost = page.getByTestId('round-result');
+  await expect(lost).toContainText('Round lost');
+  await expect(lost.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(frame).toHaveAttribute('title', 'Firefly');
+  await lost.getByRole('button', { name: 'Next' }).tap();
   await expect(frame).toHaveAttribute('title', 'Night flight');
   await waitForWorkInput(page);
-  await body.getByRole('button', { name: 'Lose' }).tap();
+  await body.getByRole('button', { name: 'Win' }).tap();
   await expect(frame).toHaveAttribute('title', 'Go for gold');
   await waitForWorkInput(page);
   await body.getByRole('button', { name: 'Win' }).tap();

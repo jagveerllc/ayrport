@@ -9,8 +9,7 @@ import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
 import { Api, type Problem, type StudioWork } from '../../lib/api.ts';
 import { APP, ROOT, RUN } from '../../lib/env.ts';
-import { markedZip, publishingWorkspace, readyWork } from '../../lib/works.ts';
-import { spend } from '../../lib/pace.ts';
+import { nextVersion, publishingWorkspace, readyWork } from '../../lib/works.ts';
 import { signIn } from '../../lib/session.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -26,7 +25,6 @@ let notesPath = '';
 
 /** Runs sdk/upload/ayrport-upload.mjs as a pipeline would; never throws, so a spec can check a failure. */
 async function uploadScript(...args: string[]) {
-  await spend('upload');
   try {
     const { stdout, stderr } = await promisify(execFile)(
       process.execPath,
@@ -45,8 +43,8 @@ test.beforeAll(async () => {
   workspaceSlug = (await publisher.personal()).slug;
   work = await readyWork(publisher, workspaceId, 'pipeline-work');
   const folder = mkdtempSync(join(tmpdir(), 'ayrport-upload-'));
-  zipPath = join(folder, 'game.zip');
-  writeFileSync(zipPath, markedZip(`pipeline-${RUN}`));
+  zipPath = join(folder, 'game.ayr');
+  writeFileSync(zipPath, await nextVersion(work, `pipeline-${RUN}`));
   notesPath = join(folder, 'notes.md');
   writeFileSync(notesPath, 'Built by the pipeline.\r\n- Faster loading\r\n');
 });
