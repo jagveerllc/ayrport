@@ -54,8 +54,8 @@ A gallery needs the cover and a different graphic for buyers. A poem can offer a
 Commercial review currently supports games, stories, poems, music and graphics. Keep
 films, animation and ambiguous mixed offerings free. This also applies to tips.
 
-Package each free preview with its own assets at `previews/{slug}/index.html`. Declare its mode in `ayrport-game.json`.
-Open the preview on its own before submitting the release. On first publication, approve the previews in Manage.
+Give each free preview a page and media of its own, and [list them in `files`](paid-artifacts.md#preparing-a-release) in `ayr.json`: it can then load nothing else.
+Open the preview on its own before submitting the release. The previews are shown as soon as the title is public, until you turn one off.
 Free previews from public titles can appear in Explore. The same visibility, moderation, audience notices and delivery limits apply.
 
 See [paid multimedia and free previews](paid-artifacts.md) for file checks and the review procedure.
@@ -69,7 +69,7 @@ People who bought a title get only versions that a review approved.
 3. Once it is approved, choose **Publish the new version**. People who bought the title get it without paying again.
 
 For a previously published paid title, the review needs to cover the exact replacement and all of its previews.
-Activation switches the release and the approved preview set together. An earlier approval of a different archive cannot be reused.
+Publishing it replaces the title and its previews together. An earlier approval of another version cannot be reused.
 
 If retention removed all versions, upload a new one and send it for review. Buyers keep their purchase all the time.
 

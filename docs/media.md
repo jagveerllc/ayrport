@@ -144,7 +144,7 @@ until their cache entry expires.
 | Route | Access |
 |---|---|
 | Player: `/api/works/{workId}/media/{mediaId}/{rendition}` | Exactly as `GET /api/works/{workId}`, with the same optional `?preview=true`: the audience (private, people, team, unlisted, public), publication, whether a moderator hides the game, the publisher's paid-through boundary and the delivery allowance |
-| Preview assets at `previews/{slug}/` | Only the exact approved preview inventory through its isolated launch. [Free material](paid-artifacts.md) must be packaged separately |
+| Files of a preview | Through a launch of that preview. When it lists `files`, only these, and [a title for sale](paid-artifacts.md) always does |
 | Cover of a [collection](catalog.md#curate-a-collection) at `/api/collections/{id}/cover/{pictureId}/{rendition}` | Whoever can open the collection. Only the picture that is its cover now |
 | Studio: `/api/workspaces/{workspaceId}/works/{workId}/media/{mediaId}/{rendition}` | Owners, Admins and Members of the game's workspace, also after its publishing right has lapsed; nobody while a moderator hides the game |
 
