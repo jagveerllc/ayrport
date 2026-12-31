@@ -149,7 +149,7 @@ public sealed class HostedPackageProcessingPostgresTests
     public static TheoryData<string> Outcomes => new()
     {
         "ready", "failed-job", "invalid-package", "retained-quota-exceeded", "hidden-game",
-        PackageRejections.MissingIndex, "unknown-rejection"
+        PackageRejections.MissingIndex, PackageRejections.PrivateFile, "unknown-rejection"
     };
 
     [PostgresTheory]
@@ -167,6 +167,10 @@ public sealed class HostedPackageProcessingPostgresTests
             // The processor's own answer for a ZIP without index.html: its rejection alone.
             fixture.Storage.Put(fixture.Storage.UploadBucket, GcsGameStorage.OutputKey(upload),
                 await Fixture.ProcessorOutputAsync(Fixture.Zip(("readme.txt", "no game"))));
+        else if (outcome == PackageRejections.PrivateFile)
+            fixture.Storage.Put(fixture.Storage.UploadBucket, GcsGameStorage.OutputKey(upload),
+                await Fixture.ProcessorOutputAsync(Fixture.Zip(("ayrport-game.json", GamePackageInspectorTests.WebManifest),
+                    ("index.html", "game"), ("keys/server.pem", "key"))));
         else if (outcome == "unknown-rejection")
             // A processor can only fail its own upload, and only with a code the studio knows.
             fixture.Storage.Put(fixture.Storage.UploadBucket, GcsGameStorage.OutputKey(upload),
@@ -224,6 +228,7 @@ public sealed class HostedPackageProcessingPostgresTests
                         "unknown-rejection" => PackageRejections.InvalidPackage,
                         _ => outcome
                     }), (recorded.Status, recorded.ErrorCode));
+                Assert.Equal(outcome == PackageRejections.PrivateFile ? "keys/server.pem" : null, recorded.ErrorFile);
                 Assert.Null(active);
                 break;
         }

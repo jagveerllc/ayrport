@@ -61,12 +61,14 @@ public sealed class GamePackageProcessorTests
                 Write(archive, "Export/ayrport-game.json", GamePackageInspectorTests.WebManifest);
                 Write(archive, "Export/index.html", "<canvas></canvas>");
                 Write(archive, "Export/js/game.js", "run()");
+                Write(archive, "Export/art/été 月 (1)@2x.svg", "<svg/>");
+                Write(archive, "Export/art/.DS_Store", "Finder");
                 Write(archive, "__MACOSX/Export/._index.html", "resource fork");
             }
 
             var result = await GamePackageProcessor.ProcessOrRejectAsync(archivePath, output);
             Assert.Null(result.RejectionCode);
-            Assert.Equal(["ayrport-game.json", "index.html", "js/game.js"], result.Package!.Files.Select(f => f.Path));
+            Assert.Equal(["ayrport-game.json", "index.html", "js/game.js", "art/été 月 (1)@2x.svg"], result.Package!.Files.Select(f => f.Path));
             await Ayrport.Application.Publishing.ProcessedOutputVerifier.VerifyAsync(output,
                 result.Package.ArchiveSha256);
             Assert.Equal("run()", await File.ReadAllTextAsync(Path.Combine(output, "js", "game.js")));
@@ -99,6 +101,37 @@ public sealed class GamePackageProcessorTests
             var refused = await Assert.ThrowsAsync<PackageRejectedException>(() =>
                 ProcessedOutputVerifier.VerifyAsync(output, new string('a', 64)));
             Assert.Equal(PackageRejections.IndexInSubfolder, refused.Code);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("art/50%.png", PackageRejections.UnsafePath, "“art/50%.png” has a name that can't be used.")]
+    [InlineData("js/index.js.map", PackageRejections.PrivateFile, "“js/index.js.map” has the name of a key,")]
+    [InlineData("api/scores.json", PackageRejections.ReservedName, "“api/scores.json” is at a path that Ayrport keeps")]
+    [InlineData("INDEX.html", PackageRejections.DuplicatePath, "“INDEX.html” is there twice,")]
+    public async Task A_refused_file_is_named_to_the_publisher(string file, string code, string detail)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "ayrport-processor-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var archivePath = Path.Combine(root, "upload.zip");
+            var output = Path.Combine(root, "release");
+            await using (var archiveStream = File.Create(archivePath))
+            using (var archive = new ZipArchive(archiveStream, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                Write(archive, "ayrport-game.json", GamePackageInspectorTests.WebManifest);
+                Write(archive, "index.html", "<canvas></canvas>");
+                Write(archive, file, "x");
+            }
+
+            await GamePackageProcessor.ProcessOrRejectAsync(archivePath, output);
+
+            var refused = await Assert.ThrowsAsync<PackageRejectedException>(() =>
+                ProcessedOutputVerifier.VerifyAsync(output, new string('a', 64)));
+            Assert.Equal((code, file), (refused.Code, refused.File));
+            Assert.StartsWith(detail, PackageRejections.Explain(refused.Code, refused.File));
         }
         finally { Directory.Delete(root, recursive: true); }
     }

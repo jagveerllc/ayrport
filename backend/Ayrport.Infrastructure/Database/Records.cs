@@ -188,6 +188,9 @@ public sealed class GameUploadRecord
     public Guid? ReleaseId { get; set; }
     public string? ErrorCode { get; set; }
 
+    /// <summary>The path in the package that the error is about, as people read it.</summary>
+    public string? ErrorFile { get; set; }
+
     /// <summary>The requested release contract, checked again after processing the archive.</summary>
     public int? ReleaseSchema { get; set; }
 

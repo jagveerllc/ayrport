@@ -26,17 +26,17 @@ public static class GamePackageProcessor
         catch (PackageRejectedException rejected)
         {
             // ProcessAsync removed whatever it had written.
-            await WriteRejectionAsync(outputDirectory, rejected.Code, ct);
+            await WriteRejectionAsync(outputDirectory, new(rejected.Code, rejected.File), ct);
             return new(null, rejected.Code);
         }
     }
 
     /// <summary>A new directory holding only the rejection's descriptor.</summary>
-    public static async Task WriteRejectionAsync(string outputDirectory, string code, CancellationToken ct)
+    public static async Task WriteRejectionAsync(string outputDirectory, PackageRejection rejection, CancellationToken ct)
     {
         Directory.CreateDirectory(outputDirectory);
         await File.WriteAllTextAsync(Path.Combine(outputDirectory, PackageRejection.FileName),
-            JsonSerializer.Serialize(new PackageRejection(code), ProcessedOutputVerifier.Json), ct);
+            JsonSerializer.Serialize(rejection, ProcessedOutputVerifier.Json), ct);
     }
 
     /// <exception cref="PackageRejectedException">The package is refused; nothing is left in the output.</exception>
@@ -61,9 +61,9 @@ public static class GamePackageProcessor
             foreach (var entry in zip.Entries)
             {
                 ct.ThrowIfCancellationRequested();
-                // Folders, macOS's resource forks and anything outside the package's root folder aren't the game's.
+                // Folders, macOS's own files and anything outside the package's root folder aren't the game's.
                 if (entry.FullName.EndsWith('/') ||
-                    entry.FullName.StartsWith(GamePackageInspector.MacMetadataFolder, StringComparison.Ordinal) ||
+                    GamePackageInspector.IsMacMetadata(entry.FullName) ||
                     !entry.FullName.StartsWith(inspection.Root, StringComparison.Ordinal))
                     continue;
                 var path = entry.FullName[inspection.Root.Length..];

@@ -94,10 +94,11 @@ public sealed class ProcessedOutputVerifierTests
         try
         {
             await File.WriteAllTextAsync(Path.Combine(root, PackageRejection.FileName),
-                JsonSerializer.Serialize(new PackageRejection(reported), ProcessedOutputVerifier.Json));
+                JsonSerializer.Serialize(new PackageRejection(reported, "a\u202e\n.js"), ProcessedOutputVerifier.Json));
             var refused = await Assert.ThrowsAsync<PackageRejectedException>(() =>
                 ProcessedOutputVerifier.VerifyAsync(root, ArchiveHash));
-            Assert.Equal(recorded, refused.Code);
+            // The name of a file is untrusted text.
+            Assert.Equal((recorded, "a\ufffd\ufffd.js"), (refused.Code, refused.File));
         }
         finally { Directory.Delete(root, recursive: true); }
     }

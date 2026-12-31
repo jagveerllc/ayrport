@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Ayrport.Application.Access;
 using Ayrport.Application.Common;
 using Ayrport.Application.Works;
@@ -36,10 +37,10 @@ public interface IPackageUploadStorage : IPackagePartStorage
 
 /// <summary>An upload as the studio polls it; <see cref="Status"/> is Pending, Processing, Ready or Failed.</summary>
 public sealed record UploadView(Guid Id, Guid GameId, string Status, long ArchiveBytes, Guid? ReleaseId,
-    string? ErrorCode)
+    string? ErrorCode, [property: JsonIgnore] string? ErrorFile = null)
 {
     /// <summary>Why it failed and what to change, for the publisher.</summary>
-    public string? Detail => ErrorCode is null ? null : PackageRejections.Explain(ErrorCode);
+    public string? Detail => ErrorCode is null ? null : PackageRejections.Explain(ErrorCode, ErrorFile);
 }
 
 /// <summary>A stored package's upload row; its release takes <see cref="Version"/> (<see cref="ReleaseDetails"/>).</summary>

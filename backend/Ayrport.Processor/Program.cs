@@ -51,8 +51,6 @@ if (args.Length != 2)
 {
     Console.Error.WriteLine("Usage: Ayrport.Processor <archive.zip> <new-output-directory>" +
         " | --remote <signed-source-get-url> <signed-output-put-url>" +
-        " | --audio <mp3|wav> <source> <output-file> [clipStartSeconds clipDurationSeconds]" +
-        " | --audio-remote <mp3|wav> <signed-source-get-url> <signed-output-put-url> [clipStartSeconds clipDurationSeconds]" +
         " | --media <logo|gallery|svg> <image> <new-output-directory>" +
         " | --media-remote <logo|gallery|svg> <signed-source-get-url> <signed-output-put-url>");
     return 2;

@@ -22,6 +22,6 @@ public sealed class GameUploadStore(AyrportDbContext db) : IGameUploadStore
         var upload = await db.GameUploads.AsNoTracking().SingleOrDefaultAsync(u =>
             u.Id == uploadId && u.GameId == gameId && u.WorkspaceId == workspaceId, ct);
         return upload is null ? null : new UploadView(upload.Id, gameId, upload.Status.ToString(),
-            upload.ArchiveBytes, upload.ReleaseId, upload.ErrorCode);
+            upload.ArchiveBytes, upload.ReleaseId, upload.ErrorCode, upload.ErrorFile);
     }
 }

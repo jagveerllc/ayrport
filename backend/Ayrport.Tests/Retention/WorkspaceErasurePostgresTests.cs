@@ -514,7 +514,7 @@ public sealed class WorkspaceErasurePostgresTests
             {
                 Id = upload, GameId = game, WorkspaceId = workspaceId, CreatedBySubject = Owner, Status = status,
                 ArchiveBytes = 10, ArchiveSha256 = Hash(), ArchivePath = "uploads/" + upload.ToString("N"),
-                ErrorCode = error, Version = words + version, CreatedAt = Start,
+                ErrorCode = error, ErrorFile = error is null ? null : words + ".pem", Version = words + version, CreatedAt = Start,
                 FinishedAt = status is GameUploadStatus.Ready or GameUploadStatus.Failed ? Start : null,
                 ReleaseId = status == GameUploadStatus.Ready ? active : null
             });

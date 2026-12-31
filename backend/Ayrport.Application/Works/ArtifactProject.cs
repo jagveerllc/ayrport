@@ -75,8 +75,7 @@ public static partial class ArtifactProject
     {
         if (!paths.Add(path) || folders.Contains(path)) return false;
         var names = path.Split('/');
-        if (names.Any(name => name.Length == 0 || ArtifactInventory.UnsafeName(name) ||
-                Reserved().IsMatch(name)) || ArtifactInventory.IsCredential(names[^1])) return false;
+        if (PackagePath.Refusal(path) is not null || names.Any(Reserved().IsMatch)) return false;
         for (var slash = path.IndexOf('/'); slash >= 0; slash = path.IndexOf('/', slash + 1))
         {
             var folder = path[..slash];

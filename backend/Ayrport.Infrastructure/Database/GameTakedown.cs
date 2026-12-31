@@ -109,8 +109,9 @@ public static class GameTakedown
             .ExecuteUpdateAsync(set => set.SetProperty(u => u.Status, GameUploadStatus.Failed)
                 .SetProperty(u => u.ErrorCode, PackageRejections.GameRetired)
                 .SetProperty(u => u.FinishedAt, now), ct);
-        await db.GameUploads.Where(u => games.Contains(u.GameId) && u.Version != null)
-            .ExecuteUpdateAsync(set => set.SetProperty(u => u.Version, (string?)null), ct);
+        await db.GameUploads.Where(u => games.Contains(u.GameId) && (u.Version != null || u.ErrorFile != null))
+            .ExecuteUpdateAsync(set => set.SetProperty(u => u.Version, (string?)null)
+                .SetProperty(u => u.ErrorFile, (string?)null), ct);
         await db.Set<MediaJob>().Where(j => games.Contains(j.GameId)).ExecuteDeleteAsync(ct);
         await db.PendingWorks.Where(w => games.Contains(w.GameId)).ExecuteDeleteAsync(ct);
         await db.ProjectSources.Where(s => games.Contains(s.GameId)).ExecuteDeleteAsync(ct);

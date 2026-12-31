@@ -41,6 +41,7 @@ PRIVATE = re.compile(
 CREDENTIALS = re.compile(
     r"(?:^|[-_.])(?:creds|credentials?|secrets?|service[-_]?account|private[-_]?key|env)(?:[-_.]|$)", re.I)
 TEXT = re.compile(r"^[^.]*$|\.(?:json|txt|ya?ml|ini|env)$", re.I)
+NAME = re.compile(r'[^. <>:"\\|?*#%](?:[^<>:"\\|?*#%]*[^. <>:"\\|?*#%])?')
 CONTROLS = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]")
 
 
@@ -151,8 +152,8 @@ def check_artifact(data, paths):
         for part in parts:
             if parent and parent[1:] in paths:
                 raise Refused(f"A file is also used as a directory: {path!r}.")
-            if not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._ -]*", part) or part.endswith((" ", ".")):
-                raise Refused(f"Invalid artifact path: {path!r}.")
+            if not NAME.fullmatch(part):
+                raise Refused(f"Names don't start or end with a dot or a space, and have none of <>:\"\\|?*#%: {path!r}.")
             parent += "/" + part
             if names.setdefault(parent.lower(), parent) != parent:
                 raise Refused(f"Inconsistent path casing: {path!r}.")

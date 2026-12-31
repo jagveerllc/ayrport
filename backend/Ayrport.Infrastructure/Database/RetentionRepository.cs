@@ -299,10 +299,10 @@ public static class UploadTransitions
     /// until the commit. False when the upload is no longer processing (it expired meanwhile): nothing is written.
     /// </summary>
     public static async Task<bool> FinishAsync(AyrportDbContext db, Guid uploadId, GameUploadStatus status,
-        string? errorCode, Guid? releaseId, DateTimeOffset now, CancellationToken ct) =>
+        string? errorCode, Guid? releaseId, DateTimeOffset now, CancellationToken ct, string? errorFile = null) =>
         await db.GameUploads.Where(u => u.Id == uploadId && u.Status == GameUploadStatus.Processing)
             .ExecuteUpdateAsync(set => set.SetProperty(u => u.Status, status).SetProperty(u => u.ErrorCode, errorCode)
-                .SetProperty(u => u.ReleaseId, releaseId).SetProperty(u => u.FinishedAt, now), ct) == 1;
+                .SetProperty(u => u.ErrorFile, errorFile).SetProperty(u => u.ReleaseId, releaseId).SetProperty(u => u.FinishedAt, now), ct) == 1;
 
     /// <summary>Puts a processing upload back in the queue (the control plane was down); false when it changed.</summary>
     public static async Task<bool> RequeueAsync(AyrportDbContext db, Guid uploadId, CancellationToken ct) =>

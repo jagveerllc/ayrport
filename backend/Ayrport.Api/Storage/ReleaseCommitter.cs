@@ -123,7 +123,7 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
             // The package isn't one Ayrport can serve; the code tells the publisher what to change.
             case PackageRejectedException rejected:
                 logger.LogInformation("Upload {UploadId} was refused: {Code}", uploadId, rejected.Code);
-                await FailAsync(uploadId, PackageRejections.Accept(rejected.Code), ct);
+                await FailAsync(uploadId, PackageRejections.Accept(rejected.Code), ct, rejected.File);
                 return true;
             // Output that doesn't verify, or a game that is gone.
             case InvalidDataException:
@@ -136,9 +136,9 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
     }
 
     /// <summary>Records why the upload failed, unless it expired meanwhile. Leaves out what the commit had begun.</summary>
-    public async Task FailAsync(Guid uploadId, string code, CancellationToken ct)
+    public async Task FailAsync(Guid uploadId, string code, CancellationToken ct, string? file = null)
     {
         db.ChangeTracker.Clear();
-        await UploadTransitions.FinishAsync(db, uploadId, GameUploadStatus.Failed, code, null, clock.GetUtcNow(), ct);
+        await UploadTransitions.FinishAsync(db, uploadId, GameUploadStatus.Failed, code, null, clock.GetUtcNow(), ct, file);
     }
 }

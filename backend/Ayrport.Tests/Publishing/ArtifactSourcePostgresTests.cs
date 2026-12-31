@@ -148,7 +148,9 @@ public sealed class ArtifactSourcePostgresTests
         Assert.Equal(HttpStatusCode.BadRequest, (await Upload()).StatusCode);
         await ProjectSourcesPostgresTests.Tested(api, client, id, edit.Revision, 0);
         Assert.Equal(HttpStatusCode.BadRequest, (await Upload("free")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Upload(schema: false)).StatusCode);
+        var old = await Upload(schema: false);
+        Assert.Equal(HttpStatusCode.BadRequest, old.StatusCode);
+        Assert.Contains("Ayrport-Release-Schema: 3", await old.Content.ReadAsStringAsync());
         Assert.False(await api.DbAsync(db => db.ProjectSources.AnyAsync()));
         var upload = await Read<UploadView>(await Upload());
         Assert.Equal(upload.Id, (await Read<UploadView>(await Upload())).Id);
