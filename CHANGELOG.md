@@ -19,6 +19,7 @@ API keys, profiles and settings stay: [Upgrade to 0.60.0](docs/self-hosting.md#u
 - **Paid titles** follow the category of the version. The [checks of what stays free](docs/paid-artifacts.md) look at every file that a preview gives away.
 - **Assistants** save any title with `ayrport_save_artifact`, and read and change Studio's projects with tools that need the new permission `ayrport.project`. Connect
   again to give it.
+- **A refused ZIP** says which file is the reason. Keys, passwords, databases and source maps have [a reason of their own](docs/publishing.md#package-private-file).
 - **For tools**: `GET /api/artifacts/v1` [describes the API](docs/artifact-api.md), and `tools/artifacts/artifact.py` packs and checks a ZIP offline.
 
 What is gone:
@@ -26,7 +27,7 @@ What is gone:
 - the editors for stories, poems, graphics and music, the game designers, and the starters and story tools in `sdk/`
 - `ayrport_save_game`, `ayrport_save_story`, `ayrport_save_poem`, `ayrport_save_graphic` and `ayrport_save_track`
 - in the API, `GET /api/works/{id}` with its pictures, sound and `opens`, `/api/stories`, `/api/continue`, and `…/editions` and `…/audio` of a title
-- packages of schema 2, and those without `ayrport-game.json`. Ayrport no longer adds the SDK to a package: ship your copy of `ayrport.v2.js`
+- packages of schema 2, and those without `ayrport-game.json`. Ayrport no longer adds the SDK to a ZIP: ship your copy of `ayrport.v2.js`
 - achievements that a gamelet named in the manifest. A game can still unlock one itself
 - the first version of a new title becoming active by itself. Choose it in Studio, or upload with `--activate`
 - `--allow` of the desktop uploader. Ayrport refused those files anyway
