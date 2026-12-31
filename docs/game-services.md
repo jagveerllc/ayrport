@@ -5,7 +5,7 @@ description: "The game SDK's reference: saves, preferences, scores, achievements
 
 Include [`ayrport.v2.js`](../sdk/javascript/ayrport.v2.js) in the final ZIP and load it before
 your own scripts. A schema 3 release can use the v2 player bridge. No file is injected at
-upload time. Review the requested capabilities in the [manifest](artifacts.md#access-and-storage).
+upload time. The [manifest](artifacts.md#access-and-storage) can list the services in `capabilities`, for information only.
 Use an authorized full launch to exercise live services. Draft tests do not expose them.
 
 ```html

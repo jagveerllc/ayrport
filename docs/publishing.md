@@ -158,7 +158,7 @@ Under **Details**, edit the title and description. Choose the **Labels** that fi
 whoever runs this Ayrport decides [which there are](labels.md). Select the devices the game supports under **Play with**,
 and explain the controls. The rest is under **More details**. Choose a **Player shape** that fits your build. Under **Tags**, add up to 10 words people might
 search for that aren't in the title or description, such as the usual name for this kind of game. Tags appear on the game's page.
-**Color of its page** is the color behind the title on its page and on Home. **Suggest from the cover** offers a few that fit your
+**Color of its page** is the color behind the title on its page. **Suggest from the cover** offers a few that fit your
 cover, or pick your own; the words on it are black or white, whichever is easier to read. Without one it is gray.
 **Save** appears at the bottom of the page while something isn't saved. If the listing changed while you were editing,
 **Keep my edits** carries your changed fields over to the latest listing. Check who can open it
@@ -289,8 +289,8 @@ Players see them under "What's new" on the game's page. A change to the live ver
 ## Publish gamelets
 
 A gamelet is a free playable preview. The same release can also contain clips, illustrations and
-reading excerpts. Place each preview's complete site in `previews/{slug}/` and declare the
-slug and mode in `ayrport-game.json`. In Manage, use **Previews** to review the exact revision.
+reading excerpts. Place each preview's page in `previews/{slug}/` and declare the
+slug, the mode and any files that it [shares with the full title](gamelets.md#share-files-with-the-full-title) in `ayrport-game.json`. In Manage, use **Previews** to review the exact revision.
 Approvals are release-specific. Follow [preview publication](gamelets.md#publish) and
 [paid release checks](paid-artifacts.md#review-before-sale) before switching versions.
 

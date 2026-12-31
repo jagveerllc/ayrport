@@ -85,7 +85,7 @@ setting.
 | Feature | What turning it off does |
 |---|---|
 | `publicAccess` | Only people signed in can browse, search, open pages and play. Everyone else is asked to sign in |
-| `discovery` | No catalog, Home, Explore, search or collections. Titles open by their address |
+| `discovery` | No catalog, Explore, search or collections. Titles open by their address |
 | `delivery` | Nothing can be opened or played, nothing is listed, and comments are closed. People can still delete theirs |
 | `publishing` | No new titles, uploads, comments or shared collections, and no changes to what players see. Taking a title offline still works |
 | `processing` | No package processing or Studio tests |

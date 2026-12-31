@@ -1,6 +1,6 @@
 ---
 title: Operate and recover a multimedia host
-description: Check capacity, enforce provider budgets and rehearse recovery of PostgreSQL and private storage.
+description: "Turn features on in order, check capacity and spending, and rehearse recovery of PostgreSQL and private storage."
 ---
 
 ## Safe installation order
@@ -19,6 +19,20 @@ Use a dedicated provider project with enforced spending limits. Use private ingr
 egress and require workload identity at the proxy. Never mount the database or any account,
 publishing or model credential in a compiler or agent subprocess. Keep builds and AI off when these
 requirements cannot be met. The manual editor, static package import and local export stay available.
+
+## Turn features on one at a time
+
+Each step has a switch of its own in the [configuration](configuration.md). Go on when its checks pass, and repeat them after
+a change of images or settings. When one fails, turn that step off again: what you turned on before it goes on working. To
+try a step with a few people first, use a separate installation unless the feature takes a list of workspaces.
+
+| Step | Check before you go on |
+| --- | --- |
+| Playback | A guest, a member and a buyer open what they may. A person whose access ended, and anyone who asks for a hidden title, gets 404 |
+| Private Studio | Two editors change one project without losing work. Restore, test and cancel work with a keyboard and on a phone. Nobody outside the workspace gets the source |
+| Free publication | A new version stays inactive until someone chooses it. Its previews need approval again. Withdrawing it, going back to the version before and a report all work |
+| Sales | The [checks before payments](paid-artifacts.md#verify-before-enabling-payments), with test payments |
+| Managed builds, the assistant and generated media | The [isolation of the builders](../deploy/artifact-builds/README.md) holds on your own machines. Limits stop a request at the amount that you set, and the provider's receipts agree with the [ledger](media-reconciliation.md) |
 
 ## Daily checks
 
@@ -88,4 +102,4 @@ example ready to separate compiler outages from delivery failures.
    Never point a pre-schema-3 writer at the new data. Once writes resume, reconcile intervening
    changes before considering rollback.
 
-See [rollout gates](rollout.md) for the evidence needed to reopen each capability.
+Then [turn features on again](#turn-features-on-one-at-a-time) in the same order.

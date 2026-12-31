@@ -1,6 +1,6 @@
 ---
 title: Multimedia API v1
-description: Discover the project and package contract, send private source and verify a release.
+description: "Discover the project and package contract, send private source and verify a release."
 ---
 
 Start with `GET /api/artifacts/v1`. A compatible server returns `version: 1`,

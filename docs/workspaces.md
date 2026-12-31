@@ -81,7 +81,7 @@ A game has one **audience**:
 |---|---|
 | Private | The workspace's editors, in preview |
 | People | Workspace editors and [invited players](#sharing-with-people) with a current grant tied to their account |
-| Team | The owning workspace's members, Viewers included. They find it on Home, and above the catalog when the Team is chosen at the top of the studio |
+| Team | The owning workspace's members, Viewers included. They find it above the catalog when the Team is chosen at the top of the studio |
 | Unlisted | Anyone with the link once the editor publishes the game, including signed-out players |
 | Public | As Unlisted, and the game is in the catalog, Explore, link cards and search engines |
 
@@ -189,7 +189,7 @@ saved at once. Without an account, the browser keeps it.
 |---|---|
 | **General** | The theme, the language and shortcuts of a single key. The same in every app |
 | **Notifications** | What you hear about, and on which device |
-| **Feed and playback** | [How Explore picks titles and what it shows](playing.md#choose-what-explore-shows), its sound, and the speed of stories |
+| **Feed and playback** | [How Explore picks titles and what it shows](playing.md#choose-what-explore-shows), and its sound |
 | **My saves** | Your [cloud saves](playing.md#keep-your-progress): download or delete them |
 | **Your data** | Whether games and scoreboards name you, and deleting your player data |
 | **API keys**, **Connect an assistant** | [How other programs get in](agents.md) |

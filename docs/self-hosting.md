@@ -37,11 +37,7 @@ See [Shared settings](shared-settings.md) and [Configuration](configuration.md) 
 
 ## Release prerequisites
 
-**This is a coordinated content cutover.** Read the [cutover checks](artifact-api.md#cutover)
-before upgrading. Earlier artifacts have no automatic conversion. Freeze writes, drain old
-workers, back up the database and all file stores at one consistent point, and prove recovery
-on a disposable host. Keep account, entitlement, moderation and financial records. Do not
-point an older processor or uploader at the new installation.
+An installation from before 0.60.0 follows [Upgrade to 0.60.0](#upgrade-to-0600) instead.
 
 1. Install Accounts, storage, PostgreSQL, wildcard delivery and the matching trusted processor.
    Use the same release for the app, workers, processor and migrations.
@@ -51,7 +47,7 @@ point an older processor or uploader at the new installation.
    External builds remain available without a builder. Confirm which single-threaded web
    exports work in the target browsers.
 4. Keep paid publication and [operator-funded requests](configuration.md#optional-studio-suggestions)
-   off until each has its own approved rollout, budgets and verified recipients. For sales
+   off until each has budgets, verified recipients and [checks that pass](operations.md#turn-features-on-one-at-a-time). For sales
    configure and test [delivery checks](paid-artifacts.md#configuration-and-activation) in both services.
 
 ## Components
@@ -555,6 +551,28 @@ after a restart. If a worker stops mid-copy, its claim expires after 20 minutes.
 
 Back up the database before upgrading. To go back to an earlier version, restore
 that backup and deploy the version it came from.
+
+### Upgrade to 0.60.0
+
+Titles from before 0.60.0 can't be opened or converted. The upgrade stops while the database has one.
+
+1. Upgrade Accounts to 0.46.0 or later right before Ayrport. In between, Accounts links to pages that Ayrport
+   doesn't have yet.
+2. Change your Helm values. `helm upgrade` refuses the old ones. `--reuse-values` brings back the old chart's defaults too, so
+   use `--reset-then-reuse-values` or give all your values again.
+
+   | Remove | Instead |
+   |---|---|
+   | `config.stories` | Nothing: stories are titles like the others. For `disableWarmup`, set [`Explore:DisableWarmup`](configuration.md#game-delivery) |
+   | Anything but `game` in `config.catalog.enabledKinds` and `config.catalog.labels` | `game`, whose [labels](labels.md) are for all titles |
+   | `config.suggestions.actions` and `config.suggestions.ai`, with `ai-api-key` in its Secret | `endpoint`, `provider`, `model` and `maxCostMicros` in `config.suggestions`, `assistant-token` in its Secret, and `config.providerBudget`, for the [assistant](configuration.md#optional-studio-suggestions) |
+
+   With Docker Compose, remove `STORIES_*` from `.env`. Studio's projects are on there now: `STUDIO_PROJECTS_ENABLED=false`
+   turns them off.
+3. [Empty the catalog](artifact-api.md#start-with-an-empty-catalog), then upgrade.
+4. Tell publishers to take the new upload scripts and [SDK](game-services.md) from Studio. The scripts from before are refused,
+   because every upload needs the header `Ayrport-Release-Schema: 3` and a [schema 3 manifest](artifacts.md). A pipeline that
+   relied on the first version becoming active by itself needs `--activate` now.
 
 ## Limits worth knowing
 

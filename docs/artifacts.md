@@ -9,15 +9,15 @@ See [API v1 and the cutover checklist](artifact-api.md) for deployment and clien
 
 ## Deployment boundary
 
-Use a coordinated upgrade for this cutover. Stop intake and drain outstanding uploads before switching versions. Take a matched backup of the database and the private and release files. Start from an empty content catalog on new installations. There is no automatic deletion or conversion of existing content. Keep financial, customer, moderation and account records under their normal retention policies.
+Titles from before schema 3 can't be converted. An installation that has some starts over with an empty catalog: follow the [cutover](artifact-api.md#cutover). Accounts, payments and moderation records stay under their normal retention policies.
 
-Apply the database migrations before starting the new API. Run the API, background workers, web application and package processor from the same revision. Do not let old workers consume the new queue. A processor which understands only version 2 rejects a version 3 declaration at the existing manifest path. Restore all components together if a rollback is required.
+Run the API, background workers, web application and package processor from the same revision. A processor that understands only version 2 rejects a version 3 declaration.
 
 ## Access and storage
 
 The existing web delivery path and title key continue to carry ownership, access, billing and reports. Internally, the database and some APIs call these titles games. A release stores a verified declaration in `GameReleases.ArtifactJson`. Only validated releases associated with the matching title are eligible for playback. The editor can inspect multiple versions, while discovery must use the active version only.
 
-An action is the verb shown to a visitor. Categories are search labels. Neither can enable a service, change an entitlement, grant permission to publish, or authorize access to a file. A list of requested capabilities may further restrict the services allowed by the host.
+An action is the verb shown to a visitor. Categories are search labels. Neither can enable a service, change an entitlement, grant permission to publish, or authorize access to a file. `capabilities` tells people and tools which [game services](game-services.md) the title was made for. It is information only: listing one doesn't turn it on, and leaving one out doesn't turn it off.
 
 The web configuration exposes `settings.artifactStudioEnabled` when private projects, authoring, web titles, publishing, processing and delivery are all available. This describes instance capabilities. The server checks workspace and title permissions for each operation. Turning off authoring should leave a publisher's ability to submit an externally prepared build intact.
 
@@ -38,7 +38,7 @@ A private project contains a recipe, text files and references to binary assets.
 
 Studio uses the workspace title's `/draft` resource. Save each binary at `/draft/files/{sha256}` first. Include exactly the distinct lowercase SHA-256 values referenced by the project in the draft's `files` array. Files are private to that title. Text and project metadata share a 2 MiB limit. Use at most 1,000 files and 64 MiB per binary. A project may be saved before its entry point works.
 
-To save, supply both the draft GUID and the current `If-Ayrport-Release-Revision` counter. A conflict means another edit or version changed what you reviewed. Read the latest draft before applying your edits. To submit a static version, send the same counter and `If-Ayrport-Draft-Revision` together with `Ayrport-Project-Mode: full` and the version 3 upload header. The server checks the frozen files again when the verified package returns.
+To save, supply both the draft GUID and the current `If-Ayrport-Release-Revision` counter. A conflict means another edit or version changed what you reviewed. Read the latest draft before applying your edits. To submit a version, send the same counter, `If-Ayrport-Draft-Revision`, the ID of [the test](#testing-a-static-draft) as `If-Ayrport-Build` and the version 3 upload header. The server checks the frozen files again when the verified package returns.
 
 A workspace editor can reopen `/releases/{releaseId}/source` for a retained project version. Its files stay pinned even after a later draft drops them. Restoring the project makes a new draft and keeps the published version unchanged. The private source ZIP includes project.json, a README and a source directory. Keep the ZIP unchanged for reimport. To use an external editor, extract the source directory and edit a copy.
 

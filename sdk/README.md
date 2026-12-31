@@ -1,6 +1,6 @@
 # Ayrport multimedia SDK
 
-The [release format](../spec/artifacts/README.md) uses schema 3. The optional browser bridge has its own version, v2. Include it with your files and declare the capabilities you use.
+The [release format](../spec/artifacts/README.md) uses schema 3. The optional browser bridge has its own version, v2. Include it with your files.
 
 - **JavaScript**: [`javascript/ayrport.v2.js`](javascript/ayrport.v2.js) is Ayrport game services v2, a
   browser API for cloud saves, preferences, scores, leaderboards, achievements, rooms, live events, the

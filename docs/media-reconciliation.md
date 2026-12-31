@@ -1,6 +1,6 @@
 ---
 title: Resolve a pending media charge
-description: Settle media and assistant receipts after a timeout without resubmitting the request.
+description: "Settle media and assistant receipts after a timeout without resubmitting the request."
 ---
 
 Cancellation discards the candidate immediately. The provider might still be finishing a request.

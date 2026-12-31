@@ -24,8 +24,7 @@ have not been checked with a build yet; test their private preview before publis
 {"schemaVersion":3,"runtime":"web","entrypoint":"index.html","action":"play","categories":["game"]}
 ```
 
-Use [the CLI](../tools/artifacts/README.md) for a reproducible ZIP. Declare desired service
-capabilities such as `progress` or `scores` explicitly when restricting available services.
+Use [the CLI](../tools/artifacts/README.md) for a reproducible ZIP.
 
 Everything the game loads must be in the ZIP, under relative URLs. At most 256 MiB zipped, 512 MiB unpacked and 2,000
 files.
