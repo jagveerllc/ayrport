@@ -119,6 +119,18 @@ describe('WorkDetailPage', () => {
     ]);
   });
 
+  it("leaves out those of the maker's own words that a label says already", async () => {
+    const { http, element, settle } = setup(false);
+    http.expectOne('/api/works/test-game').flush({
+      ...work,
+      labels: { genre: 'puzzle', multiplayer: true },
+      tags: ['Puzzle', 'multiplayer', 'tides'],
+    });
+    await settle();
+    const tags = element.querySelectorAll('[data-testid="work-tags"] a');
+    expect(Array.from(tags, (a) => a.textContent!.trim())).toEqual(['Multiplayer', 'tides']);
+  });
+
   it('has its maker and its name in its address, and in that of its start', async () => {
     const { http, element, settle } = setup(false);
     const maker = { id: 'ws_1', kind: 'team', handle: 'moonlit', name: 'Moonlit', picture: null };

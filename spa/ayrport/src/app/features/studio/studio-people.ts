@@ -64,7 +64,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
         type="date"
         [(ngModel)]="personExpiry"
         name="personExpiry"
-        class="mt-2 box px-3 py-2 text-fg"
+        class="mt-2 input w-auto"
       />
       @if (createdInvitation(); as created) {
         <div class="notice notice-info mt-5 flex-col" role="status" data-testid="share-link">

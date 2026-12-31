@@ -413,15 +413,14 @@ export class WorkDetailPage {
   private readonly instance = inject(Instance);
   /** Where the list of works is, or the front page where works aren't listed. */
   protected readonly list = this.instance.listPath;
-  /** The labels that the first line doesn't have, then the publisher's own words. Null without any. */
+  /** The labels that the first line doesn't have, then those of the publisher's own words that no label says. Null without any. */
   protected readonly tags = (work: WorkView) => {
     const known = this.instance.labels;
-    const labels = this.instance.lists
-      ? known
-          .named(labelKeys(work.labels))
-          .filter(({ key }) => !known.main?.labels.some((label) => label.key === key))
-          .map(({ key, name }) => ({ name, query: { label: key } }))
-      : [];
+    const named = this.instance.lists ? known.named(labelKeys(work.labels)) : [];
+    const said = new Set(named.map(({ name }) => name.toLowerCase()));
+    const labels = named
+      .filter(({ key }) => !known.main?.labels.some((label) => label.key === key))
+      .map(({ key, name }) => ({ name, query: { label: key } }));
     const categories = this.instance.lists
       ? (work.categories ?? []).map((category) => ({
           name: categoryName(category),
@@ -431,7 +430,9 @@ export class WorkDetailPage {
     const all = [
       ...categories,
       ...labels,
-      ...(work.tags ?? []).map((tag) => ({ name: tag, query: { q: tag } })),
+      ...(work.tags ?? [])
+        .filter((tag) => !said.has(tag.toLowerCase()))
+        .map((tag) => ({ name: tag, query: { q: tag } })),
     ];
     return all.length ? all : null;
   };
