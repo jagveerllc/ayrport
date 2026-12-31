@@ -10,7 +10,15 @@ import {
   packFiles,
   withBuild,
 } from './packing';
-import { type ArtifactProject, BUILD, CONTENTS, SOURCE_LIST, buildOf, textOf } from './project';
+import {
+  type ArtifactProject,
+  BUILD,
+  CONTENTS,
+  SOURCE_LIST,
+  buildOf,
+  putFile,
+  textOf,
+} from './project';
 
 // jsdom has no streams of a Blob, which every browser has.
 Blob.prototype.stream ??= function (this: Blob) {
@@ -245,6 +253,29 @@ describe('What a build made', () => {
     ]);
     expect(textOf(second.project, 'index.html')).toBe('2');
     expect(list(second.project, SOURCE_LIST)[BUILD]).toEqual({ from: 'b', files: ['index.html'] });
+  });
+
+  it('says that a model wrote a part of it when one wrote a part of the source', async () => {
+    const before = await project();
+    const said = async (project: ArtifactProject) => {
+      const files = { 'index.html': '1', 'index.js': '1', 'photo.svg': '<svg/>' };
+      const { project: built } = await withBuild(project, zip(files), 'a');
+      return (
+        (list(built, CONTENTS)['files'] ?? []) as { path: string; digitalSourceType?: string }[]
+      )
+        .filter(({ digitalSourceType }) => digitalSourceType)
+        .map(({ path, digitalSourceType }) => `${path} ${digitalSourceType}`);
+    };
+    expect(await said(before)).toEqual([]);
+    const mark = { path: 'source/main.gd', digitalSourceType: 'trainedAlgorithmicMedia' };
+    const contents = { ...list(before, CONTENTS), files: [mark] };
+    expect(await said(putFile(before, { path: CONTENTS, text: JSON.stringify(contents) }))).toEqual(
+      [
+        'source/main.gd trainedAlgorithmicMedia',
+        'index.html compositeWithTrainedAlgorithmicMedia',
+        'index.js compositeWithTrainedAlgorithmicMedia',
+      ]
+    );
   });
 
   it('is refused when it is packed or reaches into the source', async () => {

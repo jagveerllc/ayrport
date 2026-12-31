@@ -9,6 +9,7 @@ import {
   type Problem,
 } from '@jagveerllc/ayrport-file';
 import {
+  fileIn,
   inHtml,
   type List,
   listIn,
@@ -18,6 +19,7 @@ import {
   printList,
   textIn,
   textsIn,
+  withFile,
 } from './contents';
 import {
   BUILD,
@@ -33,6 +35,7 @@ import {
   isProject,
   isTextFile,
   pathIssue,
+  putFile,
   removeFile,
   textOf,
   type ArtifactFile,
@@ -359,7 +362,7 @@ export async function withBuild(
     ...source,
     [BUILD]: { from, files: names.filter((name) => !own.has(name)).sort() },
   };
-  const next: ArtifactProject = {
+  const built: ArtifactProject = {
     files: [
       ...rest.files
         .filter(({ path }) => !names.includes(path))
@@ -369,11 +372,29 @@ export async function withBuild(
       ...made.files,
     ],
   };
+  const next = sayWhoMade(built, list[BUILD].files);
   if (!isProject(next))
     throw new StudioProblem(
       'What the build made and the source together are more than a draft can have.'
     );
   return { project: next, attachments };
 }
+
+/** Code that is built from what a model wrote, wholly or in part, says so too (LIST-13). Pictures and sound come through a build as they are. */
+function sayWhoMade(project: ArtifactProject, built: readonly string[]): ArtifactProject {
+  const before = parseList(textOf(project, CONTENTS) ?? '');
+  const made = (path: string) => textIn(fileIn(before, path), 'digitalSourceType');
+  if (!before || !project.files.some(({ path }) => path.startsWith(SOURCE) && AI.has(made(path))))
+    return project;
+  const list = built
+    .filter((path) => /\.(html|m?js|css|pck)$/.test(path) && !made(path))
+    .reduce(
+      (now, path) =>
+        withFile(now, path, { digitalSourceType: 'compositeWithTrainedAlgorithmicMedia' }),
+      before
+    );
+  return putFile(project, { path: CONTENTS, text: printList(list) });
+}
+const AI = new Set(['trainedAlgorithmicMedia', 'compositeWithTrainedAlgorithmicMedia']);
 
 export type { Problem };
