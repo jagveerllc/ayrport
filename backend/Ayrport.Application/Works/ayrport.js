@@ -1,4 +1,4 @@
-// The SDK of the Ayrport format 0.9, @jagveerllc/ayrport-sdk. Apache-2.0, https://github.com/jagveerllc/ayr. A copy, never edited here.
+// The SDK of the Ayrport format, @jagveerllc/ayrport-sdk. Apache-2.0, https://github.com/jagveerllc/ayr. A copy, never edited here.
 // dist/forms.js
 var VERSIONS = [1];
 var MOST = {
@@ -263,7 +263,7 @@ var PATIENCE = 2e3;
 var LONGEST_STEP = 0.1;
 var MOST_ERRORS = 10;
 var MOST_SAID = 100;
-var GESTURES = ["pointerdown", "pointerup", "keydown", "click"];
+var GESTURES = ["pointerup", "keydown", "click"];
 var REFUSED = [
   "unsupported",
   "unavailable",
@@ -590,15 +590,20 @@ var Player = class {
           reportError(error);
       });
   }
-  /** Calls the followers again once the browser allows sound. */
+  /**
+   * Calls the followers again once the browser allows sound. Not before the press has ended and is told to everyone: a follower that
+   * writes into the button under the finger would take the click away from it.
+   */
   #watchGestures() {
     const hear = () => {
       if (navigator.userActivation?.hasBeenActive === false)
         return;
       for (const gesture of GESTURES)
         removeEventListener(gesture, hear, { capture: true });
-      for (const follower of [...this.#followers])
-        this.#tell(follower);
+      setTimeout(() => {
+        for (const follower of [...this.#followers])
+          this.#tell(follower);
+      });
     };
     for (const gesture of GESTURES)
       addEventListener(gesture, hear, { capture: true });

@@ -17,10 +17,17 @@ const check = process.argv.includes('--check');
 const filesOf = async (folder) =>
   (await readdir(folder)).map((name) => ({ name, read: () => readFile(new URL(name, folder)) }));
 
+// The SDK is in the sample game, and in the API, which puts it into the works that it makes.
 const sdk = await readFile(new URL(import.meta.resolve('@jagveerllc/ayrport-sdk')));
-if (!sdk.equals(await readFile(new URL('ayrport.js', sample)))) {
-  if (check) throw new Error('The sample game has another SDK.');
-  await writeFile(new URL('ayrport.js', sample), sdk);
+const note =
+  '// The SDK of the Ayrport format, @jagveerllc/ayrport-sdk. Apache-2.0, https://github.com/jagveerllc/ayr. A copy, never edited here.\n';
+for (const [copy, text] of [
+  [new URL('ayrport.js', sample), sdk],
+  [new URL('backend/Ayrport.Application/Works/ayrport.js', root), Buffer.from(note + sdk)],
+]) {
+  if (text.equals(await readFile(copy))) continue;
+  if (check) throw new Error(`${copy.pathname} is behind the SDK: run npm run downloads`);
+  await writeFile(copy, text);
 }
 
 async function packSample() {
