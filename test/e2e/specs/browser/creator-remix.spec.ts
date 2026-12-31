@@ -175,6 +175,7 @@ test('an owner reviews a web artifact and can still withdraw while new remixes a
   await expect(invite).toBeDisabled();
   const consent = page.getByRole('checkbox', { name: /right to share/ });
   await consent.check();
+  await expect(invite).toBeEnabled();
   await page.getByRole('textbox', { name: 'Required public credit' }).fill('Skyline');
   await expect(consent).not.toBeChecked();
   await consent.check();
