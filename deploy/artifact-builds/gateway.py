@@ -22,7 +22,8 @@ policy = runpy.run_path(str(HERE / "render.py"))
 paths = runpy.run_path(str(HERE.parents[1] / "tools/build/paths.py"))
 EXPORT = (HERE / "export.py").read_text(encoding="utf-8")
 MAX = 128 * 1024**2
-RECIPES = {"web-v1": "index.html", "godot-v1": "project.godot"}
+# What has to go in, and what has to come out.
+RECIPES = {"web-v1": ("index.html", "index.html"), "godot-v1": ("project.godot", "index.html"), "play-v1": ("test.json", "report.json")}
 DOCKER = ["/usr/bin/docker", "--host=unix:///var/run/docker.sock"]
 ENV = {"PATH": "/usr/bin:/bin", "DOCKER_CONFIG": "/var/empty/ayrport-docker"}
 LOCK = threading.Lock()
@@ -86,7 +87,8 @@ def command(recipe, pins, source, name):
         raise ValueError()
     return [*DOCKER, "run", "--rm", "--name", name, "--pull=never", "--runtime=runsc",
             "--user=10001:10001", "--network=none", "--read-only", "--cap-drop=ALL",
-            "--security-opt=no-new-privileges", "--pids-limit=128", "--memory=2g", "--memory-swap=2g",
+            # A browser alone starts some hundred threads.
+            "--security-opt=no-new-privileges", f"--pids-limit={1024 if recipe == 'play-v1' else 128}", "--memory=2g", "--memory-swap=2g",
             "--cpus=2", "--ulimit=nofile=512:512", "--log-driver=none",
             "--mount", f"type=bind,source={source},target=/input,readonly,bind-recursive=disabled",
             "--tmpfs=/tmp:rw,nosuid,nodev,noexec,size=2g,uid=10001,gid=10001,mode=700",
@@ -138,7 +140,8 @@ def build(recipe, pins, scratch, request, result, run=execute):
     try:
         source = folder / "input"
         source.mkdir()
-        if RECIPES[recipe] not in inventory(request, source):
+        needed, made = RECIPES[recipe]
+        if needed not in inventory(request, source):
             raise ValueError()
         for path, _, _ in os.walk(source):
             Path(path).chmod(0o755)
@@ -147,7 +150,7 @@ def build(recipe, pins, scratch, request, result, run=execute):
             run(recipe, pins, source, untrusted)
             with zipfile.ZipFile(result, "w", allowZip64=False) as normalized:
                 names = inventory(untrusted, normalized=normalized)
-        if "index.html" not in names or result.seek(0, 2) > MAX:
+        if made not in names or result.seek(0, 2) > MAX:
             raise ValueError()
         return result.tell()
     finally:

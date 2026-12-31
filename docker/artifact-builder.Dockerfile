@@ -18,14 +18,15 @@ ENV XDG_DATA_HOME=/opt/ayrport/toolchain
 RUN test "$(godot --version)" = '4.7.2.stable.official.ed1daf0bf' && \
     echo 'd3ee2f08cef0cf3cf6678a6355a92a8db48ccdd35cbd2e8bfd5f0e8a0b4032a0  /opt/ayrport/toolchain/godot/export_templates/4.7.2.stable/web_nothreads_release.zip' | sha256sum -c -
 
-FROM common AS web
+# The compiler of web projects and the format's command are among the web app's packages.
+FROM common AS node
 USER 0
 COPY spa/ayrport/package.json spa/ayrport/package-lock.json spa/ayrport/
+COPY spa/ayrport/vendor/ spa/ayrport/vendor/
 RUN test "$(node --version)" = v24.22.3 && npm ci --ignore-scripts --no-fund --no-audit --prefix spa/ayrport
 USER 10001:10001
 
-FROM common AS smoke
-USER 0
-COPY test/e2e/package.json test/e2e/package-lock.json test/e2e/
-RUN test "$(node --version)" = v24.22.3 && npm ci --ignore-scripts --no-fund --no-audit --prefix test/e2e
-USER 10001:10001
+FROM node AS web
+
+FROM node AS play
+RUN test -x "$BROWSER_EXECUTABLE"

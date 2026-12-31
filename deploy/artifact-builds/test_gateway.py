@@ -44,7 +44,7 @@ class GatewayTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             gateway["command"]("web-v1", {"web-v1": "image:latest"}, "/input", "example")
         with self.assertRaises(ValueError):
-            gateway["command"]("smoke-v1", pins, "/input", "example")
+            gateway["command"]("play-v1", pins, "/input", "example")
 
     def test_rejects_unsafe_sources_before_writing(self):
         link = zipfile.ZipInfo("link")
@@ -73,6 +73,18 @@ class GatewayTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 gateway["build"]("web-v1", pins, scratch, input_zip(), io.BytesIO(), no_page)
             self.assertEqual(list(scratch.iterdir()), [])
+
+    def test_a_test_has_a_report_and_no_page(self):
+        def played(recipe, images, source, output):
+            self.assertEqual((source / "work/index.html").read_bytes(), b"work")
+            output.write(package([("report.json", b"{}")]).getvalue())
+        with TemporaryDirectory() as folder:
+            result = io.BytesIO()
+            order = package([("work/index.html", b"work"), ("test.json", b"{}")])
+            gateway["build"]("play-v1", pins, Path(folder), order, result, played)
+            self.assertEqual(gateway["inventory"](result), {"report.json"})
+            with self.assertRaises(ValueError):
+                gateway["build"]("play-v1", pins, Path(folder), input_zip(), io.BytesIO(), played)
 
     def test_authenticated_round_trip(self):
         def fake_job(recipe, images, source, result):

@@ -16,7 +16,7 @@ Build each image from a reviewed, immutable base. Place this tree under `/opt/ay
 | --- | --- |
 | web-v1 | Node 24.22.3 and the pinned Vite 7.3.8 and TypeScript 6.0.3 dependency tree at `spa/ayrport/node_modules`. Resolve the SPA lockfile while building the image. |
 | godot-v1 | Godot 4.7.2.stable.official.ed1daf0bf on PATH, with the official single-threaded release template at `export_templates/4.7.2.stable/web_nothreads_release.zip`. The runner checks its SHA-256. The Ayrport format's add-on for Godot at `addons/ayrport`, from the package `ayrport`. |
-| smoke-v1 | Node 24.22.3, Playwright 1.66.1 from the end-to-end suite at `test/e2e/node_modules` and Chromium at `BROWSER_EXECUTABLE`. Requires working Chromium sandbox support. |
+| play-v1 | As web-v1, which brings the format's command and what drives a browser, and Chromium at `BROWSER_EXECUTABLE`. Its own sandbox has to work for the user of the job. |
 
 Use a read-only root and source, a private temporary directory, a fresh empty output mount, no credentials, and no network. Never execute the project in the API, grant it a Docker socket, or reuse its writable mounts. The coordinator must reject nonzero exits, timeouts and incomplete results. Use an absolute path to the interpreter when configuring a job image.
 
@@ -25,7 +25,7 @@ Use a read-only root and source, a private temporary directory, a fresh empty ou
 ```sh
 python3 -I /opt/ayrport/tools/build/run.py web-v1 /input /output
 python3 -I /opt/ayrport/tools/build/run.py godot-v1 /input /output
-python3 -I /opt/ayrport/tools/build/smoke.py /input /output
+python3 -I /opt/ayrport/tools/build/run.py play-v1 /input /output
 ```
 
 Choose one command per job. Source trees may contain up to 1,000 ordinary files with a combined size of 256 MiB and 64 MiB per file. What the build makes has at most 1,000 files of up to 64 MiB each and 128 MiB together, counted as a ZIP without compression. Install no project dependencies. Send a directory containing the project files, without a surrounding ZIP or private export metadata. Keep originals in Studio.
@@ -34,8 +34,8 @@ Choose one command per job. Source trees may contain up to 1,000 ordinary files 
 - **Godot** starts at `project.godot`. The game is exported by the [Ayrport format's add-on](https://github.com/jagveerllc/ayr/tree/main/packages/godot), as on a maker's own computer: with the project's own copy of it and the settings of its export preset, and otherwise with the copy in the image and a preset for everything in the project. The editor cache and generated UIDs stay in temporary storage. Commit original UIDs alongside the source.
 - **What comes out** of a web project is only what the compiler made. Out of a Godot project come all files of the `.ayr` file, with its complete `ayr.json`. Links, hidden files, names that aren't portable and an empty `index.html` stop the build.
 - **What is wrong** goes to standard error, for the maker of the project: which file has a mistake, and what the add-on refuses. The project can have written it, so show it as plain text and keep it out of logs.
-- **Browser** takes a finished build and writes `smoke.json` with a load status and elapsed milliseconds. Requests are intercepted in memory on an isolated test origin. No live capabilities, account cookies, external traffic or service workers are available. A load check alone cannot establish that a scene is playable. Reject the job when Chromium cannot use its sandbox.
+- **Play** takes a work that is ready in `work/`, without its `source/`, and `test.json`: `{"route": …, "seconds": 45}` with the steps of [`ayrport test --route`](https://github.com/jagveerllc/ayr/tree/main/packages/ayrport), or `null`, and how long it is tried without them. It plays the work and its previews to the end, on a computer's screen and on a phone's at the same time, and writes `report.json` as that command does. The work runs in the format's own player, which gives it no network and no address of its own. Reject the job when Chromium cannot use its sandbox. That needs a user namespace, which gVisor gives only with capabilities, so a job without any is refused under gVisor. Studio then checks a result only as a file, and says so.
 
 ## Trusted fixture checks
 
-Run `python3 -I tools/build/test_runner.py` against the bundled [fixtures](fixtures). Set `BROWSER_EXECUTABLE` for the interactive check, which verifies that the first button press loads a local lazy chunk exactly once. The suite compares outputs from two builds, and checks what is refused before a build and after it. Set `TEST_GODOT=1` with the pinned tools installed to build the Godot fixture too.
+Run `python3 -I tools/build/test_runner.py` against the bundled [fixtures](fixtures). Set `BROWSER_EXECUTABLE`, as a user other than root, to play a small work too, and for the interactive check, which verifies that the first button press loads a local lazy chunk exactly once. The suite compares outputs from two builds, and checks what is refused before a build and after it. Set `TEST_GODOT=1` with the pinned tools installed to build the Godot fixture too.

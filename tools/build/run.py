@@ -143,6 +143,17 @@ def unpack(file, release):
                 shutil.copyfileobj(source, output, MIB)
 
 
+def play(source, output, scratch, env):
+    """Plays a work that is ready, in a browser with a sandbox of its own. Only the report comes out."""
+    for name in ("test.json", "work/ayr.json"):
+        if not (source / name).is_file():
+            raise Refused("Supply a work and what to test.")
+    for _ in files_of(source, 128 * MIB):
+        pass
+    env["BROWSER_EXECUTABLE"] = os.environ["BROWSER_EXECUTABLE"]
+    run(["node", str(TOOLS / "play.mjs"), str(source), str(output)], env, scratch, 170, lambda _: ["The work couldn't be played."])
+
+
 def build(recipe, source, output):
     if source.is_symlink() or output.is_symlink() or not source.is_dir() or not output.is_dir():
         raise Refused("Supply source and output directories.")
@@ -154,6 +165,8 @@ def build(recipe, source, output):
         if scratch.is_relative_to(source):
             raise Refused("Scratch must be outside the input mount.")
         env = dict(PATH=os.environ["PATH"], HOME=folder, TMPDIR=folder, LANG="C.UTF-8", TZ="UTC")
+        if recipe == "play-v1":
+            return play(source, output, scratch, env)
         project = scratch / "project"
         release = scratch / "site"
         project.mkdir()
@@ -177,12 +190,12 @@ def build(recipe, source, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("recipe", choices=["web-v1", "godot-v1"])
+    parser.add_argument("recipe", choices=["web-v1", "godot-v1", "play-v1"])
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
     try:
         build(**vars(parser.parse_args()))
     except Refused as error:
         sys.exit(str(error))
-    except (OSError, ValueError, zipfile.BadZipFile, configparser.Error, subprocess.SubprocessError):
+    except (OSError, ValueError, zipfile.BadZipFile, configparser.Error, subprocess.SubprocessError, KeyError):
         sys.exit("Build failed. Check runner resources and source files.")

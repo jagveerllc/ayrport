@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import UUID
 
 NAMESPACE = "ayrport-artifact-builds"
-PROFILES = {"web-v1": 180, "godot-v1": 480, "smoke-v1": 90}
+PROFILES = {"web-v1": 180, "godot-v1": 480, "play-v1": 210}
 IMAGE = re.compile(r"[a-z0-9][a-z0-9.-]*(?::[0-9]+)?(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)+@sha256:[0-9a-f]{64}")
 
 
@@ -37,14 +37,12 @@ def render(pins, recipe, attempt):
     key = uid.hex
     labels = {"app.kubernetes.io/name": "artifact-runner",
               "ayrport.io/attempt": key, "ayrport.io/recipe": recipe}
-    smoke = recipe == "smoke-v1"
-    runner = ["smoke.py"] if smoke else ["run.py", recipe]
     container = {
         "name": "runner",
         "image": pins[recipe],
         "imagePullPolicy": "IfNotPresent",
-        "command": ["python3", "-I", "/opt/ayrport/tools/build/" + runner[0]],
-        "args": runner[1:] + ["/input", "/output"],
+        "command": ["python3", "-I", "/opt/ayrport/tools/build/run.py"],
+        "args": [recipe, "/input", "/output"],
         "workingDir": "/tmp",
         "env": [{"name": k, "value": "/tmp"} for k in ("HOME", "TMPDIR")],
         "securityContext": {

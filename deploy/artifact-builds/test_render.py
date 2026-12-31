@@ -33,7 +33,7 @@ class BuildPolicyTests(unittest.TestCase):
             path.write_text(json.dumps({"web-v1": PIN}))
             pins = approvals(path)
             with self.assertRaises(ValueError):
-                render(pins, "smoke-v1", str(uuid4()))
+                render(pins, "play-v1", str(uuid4()))
             with self.assertRaises(ValueError):
                 render(pins, "web-v1", "../../input")
             with self.assertRaises(ValueError):
@@ -59,7 +59,7 @@ class BuildPolicyTests(unittest.TestCase):
                 self.assertFalse({"initContainers", "ephemeralContainers", "imagePullSecrets"} & pod.keys())
                 [runner] = pod["containers"]
                 self.assertEqual(runner["image"], PIN)
-                self.assertEqual(runner["args"], ([] if recipe == "smoke-v1" else [recipe]) + ["/input", "/output"])
+                self.assertEqual(runner["args"], [recipe, "/input", "/output"])
                 self.assertEqual(runner["command"][:2], ["python3", "-I"])
                 self.assertNotIn("envFrom", runner)
                 self.assertTrue(all(env["value"] == "/tmp" for env in runner["env"]))

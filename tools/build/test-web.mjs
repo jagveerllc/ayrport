@@ -1,11 +1,11 @@
-// Only used by the trusted unit test of fixtures/web. The browser job uses smoke.py.
+// Only used by the trusted unit test of fixtures/web. The browser job plays works with play.mjs.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
 
-const require = createRequire(new URL('../../test/e2e/package.json', import.meta.url));
-const {chromium} = require('playwright');
+const require = createRequire(new URL('../../spa/ayrport/package.json', import.meta.url));
+const {chromium} = require('playwright-core');
 const browser=await chromium.launch({executablePath:process.env.BROWSER_EXECUTABLE});
 try {
   const requests=[];
