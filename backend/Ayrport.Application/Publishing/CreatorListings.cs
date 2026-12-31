@@ -104,7 +104,8 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
         market.SalesAsync(game, subject, days, ct);
 
     /// <summary>Why this release can't be sold, in words for its creator; null when it can.</summary>
-    public async Task<string?> IssueAsync(IEditableGame game, string subject, Guid release, CancellationToken ct)
+    /// <param name="opening">Asked before the save that makes the title public.</param>
+    public async Task<string?> IssueAsync(IEditableGame game, string subject, Guid release, CancellationToken ct, bool opening = false)
     {
         var grant = await rights.GetAsync(game.WorkspaceId, ct);
         var actor = await memberships.GetAsync(game.WorkspaceId, subject, ct);
@@ -122,16 +123,17 @@ public sealed class TitleSales(CreatorMarket market, IWorkspaceMemberships membe
         if (game.Title.Length > 120) return "Shorten the title to 120 characters.";
         if (game.CreatorSale)
             return await market.Bindings.SampleIssueAsync(game.Id, release, game.Kind,
-                live: game.IsPublished && release == game.ActiveReleaseId, ct);
+                live: game.IsPublished && release == game.ActiveReleaseId, ct, opening);
         return await market.Bindings.CommercialTypeAsync(game.Id, release, ct) is null
             ? ITitleBindings.ClassificationIssue : null;
     }
 
     /// <summary>Refuses what Accounts wouldn't take, before a change that would lock the title or show it.</summary>
-    public async Task CheckAsync(IEditableGame game, string subject, CancellationToken ct, Guid? release = null)
+    public async Task CheckAsync(IEditableGame game, string subject, CancellationToken ct, Guid? release = null,
+        bool opening = false)
     {
         if ((release ?? game.ActiveReleaseId) is not { } offered) throw new RuleException(409, "Choose a version first.");
-        if (await IssueAsync(game, subject, offered, ct) is { } issue) throw new RuleException(400, issue);
+        if (await IssueAsync(game, subject, offered, ct, opening) is { } issue) throw new RuleException(400, issue);
         CheckSeller(game, await ReadAsync(game, subject, ct));
     }
 

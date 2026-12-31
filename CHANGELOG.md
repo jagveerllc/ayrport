@@ -23,6 +23,7 @@ API keys, profiles and settings stay: [Upgrade to 0.60.0](docs/self-hosting.md#u
   change, and compare the answer before you save it. It uses the shared AI settings, and workspaces pay for it from the usage that they have already. It is off by
   default. The suggestions of 0.58.0, with a service, a price and a list of workspaces of their own, are gone.
 - **A refused ZIP** says which file is the reason. Keys, passwords, databases and source maps have [a reason of their own](docs/publishing.md#package-private-file).
+- **An upload whose plan ended meanwhile** [says so](docs/publishing.md#publishing-ended). The cleanup of old versions keeps the newest version of a title that has none in use.
 - **For tools**: `GET /api/artifacts/v1` [describes the API](docs/artifact-api.md), and `tools/artifacts/artifact.py` packs and checks a ZIP offline. The
   pipelines' upload script also works through a symbolic link: it sent nothing before.
 

@@ -170,6 +170,7 @@ The [publishing guide](publishing.md#if-the-upload-fails) explains every code:
 - [`invalid-package`](publishing.md#invalid-package)
 - [`processing-failed`](publishing.md#processing-failed)
 - [`retained-quota-exceeded`](publishing.md#retained-quota-exceeded)
+- [`publishing-ended`](publishing.md#publishing-ended)
 - [`upload-expired`](publishing.md#upload-expired)
 - [`game-retired`](publishing.md#game-retired)
 
@@ -201,8 +202,8 @@ No build or upload is deleted automatically unless an operator sets a period (`R
 builds of hidden games, inactive releases, and uploads that never finished. A period counts from the later of entering the state and the period first
 being set, so the studio always gives the full period's notice. The inactive-release period
 starts when a release becomes inactive, or on creation if it was never activated. Inactive-release
-cleanup skips the active version and any version still referenced as a draft's base. Removing a
-reference does not restart the clock. Draft references do not prevent erasure or removal after
+cleanup skips the active version, any version still referenced as a draft's base, and the newest version of a title
+that has no active one. Removing a reference does not restart the clock. Draft references do not prevent erasure or removal after
 a moderation action or the loss of publishing rights.
 
 | Route | Who | Answer |

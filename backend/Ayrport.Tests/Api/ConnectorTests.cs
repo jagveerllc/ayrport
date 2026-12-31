@@ -13,6 +13,7 @@ using Jagveer.Platform.Runtime.Tools;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using static Ayrport.Tests.TestSupport.ConnectorApi;
@@ -252,6 +253,21 @@ public sealed class ConnectorTests
             await RefusalAsync(client, "ayrport_save_artifact", new { title = "Tide", files = new[] { new { path, content = "test" } } });
         Assert.Contains("1 MiB", await RefusalAsync(client, "ayrport_save_artifact",
             new { title = "Tide", files = new[] { new { path = "index.html", content = new string('a', 1024 * 1024 + 1) } } }));
+    }
+
+    [Fact]
+    public void A_release_gets_the_sdk_in_a_few_places_and_counts_it()
+    {
+        static string Loading(int places) => string.Concat(Enumerable.Range(0, places).Select(i => $"<script src=\"{i}/ayrport.v2.js\"></script>"));
+        static string Refusal(params GameFile[] files) => Assert.Throws<McpException>(() => GameFiles.Complete(files)).Message;
+
+        var files = GameFiles.Complete([new("index.html", Loading(GameFiles.MaxSdkCopies) + Loading(2))]);
+        Assert.Equal(["index.html", "ayrport-game.json", "0/ayrport.v2.js", "1/ayrport.v2.js", "2/ayrport.v2.js", "3/ayrport.v2.js"],
+            files.Select(file => file.Path));
+        Assert.Contains("at most 4 places", Refusal(new GameFile("index.html", Loading(20_000))));
+        // What is added counts like what was sent.
+        Assert.Contains("1 MiB", Refusal(new("index.html", Loading(1)), new("data.txt", new string('a', 1024 * 1024 - 1000))));
+        Assert.Contains("96 text files", Refusal([new("index.html", Loading(1)), .. Enumerable.Range(0, 95).Select(i => new GameFile($"{i}.txt", "a"))]));
     }
 
     [PostgresFact]

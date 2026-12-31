@@ -123,7 +123,7 @@ server {
     large_client_header_buffers 4 32k;
 
     if ($former_page) {
-        return 308 $former_page;
+        return 302 $former_page;
     }
 
     # Used when proxy_pass resolves API_UPSTREAM at request time, so a

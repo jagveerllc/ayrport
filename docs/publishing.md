@@ -407,6 +407,11 @@ it again in a few minutes.
 The new release would take your workspace past its storage for releases. Remove releases you no longer need (or
 delete games you no longer publish), then upload again.
 
+### `publishing-ended`
+
+The workspace's plan ended, or your role changed, before the upload was checked. Once you can publish in the workspace
+again, upload it again.
+
 ### `upload-expired`
 
 The upload waited too long to be checked, usually because Ayrport was busy or its processor was unavailable. Upload

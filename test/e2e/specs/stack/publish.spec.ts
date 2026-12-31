@@ -130,7 +130,7 @@ test('an old address leads to the titles that are like it, for whoever doesn’t
   for (const [to, addresses] of Object.entries(oldLinks))
     for (const from of addresses) {
       const answer = await request.get(APP + from, { maxRedirects: 0 });
-      expect([answer.status(), new URL(answer.headers()['location'] ?? '', APP).href], from).toEqual([308, APP + to]);
+      expect([answer.status(), new URL(answer.headers()['location'] ?? '', APP).href], from).toEqual([302, APP + to]);
     }
 });
 

@@ -81,6 +81,9 @@ public static class PackageRejections
     /// <summary>Keeping the result would pass the workspace's storage for releases and media (trusted side).</summary>
     public const string RetainedQuotaExceeded = "retained-quota-exceeded";
 
+    /// <summary>The workspace or the uploader could no longer publish when the upload was checked (trusted side).</summary>
+    public const string PublishingEnded = "publishing-ended";
+
     /// <summary>The upload waited too long to be checked (trusted side).</summary>
     public const string UploadExpired = "upload-expired";
 
@@ -117,6 +120,7 @@ public static class PackageRejections
         ReservedName => $"{Named(file)} is at a path that Ayrport keeps for itself, such as api, mcp or health at the top. Rename or move it.",
         ProcessingFailed => "Ayrport couldn't finish checking the package. This is usually temporary: upload it again in a few minutes.",
         RetainedQuotaExceeded => "The workspace's storage is full. Delete versions you no longer need, then upload again.",
+        PublishingEnded => "The workspace's plan ended or your role changed before the upload was checked, so it couldn't be saved. Once you can publish here, upload it again.",
         UploadExpired => "The upload waited too long to be checked. Upload it again.",
         GameRetired => "This title was deleted. Create a new one to upload this build.",
         _ => "The package didn't pass Ayrport's checks. Check that it is a web export with index.html at the top, and upload it again."

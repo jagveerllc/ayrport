@@ -148,7 +148,7 @@ public sealed class HostedPackageProcessingPostgresTests
 
     public static TheoryData<string> Outcomes => new()
     {
-        "ready", "failed-job", "invalid-package", "retained-quota-exceeded", "hidden-game",
+        "ready", "failed-job", "invalid-package", "retained-quota-exceeded", "hidden-game", PackageRejections.PublishingEnded,
         PackageRejections.MissingIndex, PackageRejections.PrivateFile, "unknown-rejection"
     };
 
@@ -161,6 +161,7 @@ public sealed class HostedPackageProcessingPostgresTests
         var game = await fixture.AddGameAsync(hidden: outcome == "hidden-game");
         var upload = await fixture.AddUploadAsync(game);
         fixture.Kubernetes.State = outcome == "failed-job" ? "failed" : "succeeded";
+        fixture.Entitlements.Ended = outcome == PackageRejections.PublishingEnded;
         if (outcome == "invalid-package")
             fixture.Storage.Put(fixture.Storage.UploadBucket, GcsGameStorage.OutputKey(upload), "not a tar"u8.ToArray());
         else if (outcome == PackageRejections.MissingIndex)
@@ -828,9 +829,11 @@ public sealed class HostedPackageProcessingPostgresTests
     private sealed class SwitchableEntitlements(IWorkspaceEntitlements inner) : IWorkspaceEntitlements
     {
         public bool Unavailable { get; set; }
+        /// <summary>The plan ends while an upload waits.</summary>
+        public bool Ended { get; set; }
 
         public Task<PublishingEntitlement?> GetAsync(string workspaceId, CancellationToken cancellationToken = default) =>
-            Unavailable ? throw new AccountsUnavailableException(new HttpRequestException("Accounts is down."))
+            Ended ? Task.FromResult<PublishingEntitlement?>(null) : Unavailable ? throw new AccountsUnavailableException(new HttpRequestException("Accounts is down."))
                 : inner.GetAsync(workspaceId, cancellationToken);
     }
 

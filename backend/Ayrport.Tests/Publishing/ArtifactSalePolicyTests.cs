@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Ayrport.Application.Delivery;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
@@ -60,6 +61,25 @@ public sealed class ArtifactSalePolicyTests
         // The same goes for a copy in the preview's folder.
         Assert.Null(Issue(Sharing("theme.css"), [..files, File("previews/run/index.wasm", '9')]));
         Assert.NotNull(Issue(Sharing("theme.css"), [..files, File("previews/run/index.pck", 'f')]));
+    }
+
+    [Theory]
+    [InlineData("sdk/javascript/ayrport.v2.js")]
+    [InlineData("sdk/godot/addons/ayrport/web/ayrport.v2.js")]
+    [InlineData("sdk/godot/addons/ayrport/web/ayrport-godot.v2.js")]
+    public void A_free_challenge_of_a_paid_game_has_the_sdk_that_ayrport_published(string sdk)
+    {
+        var name = Path.GetFileName(sdk);
+        var published = new ProcessedFile(name, 10, Convert.ToHexStringLower(SHA256.HashData(System.IO.File.ReadAllBytes(Path.Combine(Repository.Root, sdk)))));
+        var files = new[] { Entry, File("previews/run/index.html", 'c'), published, File("lib/" + name, 'd') };
+        ArtifactProfile Sharing(params string[] shared) => Game with
+        {
+            Previews = [new("run", "challenge", "Run", 10, "Cross the line", Shared: shared)]
+        };
+        Assert.Null(Issue(Sharing(name), files));
+        Assert.Null(Issue(Sharing(), [.. files, published with { Path = "previews/run/" + name }]));
+        // Another file with its name is the maker's.
+        Assert.NotNull(Issue(Sharing("lib/" + name), files));
     }
 
     [Fact]

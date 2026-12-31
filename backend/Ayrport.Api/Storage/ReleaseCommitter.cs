@@ -11,6 +11,9 @@ namespace Ayrport.Api.Storage;
 /// <summary>What the publisher may do at the moment their upload is committed.</summary>
 public sealed record PublisherRights(int? RetainedLimitMb, bool CanActivate);
 
+/// <summary>The plan or the role that allowed the upload ended before it was committed.</summary>
+public sealed class PublishingEndedException() : Exception("The publisher no longer has publishing access.");
+
 /// <summary>
 /// The database side of an upload's end, the same for the development worker and the hosted one: a verified package
 /// becomes a release, or the upload fails with a code its publisher can act on. The workers only differ in how they
@@ -36,7 +39,7 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
     public async Task<PublisherRights> RightsAsync(GameUploadRecord upload, CancellationToken ct)
     {
         if (founding?.Allows(upload.CreatedBySubject, upload.WorkspaceId) == false)
-            throw new InvalidDataException("The uploader no longer has publishing access.");
+            throw new PublishingEndedException();
         var entitlement = await entitlements.GetAsync(upload.WorkspaceId, ct);
         var membership = await memberships.GetAsync(upload.WorkspaceId, upload.CreatedBySubject, ct);
         return new PublisherRights(entitlement?.Limit("retained_bytes_mb"), GameAccess.CanPublish(upload.WorkspaceId,
@@ -55,8 +58,9 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
         if (profile is null || upload.ReleaseSchema != GamePackageManifest.ArtifactSchemaVersion)
             throw new PackageRejectedException(PackageRejections.InvalidManifest,
                 "The requested release schema does not match the verified output.");
-        if (!rights.CanActivate || upload.ArchiveSha256 != package.ArchiveSha256)
-            throw new InvalidDataException("The upload changed or the publisher no longer has publishing access.");
+        if (!rights.CanActivate) throw new PublishingEndedException();
+        if (upload.ArchiveSha256 != package.ArchiveSha256)
+            throw new InvalidDataException("The upload changed.");
         await WorkspaceQuotaLock.AcquireAsync(db, upload.WorkspaceId, ct);
         await RetainedStorageQuota.EnsureFitsAsync(db, upload.WorkspaceId, package.TotalBytes, rights.RetainedLimitMb, ct);
         var now = clock.GetUtcNow();
@@ -119,6 +123,9 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
                 return true;
             case RetainedQuotaExceededException:
                 await FailAsync(uploadId, PackageRejections.RetainedQuotaExceeded, ct);
+                return true;
+            case PublishingEndedException:
+                await FailAsync(uploadId, PackageRejections.PublishingEnded, ct);
                 return true;
             // The package isn't one Ayrport can serve; the code tells the publisher what to change.
             case PackageRejectedException rejected:

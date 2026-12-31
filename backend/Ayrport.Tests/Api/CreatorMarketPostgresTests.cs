@@ -136,11 +136,12 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
 
     /// <summary>Saves what a title costs with its other details, as Studio does.</summary>
     private static async Task<HttpResponseMessage> PriceAsync(HttpClient client, string workspace, Guid id, bool paid = true,
-        long price = 300, string? title = null)
+        long price = 300, string? title = null, string? audience = null)
     {
         var path = $"/api/workspaces/{workspace}/games/{id}";
         var details = JsonNode.Parse(await client.GetStringAsync(path))!.AsObject();
         if (title is not null) details["title"] = title;
+        if (audience is not null) details["audience"] = audience;
         details["paid"] = paid;
         details["price"] = price;
         return await client.PutAsJsonAsync(path, details);
@@ -171,6 +172,22 @@ public sealed partial class CreatorMarketPostgresTests : IDisposable
         var binding = new TitleBinding(Guid.NewGuid(), Guid.NewGuid(), market.Product, true, false, PublicationKinds.Game);
         Assert.Equal(TitlePrice.Closed, (await market.PriceAsync(binding, null, true, tips: false, default)).Purchase);
         Assert.Empty(calls);
+    }
+
+    [PostgresFact]
+    public async Task A_title_for_people_with_the_link_opens_to_everyone_and_gets_a_price_in_one_step()
+    {
+        await using var people = await StartAsync();
+        var workspace = people.Accounts.Team("works", "owner");
+        people.Accounts.Publish(workspace);
+        await using var db = people.Db();
+        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Unlisted, true, "Sail");
+        await SeedEntryPointAsync(db, db.Games.Local.Single().ActiveReleaseId!.Value);
+        using var owner = people.As("owner");
+        Assert.Contains("open to everyone", await Refused(await PriceAsync(owner, workspace, id), HttpStatusCode.BadRequest));
+        var saved = await Read(await PriceAsync(owner, workspace, id, audience: "Public"));
+        Assert.Equal(("Public", 300), (saved.GetProperty("audience").GetString(), saved.GetProperty("price").GetInt64()));
+        Assert.Equal("pending", (await Read(await owner.GetAsync($"/api/games/{id}/listing"))).GetProperty("state").GetString());
     }
 
     [PostgresFact]

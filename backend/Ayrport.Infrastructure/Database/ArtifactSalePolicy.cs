@@ -19,14 +19,16 @@ public static class ArtifactSalePolicy
     /// Keeps for a while which versions passed, for lists that ask about many titles on every read: what is in a version never
     /// changes. What can change is asked each time: whether its files are there, and it and its previews are live.
     /// </param>
+    /// <param name="opening">The title becomes public with the change that this check is for, so it needn't be public yet.</param>
     public static async Task<string?> IssueAsync(AyrportDbContext db, IGameDeliveryConfig delivery, Guid gameId,
-        Guid releaseId, ArtifactProfile profile, bool live, CancellationToken ct, IMemoryCache? passed = null)
+        Guid releaseId, ArtifactProfile profile, bool live, CancellationToken ct, IMemoryCache? passed = null,
+        bool opening = false)
     {
         var release = await (from r in db.GameReleases.AsNoTracking()
             join g in db.Games on r.GameId equals g.Id
             where r.GameId == gameId && r.Id == releaseId && r.IsValidated && g.HiddenAt == null &&
                 g.RetiredAt == null && (!live || g.ActiveReleaseId == releaseId && g.IsPublished &&
-                    g.Audience == GameAudience.Public)
+                    (g.Audience == GameAudience.Public || opening))
             select new { r.Sha256, r.ArtifactJson }).SingleOrDefaultAsync(ct);
         if (release?.ArtifactJson == null || !delivery.Enabled || !delivery.CanServeFiles) return Inventory;
 
@@ -129,7 +131,7 @@ public static class ArtifactSalePolicy
         foreach (var file in full)
         {
             if (!exposed.Contains(file.Sha256) || Image(file) && file.Sha256 == cover) continue;
-            if (isEngine(file.Sha256) || Extension(file) is ".css" or ".woff" or ".woff2" or ".ttf" or ".otf") continue;
+            if (isEngine(file.Sha256) || SdkFiles.Contains(file.Sha256) || Extension(file) is ".css" or ".woff" or ".woff2" or ".ttf" or ".otf") continue;
             return "A preview includes an entire protected file. Replace that copy with a separate excerpt.";
         }
         return null;

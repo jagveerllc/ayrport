@@ -50,6 +50,25 @@ public sealed class PublicReleaseRetentionPostgresTests
         Assert.Equal(first, (await api.DbAsync(db => db.Games.SingleAsync(g => g.Id == game))).ActiveReleaseId);
     }
 
+    [PostgresFact]
+    public async Task The_newest_build_of_a_title_without_an_active_one_stays()
+    {
+        await using var api = await StartAsync(Settings());
+        var (game, first) = await api.GameAsync();
+        await api.DbAsync(db => db.Games.Where(g => g.Id == game)
+            .ExecuteUpdateAsync(set => set.SetProperty(g => g.ActiveReleaseId, (Guid?)null).SetProperty(g => g.IsPublished, false)));
+        api.Clock.Advance(Day);
+        var second = await api.ReleaseAsync(game);
+        await api.PassAsync();
+        Assert.Equal([first], (await NoticeAsync(api, game)).GetProperty("releases").EnumerateArray()
+            .Select(release => release.GetProperty("releaseId").GetGuid()));
+        api.Clock.Advance(Day * 30);
+        Assert.Equal(1, (await api.PassAsync()).InactiveReleases);
+        Assert.Equal(0, (await api.PassAsync()).InactiveReleases);
+        Assert.False(Directory.Exists(api.ReleaseDirectory(first)));
+        Assert.True(Directory.Exists(api.ReleaseDirectory(second)));
+    }
+
     private static Dictionary<string, string?> Settings() => new() { ["Retention:InactiveReleasesDays"] = "7" };
 
     private static async Task<(Guid Game, Guid First, Guid Second)> NewPublicReleaseAsync(RetentionApi api)

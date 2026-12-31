@@ -62,7 +62,7 @@ Use self-contained HTML, scripts and media with relative local links. Include an
 `ayrport-game.json` manifest at the root of the ZIP. Bundle your own copy of any [SDK](game-services.md) you use.
 For up to 96 small text files totaling 1 MiB, pass `files` with `path` and `content` fields instead.
 The text route adds a minimal version 3 declaration if it is absent, and the browser SDK where a page loads
-`ayrport.v2.js` without having it.
+`ayrport.v2.js` without having it, in up to four places. Both count toward the limits.
 
 If a save returns `Waiting`, share its `upload.page` privately when available. Only for a `Waiting` save without that
 link, supply missing files directly with the same `titleId` or finish in Studio. Wait for the missing files before polling.

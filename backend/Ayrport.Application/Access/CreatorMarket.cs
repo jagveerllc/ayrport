@@ -37,7 +37,8 @@ public interface ITitleBindings
     Task<IReadOnlyDictionary<Guid, TitleBinding>> FindAsync(Guid[] ids, CancellationToken ct);
     const string ClassificationIssue = "For seller review, declare one supported commercial category and a matching release action. Mixed or unclassified titles must stay free.";
     Task<string?> CommercialTypeAsync(Guid id, Guid release, CancellationToken ct);
-    Task<string?> SampleIssueAsync(Guid id, Guid release, string kind, bool live, CancellationToken ct);
+    /// <param name="opening">The title becomes public with the change that this check is for.</param>
+    Task<string?> SampleIssueAsync(Guid id, Guid release, string kind, bool live, CancellationToken ct, bool opening = false);
 }
 
 /// <summary>Where the sale or the tips of a title stand, for its seller.</summary>

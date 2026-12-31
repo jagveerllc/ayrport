@@ -64,11 +64,11 @@ public sealed class TitleBindings(AyrportDbContext db, IGameDeliveryConfig deliv
     public async Task<string?> CommercialTypeAsync(Guid id, Guid release, CancellationToken ct) =>
         await ProfileAsync(id, release, ct) is { } profile ? profile.ProposedType() : null;
 
-    public async Task<string?> SampleIssueAsync(Guid id, Guid release, string kind, bool live, CancellationToken ct)
+    public async Task<string?> SampleIssueAsync(Guid id, Guid release, string kind, bool live, CancellationToken ct, bool opening = false)
     {
         if (kind != PublicationKinds.Game || await ProfileAsync(id, release, ct) is not { } profile)
             return "Choose a validated multimedia release of this title.";
         if (profile.ProposedType() is null) return ITitleBindings.ClassificationIssue;
-        return await ArtifactSalePolicy.IssueAsync(db, delivery, id, release, profile, live, ct, cache);
+        return await ArtifactSalePolicy.IssueAsync(db, delivery, id, release, profile, live, ct, cache, opening);
     }
 }

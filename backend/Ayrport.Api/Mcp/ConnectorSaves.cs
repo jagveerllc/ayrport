@@ -26,7 +26,7 @@ public sealed partial class ConnectorTools
     [McpServerTool(Name = "ayrport_save_artifact", Title = "Save a multimedia release", ReadOnly = false, Destructive = false, OpenWorld = false)]
     [McpMeta("securitySchemes", JsonValue = Write), McpMeta("ui", JsonValue = Ui), McpMeta("openai/outputTemplate", GamesResource.Uri)]
     [McpMeta("openai/fileParams", JsonValue = """["zip"]""")]
-    [Description("Save a private, inactive version of a multimedia title. Send text files with index.html and an optional schema 3 ayrport-game.json at the root: up to 96 HTML, CSS, JS, MJS, JSON, SVG or TXT files, 1 MiB together, with relative links and nothing loaded from other sites. A page that loads the game SDK with <script src=\"ayrport.v2.js\"></script> gets the file from Ayrport. Alternatively attach a ZIP with index.html and a schema 3 ayrport-game.json at the root. Never include secrets." + Afterwards + Missing)]
+    [Description("Save a private, inactive version of a multimedia title. Send text files with index.html and an optional schema 3 ayrport-game.json at the root: up to 96 HTML, CSS, JS, MJS, JSON, SVG or TXT files, 1 MiB together, with relative links and nothing loaded from other sites. A page that loads the game SDK with <script src=\"ayrport.v2.js\"></script> gets the file from Ayrport, in up to four folders. Alternatively attach a ZIP with index.html and a schema 3 ayrport-game.json at the root. Never include secrets." + Afterwards + Missing)]
     public Task<CallToolResult> SaveArtifact([Description(TitleHint)] string? title = null, [Description(DescriptionHint)] string? description = null,
         GameFile[]? files = null, [Description("A ZIP of the build from this chat")] ChatFile? zip = null,
         [Description(TitleIdHint)] Guid? titleId = null, [Description(VersionHint)] string? version = null,
@@ -34,8 +34,9 @@ public sealed partial class ConnectorTools
     {
         if (files != null && zip != null) throw new McpException("Send files or a ZIP, never both.");
         CheckVersion(version);
-        using var packed = files is null ? null : GameFiles.Pack(files);
-        if (packed != null) Count(grant);
+        var complete = files is null ? null : GameFiles.Complete(files);
+        if (complete != null) Count(grant);
+        using var packed = complete is null ? null : GameFiles.Pack(complete);
         var saved = await TitleAsync(grant, titleId, title, description, ct);
         return await OnDraftAsync(saved, async () =>
         {

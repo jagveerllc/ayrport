@@ -189,7 +189,7 @@ public sealed class UpdateGameCommandHandler(
             game.PublishedAt = null;
         }
         // A paid title closes with this save, so what a sale needs comes first.
-        if (repriced && price > 0 && game.IsPublished) await sales!.CheckAsync(game, request.Subject!, cancellationToken);
+        if (repriced && price > 0 && game.IsPublished) await sales!.CheckAsync(game, request.Subject!, cancellationToken, opening: widened);
         game.UpdatedAt = clock.GetUtcNow();
         if (widened)
         {
