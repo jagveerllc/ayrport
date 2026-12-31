@@ -37,7 +37,7 @@ describe('StudioBoardsComponent', () => {
       await fixture.whenStable();
       fixture.detectChanges();
     };
-    const request = http.expectOne(url);
+    const request = http.expectOne(`${url}?release=r-1`);
     if (boards) request.flush(boards);
     else request.flush(null, { status: 503, statusText: 'Unavailable' });
     await settle();
@@ -67,13 +67,13 @@ describe('StudioBoardsComponent', () => {
     expect(element.textContent).toContain('ayr.json');
   });
 
-  it('reads them again when another version goes live', async () => {
+  it('reads them again for another version', async () => {
     const { fixture, http, element, settle } = await render([board('coins')]);
     fixture.componentRef.setInput('release', 'r-2');
     fixture.detectChanges();
-    http.expectOne(url).flush([]);
+    http.expectOne(`${url}?release=r-2`).flush([]);
     await settle();
-    expect(element.textContent).toContain('The live version has none.');
+    expect(element.textContent).toContain('This version has none.');
   });
 
   it('empties a board after a question that says how much goes', async () => {
@@ -86,7 +86,7 @@ describe('StudioBoardsComponent', () => {
       .expectOne({ method: 'DELETE', url: `${url}/high%2Flow/scores` })
       .flush(null, { status: 204, statusText: 'No Content' });
     await settle();
-    http.expectOne(url).flush([board('high/low', { players: 0 })]);
+    http.expectOne(`${url}?release=r-1`).flush([board('high/low', { players: 0 })]);
     await settle();
     expect(element.textContent).toContain('0 players');
     expect(button('Empty')).toBeUndefined();
@@ -116,7 +116,7 @@ describe('StudioBoardsComponent', () => {
     expect(element.textContent).toContain('The scoreboards could not be loaded.');
     button('Try again')!.click();
     TestBed.tick();
-    http.expectOne(url).flush([board('coins')]);
+    http.expectOne(`${url}?release=r-1`).flush([board('coins')]);
     await settle();
     expect(element.textContent).toContain('Coins');
   });

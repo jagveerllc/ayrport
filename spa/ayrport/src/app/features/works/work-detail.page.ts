@@ -22,6 +22,7 @@ import {
   type WorkView,
   commentsOf,
   formatCount,
+  keepsProgress,
   likesOf,
   needsNotice,
   workPath,
@@ -347,10 +348,10 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
               >Add to collection</a
             >
             <app-download-work [work]="item" />
-            <app-name-for-work [work]="item" />
+            <app-name-for-work [work]="item" (changed)="boards()?.reload()" />
           }
           <app-support-link [url]="item.supportUrl" [tip]="item.tip" />
-          @if (!auth.isAuthenticated() && !item.purchase) {
+          @if (!auth.isAuthenticated() && !item.purchase && keepsProgress(item.file)) {
             <p class="mt-6 text-fg-3" i18n>Sign in to save your progress across devices.</p>
           }
         </div>
@@ -451,6 +452,8 @@ export class WorkDetailPage {
   protected readonly liking = signal(false);
   protected readonly likeError = signal('');
   protected readonly comments = signal<number | null>(null);
+  protected readonly boards = viewChild(WorkBoardsComponent);
+  protected readonly keepsProgress = keepsProgress;
   private readonly discussion = viewChild(DiscussionComponent, { read: ElementRef });
   /** Answers about a work the page has left are dropped. */
   private request = 0;

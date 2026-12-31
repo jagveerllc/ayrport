@@ -44,7 +44,7 @@ test('a phone editor reviews the release, consents per workspace and retries the
     '/api/remixes/invite': source,
     [copy]: {
       ...item, id: 'copy', title: 'Night', slug: 'night', remixCredit: source.credit,
-      audience: 'Private', isPublished: false, hasValidatedRelease: false, activeReleaseId: null,
+      audience: 'Private', isPublished: false, hasVersion: false, activeReleaseId: null,
     },
     [copy + '/retention']: { releases: [] },
     [copy + '/media']: { items: [] },
@@ -134,7 +134,7 @@ test('an owner reviews a web artifact and can still withdraw while new remixes a
     '/api/workspaces': [team],
     [work]: {
       ...item, id: 'origin', title: source.title, slug: source.slug,
-      audience: 'Public', isPublished: true, hasValidatedRelease: true, activeReleaseId: 'release-2', content,
+      audience: 'Public', isPublished: true, hasVersion: true, activeReleaseId: 'release-2', content,
     },
     [work + '/releases']: [{ id: 'release-2', createdAt: '2026-09-02T12:00:00Z', version: '2.0.0', title: source.title, content }],
     [work + '/retention']: { releases: [] },

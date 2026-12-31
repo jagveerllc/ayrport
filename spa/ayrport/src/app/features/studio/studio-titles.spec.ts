@@ -31,7 +31,7 @@ const title = (id: string, more: object = {}) => ({
   audience: 'Public',
   isPublished: true,
   isHidden: false,
-  hasValidatedRelease: true,
+  hasVersion: true,
   canReturn: false,
   ...more,
 });

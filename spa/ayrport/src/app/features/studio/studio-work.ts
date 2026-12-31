@@ -33,7 +33,8 @@ export interface StudioWork {
   standalonePreviews?: boolean;
   /** In US cents: what a paid title costs, or the tip that a free one asks for. */
   price?: number;
-  hasValidatedRelease: boolean;
+  /** It has a checked version, live or not. */
+  hasVersion: boolean;
   /** A moderator hid it: nobody sees it and it can't change. */
   isHidden: boolean;
   activeReleaseId: string | null;
@@ -119,7 +120,7 @@ export type StudioTitle = Pick<
   | 'audience'
   | 'isPublished'
   | 'isHidden'
-  | 'hasValidatedRelease'
+  | 'hasVersion'
   | 'paid'
   | 'price'
 > & {

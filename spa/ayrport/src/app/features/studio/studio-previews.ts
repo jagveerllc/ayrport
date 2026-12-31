@@ -19,7 +19,7 @@ interface StudioPreview {
   shown: boolean;
 }
 
-/** The previews of the active version. They come from its file; here they are tried, and turned off or on for Explore. */
+/** The previews of the chosen version. They come from its file; here they are tried, and turned off or on for Explore. */
 @Component({
   selector: 'app-studio-previews',
   imports: [Dialog, PreviewFrameComponent, RouterLink],
@@ -28,8 +28,8 @@ interface StudioPreview {
       <h2 class="section-title">Explore previews</h2>
       <p class="mt-1 text-sm text-fg-2">
         Short ways into your work: a challenge, or an excerpt to read, watch or hear. They come from
-        <code>previews</code> in your <code>ayr.json</code>. Explore shows them as soon as the title
-        is public.
+        <code>previews</code> in this version’s <code>ayr.json</code>. Explore shows them as soon as
+        the version is live and the title is public.
       </p>
       @if (error()) {
         <p class="mt-3 text-sm text-danger-fg" role="alert">{{ error() }}</p>
@@ -69,7 +69,7 @@ interface StudioPreview {
                   Try it <span class="sr-only">: {{ item.title }}</span>
                 </button>
               }
-              @if (isPublic() && item.shown) {
+              @if (inExplore() && item.shown) {
                 <a
                   class="btn btn-ghost min-h-11"
                   routerLink="/explore"
@@ -79,13 +79,7 @@ interface StudioPreview {
               }
             </li>
           } @empty {
-            <li class="py-3 text-sm text-fg-2">
-              {{
-                hasBuild()
-                  ? 'The active version has no previews.'
-                  : 'Activate a version of the title first.'
-              }}
-            </li>
+            <li class="py-3 text-sm text-fg-2">This version has none.</li>
           }
         </ul>
       } @else if (!error()) {
@@ -109,6 +103,7 @@ interface StudioPreview {
               [preview]="item.preview"
               [title]="item.title"
               [test]="true"
+              [release]="release()"
               [paused]="paused()"
               [muted]="muted()"
               (stateChange)="state.set($event)"
@@ -151,14 +146,15 @@ export class StudioPreviewsComponent {
   /** The title's address in the workspace's API. */
   readonly base = input.required<string>();
   readonly workId = input.required<string>();
-  /** The version that is active: another one has other previews. */
-  readonly release = input<string | null>(null);
+  /** The chosen version, live or not: another one has other previews. */
+  readonly release = input.required<string>();
   readonly canEdit = input.required<boolean>();
-  readonly isPublic = input.required<boolean>();
+  /** Explore has this version's previews now. */
+  readonly inExplore = input.required<boolean>();
 
   private readonly http = inject(HttpClient);
-  private readonly url = computed(() => this.base() + '/previews');
-  protected readonly hasBuild = computed(() => this.release() !== null);
+  private readonly url = (preview = '') =>
+    `${this.base()}/previews${preview && '/' + encodeURIComponent(preview)}?release=${this.release()}`;
   protected readonly previews = signal<StudioPreview[] | null>(null);
   protected readonly error = signal('');
   protected readonly saving = signal<string | null>(null);
@@ -171,7 +167,6 @@ export class StudioPreviewsComponent {
   constructor() {
     effect((cleanup) => {
       const url = this.url();
-      this.release();
       untracked(() => {
         this.previews.set(null);
         this.error.set('');
@@ -200,8 +195,7 @@ export class StudioPreviewsComponent {
       );
     mark(shown);
     try {
-      const url = `${this.url()}/${encodeURIComponent(preview)}`;
-      await firstValueFrom(this.http.put(url, { shown }, inlineErrors()));
+      await firstValueFrom(this.http.put(this.url(preview), { shown }, inlineErrors()));
     } catch (error) {
       mark(!shown);
       this.error.set(errorMessage(error));

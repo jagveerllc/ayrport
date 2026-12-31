@@ -135,7 +135,7 @@ import { type WorkView, needsNotice, workPath } from './work-view';
               Original creator · <bdi>{{ credit }}</bdi>
             </p>
           }
-          @if (ready() && (immersive() || !screen.filled())) {
+          @if (ready() && saves.used() && (immersive() || !screen.filled())) {
             <app-save-badge [saves]="saves" (startFresh)="confirmFresh.set(true)" />
           }
         </div>
@@ -282,10 +282,10 @@ import { type WorkView, needsNotice, workPath } from './work-view';
             type="button"
             class="player-tab"
             [class.tab-left]="tabLeft()"
-            [attr.aria-label]="controlsLabel + ', ' + status.label"
+            [attr.aria-label]="saves.used() ? controlsLabel + ', ' + status.label : controlsLabel"
             aria-haspopup="dialog"
             [attr.aria-expanded]="toolsOpen()"
-            [attr.title]="controlsLabel + ', ' + status.detail"
+            [attr.title]="saves.used() ? controlsLabel + ', ' + status.detail : controlsLabel"
             (click)="toolsOpen.set(true)"
           >
             <svg
@@ -332,10 +332,12 @@ import { type WorkView, needsNotice, workPath } from './work-view';
             >
               <div class="dialog-body">
                 <ng-container [ngTemplateOutlet]="heading" />
-                <p class="text-sm text-fg-2">{{ status.detail }}</p>
+                @if (saves.used()) {
+                  <p class="text-sm text-fg-2">{{ status.detail }}</p>
+                }
               </div>
             </app-dialog>
-          } @else {
+          } @else if (saves.used()) {
             <span class="sr-only" aria-live="polite" aria-atomic="true">{{
               saves.announcement()
             }}</span>
@@ -345,7 +347,9 @@ import { type WorkView, needsNotice, workPath } from './work-view';
             class="player-toolbar flex shrink-0 items-center justify-between gap-3 bg-surface px-2"
           >
             <span class="truncate pl-2 font-bold">{{ work()?.title }}</span>
-            <app-save-badge [saves]="saves" (startFresh)="confirmFresh.set(true)" />
+            @if (saves.used()) {
+              <app-save-badge [saves]="saves" (startFresh)="confirmFresh.set(true)" />
+            }
             <ng-container [ngTemplateOutlet]="commentsButton" />
             <ng-container [ngTemplateOutlet]="exitButton" />
           </div>
@@ -414,7 +418,7 @@ import { type WorkView, needsNotice, workPath } from './work-view';
         ></iframe>
         <app-achievement-notice />
       </div>
-      @if (ready() && !auth.isAuthenticated() && !immersive()) {
+      @if (ready() && session.keeps() && !auth.isAuthenticated() && !immersive()) {
         <p class="player-note player-guest mt-4 text-sm text-fg-3" i18n>
           Your progress stays in this browser, which may delete it some day. Sign in to keep it in
           your account.

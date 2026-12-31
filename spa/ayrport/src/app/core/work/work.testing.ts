@@ -22,6 +22,7 @@ export const testLaunch: Launch = {
     title: 'Test game',
     language: 'en',
     action: 'play',
+    uses: ['saves', 'scores', 'achievements'],
     boards: [{ id: 'points', order: 'highest' }],
     achievements: [{ id: 'first', title: 'First steps' }],
   },

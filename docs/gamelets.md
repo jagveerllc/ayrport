@@ -50,14 +50,16 @@ if (preview) startAt(preview); else showMenu();
 
 - **Begin at once**, without a menu or a question. It may wait for one tap or key.
 - **Say how it ends**: `player.finished('won')` or `player.finished('lost')` in a challenge, `player.finished('completed')` in an excerpt. Explore goes on after that, or offers another try.
-- **Follow the player**: stand still while `paused`, and sound only while `audible`. Explore starts every preview without sound.
+- **Follow the player**: stand still while `paused`, and sound only while `audible`. Explore plays previews with sound until the person turns it off, and a
+  browser may hold it back until the first tap.
 - **Work by touch and by keyboard**, at the size of a phone.
 - **Depend on nothing that was saved.** A preview has no saves, scores or achievements, and finds nothing in the browser's storage.
 
 Ayrport may load the next preview while the one before it is on screen, and on a device with room for it also start it. It's then
 paused and silent until its card is there.
 
-Try each one before you publish: **Previews** on the title's page in Studio plays them as Explore will.
+Try each one before you publish: **Previews** on the title's page in Studio plays those of the version that you chose under **Artifact**, live or not, as
+Explore will. **Scores** shows that version's scoreboards and achievements.
 
 ## Turn one off
 

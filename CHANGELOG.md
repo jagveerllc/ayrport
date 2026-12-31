@@ -15,8 +15,8 @@ title with an editor, an address and rules each.
   tested. With [builders](docs/artifacts.md#building-web-and-godot-projects) of the operator's, Studio also
   compiles Web and Godot projects.
 - **Previews instead of samples and gamelets.** A version has up to twenty [free previews](docs/gamelets.md): a challenge to win, the beginning of a story, a clip or a
-  view. They are entries in the file and need no files of their own. Explore has them while the title is public, and Studio has a switch for each. A preview of a title for
-  sale names the only files that it can load.
+  view. They are entries in the file and need no files of their own. Explore has them while the title is public, and Studio has a switch for each. In Studio they
+  can be tried in every version, also before it is live. A preview of a title for sale names the only files that it can load.
 - **Titles play by the format's rules for players.** The player page and Explore use the format's own library for what a title and its player say to each other, so a title behaves here
   as it does in any other player. [What a title can ask for](docs/game-services.md): saves, settings, scores, achievements, the person's name and, as an addition of
   Ayrport's, rooms. A visitor has them too, in this browser, and takes everything along when they sign in. Nothing of a title runs before its frame is let in to its own address.

@@ -22,6 +22,7 @@ import { ROOMS, Rooms, type RoomsHost } from '@/core/work/rooms';
 import { dropOldUnsent, withUnsent } from '@/core/work/unsent-saves';
 import { PlayReport } from './play-report';
 import { PlayerSaves } from './player-saves';
+import { keepsProgress, uses } from './work-view';
 
 export interface LaunchTarget {
   frame: HTMLIFrameElement;
@@ -81,6 +82,8 @@ export class LaunchSession implements OnDestroy {
   /** Settles when a page that was left may go from the document. */
   finished: Promise<void> = Promise.resolve();
   readonly saves = new PlayerSaves();
+  /** Whether anything of this play is kept. A poem that is only read has nothing to lose. */
+  readonly keeps = signal(false);
   /** Set while the person decides whether to leave unsaved progress behind. */
   readonly leaveDecision = signal<((leave: boolean) => void) | null>(null);
 
@@ -140,6 +143,8 @@ export class LaunchSession implements OnDestroy {
       throw new Error('Session changed during launch.');
     this.close();
     this.target = target;
+    this.saves.used.set(uses(launch.contents, 'saves'));
+    this.keeps.set(keepsProgress(launch.contents));
     const admitted = firstValueFrom(admit(frame, launch).pipe(takeUntil(this.closed)), {
       defaultValue: 'closed' as const,
     });
@@ -288,8 +293,7 @@ export class LaunchSession implements OnDestroy {
     const services = accountServices(ask);
     const saves = this.saves.watch(withUnsent(services.saves, owner, workId), { device: false });
     void dropOldUnsent();
-    const wantsRooms = [contents.requires, contents.uses].some((names) => names?.includes(ROOMS));
-    if (wantsRooms)
+    if (uses(contents, ROOMS))
       this.rooms = new Rooms(ask, workId, {
         origin: this.document.location.origin,
         invitation: events.invitation,

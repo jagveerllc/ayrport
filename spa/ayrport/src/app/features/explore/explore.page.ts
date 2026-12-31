@@ -128,6 +128,8 @@ export class ExplorePage implements OnDestroy {
   private readonly singleKeys = inject(SingleKeys);
   private readonly streak = inject(DailyStreak);
   protected readonly swiped = signal(false);
+  /** With a mouse one goes on by the arrows, which are there to see. */
+  private readonly touch = !!this.document.defaultView?.matchMedia?.('(pointer: coarse)').matches;
   private hintTimer?: ReturnType<typeof setTimeout>;
   private readonly frame = viewChild(PreviewFrameComponent);
   protected readonly status = signal<PreviewState>('loading');
@@ -160,7 +162,7 @@ export class ExplorePage implements OnDestroy {
     if (!this.plays()) return '';
     if (card?.beat) return $localize`Beat ${formatDuration(card.beat, 'second')}:time:`;
     if (card?.daily) return $localize`Today’s challenge`;
-    if (!this.swiped() && this.canAdvance()) return $localize`Swipe ↑ for next`;
+    if (this.touch && !this.swiped() && this.canAdvance()) return $localize`Swipe ↑ for next`;
     return '';
   });
   protected readonly index = signal(0);

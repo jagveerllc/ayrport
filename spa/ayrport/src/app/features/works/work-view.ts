@@ -70,6 +70,17 @@ export interface WorkFile {
   chapters?: readonly { id: string; title: string }[];
 }
 
+/** Whether a work can use one of these services, as its file says (LIST-11). */
+export const uses = (
+  file: Pick<WorkFile, 'requires' | 'uses'> | undefined,
+  ...services: string[]
+): boolean =>
+  [file?.requires, file?.uses].some((names) => names?.some((name) => services.includes(name)));
+
+/** Whether anything of a play is kept: in the account, or for a visitor in the browser. */
+export const keepsProgress = (file: Parameters<typeof uses>[0]): boolean =>
+  uses(file, 'saves', 'scores', 'achievements');
+
 /** A work as players see it: a catalog card, or with `file` the work's page (`GET /api/works/{id}`). */
 export interface WorkView {
   id: string;

@@ -5,7 +5,7 @@ import { ConfirmDialogComponent, LoadErrorComponent } from '@jagveerllc/platform
 import { firstValueFrom } from 'rxjs';
 import { formatScore } from '@/features/works/score-format';
 
-/** `GET /api/workspaces/{id}/works/{workId}/boards`: a board of the active version's file, with how many have a score on it. */
+/** `GET /api/workspaces/{id}/works/{workId}/boards`: a board of the chosen version's file, with how many have a score on it. */
 export interface StudioBoard {
   board: string;
   title: string;
@@ -25,8 +25,8 @@ export interface StudioBoard {
       <section class="card" aria-labelledby="boards-title" data-testid="studio-boards">
         <h2 id="boards-title" class="section-title">Scoreboards</h2>
         <p class="mt-2 text-sm text-fg-2">
-          They are in <code>boards</code> in the live version’s <code>ayr.json</code>. To add or
-          change one, make another version. A board that keeps its <code>id</code> keeps its scores.
+          They are in <code>boards</code> in this version’s <code>ayr.json</code>. To add or change
+          one, make another version. A board that keeps its <code>id</code> keeps its scores.
         </p>
         @if (boards.value().length) {
           <ul class="mt-5 divide-y divide-line">
@@ -57,7 +57,7 @@ export interface StudioBoard {
             }
           </ul>
         } @else {
-          <p class="mt-5 text-sm text-fg-3">The live version has none.</p>
+          <p class="mt-5 text-sm text-fg-3">This version has none.</p>
         }
         @if (error()) {
           <p class="mt-3 text-sm text-danger-fg" role="alert">{{ error() }}</p>
@@ -85,15 +85,15 @@ export interface StudioBoard {
 export class StudioBoardsComponent {
   private readonly http = inject(HttpClient);
   readonly base = input.required<string>();
-  /** The live version. Another one can have other boards. */
-  readonly release = input<string | null>(null);
+  /** The chosen version. Another one can have other boards. */
+  readonly release = input.required<string>();
   readonly canEdit = input(true);
 
   private readonly url = computed(() => `${this.base()}/boards`);
-  protected readonly boards = httpResource<StudioBoard[]>(() => {
-    this.release();
-    return { url: this.url(), ...inlineErrors() };
-  });
+  protected readonly boards = httpResource<StudioBoard[]>(() => ({
+    url: `${this.url()}?release=${this.release()}`,
+    ...inlineErrors(),
+  }));
   protected readonly emptying = signal<StudioBoard | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
