@@ -55,7 +55,7 @@ public sealed class WorkSaveStore(AyrportDbContext db) : IWorkSaveStore
         return (SaveOutcome.Saved, new(write.Slot, revision.Single(), now, write.SavedBy));
     }
 
-    public async Task<bool> DeleteAsync(Guid workId, string subject, string slot, long revision, CancellationToken ct = default)
+    public async Task<bool> DeleteAsync(Guid workId, string subject, string slot, long? revision, CancellationToken ct = default)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         await WorkServiceLocks.TakeAsync(db, WorkServiceLocks.Saves(workId, subject), ct);

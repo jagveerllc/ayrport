@@ -30,8 +30,8 @@ public static partial class WorkServiceRequests
         {
             "saves.list" => new ListSavesQuery(caller),
             "saves.load" => new LoadSaveQuery(caller, Slot(with)),
-            "saves.save" => new SaveCommand(caller, Slot(with), Data(with), Revision(with, orNull: true), contents.Version),
-            "saves.delete" => new DeleteSaveCommand(caller, Slot(with), Revision(with, orNull: false)!.Value),
+            "saves.save" => new SaveCommand(caller, Slot(with), Data(with), Revision(with), contents.Version),
+            "saves.delete" => new DeleteSaveCommand(caller, Slot(with), Revision(with)),
             "settings.load" => new LoadSettingsQuery(caller),
             "settings.update" => new UpdateSettingsCommand(caller, WorkSettings.ReadChanges(Member(with, "changes"))),
             "scores.submit" => new SubmitScoreCommand(caller, Board(contents, with), Score(with)),
@@ -81,11 +81,13 @@ public static partial class WorkServiceRequests
             : throw new WorkServiceException(ServiceErrors.TooLarge, "A save has at most 1 MiB of JSON.");
     }
 
-    private static long? Revision(JsonElement with, bool orNull)
+    /// <summary>Null for an empty slot (MSG-13).</summary>
+    private static long? Revision(JsonElement with)
     {
         var value = Member(with, "revision");
-        if (orNull && value.ValueKind == JsonValueKind.Null) return null;
-        return Whole(value) is >= 1 and { } revision ? revision : throw Invalid("\"revision\" is a whole number from 1 on.");
+        if (value.ValueKind == JsonValueKind.Null) return null;
+        return Whole(value) is >= 1 and { } revision ? revision
+            : throw Invalid("\"revision\" is a whole number from 1 on, or null for an empty slot.");
     }
 
     private static long Score(JsonElement with) =>
