@@ -464,6 +464,7 @@ The ones about access and publishing:
 | 403 | `insufficient-scope` | An [API key](contracts.md#api-keys) or an assistant lacks the permission, or the action needs the person in the app |
 | 403 | `account-deleted` | The signed-in person deleted their account |
 | 409 | `title-hidden` | Changing, publishing or deleting a title that a [moderator](#moderation) has hidden |
+| 409 | `audience-unknown` | Opening a title to everyone, or activating a version of an open one, when the version's file doesn't say whether it is for everyone or for adults |
 | 409 | `handle-needed` | Publishing for everyone, commenting, sharing a collection or being named on scoreboards without a [handle](#handles-and-profiles). `links.welcome` is where to choose one |
 | 403 | `profile-hidden` | The same while a moderator hides the person or Team |
 | 429 | `rate-limited` | Too many requests of one kind. Try again after `Retry-After` seconds |
