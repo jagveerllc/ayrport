@@ -53,6 +53,8 @@ async function studio(page: Page) {
       }
       return route.fulfill({ json: draft, headers: { 'X-Ayrport-Release-Revision': '0' } });
     }
+    // What the model made is on the server already, so the page has nothing to send.
+    if (pathname === base + '/draft/files') return route.fulfill({ json: { missing: [] } });
     if (pathname.startsWith(base + '/draft/files/')) return route.fulfill({ contentType: 'image/png', body: drawn });
     if (pathname === base + '/draft/asks') {
       if (method === 'GET') return route.fulfill({ json: {

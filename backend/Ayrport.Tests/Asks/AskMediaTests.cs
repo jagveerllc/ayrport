@@ -160,7 +160,10 @@ public sealed class AskMediaTests
         Assert.Contains("request\nA fox in the snow", GoogleStub.Prompt(looked));
         Assert.DoesNotContain("A fox in the snow", looked.GetProperty("systemInstruction").ToString());
 
-        // It waits for a week. In the draft it stays, and taken out again it waits once more, so that it can come back.
+        // It waits for a week, also when the page asks whether it has to send it. In the draft it stays, and taken out again it waits once
+        // more, so that it can come back.
+        using (var asked = await studio.Client.PostAsJsonAsync(studio.Draft + "/files", new { files = new[] { made.Sha256 } }))
+            Assert.Equal("""{"missing":[]}""", await asked.Content.ReadAsStringAsync());
         Assert.InRange((await studio.KeptForAsync(made.Sha256))!.Value.TotalDays, 6.9, 7);
         Assert.Equal(HttpStatusCode.OK, await studio.SaveAsync(("pictures/fox.jpg", made.Sha256)));
         Assert.Null(await studio.KeptForAsync(made.Sha256));

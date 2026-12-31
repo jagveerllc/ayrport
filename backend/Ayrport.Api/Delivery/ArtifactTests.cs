@@ -60,7 +60,8 @@ internal static class ArtifactTests
         await db.SaveChangesAsync(ct);
         var origin = Origin(settings, run.Id);
         return Results.Ok(new WorkLaunchDto(run.Id, null, pages.CleanAddress, LaunchPages.Address(origin, ticket), origin, run.ExpiresAt, work.Contents.Entry,
-            null, work.Files.Values.Sum(file => file.Bytes), CanSave: false, null,
+            null, work.Files.Values.Where(file => !settings.SharedLibraries.ContainsKey(file.Sha256)).Sum(file => file.Bytes),
+            CanSave: false, null,
             WorkContents.Say(LaunchedContents.Of(work.Contents, work.Fingerprint, preview: false))));
     }
 
@@ -116,6 +117,9 @@ internal static class ArtifactTests
         // It was right when the test began, so this is another draft.
         catch (RuleException) { return ApiProblems.NotFound(); }
         if (work?.Files.GetValueOrDefault(path) is not { } file) return ApiProblems.NotFound();
+        if (ReleaseFiles.SharedAddress(delivery, http.Request, file.Sha256, file.Bytes, file.Type) is { } shared &&
+            await http.RequestServices.GetRequiredService<SharedLibraryStore>().HasAsync(file.Sha256, ct))
+            return ReleaseFiles.SharedCopy(http, shared);
 
         if (!ByteRange.TryRead(http, $"\"{file.Sha256}\"", file.Bytes, out var range))
             return Results.StatusCode(StatusCodes.Status416RangeNotSatisfiable);

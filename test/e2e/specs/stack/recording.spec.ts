@@ -36,5 +36,8 @@ test('only the top-level recorder can ask for microphone permission', async ({ p
   await expect(recorder.getByRole('status')).toContainText('permission was denied');
   await expect(recorder.getByRole('status')).toContainText('import a file');
   await expect(recorder.locator('html')).toHaveAttribute('data-attempts', '1');
-  await recorder.getByRole('button', { name: 'Cancel and close' }).click();
+  // The window goes with the press, sometimes before Playwright has seen the press end.
+  const closed = recorder.waitForEvent('close');
+  await recorder.getByRole('button', { name: 'Cancel and close' }).click().catch(() => undefined);
+  await closed;
 });
