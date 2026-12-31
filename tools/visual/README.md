@@ -1,6 +1,6 @@
 # Offline layer render
 
-Use Python 3.10+ on Linux with Pillow 13.0.0. This optional local tool renders a still or a short, linearly animated PNG from approved PNG layers. Keep the scene and its layers together in a private directory outside your artifact. Review each still and its rights before recording its SHA-256. Review and approve the resulting scene file separately. A digest pins bytes and cannot establish ownership.
+Use Python 3.10+ on Linux with [Pillow 13.0.0](requirements.txt). This optional local tool renders a still or a short, linearly animated PNG from approved PNG layers. Keep the scene and its layers together in a private directory outside your artifact. Review each still and its rights before recording its SHA-256. Review and approve the resulting scene file separately. A digest pins bytes and cannot establish ownership.
 
 ```json
 {

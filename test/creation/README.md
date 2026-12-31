@@ -1,8 +1,7 @@
 # Studio checks
 
-Run `test/creation/check.sh` from a clean checkout using Python 3.10 or newer.
-The suite checks the packaging CLI and desktop uploader. Run the
-[manifest and project contract tests](../../spec/artifacts/README.md) separately. For runtime checks see [the artifact tests](../artifacts/)
-and [Studio workflows](../e2e/specs/stack/artifact-workspace.spec.ts).
+`test/creation/check.sh` checks the packager, the desktop uploader, the builders and their gateway, the assistant's broker and
+the pinned examples. It needs Python 3.10 or newer, Node 22 or newer and `npm ci` in `spa/ayrport`.
 
-The [baseline](artifact-baseline.md) records the original pre-cutover test environment.
+The [manifest and project contract tests](../../spec/artifacts/README.md), the [browser checks of the examples](../artifacts/)
+and the [Studio workflows](../e2e/specs/stack/artifact-workspace.spec.ts) run separately.

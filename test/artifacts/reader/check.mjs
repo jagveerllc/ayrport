@@ -111,6 +111,8 @@ try {
     await checkLayout();
     await page.getByText("Third", { exact: true }).click();
     await expect(page.locator("#third")).toBeFocused();
+    // The page keeps its bookmark on hashchange, which can come after the focus.
+    await expect(page.locator("p[data-mark]")).toHaveId("third");
     await page.goto("about:blank");
     await page.goto(poem);
     await expect(page.locator("p[data-mark]")).toHaveId(

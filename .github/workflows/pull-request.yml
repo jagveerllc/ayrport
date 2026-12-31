@@ -75,7 +75,6 @@ jobs:
         working-directory: .
         run: |
           test/creation/check.sh
-          node --test tools/agent/*.test.mjs
           python3 -m venv "$RUNNER_TEMP/schemas"
           "$RUNNER_TEMP/schemas/bin/python" -m pip install --no-cache-dir --no-deps --only-binary=:all: --require-hashes -r spec/artifacts/requirements.txt
           "$RUNNER_TEMP/schemas/bin/python" -B spec/artifacts/test_contract.py

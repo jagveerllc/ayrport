@@ -22,8 +22,8 @@ backend/              .NET 10 solution
   Ayrport.Processor/     The package and media processor: a child process (development) or a Kubernetes Job
   Ayrport.Tests/         xUnit; database tests need AYRPORT_TEST_POSTGRES
 spa/ayrport/         Angular SPA: core/ (auth, config, the player and game-services bridges), features/, layouts/, shared/
-sdk/                  javascript/ (ayrport.v2.js), godot/ (the add-on), upload/ (pipeline and desktop uploads), stories/
-examples/             web-game, cloud-save-demo (Godot), stories
+sdk/                  javascript/ (ayrport.v2.js), godot/ (the add-on), upload/ (pipeline and desktop uploads)
+examples/             artifacts/ (small titles), web-game, cloud-save-demo (Godot), web and Godot starters
 test/e2e/             Playwright scenarios against the Compose stack; test/load/ measures the catalog
 docker/, compose.yaml, charts/ayrport/, cloudbuild/    images, the local stack, the Helm chart, CI and releases
 docs/                 User guides, and contracts.md (the interfaces between the parts and with games)

@@ -21,14 +21,12 @@ project, and the people and organizations who have contributed to it since;
 the repository's history records who they are.
 
 Exception: the following are licensed under the Apache License, Version 2.0
-instead, so that a game or story can include them whatever its own license.
+instead, so that a title can include them whatever its own license.
 Each directory has its own LICENSE file with the license text:
 
-  sdk/       the game SDK, the Godot add-on, the Story reader and creator
-             tools, and the upload scripts
-  examples/  the example games and story
+  sdk/       the game SDK, the Godot add-on and the upload scripts
+  examples/  the example titles and starters
 
   spa/ayrport/public/ayrport-desktop-upload.py  the desktop upload helper
   spa/ayrport/public/sdk/                        copies of files from sdk/
                                                   and examples/ to download
-  spa/ayrport/public/studio-kit/                 the companion game kits

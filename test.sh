@@ -162,11 +162,10 @@ fi
 run_tests "Frontend (Angular)" "spa/ayrport" bash -c \
     'npm run lint && npm run format:check && npm run typecheck && npm run i18n:check && npm test -- --watch=false'
 
-run_tests "Multimedia starters and ZIPs" "." test/creation/check.sh
+run_tests "Packager, uploader, builders and examples" "." test/creation/check.sh
 
-# SDK and desktop helper
+# SDK
 run_tests "SDK (Node)" "." bash -c 'node --test sdk/javascript/*.test.mjs sdk/upload/*.test.mjs'
-run_tests "Desktop uploads (Python)" "." python3 -I -B sdk/upload/test_desktop_upload.py
 run_tests "Creators' downloads" "." python3 -I -B sdk/downloads.py --check
 run_tests "SDK types" "." npx --yes --package typescript@5.9.3 tsc -p sdk/javascript
 
@@ -200,7 +199,8 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; 
         set -euo pipefail
         docker compose -f compose.yaml config -q
         docker compose -f compose.yaml -f test/e2e/compose.e2e.yaml config -q
-        docker compose -f compose.yaml -f test/e2e/compose.e2e.yaml -f test/load/compose.load.yaml config -q'
+        docker compose -f compose.yaml -f test/e2e/compose.e2e.yaml -f test/load/compose.load.yaml config -q
+        bash deploy/check-compose.sh'
 else
     skip "Compose files" "docker compose not found: install Docker to check the compose files."
 fi

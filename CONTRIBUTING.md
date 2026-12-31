@@ -69,7 +69,7 @@ docker compose config -q
 
 ## Translations
 
-The pages that players see come in English, German, Spanish and French. Creator studio, the story editor, what a game
+The pages that players see come in English, German, Spanish and French. Creator studio, what a game
 gets from Ayrport and the server's own sentences stay in English. So does everything people wrote.
 
 - In a template, mark the text with `i18n` and an attribute with `i18n-title` and the like. In TypeScript, use
@@ -115,7 +115,7 @@ CI runs on Google Cloud Build, from the configs in [`cloudbuild/`](cloudbuild/):
 
 - `ci.yaml`, on every push to `main`: shellcheck and yamllint, a search for secrets in the history, the backend tests
   against PostgreSQL and the missing-migration check, the web app's lint, typecheck, unit tests and build, the
-  [Chromium checks](test/e2e/README.md#browser-checks-without-compose), the SDK, story tools and uploaders, the chart
+  [Chromium checks](test/e2e/README.md#browser-checks-without-compose), the SDK, the packager, uploaders and builders, the chart
   checks above, the three images, and from those a compose stack with the smoke test and the
   [end-to-end scenarios](test/e2e/README.md), except the one that needs Godot. Every check runs even when another fails,
   and the build names the ones that failed.
