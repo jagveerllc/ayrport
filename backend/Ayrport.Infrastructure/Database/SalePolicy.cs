@@ -62,8 +62,9 @@ public static class SalePolicy
         var free = work.Previews.ToDictionary(p => p.Id, p => p.Files!.Select(byPath.GetValueOrDefault).OfType<ReleaseFile>().ToArray());
 
         // The previews have folders of their own, so that their files can be told from those that are sold.
-        var folders = work.Previews.Select(p => Folder(Page(p.Entry))).ToHashSet(StringComparer.Ordinal);
-        if (work.Chapters.Select(c => c.Entry).Append(work.Entry).Any(entry => folders.Contains(Folder(Page(entry)))) || folders.Contains(""))
+        var folders = work.Previews.Select(p => Folder(WorkContents.Page(p.Entry))).ToHashSet(StringComparer.Ordinal);
+        if (folders.Contains("") ||
+            work.Chapters.Select(c => c.Entry).Append(work.Entry).Any(entry => folders.Contains(Folder(WorkContents.Page(entry)))))
             return "Put the page of each preview and what it loads into a folder of its own, such as “previews/first-level/”.";
         var cover = byPath.GetValueOrDefault(work.Cover.File)?.Sha256;
         bool Shared(ReleaseFile file) => file.Sha256 == cover || file.IsOpen || engines.Contains(file.Sha256) ||
@@ -99,9 +100,6 @@ public static class SalePolicy
     }
 
     private static bool Of(ReleaseFile file, string type) => file.Type.StartsWith(type, StringComparison.Ordinal);
-
-    /// <summary>The file that an address inside a work opens.</summary>
-    private static string Page(string entry) => entry.Split('?', '#')[0];
 
     /// <summary>The first folder of a path. Empty for a file that is in none.</summary>
     private static string Folder(string path) => path.IndexOf('/') is >= 0 and var end ? path[..end] : "";

@@ -63,6 +63,9 @@ public sealed record WorkContents
     /// <summary>Some of it for an answer, in the format's words: a member that the file doesn't have is left out, not null.</summary>
     public static JsonElement Say<T>(T part) => JsonSerializer.SerializeToElement(part, Json);
 
+    /// <summary>The file that an address inside a work opens: an <c>entry</c> can have a query and a fragment after the name.</summary>
+    public static string Page(string entry) => entry.Split('?', '#')[0];
+
     /// <summary>Whether the work can use this service, or a part of an installation that has one.</summary>
     public bool Asks(string service) => Requires?.Contains(service) == true || Uses?.Contains(service) == true;
 
