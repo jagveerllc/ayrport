@@ -1,16 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
+import { launchOf, serveWorks, workPage } from '../../lib/ayr.ts';
 import { config, signedIn } from '../../lib/browser-app.ts';
 
 const cards = ['Firefly', 'Night flight', 'Go for gold'].map((title, i) => ({
   workId: 'orbit',
   mode: 'challenge',
-  entry:'project',
   workTitle: 'Orbit',
+  workSlug: 'orbit',
+  maker: { handle: 'ada' },
   previewId: String(i),
-  revisionId: 'revision-' + i,
+  preview: 'round-' + i,
   title,
   objective: 'Collect the blue sparks before the lights go out.',
-  durationSeconds: 20,
+  seconds: 20,
   cover: null,
   counts: { plays: 25, likes: 12, comments: 0 },
   liked: null,
@@ -18,89 +20,47 @@ const cards = ['Firefly', 'Night flight', 'Go for gold'].map((title, i) => ({
   discussionEnabled: true,
 }));
 
-// Separate cross-origin ticket pages. Only the inert bootstrap can transfer the
-// package. Publisher code starts after the verified host promotes that exact frame.
-const envelope = `
-  const p=new URLSearchParams(location.hash.slice(1));
-  const origin=p.get('ayrport_origin');
-  const nonce=p.get('ayrport_nonce');
-  function emit(event,payload={},transfer=[]) {
-    parent.postMessage({type:'ayrport.gamelet.v1',event,nonce,payload},origin,transfer);
-  }
-  function listen(fn) {
-    addEventListener('message',({source,origin:sender,data})=>{
-      if (source===parent&&sender===origin&&data.nonce===nonce&&data.type==='ayrport.gamelet.v1')fn(data);
-    });
-  }
-`;
-const bootstrap = `<script>
-  ${envelope}
-  const start=()=>location.replace('/game.html#'+p.toString());
-  if(p.get('ayrport_prefetch')==='1'){
-    fetch('/index.pck').then(response=>response.arrayBuffer()).then(bytes=>{
-      listen(data=>{if(data.event==='activate')start()});
-      p.set('ayrport_package','1');
-      emit('warmed',{bytes},[bytes]);
-    });
-  } else start();
-</script>`;
-const preview = `
-  <style>body{display:flex;align-items:center;justify-content:center;background:#114251;color:white;margin:0;touch-action:none}button{padding:10px}</style>
-  <body>
-  <button onclick="emit('completed',{outcome:'won'});emit('next')">Win</button>
-  <button onclick="emit('completed',{outcome:'lost'})">Lose</button>
-  <button onclick="emit('completed',{outcome:'timeout'})">Time</button>
-  <script>
-    ${envelope}
-    let initialized=false, muted=false, unlocked=false, start;
-    const audio=()=>{
-      const state=muted?'muted':unlocked?'playing':'blocked';
-      document.body.dataset.audio=state;
-      emit('audioState',{state});
-    };
-    let resolvePackage;
-    const pack=p.get('ayrport_package')?
-      new Promise(resolve=>{resolvePackage=resolve;emit('package')}):
-      fetch('/index.pck').then(r=>r.arrayBuffer());
-    listen(async(data)=>{
-      if(data.event==='package')resolvePackage(data.payload.bytes);
-      if(data.event==='initialize'&&data.payload.autoplay&&!initialized) {
-        initialized=true;
-        muted=data.payload.muted;
-        emit('loading',{fraction:.37});
-        const dataBytes=await pack;
-        if(new TextDecoder().decode(dataBytes)!=='asset')return emit('error');
-        document.body.dataset.play=data.payload.paused?'paused':'playing';
-        document.body.dataset.delegated=String(document.featurePolicy.allowsFeature('autoplay'));
-        emit('ready',{audio:true});
-        emit('started');
-        audio();
-      }
-      if(data.event==='mute'){muted=data.payload.muted;audio()}
-      if(data.event==='stay')document.body.dataset.navigation='stayed';
-      if(data.event==='pause')document.body.dataset.play='paused';
-      if(data.event==='resume')document.body.dataset.play='playing';
-      if(data.event==='restart')document.body.dataset.restarted='yes';
-    });
-    // The live game forwards page keys after the host hands over keyboard focus.
-    addEventListener('keydown', e => {
-      if (e.key === 'PageUp' || e.key === 'PageDown') {
-        e.preventDefault();
-        emit(e.key === 'PageUp' ? 'previous' : 'next');
-      }
-    });
-    addEventListener('reward',()=>emit('result',{outcome:'won'}));
-    addEventListener('pointerdown',e=>{if(!e.isTrusted)return;start=e;unlocked=true;audio()});
-    addEventListener('pointerup',e=>{
-      const dy=e.clientY-start.clientY;
-      if(Math.abs(dy)>90&&Math.abs(dy)>Math.abs(e.clientX-start.clientX)*1.5){
-        emit(dy<0?'next':'previous');
-      }
-    });
-  </script>
-`;
+const originOf = (preview: string) => `https://g-l${preview}.works.example.test`;
 
-const fixtures=[...cards,{...cards[0],previewId:'3',title:'Orbit again',revisionId:'revision-3'}];
+/** A round that can be won and lost. Its body says how it is run: whether it stands still, sounds, and how often it began. */
+const round = workPage(`
+  localStorage.starts = Number(localStorage.starts ?? 0) + 1;
+  document.body.dataset.starts = localStorage.starts;
+  player.follow(({ paused, sound, audible }) => Object.assign(document.body.dataset, {
+    play: paused ? 'paused' : 'playing', audio: !sound ? 'muted' : audible ? 'playing' : 'paused',
+  }));
+  player.follow(({ audible }) => console.log(audible && navigator.userActivation.hasBeenActive ? 'sounds' : 'silent'));
+  document.body.dataset.delegated = document.featurePolicy.allowsFeature('autoplay');
+  for (const button of document.querySelectorAll('button')) button.onclick = () => player.finished(button.value);
+  player.ready();`, `<style>
+    body { display: flex; align-items: center; justify-content: center; touch-action: none }
+    button { padding: 10px }
+  </style>
+  <button value="won">Win</button><button value="lost">Lose</button>`);
+
+/** The starts that the page asks for, and the ones among them that were only made ready. */
+function starts(page: Page) {
+  const asked: string[] = [];
+  const ahead: string[] = [];
+  page.on('request', (request) => {
+    if (!request.url().endsWith('/launch')) return;
+    const { preview, ahead: early } = request.postDataJSON();
+    asked.push(preview);
+    if (early) ahead.push(preview);
+  });
+  return { asked, ahead };
+}
+/** The previews whose own page was loaded: whose code runs. */
+function running(page: Page) {
+  const pages: string[] = [];
+  page.on('request', (request) => {
+    const { hostname, pathname, searchParams } = new URL(request.url());
+    if (hostname.endsWith('.works.example.test') && pathname === '/index.html') pages.push(searchParams.get('preview')!);
+  });
+  return pages;
+}
+
+const fixtures=[...cards,{...cards[0],previewId:'3',preview:'round-3',title:'Orbit again'}];
 async function device(page:Page,connection:Record<string,unknown>={},memory=8){
   await page.addInitScript(([settings,deviceMemory])=>{
     Object.defineProperty(navigator,'connection',{value:Object.assign(new EventTarget(),settings)});
@@ -118,19 +78,25 @@ async function waitForWorkInput(page: Page) {
   })).toBe(true);
 }
 
-async function swipe(page:Page,dy:number,dx=0) {
+async function swipe(page:Page,dy:number,x=120,y=285) {
   // Wait for the cross-origin compositor to expose its new input target.
   await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
   const session=await page.context().newCDPSession(page);
-  const x=120,y=285;
   for(const [type,touchPoints] of [
     ['touchStart',[{x,y}]],
-    ['touchMove',[{x:x+dx,y:y+dy}]],
+    ['touchMove',[{x,y:y+dy}]],
     ['touchEnd',[]],
   ] as const) {
+    // The finger rests before it lifts. After a flick the browser takes the next tap for the end of its movement.
+    if(type==='touchEnd')await page.waitForTimeout(100);
     await session.send('Input.dispatchTouchEvent',{type,touchPoints:[...touchPoints]});
   }
   await session.detach();
+}
+/** On what the app has below the game. */
+async function swipeBelow(page: Page, dy: number) {
+  const { x, y } = (await page.getByRole('heading', { level: 2 }).boundingBox())!;
+  await swipe(page, dy, x + 20, y + 10);
 }
 // The system's own share sheet, with what the page last gave it.
 async function shareSheet(page: Page) {
@@ -146,28 +112,19 @@ const shared = (page: Page) => page.evaluate(() => (window as unknown as { share
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
 test.beforeEach(async ({ page }) => {
-  await page.route('https://*.example.test/**', route=>{
-    const path=new URL(route.request().url()).pathname;
-    if(path==='/index.pck')return route.fulfill({contentType:'application/octet-stream',body:'asset'});
-    return route.fulfill({contentType:'text/html',body:path==='/game.html'?preview:bootstrap});
-  });
+  await serveWorks(page, 'https://*.works.example.test', round);
   await page.route('**/api/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/config') return route.fulfill({ json: config() });
     if (path === '/api/explore') return route.fulfill({ json: { items: cards, nextCursor: null } });
     if (path === '/api/works/orbit/previews') return route.fulfill({ json: cards });
-    if (path.endsWith('/launch')) {
-      const id = path.split('/').at(-2);
-      expect(route.request().postDataJSON()).toEqual({ revisionId: 'revision-' + id, preview: false });
-      return route.fulfill({ json: {
-        launchId: 'test-' + id, mode: 'challenge',
-        entry:'project', packageBytes:5,expiresAt:new Date(Date.now()+60000).toISOString(),
-        contentOrigin: 'https://frame-'+id+'.example.test',
-        embedUrl: 'https://frame-'+id+'.example.test/__preview#ticket=test',
-        bridgeNonce: 'test_nonce_0123456789',
-        canSave: false,
-      } });
+    if (path === '/api/works/orbit/launch') {
+      const { preview: id, ahead } = route.request().postDataJSON();
+      expect(route.request().postDataJSON()).toEqual({ preview: id, ...(ahead && { ahead: true }) });
+      const { mode, title, seconds } = fixtures.find(({ preview }) => preview === id)!;
+      return route.fulfill({ json: launchOf(originOf(id), { preview: { id, mode, title, seconds } }) });
     }
+    if (path.endsWith('/shown')) return route.fulfill({ status: 204 });
     if (path === '/api/works/orbit/comments') return route.fulfill({ json: {
       items: [], nextCursor: null, comments: 0, enabled: true, canManage: false,
     } });
@@ -175,23 +132,22 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('a free gamelet on a paid title plays without offering a locked Like action', async ({ page }) => {
+test('a free preview of a paid title plays without offering a locked Like action', async ({ page }) => {
   await page.route('**/api/explore?*', route => route.fulfill({ json: {
     items: cards.map(card => ({ ...card, purchase: { url: '', offers: [] }, discussionEnabled: false })),
     nextCursor: null,
   } }));
   await page.goto('/explore');
   await expect(page.getByTestId('preview-frame')).toHaveAttribute('title', 'Firefly');
-  await expect(page.getByTestId('full-title')).toHaveAttribute('href', '/artifacts/orbit');
+  await expect(page.getByTestId('full-title')).toHaveAttribute('href', '/u/ada/orbit');
   await expect(page.getByTestId('explore-like')).toHaveCount(0);
 });
 
 test('a guest autoplays, comments, advances on a win and swipes from the controls', async ({ page }) => {
-  const launches: string[] = [];
-  const saves: string[] = [];
+  const pages = running(page);
+  const reported: string[] = [];
   page.on('request', (request) => {
-    if (request.url().endsWith('/game.html')) launches.push(request.url());
-    if (request.url().endsWith('/complete')) saves.push(request.url());
+    if (request.url().includes('/launches/')) reported.push(request.url());
   });
   await page.goto('/explore');
   const frame = page.getByTestId('preview-frame');
@@ -199,10 +155,12 @@ test('a guest autoplays, comments, advances on a win and swipes from the control
   await expect(frame).toHaveCount(1);
   await expect(body).toHaveAttribute('data-play', 'playing');
   await expect(frame).toHaveAttribute('title', 'Firefly');
-  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin');
-  await expect(page.getByTestId('full-title')).toHaveAttribute('href', '/artifacts/orbit/open');
+  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-pointer-lock');
+  const origin = originOf('round-0');
+  await expect(frame).toHaveAttribute('allow', `autoplay ${origin}; fullscreen ${origin}; gamepad ${origin}; picture-in-picture 'none'`);
+  await expect(page.getByTestId('full-title')).toHaveAttribute('href', '/u/ada/orbit/open');
   await expect(page.getByTestId('explore-like')).toContainText('12');
-  expect(launches).toHaveLength(1);
+  expect(pages).toEqual(['round-0']);
 
   await page.getByTestId('explore-comments').tap();
   await expect(page.getByRole('dialog')).toHaveAccessibleName('Comments on Orbit');
@@ -218,12 +176,13 @@ test('a guest autoplays, comments, advances on a win and swipes from the control
   expect(await shared(page)).toEqual({
     title: 'Firefly · Orbit',
     text: expect.stringMatching(/^I won “Firefly” in [\d.]+ seconds\. Can you beat that\?$/),
-    url: expect.stringMatching(/\/explore\?work=orbit&preview=0&beat=[\d.]+$/),
+    url: expect.stringMatching(/\/explore\?work=orbit&preview=round-0&beat=[\d.]+$/),
   });
   await page.getByTestId('explore-prev').tap();
   await expect(frame).toHaveAttribute('title','Firefly');
   await expect(body).toHaveAttribute('data-play','playing');
-  expect(saves).toEqual([]);
+  // A win counts only for somebody who is signed in.
+  expect(reported.filter((url) => url.endsWith('/won'))).toEqual([]);
 
   const rail = (await page.getByTestId('explore-like').boundingBox())!;
   await page.mouse.move(rail.x + 20, rail.y + 20);
@@ -237,7 +196,7 @@ test('a guest autoplays, comments, advances on a win and swipes from the control
   await page.getByTestId('explore-prev').tap();
   await expect(frame).toHaveAttribute('title', 'Night flight');
   await expect(body).toHaveAttribute('data-play', 'playing');
-  await expect(page).toHaveURL(/work=orbit&preview=1$/);
+  await expect(page).toHaveURL(/work=orbit&preview=round-1$/);
   expect(page.url()).not.toContain('ticket');
   await page.reload();
   await expect(frame).toHaveAttribute('title', 'Night flight');
@@ -254,7 +213,7 @@ test('a guest reports a title: signing in comes back to it, and a copyright noti
   await expect(report.getByRole('link', { name: 'Write the email' })).toHaveAttribute(
     'href', /^mailto:help@example\.test\?subject=Copyright%20notice&body=.*title%20orbit/);
   // Signing in returns to the page's address, so that names the work.
-  await expect(page).toHaveURL(/\/explore\?work=orbit&preview=0$/);
+  await expect(page).toHaveURL(/\/explore\?work=orbit&preview=round-0$/);
   await page.keyboard.press('Escape');
   await expect(report).toBeHidden();
   await expect(page.getByRole('dialog', { name: 'Comments on Orbit' })).toBeVisible();
@@ -331,7 +290,7 @@ test('home opens the catalog without executing a game, and the bar below leads t
   await expect(tabs.getByRole('link', { name: 'Discover' })).toHaveAttribute('aria-current', 'page');
   await expect(header.getByTestId('sign-in')).toBeVisible();
   await tabs.getByRole('link', { name: 'Explore' }).tap();
-  await expect(page).toHaveURL(/\/explore(\?work=orbit&preview=0)?$/);
+  await expect(page).toHaveURL(/\/explore(\?work=orbit&preview=round-0)?$/);
   await expect(page.getByTestId('preview-frame')).toBeVisible();
   await tabs.getByRole('link', { name: 'Discover' }).tap();
   await expect(page).toHaveURL('/artifacts');
@@ -349,38 +308,41 @@ test('home opens the catalog without executing a game, and the bar below leads t
   await expect(page).toHaveURL('/artifacts');
 });
 
-for (const pending of ['none', 'feed', 'package']) {
-  test('home hands off the first shuffle and package with pending ' + pending, async ({ page }) => {
+for (const pending of ['none', 'feed', 'start']) {
+  test('home hands off the first shuffle and its first preview with pending ' + pending, async ({ page }) => {
     await device(page);
     let unblock!: () => void;
     const gate = new Promise<void>(resolve => { unblock = resolve; });
     let feeds = 0;
-    const assets: string[] = [];
-    page.on('request', request => assets.push(new URL(request.url()).pathname));
+    const { asked, ahead } = starts(page);
+    const pages = running(page);
+    const shown: string[] = [];
+    page.on('request', request => { if (request.url().endsWith('/shown')) shown.push(request.url()); });
     await page.route('**/api/explore?*', async route => {
       feeds++;
       if (pending === 'feed') await gate;
       await route.fulfill({ json: { items: [cards[1], cards[0], cards[2]], nextCursor: null } });
     });
-    await page.route('https://frame-1.example.test/index.pck', async route => {
-      if (pending === 'package') await gate;
-      await route.fulfill({ contentType: 'application/octet-stream', body: 'asset' });
+    await page.route('**/api/works/orbit/launch', async route => {
+      if (pending === 'start') await gate;
+      await route.fallback();
     });
-    const warm = page.waitForRequest(pending === 'feed' ? '**/api/explore?*' : '**/index.pck');
+    const warm = page.waitForRequest(pending === 'feed' ? '**/api/explore?*' : '**/api/works/orbit/launch');
     await page.goto('/');
     await expect(page.getByRole('searchbox')).toBeVisible();
     await warm;
     if (pending !== 'feed') {
-      const isolated = page.getByTestId('preview-preload');
+      const isolated = page.getByTestId('preview-ahead');
       await expect(isolated).toHaveCount(1);
       // Rendered, or its process would hardly run, but neither seen nor within reach.
       await expect(isolated).toHaveCSS('opacity', '0');
       expect(await isolated.evaluate(frame => !!frame.closest('[inert]'))).toBe(true);
-      await expect(isolated).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin');
+      await expect(isolated).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-pointer-lock');
     }
     await expect(page.getByTestId('preview-frame')).toHaveCount(0);
-    expect(assets).not.toContain('/game.html');
-    expect(assets.some(url => url.endsWith('/complete'))).toBe(false);
+    // Its address is open. Nothing of the work runs there, and nobody counts it yet.
+    expect(pages).toEqual([]);
+    expect(shown).toEqual([]);
     await page.getByRole('link', { name: 'Explore' }).tap();
     await expect(page).toHaveURL(/\/explore/);
     unblock();
@@ -388,15 +350,15 @@ for (const pending of ['none', 'feed', 'package']) {
     await expect(frame).toHaveAttribute('title', 'Night flight');
     await expect(frame.contentFrame().locator('body')).toHaveAttribute('data-play', 'playing');
     expect(feeds).toBe(1);
-    expect(assets.filter(url => url.endsWith('/previews/1/launch'))).toHaveLength(1);
-    expect(assets.filter(url => url === '/game.html')).toHaveLength(1);
-    expect(assets.filter(url => url === '/index.pck')).toHaveLength(1);
+    expect(asked.filter(id => id === 'round-1')).toHaveLength(1);
+    expect(pages.filter(id => id === 'round-1')).toHaveLength(1);
+    await expect.poll(() => shown.length).toBe(ahead.includes('round-1') ? 1 : 0);
     await page.getByTestId('explore-next').tap();
     await expect(frame).toHaveAttribute('title', 'Firefly');
   });
 }
 
-test('without state-preserving moves home fetches only the shuffle, then launches on demand', async ({ page }) => {
+test('without state-preserving moves home fetches only the shuffle, then starts on demand', async ({ page }) => {
   await device(page);
   await page.addInitScript(() => Object.defineProperty(Element.prototype, 'moveBefore', { value: undefined }));
   const requests: string[] = [];
@@ -416,17 +378,14 @@ test('empty Explore links back to the catalog', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Browse the catalog' })).toHaveAttribute('href', '/');
 });
 
-test('a game like follows the viewer between its gamelets without relaunching the active one', async ({ page }) => {
+test('a game like follows the viewer between its previews without relaunching the active one', async ({ page }) => {
   await signedIn(page);
   await page.route('**/api/workspaces', route => route.fulfill({ json: [
     { id: '1', slug: 'home', name: 'A very long personal workspace', kind: 'Personal', role: 'Owner',
       externalId: 'ws_1', entitlements: { tier: 'pro', features: [], limits: {}, included: true } },
   ] }));
   const writes: string[] = [];
-  let launches = 0;
-  page.on('request', request => {
-    if (request.url().endsWith('/game.html')) launches++;
-  });
+  const pages = running(page);
   await page.route('**/api/works/orbit/like', route => {
     const method = route.request().method();
     writes.push(method);
@@ -440,7 +399,7 @@ test('a game like follows the viewer between its gamelets without relaunching th
   await like.tap();
   await expect(like).toHaveAttribute('aria-pressed', 'true');
   await expect(like).toHaveText('13');
-  expect(launches).toBe(1);
+  expect(pages).toEqual(['round-0']);
   await like.focus();
   await page.keyboard.press('PageDown');
   await expect(frame).toHaveAttribute('title', 'Night flight');
@@ -462,144 +421,128 @@ test('a game like follows the viewer between its gamelets without relaunching th
   await expect(page.getByTestId('workspace-switcher')).toBeHidden();
 });
 
-test('a deliberate swipe on the game advances once, unlocks audio and supports back across a shuffle',async({page})=>{
-  await device(page,{saveData:true});
+test('a game keeps every touch on it, a swipe below it leads on, and sound starts with a tap', async ({ page }) => {
+  await device(page, { saveData: true });
+  // Looking into the frame counts as a person's touch there, so the game says itself whether it sounds.
+  const said: string[] = [];
+  page.on('console', message => said.push(message.text()));
   await page.goto('/explore');
-  const frame=page.getByTestId('preview-frame');
-  const body=frame.contentFrame().locator('body');
-  const sound=page.getByTestId('explore-sound');
-  await expect(body).toHaveAttribute('data-audio','blocked');
-  await expect(body).toHaveAttribute('data-delegated','true');
-  await expect(page.getByText('Tap game for sound')).toBeVisible();
+  const frame = page.getByTestId('preview-frame');
+  const body = frame.contentFrame().locator('body');
+  const sound = page.getByTestId('explore-sound');
   await waitForWorkInput(page);
-  await page.touchscreen.tap(100,200);
-  await expect(body).toHaveAttribute('data-audio','playing');
+  await expect.poll(() => said).toContain('silent');
+  expect(said).not.toContain('sounds');
+  await page.touchscreen.tap(100, 200);
+  await expect.poll(() => said).toContain('sounds');
+  await expect(body).toHaveAttribute('data-delegated', 'true');
   await expect(sound).toHaveAccessibleName('Mute');
-  await swipe(page,148);
-  await expect(body).toHaveAttribute('data-navigation','stayed');
-  await expect(body).toHaveAttribute('data-play','playing');
-  await swipe(page,30,150);
-  await expect(frame).toHaveAttribute('title','Firefly');
-  await swipe(page,-152);
-  await expect(frame).toHaveAttribute('title','Night flight');
-  await expect(body).toHaveAttribute('data-audio','blocked');
+  await swipe(page, -152);
+  await expect(frame).toHaveAttribute('title', 'Firefly');
+  await expect(body).toHaveAttribute('data-play', 'playing');
+
+  await swipeBelow(page, -152);
+  await expect(frame).toHaveAttribute('title', 'Night flight');
   await waitForWorkInput(page);
-  await page.touchscreen.tap(100,200);
-  await expect(body).toHaveAttribute('data-audio','playing');
   await sound.tap();
-  await expect(body).toHaveAttribute('data-audio','muted');
-  await swipe(page,152);
-  await expect(frame).toHaveAttribute('title','Firefly');
-  await expect(body).toHaveAttribute('data-audio','muted');
+  await expect(body).toHaveAttribute('data-audio', 'muted');
+  await page.getByTestId('explore-prev').tap();
+  await expect(frame).toHaveAttribute('title', 'Firefly');
+  await expect(body).toHaveAttribute('data-audio', 'muted');
   await page.reload();
   await expect(sound).toHaveAccessibleName('Turn sound on');
-  await body.getByRole('button',{name:'Lose'}).tap();
-  await expect(frame).toHaveAttribute('title','Night flight');
+  await body.getByRole('button', { name: 'Lose' }).tap();
+  await expect(frame).toHaveAttribute('title', 'Night flight');
   await waitForWorkInput(page);
-  await body.getByRole('button',{name:'Time'}).tap();
-  await expect(frame).toHaveAttribute('title','Go for gold');
+  await body.getByRole('button', { name: 'Lose' }).tap();
+  await expect(frame).toHaveAttribute('title', 'Go for gold');
   await waitForWorkInput(page);
-  await body.getByRole('button',{name:'Win'}).tap();
-  await expect(frame).toHaveAttribute('title','Firefly');
+  await body.getByRole('button', { name: 'Win' }).tap();
+  await expect(frame).toHaveAttribute('title', 'Firefly');
   await page.getByTestId('explore-prev').tap();
-  await expect(frame).toHaveAttribute('title','Go for gold');
-  await expect(body).toHaveAttribute('data-play','playing');
+  await expect(frame).toHaveAttribute('title', 'Go for gold');
+  await expect(body).toHaveAttribute('data-play', 'playing');
 });
 
-test('isolated web previews launch only when their card is visible', async ({ page }) => {
-  // Even a device with room to prefetch must not run an upcoming web document.
+test('a preview that may not be loaded early starts with its card, and one without sound has no button for it', async ({ page }) => {
+  // Even a device with room for it must not start these before somebody gets there.
   await device(page, { downlink: 12, rtt: 30 });
-  const previews = cards.map((card, i) => ({
-    ...card, mode: ['view', 'clip', 'continue'][i], slug: 'slot-' + i, warmupAllowed: true,
-  }));
-  const launches: string[] = [];
-  await page.route('**/api/explore?*', route => route.fulfill({ json: { items: previews, nextCursor: null } }));
-  await page.route('**/api/works/orbit/previews/*/launch', route => {
-    const id = new URL(route.request().url()).pathname.split('/').at(-2)!;
-    const card = previews[Number(id)];
-    expect(route.request().postDataJSON()).toEqual({ revisionId: card.revisionId, preview: false });
-    launches.push(id);
-    const contentOrigin = `https://frame-${id}.example.test`;
-    return route.fulfill({ json: {
-      launchId: 'launch-' + id, entry: 'project', mode: card.mode, slug: card.slug, releaseId: 'orbit-release',
-      contentOrigin, embedUrl: contentOrigin + '/__preview#ticket=test', bridgeNonce: 'test_nonce_0123456789',
-      expiresAt: new Date(Date.now() + 60000).toISOString(), canSave: false,
-    } });
+  const { asked } = starts(page);
+  await page.route('**/api/explore?*', route => route.fulfill({ json: {
+    items: cards.map(card => ({ ...card, mode: 'excerpt', warmupAllowed: false })), nextCursor: null,
+  } }));
+  await page.route('**/api/works/orbit/launch', route => {
+    const { preview: id } = route.request().postDataJSON();
+    return route.fulfill({ json: launchOf(originOf(id), {
+      preview: { id, mode: 'excerpt', title: id, seconds: 20 }, contents: { display: { sound: 'none' } },
+    }) });
   });
-  await page.route('https://*.example.test/__preview*', route => route.fulfill({
-    contentType: 'text/html', body: `<script>${envelope} emit('ready', { audio: false });</script>`,
-  }));
   await page.goto('/explore');
   const frame = page.getByTestId('preview-frame');
   await expect(frame).toHaveAttribute('title', 'Firefly');
-  await expect(frame).toHaveAttribute('allow', "autoplay 'none'");
   await expect(page.getByTestId('explore-pause')).toBeEnabled();
-  // Let the feed's delayed warmup run before checking for speculative launches.
+  await expect(page.getByTestId('explore-sound')).toHaveCount(0);
+  // The feed waits a moment before it loads ahead.
   await page.waitForTimeout(500);
-  await expect(page.getByTestId('preview-preload')).toHaveCount(0);
-  expect(launches).toEqual(['0']);
+  await expect(page.getByTestId('preview-ahead')).toHaveCount(0);
+  expect(asked).toEqual(['round-0']);
   await page.getByTestId('explore-next').tap();
   await expect(frame).toHaveAttribute('title', 'Night flight');
   await expect(page.getByTestId('explore-pause')).toBeEnabled();
-  expect(launches).toEqual(['0', '1']);
+  expect(asked).toEqual(['round-0', 'round-1']);
 });
 
-for(const [name,settings,memory,count] of [
-  ['normal',{},8,2],
-  ['headroom',{downlink:12,rtt:30},8,3],
-  ['slow',{effectiveType:'3g'},8,1],
-  ['less memory',{},4,2],
-  ['save data',{saveData:true},8,0],
-] as const){
-  test('project prefetch with '+name+' plays one game and reuses each package',async({page})=>{
-    await device(page,settings,memory);
-    const ahead=memory===8&&count>0;
-    const packages:string[]=[];
-    const documents:string[]=[];
-    const launches:string[]=[];
-    page.on('request',r=>{
-      if(r.url().endsWith('/index.pck'))packages.push(r.url());
-      if(r.url().endsWith('/game.html'))documents.push(r.url());
-      if(r.url().endsWith('/launch'))launches.push(r.url());
-    });
-    await page.route('**/api/explore?*',route=>route.fulfill({json:{items:fixtures,nextCursor:null}}));
+for (const [name, settings, memory, ready] of [
+  ['much memory', {}, 8, 'started'],
+  ['less memory', {}, 4, 'let in'],
+  ['a slow connection', { downlink: 0.7 }, 8, 'nothing'],
+  ['data to save', { saveData: true }, 8, 'nothing'],
+] as const) {
+  test(`with ${name} the next preview is ${ready} ahead, and starts once`, async ({ page }) => {
+    await device(page, settings, memory);
+    const { asked, ahead } = starts(page);
+    const pages = running(page);
+    const shown = page.waitForRequest('**/launches/launch-round-1/shown', { timeout: ready === 'nothing' ? 1 : 10_000 })
+      .then(() => true, () => false);
+    await page.route('**/api/explore?*', route => route.fulfill({ json: { items: fixtures, nextCursor: null } }));
     await page.goto('/explore');
-    const frame=page.getByTestId('preview-frame');
-    await expect(frame).toBeVisible();
+    const frame = page.getByTestId('preview-frame');
+    const body = frame.contentFrame().locator('body');
+    await expect(body).toHaveAttribute('data-play', 'playing');
     await page.waitForTimeout(500);
-    await expect.poll(()=>packages.length).toBe(1+count);
-    expect(documents).toHaveLength(ahead?2:1);
-    const preloads=page.getByTestId('preview-preload');
-    await expect(preloads).toHaveCount(count);
-    if(ahead){
-      // The next work waits at its first picture, out of sight. The one after it is only a package.
-      await expect(preloads.first()).toBeHidden();
-      await expect(preloads.first().contentFrame().locator('body')).toHaveAttribute('data-play','paused');
+    const next = page.getByTestId('preview-ahead');
+    await expect(next).toHaveCount(ready === 'nothing' ? 0 : 1);
+    if (ready === 'started') {
+      // It waits at its first picture, out of sight and silent.
+      await expect(next.contentFrame().locator('body')).toHaveAttribute('data-play', 'paused');
+      await expect(next).toHaveCSS('opacity', '0');
     }
-    expect(launches).toHaveLength(1+count);
+    expect(ahead).toEqual(ready === 'nothing' ? [] : ['round-1']);
+    expect(pages).toEqual(ready === 'started' ? ['round-0', 'round-1'] : ['round-0']);
     await page.getByTestId('explore-next').tap();
-    await expect(frame).toHaveAttribute('title','Night flight');
-    await expect(frame.contentFrame().locator('body')).toHaveAttribute('data-play','playing');
-    expect(packages.filter(url=>url.includes('frame-1.'))).toHaveLength(1);
-    expect(launches.filter(url=>url.includes('previews/1/'))).toHaveLength(1);
-    expect(documents.filter(url=>url.includes('frame-1.'))).toHaveLength(1);
+    await expect(frame).toHaveAttribute('title', 'Night flight');
+    await expect(body).toHaveAttribute('data-play', 'playing');
+    await expect(body).toHaveAttribute('data-starts', '1');
+    expect(await shown).toBe(ready !== 'nothing');
+    expect(asked.filter(id => id === 'round-1')).toHaveLength(1);
     await expect(frame).toHaveCount(1);
   });
 }
 
-test('the only eligible challenge stays playable and can restart',async({page})=>{
-  await page.route('**/api/explore?*',route=>route.fulfill({json:{items:[cards[0]],nextCursor:null}}));
+test('the only challenge there is stays playable and can restart on the same start', async ({ page }) => {
+  const { asked } = starts(page);
+  await page.route('**/api/explore?*', route => route.fulfill({ json: { items: [cards[0]], nextCursor: null } }));
   await page.goto('/explore');
-  const frame=page.getByTestId('preview-frame');
-  const body=frame.contentFrame().locator('body');
-  await expect(body).toHaveAttribute('data-play','playing');
-  await expect(frame).toBeVisible();
-  await swipe(page,-176);
-  await expect(body).toHaveAttribute('data-navigation','stayed');
+  const frame = page.getByTestId('preview-frame');
+  const body = frame.contentFrame().locator('body');
+  await expect(body).toHaveAttribute('data-play', 'playing');
   await expect(page.getByTestId('explore-next')).toBeDisabled();
-  await body.getByRole('button',{name:'Win'}).press('Enter');
-  await page.getByRole('button',{name:'Replay'}).tap();
-  await expect(body).toHaveAttribute('data-restarted','yes');
+  await body.getByRole('button', { name: 'Win' }).press('Enter');
+  await page.getByRole('button', { name: 'Replay' }).tap();
+  await expect(body).toHaveAttribute('data-starts', '2');
+  await expect(body).toHaveAttribute('data-play', 'playing');
+  await expect(frame).toHaveCount(1);
+  expect(asked).toEqual(['round-0']);
 });
 
 // Freeze midway so both snapshots participate even on a busy renderer.
@@ -609,75 +552,72 @@ const holdSlide = (page: Page) => page.addStyleTag({ content: `
     animation-delay: -80ms !important;
   }` });
 
-test('activation can overtake an in-flight package and skipping during load cancels the stale frame',async({page})=>{
+test('going on overtakes a preview that is being made ready, and skipping it stops it', async ({ page }) => {
   await device(page);
-  let release!:()=>void;
-  const gate=new Promise<void>(accept=>{release=accept});
-  await page.route('https://frame-1.example.test/index.pck',async route=>{
-    await gate;
-    await route.fulfill({body:'asset',contentType:'application/octet-stream'});
+  let release!: () => void;
+  const gate = new Promise<void>(accept => { release = accept; });
+  await page.route('**/api/works/orbit/launch', async route => {
+    if (route.request().postDataJSON().preview === 'round-1') await gate;
+    await route.fallback();
   });
-  const workDocuments:string[]=[];
-  page.on('request',req=>{if(req.url().endsWith('/game.html'))workDocuments.push(req.url())});
-  const started=page.waitForRequest('https://frame-1.example.test/index.pck');
+  const pages = running(page);
+  const started = page.waitForRequest(request => request.url().endsWith('/launch') &&
+    request.postDataJSON().preview === 'round-1');
   await page.goto('/explore');
   await started;
   const hold = await holdSlide(page);
   await page.getByTestId('explore-next').tap();
-  await expect(page.getByRole('heading',{name:'Night flight'})).toBeVisible();
-  await swipe(page,-175);
-  const frame=page.getByTestId('preview-frame');
-  await expect(frame).toHaveAttribute('title','Go for gold');
+  await expect(page.getByRole('heading', { name: 'Night flight' })).toBeVisible();
+  await swipe(page, -175);
+  const frame = page.getByTestId('preview-frame');
+  await expect(frame).toHaveAttribute('title', 'Go for gold');
   await hold.evaluate(node => { node.parentNode?.removeChild(node); });
   release();
-  await expect(frame.contentFrame().locator('body')).toHaveAttribute('data-play','playing');
-  expect(workDocuments).toEqual(['https://frame-0.example.test/game.html','https://frame-2.example.test/game.html']);
+  await expect(frame.contentFrame().locator('body')).toHaveAttribute('data-play', 'playing');
+  expect(pages.filter(id => id !== 'round-2')).toEqual(['round-0']);
   await page.getByTestId('explore-prev').press('Enter');
-  await expect(frame).toHaveAttribute('title','Night flight');
+  await expect(frame).toHaveAttribute('title', 'Night flight');
   await expect(frame).toBeVisible();
 });
 
-test('skipping the reward keeps its signed-in win acknowledgment on the previous card',async({page})=>{
+test('a win of somebody who went on at once is still kept, on the card before', async ({ page }) => {
   await signedIn(page);
-  await device(page,{saveData:true});
-  await page.route('**/api/works/orbit/previews/0/launch',route=>route.fulfill({json:{
-    launchId:'winning',entry:'project',mode:'challenge',packageBytes:5,canSave:true,
-    contentOrigin:'https://frame-0.example.test',embedUrl:'https://frame-0.example.test/__preview#ticket=test',
-    bridgeNonce:'test_nonce_0123456789',
-  }}));
-  const writes:unknown[]=[];
-  let release!:()=>void;
-  const gate=new Promise<void>(accept=>{release=accept});
-  await page.route('**/launches/winning/complete',async route=>{
-    writes.push(route.request().postDataJSON());
+  await device(page, { saveData: true });
+  const { mode, title, seconds } = cards[0]!;
+  await page.route('**/api/works/orbit/launch', route => route.request().postDataJSON().preview === 'round-0'
+    ? route.fulfill({ json: launchOf(originOf('round-0'), { canSave: true, preview: { id: 'round-0', mode, title, seconds } }) })
+    : route.fallback());
+  let writes = 0;
+  let release!: () => void;
+  const gate = new Promise<void>(accept => { release = accept; });
+  await page.route('**/launches/launch-round-0/won', async route => {
+    writes++;
+    expect(route.request().postData()).toBeNull();
     await gate;
-    await route.fulfill({json:{workId:'orbit',previewId:'0',completed:true,firstWin:true,achievementId:'pilot'}});
+    await route.fulfill({ json: { previewId: '0', completed: true, firstWin: true } });
   });
-  await page.goto('/explore');
-  const frame=page.getByTestId('preview-frame');
-  const body = frame.contentFrame().locator('body');
-  await expect(body).toHaveAttribute('data-play', 'playing');
-  await body.evaluate(() => window.dispatchEvent(new Event('reward')));
-  await expect.poll(() => writes.length).toBe(1);
-  await expect(frame).toHaveAttribute('title', 'Firefly');
-  await expect(body).toHaveAttribute('data-play', 'playing');
-  await page.getByTestId('explore-next').tap();
-  await expect(frame).toHaveAttribute('title','Night flight');
-  release();
-  await expect(page.getByText('Achievement unlocked!')).toBeVisible();
-  expect(writes).toEqual([{outcome:'won'}]);
-  await expect(page.getByText('Completed',{exact:true})).toHaveCount(0);
-  await page.getByTestId('explore-prev').tap();
-  await expect(page.getByText('Completed',{exact:true})).toBeVisible();
-});
-
-test('a game can show its own reward before automatic advance without repeating it on the next card', async ({ page }) => {
   await page.goto('/explore');
   const frame = page.getByTestId('preview-frame');
   const body = frame.contentFrame().locator('body');
   await expect(body).toHaveAttribute('data-play', 'playing');
-  await body.evaluate(() => window.dispatchEvent(new Event('reward')));
+  await body.getByRole('button', { name: 'Win' }).tap();
+  await expect.poll(() => writes).toBe(1);
+  // The game shows its own end for a moment, and the feed waits for it.
   await expect(frame).toHaveAttribute('title', 'Firefly');
+  await page.getByTestId('explore-next').tap();
+  await expect(frame).toHaveAttribute('title', 'Night flight');
+  release();
+  await expect(page.getByText('Completed', { exact: true })).toHaveCount(0);
+  await page.getByTestId('explore-prev').tap();
+  await expect(page.getByText('Completed', { exact: true })).toBeVisible();
+  expect(writes).toBe(1);
+});
+
+test('the next card comes by itself after a win, without a result over it', async ({ page }) => {
+  await page.goto('/explore');
+  const frame = page.getByTestId('preview-frame');
+  const body = frame.contentFrame().locator('body');
+  await expect(body).toHaveAttribute('data-play', 'playing');
   await body.getByRole('button', { name: 'Win' }).tap();
   await expect(frame).toHaveAttribute('title', 'Night flight');
   await expect(body).toHaveAttribute('data-play', 'playing');
@@ -685,7 +625,7 @@ test('a game can show its own reward before automatic advance without repeating 
 });
 
 test('a friend’s time waits for an answer: lose, try again, win and send it back', async ({ page }) => {
-  await page.goto('/explore?work=orbit&preview=1&beat=599');
+  await page.goto('/explore?work=orbit&preview=round-1&beat=599');
   const frame = page.getByTestId('preview-frame');
   const body = frame.contentFrame().locator('body');
   const result = page.getByTestId('round-result');
@@ -698,9 +638,9 @@ test('a friend’s time waits for an answer: lose, try again, win and send it ba
   await expect(result).toBeFocused();
   await expect(result.getByRole('button', { name: 'Challenge a friend' })).toHaveCount(0);
   await result.getByRole('button', { name: 'Try again' }).tap();
-  await expect(body).toHaveAttribute('data-restarted', 'yes');
+  await expect(body).toHaveAttribute('data-starts', '2');
   await expect(result).toHaveCount(0);
-  // The work asks for the next one with its win. The result stays until the player goes on.
+  // The result stays until the player goes on.
   await body.getByRole('button', { name: 'Win' }).tap();
   await expect(result).toContainText(/You won in [\d.]+ seconds/);
   await expect(result).toContainText('That beats 599 seconds.');
@@ -708,7 +648,7 @@ test('a friend’s time waits for an answer: lose, try again, win and send it ba
   await shareSheet(page);
   await result.getByRole('button', { name: 'Challenge a friend' }).tap();
   expect(await shared(page)).toMatchObject({
-    url: expect.stringMatching(/\/explore\?work=orbit&preview=1&beat=[\d.]+$/),
+    url: expect.stringMatching(/\/explore\?work=orbit&preview=round-1&beat=[\d.]+$/),
   });
   await result.getByRole('button', { name: 'Next' }).tap();
   await expect(frame).not.toHaveAttribute('title', 'Night flight');
@@ -744,7 +684,7 @@ test('swipes slide the outgoing and incoming cards in opposite travel directions
   await expect(frame).toBeVisible();
   for (const direction of [1, -1]) {
     const hold = await holdSlide(page);
-    await swipe(page, -148 * direction);
+    await swipeBelow(page, -148 * direction);
     await expect(frame).toHaveAttribute('title', direction === 1 ? 'Night flight' : 'Firefly');
     const offsets = () => page.evaluate(() => ['old', 'new'].map(which => {
       const style = getComputedStyle(document.documentElement, '::view-transition-' + which + '(explore-deck)');

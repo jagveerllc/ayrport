@@ -2,6 +2,7 @@
 FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS build
 WORKDIR /src
 COPY spa/ayrport/package.json spa/ayrport/package-lock.json ./
+COPY spa/ayrport/vendor/ ./vendor/
 RUN --mount=type=cache,target=/root/.npm \
     npm ci --ignore-scripts --no-audit --no-fund
 COPY spa/ayrport/ ./

@@ -46,6 +46,11 @@ describe('admit', () => {
   it('is done once the page that lets in has said so and is over', async () => {
     const { frame, work, settled, admitted } = setup();
     expect(work.addresses).toEqual([testLaunch.address]);
+    const { origin } = testLaunch;
+    // A frame without `src` hands nothing on to a right that names nobody.
+    expect(frame.allow).toBe(
+      `autoplay ${origin}; fullscreen ${origin}; gamepad ${origin}; picture-in-picture 'none'`
+    );
     work.post({ ayrport: 'open' }, { origin: 'https://evil.example' });
     work.post({ ayrport: 'open' }, { source: window });
     work.loaded();

@@ -1,24 +1,25 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { launchOf, serveWorks, workPage } from '../../lib/ayr.ts';
 import { config, signedIn } from '../../lib/browser-app.ts';
 
-function preview(workId: string, previewId: string, title: string, mode: 'view' | 'clip' | 'continue') {
+function preview(workId: string, id: string, title: string) {
   return {
-    workId, previewId, revisionId: 'revision-' + previewId, mode, slug: previewId,
-    title, workTitle: workId, workSlug: workId, objective: '', durationSeconds: 20, cover: null,
+    workId, previewId: id, preview: id, mode: 'excerpt', title, workTitle: workId, workSlug: workId, maker: { handle: 'ada' },
+    objective: '', seconds: 20, continueAt: null as string | null, cover: null,
     counts: { plays: 0, likes: 3, comments: 0 }, liked: null, discussionEnabled: false,
-    completed: false, achievementId: null, warmupAllowed: false,
+    completed: false, warmupAllowed: false,
   };
 }
 
 const cards = [
-  preview('harbor', 'dusk', 'At dusk', 'view'),
-  { ...preview('swell', 'intro', 'Ocean swell', 'clip'), purchase: { url: '', offers: [] } },
-  { ...preview('tides', 'chapter', 'Low water', 'continue'), routeId: 'chapter-two' },
+  preview('harbor', 'dusk', 'At dusk'),
+  { ...preview('swell', 'intro', 'Ocean swell'), purchase: { url: '', offers: [] } },
+  { ...preview('tides', 'chapter', 'Low water'), continueAt: 'chapter-two' },
 ];
 const notice = {
-  ...preview('wake', 'first', 'The Wake', 'view'),
-  requiresAcknowledgement: true, contentNotes: 'Grief and violence',
+  ...preview('wake', 'first', 'The Wake'),
+  requiresAcknowledgement: true, content: { audience: 'mature', notes: ['Grief and violence'] },
 };
 
 async function passesAxe(page: Page) {
@@ -29,15 +30,7 @@ async function passesAxe(page: Page) {
 async function setup(page: Page, items: ReturnType<typeof preview>[] = cards) {
   const requests: string[] = [];
   const seen = new Set<string>();
-  // The isolated web preview signals readiness without requiring the work SDK.
-  await page.route('https://*.example.test/__preview*', (route) => route.fulfill({
-    contentType: 'text/html',
-    body: `<script>
-      const params = new URLSearchParams(location.hash.slice(1));
-      parent.postMessage({ type: 'ayrport.gamelet.v1', event: 'ready', nonce: params.get('ayrport_nonce'),
-        payload: { audio: false } }, params.get('ayrport_origin'));
-    </script>`,
-  }));
+  await serveWorks(page, 'https://*.works.example.test', workPage('player.ready();', '<p>Waves</p>'));
   await page.route('**/api/**', (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -58,26 +51,22 @@ async function setup(page: Page, items: ReturnType<typeof preview>[] = cards) {
       seen.add(path.split('/').at(-1)!);
       return route.fulfill({ status: 204 });
     }
-    const match = /^\/api\/works\/([^/]+)\/previews(?:\/([^/]+)\/launch)?$/.exec(path);
+    const match = /^\/api\/works\/([^/]+)\/(previews|launch)$/.exec(path);
     if (!match) return respond([]);
-    const [, work, slot] = match;
-    if (!slot) return respond(items.filter((card) => card.workId === work));
-    const card = items.find((item) => item.workId === work && item.previewId === slot);
+    const [, work, what] = match;
+    if (what === 'previews') return respond(items.filter((card) => card.workId === work));
+    const { preview: id } = request.postDataJSON();
+    expect(request.postDataJSON()).toEqual({ preview: id });
+    const card = items.find((item) => item.workId === work && item.preview === id);
     if (!card) return route.fulfill({ status: 404 });
-    expect(request.postDataJSON()).toEqual({ revisionId: card.revisionId, preview: false });
-    const contentOrigin = `https://frame-${slot}.example.test`;
-    return respond({
-      launchId: 'test-' + slot, entry: 'project', mode: card.mode, slug: card.slug, releaseId: 'release-' + work,
-      contentOrigin, embedUrl: contentOrigin + '/__preview#ticket=test', bridgeNonce: 'test_nonce_0123456789',
-      expiresAt: new Date(Date.now() + 60000).toISOString(), canSave: false,
-    });
+    return respond(launchOf(`https://g-l${id}.works.example.test`, { preview: { id, mode: card.mode, title: card.title, seconds: card.seconds } }));
   });
   return { requests, seen };
 }
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-test('approved previews link to open, purchase and revision-bound continuation pages', async ({ page }) => {
+test('previews lead to the title, to where it is sold, and to the chapter that goes on', async ({ page }) => {
   const { requests } = await setup(page);
   await page.goto('/explore');
   const next = page.getByTestId('explore-next');
@@ -85,16 +74,16 @@ test('approved previews link to open, purchase and revision-bound continuation p
   const frame = page.getByTestId('preview-frame');
   await expect(frame).toHaveAttribute('title', 'At dusk');
   await expect(page.getByTestId('explore-pause')).toBeEnabled();
-  await expect(link).toHaveAttribute('href', '/artifacts/harbor/open');
+  await expect(link).toHaveAttribute('href', '/u/ada/harbor/open');
   await expect(page.getByRole('button', { name: 'Report this artifact' })).toBeVisible();
   await next.tap();
   await expect(frame).toHaveAttribute('title', 'Ocean swell');
-  await expect(link).toHaveAttribute('href', '/artifacts/swell');
+  await expect(link).toHaveAttribute('href', '/u/ada/swell');
   await expect(page.getByTestId('explore-like')).toHaveCount(0);
   await next.tap();
   await expect(frame).toHaveAttribute('title', 'Low water');
   await expect(link).toHaveText('Continue');
-  await expect(link).toHaveAttribute('href', '/artifacts/tides/open?slot=chapter&revision=revision-chapter');
+  await expect(link).toHaveAttribute('href', '/u/ada/tides/open?chapter=chapter-two');
   await expect(page).toHaveURL('/explore?work=tides&preview=chapter');
   await page.reload();
   await expect(frame).toHaveAttribute('title', 'Low water');
@@ -148,13 +137,13 @@ test('skipping the last advisory marks the preview seen without launching it', a
 });
 
 test('a mature title reveals its previews only after acknowledgement', async ({ page }) => {
-  const second = { ...notice, previewId: 'second', revisionId: 'revision-second', slug: 'second' };
+  const second = { ...notice, previewId: 'second', preview: 'second' };
   const { requests } = await setup(page, [notice, cards[0], second]);
   await page.route('**/api/works/wake/previews', (route) => route.fulfill({ json: [
-    preview('wake', 'first', 'At the river', 'view'), preview('wake', 'second', 'The last guest', 'view'),
+    preview('wake', 'first', 'At the river'), preview('wake', 'second', 'The last guest'),
   ] }));
   await page.route('**/api/works/wake/acknowledge', (route) => {
-    expect(route.request().postDataJSON()).toEqual({ contentNotes: 'Grief and violence' });
+    expect(route.request().postDataJSON()).toEqual({ notes: ['Grief and violence'] });
     return route.fulfill({ status: 204 });
   });
   await page.goto('/explore');

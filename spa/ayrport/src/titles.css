@@ -277,16 +277,17 @@ app-made-by app-profile-picture,
   object-fit: cover;
 }
 /* Without a picture its logo stands there. */
-.title-logo {
-  display: grid;
+/* It has no picture yet: its initials, on the color that its buttons have. */
+.title-head .title-logo {
   place-self: center;
-  place-items: center;
   width: min(60%, 18rem);
+  height: auto;
   aspect-ratio: 1;
-  overflow: hidden;
-  border-radius: 0.625rem;
+  background: var(--title-words, var(--inverse));
+  color: var(--title-under, var(--on-inverse));
+}
+.title-head .title-logo span {
   font-size: 6rem;
-  font-weight: 900;
 }
 /* What there is to say about it, and beside it what there is to do. */
 .title-body {

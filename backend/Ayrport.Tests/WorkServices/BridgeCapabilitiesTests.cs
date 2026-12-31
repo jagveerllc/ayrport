@@ -1,28 +1,26 @@
 using Ayrport.Application.WorkServices;
-using Ayrport.Application.Players;
 
 namespace Ayrport.Tests.WorkServices;
 
 /// <summary>
-/// The player's bridge answers <c>capabilities</c> itself, so its limits are copies of the server's: they must match.
+/// The web app checks a room's live events before it sends them, so its limits are copies of the server's: they must match.
 /// </summary>
 public sealed class BridgeCapabilitiesTests
 {
     [Fact]
-    public void The_bridge_reports_the_servers_limits()
+    public void The_rooms_have_the_servers_limits()
     {
-        var bridge = File.ReadAllText(Path.Combine(Repository.Root, "spa", "ayrport", "src", "app", "core",
-            "player-bridge.ts"));
+        var rooms = File.ReadAllText(Path.Combine(Repository.Root, "spa", "ayrport", "src", "app", "core", "work",
+            "rooms.ts"));
         foreach (var (key, value) in new[]
                  {
-                     ("maxSlots", SaveSlots.MaxSlots),
                      ("maxPlayers", WorkRooms.MaxPlayers),
                      ("messageBytes", WorkRooms.MaxMessageBytes),
                      ("eventsPerSecond", WorkRooms.MaxEventsPerSecond)
                  })
         {
-            Assert.Equal(1, Count(bridge, $"{key}: "));
-            Assert.Equal(1, Count(bridge, $"{key}: {value},"));
+            Assert.Equal(1, Count(rooms, $"{key}: "));
+            Assert.Equal(1, Count(rooms, $"{key}: {value},"));
         }
     }
 

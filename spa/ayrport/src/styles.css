@@ -44,7 +44,7 @@
   width: 100%;
 }
 /* Too narrow for every word: the two best known icons go without. */
-@container player-heading (max-width: 40rem) {
+@container player-heading (max-width: 48rem) {
   .player-comments .player-label,
   app-player-share .player-label {
     display: none;

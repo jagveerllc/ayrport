@@ -15,7 +15,7 @@ import {
   timeout,
   timer,
 } from 'rxjs';
-import { entryAddress } from '@jagveerllc/ayrport-player/serving';
+import { ALLOW, entryAddress } from '@jagveerllc/ayrport-player/serving';
 import { inlineErrors } from '@jagveerllc/platform/http';
 
 /**
@@ -129,6 +129,15 @@ export class LaunchRefused extends Error {
   }
 }
 
+/**
+ * What the frame hands on, by the name of this work's address. Without a name a browser means the address in `src`, which
+ * these frames don't have: a new `src` would be a step in the person's history.
+ */
+const handedTo = (origin: string): string =>
+  ALLOW.split('; ')
+    .map((right) => (right.includes(' ') ? right : `${right} ${origin}`))
+    .join('; ');
+
 /** How long the page that lets the frame in may take, and how long it may stay silent once it is there. */
 const PATIENCE = 30_000;
 const SILENCE = 5_000;
@@ -169,6 +178,7 @@ export function admit(frame: HTMLIFrameElement, launch: Launch): Observable<void
       admitted,
       silent,
       defer(() => {
+        frame.allow = handedTo(launch.origin);
         child.location.replace(launch.address);
         return EMPTY;
       })

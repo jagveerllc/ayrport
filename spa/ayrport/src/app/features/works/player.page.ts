@@ -92,7 +92,7 @@ import { type WorkView, needsNotice, workPath } from './work-view';
       </button>
     </ng-template>
     <ng-template #commentsButton>
-      @if (ready() && !preview) {
+      @if (ready() && !preview && work()?.public !== false) {
         <button
           type="button"
           class="btn btn-ghost player-comments min-h-11"

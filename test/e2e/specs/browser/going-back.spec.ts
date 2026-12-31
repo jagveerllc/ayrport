@@ -1,29 +1,20 @@
 import { expect, test, type Page } from '@playwright/test';
+import { launchOf, serveWorks, workPage } from '../../lib/ayr.ts';
 import { config, goBack, signedIn } from '../../lib/browser-app.ts';
 
-const origin = 'https://reader.example.test';
+const origin = 'https://g-l0123.works.example.test';
 const book = {
-  id: 'book', slug: 'book', title: 'Crossings', description: 'Six letters.',
-  artifact: { action: 'read', categories: ['story'] },
+  id: 'book', slug: 'book', title: 'Crossings', description: 'Six letters.', action: 'read', categories: ['story'],
+  maker: { handle: 'ada', displayName: 'Ada' },
 };
-const launch = {
-  embedUrl: origin + '/index.html#ticket=example', contentOrigin: origin, bridgeNonce: 'nonce_0123456789abc', canSave: true,
-};
-const autosave = '**/api/works/book/saves/autosave';
+const services = '**/api/works/book/services?*';
 
-/** A reading project that keeps the place when it loses the focus, over the bridge of every web release. */
-const reader = `<h1>The sea</h1><script>
-  const params = new URLSearchParams(location.hash.slice(1));
-  const send = (body) => parent.postMessage({
-    protocol: 'ayrport.bridge', version: 2, nonce: params.get('ayrport_nonce'), ...body,
-  }, params.get('ayrport_origin'));
-  const save = (chapter) => send({ type: 'request', id: chapter, method: 'save', payload: {
-    slot: 'autosave', expectedRevision: null, data: { chapter },
-  } });
-  addEventListener('blur', () => save('two'));
+/** A story that keeps the place at the start of each chapter, and once more when it is closed. */
+const reader = workPage(`
+  const save = (chapter) => player.saves.save('main', { chapter }).catch(() => undefined);
+  player.on('closing', () => save('two'));
   save('one');
-  send({ type: 'lifecycle', event: 'ready' });
-</script>`;
+  player.ready();`, '<h1>The sea</h1>');
 
 /** What was asked and saved. The last bookmark, chapter two, waits until it is released. */
 async function setup(page: Page) {
@@ -36,8 +27,8 @@ async function setup(page: Page) {
     const path = new URL(route.request().url()).pathname;
     requests.push(path);
     if (path === '/api/config') return route.fulfill({ json: config() });
-    if (path === '/api/works/book') return route.fulfill({ json: book });
-    if (path === '/api/works/book/launch') return route.fulfill({ json: launch });
+    if (path === '/api/makers/ada/works/book' || path === '/api/works/book') return route.fulfill({ json: book });
+    if (path === '/api/works/book/launch') return route.fulfill({ json: launchOf(origin, { canSave: true }) });
     if (path === '/api/jams') return route.fulfill({ json: { items: [], canManage: false } });
     if (path === '/api/explore/daily') return route.fulfill({ json: { day: '2026-12-20', challenge: null } });
     if (path === '/api/works') return route.fulfill({ json: { items: [book], nextCursor: null } });
@@ -45,14 +36,16 @@ async function setup(page: Page) {
     if (path.endsWith('/comments')) return route.fulfill({ json: { items: [], comments: 0, enabled: false } });
     return route.fulfill({ json: [] });
   });
-  await page.route(autosave, async (route) => {
-    if (route.request().method() !== 'PUT') return route.fulfill({ status: 404, json: { code: 'save-not-found' } });
-    const { data } = route.request().postDataJSON();
-    if (data.chapter === 'two') await held;
-    saves.push(data.chapter);
-    return route.fulfill({ json: { slot: 'autosave', data, revision: '"1"', updatedAt: '2026-12-20T10:00:00Z' } });
+  await page.route(services, async (route) => {
+    const { service, with: given } = route.request().postDataJSON();
+    if (service !== 'saves.save') return route.fulfill({ status: 404, json: { code: 'not-found' } });
+    if (given.data.chapter === 'two') await held;
+    saves.push(given.data.chapter);
+    return route.fulfill({ json: { result: {
+      slot: 'main', revision: saves.length, savedAt: '2026-12-20T10:00:00Z', savedBy: '1.0.0',
+    } } });
   });
-  await page.route(origin + '/**', (route) => route.fulfill({ contentType: 'text/html', body: reader }));
+  await serveWorks(page, origin, reader);
   return { saves, requests, release };
 }
 
@@ -75,7 +68,7 @@ test('leaving a story shows its page at once, and its last bookmark still arrive
   release();
   await expect(page.locator('app-play')).toHaveCount(0);
   expect(saves).toEqual(['one', 'two']);
-  expect(requests.filter((path) => path === '/api/works/book')).toHaveLength(2);
+  expect(requests.filter((path) => path === '/api/makers/ada/works/book')).toHaveLength(2);
 });
 
 test('the link out of a story goes back, so that Back doesn’t open the story again', async ({ page }) => {
@@ -85,11 +78,11 @@ test('the link out of a story goes back, so that Back doesn’t open the story a
   await page.getByRole('link', { name: 'Read', exact: true }).click();
   await expect(page.getByTestId('work-frame')).toBeVisible();
   await page.getByRole('link', { name: 'Artifact details' }).click();
-  await expect(page).toHaveURL('/artifacts/book');
+  await expect(page).toHaveURL('/u/ada/book');
   await page.goBack();
   await expect(page).toHaveURL('/artifacts');
   // From an address of its own there is nothing to go back to: the story's page takes its place.
-  await page.goto('/artifacts/book/open');
+  await page.goto('/u/ada/book/open');
   await page.getByRole('link', { name: 'Artifact details' }).click();
   await expect(page.getByRole('heading', { name: 'Crossings' })).toBeVisible();
   await page.goBack();
@@ -98,25 +91,24 @@ test('the link out of a story goes back, so that Back doesn’t open the story a
 
 test('a story that could not save its place asks before it is left', async ({ page }) => {
   await setup(page);
-  await page.route(autosave, (route) => route.request().method() === 'PUT'
-    ? route.fulfill({ status: 503, json: {} }) : route.fallback());
-  await page.goto('/artifacts/book');
+  await page.route(services, (route) => route.fulfill({ status: 503, json: {} }));
+  await page.goto('/u/ada/book');
   await page.getByRole('link', { name: 'Read', exact: true }).click();
   await expect(page.getByText('Not saved')).toBeVisible();
   await page.getByRole('link', { name: 'Artifact details' }).click();
   const question = page.getByRole('alertdialog');
   await question.getByRole('button', { name: 'Stay' }).click();
-  await expect(page).toHaveURL('/artifacts/book/open');
+  await expect(page).toHaveURL('/u/ada/book/open');
   await page.getByRole('link', { name: 'Artifact details' }).click();
   await question.getByRole('button', { name: 'Leave artifact' }).click();
-  await expect(page).toHaveURL('/artifacts/book');
+  await expect(page).toHaveURL('/u/ada/book');
 });
 
 test('a last bookmark that is lost after leaving is said on the next page', async ({ page }) => {
   const { saves } = await setup(page);
-  await page.route(autosave, (route) => route.request().postDataJSON()?.data.chapter === 'two'
+  await page.route(services, (route) => route.request().postDataJSON().with.data?.chapter === 'two'
     ? route.fulfill({ status: 503, json: {} }) : route.fallback());
-  await page.goto('/artifacts/book');
+  await page.goto('/u/ada/book');
   await page.getByRole('link', { name: 'Read', exact: true }).click();
   await expect.poll(() => saves).toEqual(['one']);
   await page.getByRole('link', { name: 'Artifact details' }).click();
@@ -126,7 +118,8 @@ test('a last bookmark that is lost after leaving is said on the next page', asyn
 
 test('Back and Forward restore neighboring artifact pages without refetching', async ({ page }) => {
   const requests: string[] = [];
-  const [one, two] = ['One', 'Two'].map((title) => ({ id: title, slug: title, title, description: 'Play.', artifact: { action: 'play', categories: ['game'] } }));
+  const [one, two] = ['One', 'Two'].map((title) => ({ id: title, slug: title, title, description: 'Play.', action: 'play', categories: ['game'],
+    maker: { handle: 'ada', displayName: 'Ada' } }));
   await page.route('**/api/**', (route) => {
     const path = new URL(route.request().url()).pathname;
     requests.push(path);
@@ -138,7 +131,7 @@ test('Back and Forward restore neighboring artifact pages without refetching', a
     });
     if (path.endsWith('/comments')) return route.fulfill({ json: { items: [], comments: 0, enabled: false } });
     if (path === '/api/explore') return route.fulfill({ json: { items: [], nextCursor: null } });
-    if (path === '/api/works/One' || path === '/api/works/Two')
+    if (/^\/api\/makers\/ada\/works\/(One|Two)$/.test(path))
       return route.fulfill({ json: path.endsWith('One') ? one : two });
     if (path.endsWith('/similar')) return route.fulfill({ json: path.includes('One') ? [two] : [one] });
     if (path.endsWith('/achievements')) return route.fulfill({ json: { total: 0, achievements: [] } });
