@@ -56,6 +56,7 @@ title with an editor, an address and rules each.
   For tools of your own, `GET /api/artifacts/v1` [describes the API](docs/artifact-api.md).
 - **How many files a person can upload a minute is a setting**, [`Processing:UploadsPerMinute`](docs/configuration.md#storage-and-processing). It is 5, as before. The parts of a large file
   count as one upload.
+- **The web app serves the licenses of its npm dependencies** at `/3rdpartylicenses.txt`. Whoever passes on its image passes them on too.
 
 What is gone:
 
