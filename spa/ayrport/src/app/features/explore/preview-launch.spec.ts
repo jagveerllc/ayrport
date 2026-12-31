@@ -77,17 +77,20 @@ describe('the next preview', () => {
     expect(frame.getAttribute('sandbox')).toBe(SANDBOX);
     expect(frame.allow).toBe(RIGHTS);
     request.flush(launch);
-    work.post({ ayrport: 'open' });
-    work.loaded();
-    expect(work.addresses).toEqual([launch.address]);
+    await work.letIn();
+    expect(work.addresses).toEqual([launch.clean, launch.address]);
 
     const run = service.open(card, 'member', mount);
     expect(mount.firstChild).toBe(frame);
     expect(frame.dataset['testid']).toBe('preview-frame');
     http.expectOne(shown).flush(null);
-    expect(work.addresses).toHaveLength(2);
+    expect(work.addresses).toHaveLength(3);
     run.close();
     expect(frame.isConnected).toBe(false);
+    // The browser keeps nothing of it.
+    expect(document.querySelector<HTMLIFrameElement>('iframe[hidden]')!.src).toBe(
+      new URL('close', launch.address).href
+    );
   });
 
   it('runs ahead paused and without sound where there is room for it', async () => {
@@ -109,14 +112,13 @@ describe('the next preview', () => {
     run.close();
   });
 
-  it('counts as seen once its launch is there, when the person was faster', () => {
+  it('counts as seen once its launch is there, when the person was faster', async () => {
     const { service, http, mount, ahead } = setup();
     const { work, request } = ahead();
     const run = service.open(card, 'member', mount);
     http.expectNone(shown);
     request.flush(launch);
-    work.post({ ayrport: 'open' });
-    work.loaded();
+    await work.letIn();
     http.expectOne(shown).flush(null);
     run.close();
   });

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Ayrport.Tests.TestSupport;
@@ -23,7 +22,7 @@ public sealed class ConfigEndpointTests
         Assert.Equal("ayrport", root.GetProperty("signIn").GetProperty("clientId").GetString());
         Assert.Equal(["apiKeys", "mcp", "connectors", "publishing", "discovery", "processing", "delivery", "publicAccess", "authoring"],
             Names(root.GetProperty("customization").GetProperty("features")));
-        Assert.Equal(["catalog", "workLibraries", "projectsEnabled", "studioMediaEnabled", "remixesEnabled",
+        Assert.Equal(["catalog", "loadAhead", "projectsEnabled", "studioMediaEnabled", "remixesEnabled",
             "artifactStudioEnabled", "managedBuilds", "ai"], Names(root.GetProperty("settings")));
         Assert.Equal(JsonValueKind.Null, root.GetProperty("settings").GetProperty("ai").ValueKind);
         Assert.False(root.GetProperty("settings").GetProperty("artifactStudioEnabled").GetBoolean());
@@ -38,9 +37,9 @@ public sealed class ConfigEndpointTests
     }
 
     [Theory]
-    [InlineData("true", "http://shared.games.example.com:8080/_shared/{0}/library.wasm http://shared.games.example.com:8080/_shared/{1}/library.js")]
-    [InlineData("false", "")]
-    public async Task The_engine_most_works_share_can_be_fetched_before_the_first_work(string redirect, string expected)
+    [InlineData("true")]
+    [InlineData("false")]
+    public async Task The_engine_most_works_share_can_be_loaded_before_the_first_work(string redirect)
     {
         var (engine, loader, older) = (new string('a', 64), new string('b', 64), new string('c', 64));
         var settings = new Dictionary<string, string?>
@@ -54,9 +53,20 @@ public sealed class ConfigEndpointTests
             settings[$"WorkDelivery:SharedLibraries:{index}:Kind"] = kind;
             settings[$"WorkDelivery:SharedLibraries:{index}:Sha256"] = digest;
         }
-        using var config = await GetConfigAsync(settings);
-        Assert.Equal(string.Format(CultureInfo.InvariantCulture, expected, engine, loader), string.Join(' ',
-            config.RootElement.GetProperty("settings").GetProperty("workLibraries").EnumerateArray().Select(url => url.GetString())));
+        await using var factory = new AyrportApiFactory(settings, configure: builder => builder.UseTestSubject(null));
+        using var client = factory.CreateClient();
+        using var config = JsonDocument.Parse(await client.GetStringAsync("/api/config"));
+        var address = config.RootElement.GetProperty("settings").GetProperty("loadAhead").GetString();
+        if (redirect == "false")
+        {
+            Assert.Null(address);
+            return;
+        }
+        Assert.Matches("^http://start\\.games\\.example\\.com:8080/__ayr/ahead-[0-9a-f]{12}$", address);
+        using var page = await client.GetAsync(address);
+        const string libraries = "http://shared.games.example.com:8080/_shared/";
+        Assert.Contains($"[\"{libraries}{engine}/library.wasm\",\"{libraries}{loader}/library.js\"]", await page.Content.ReadAsStringAsync());
+        Assert.Contains($"; connect-src {libraries}; frame-ancestors http", Assert.Single(page.Headers.GetValues("Content-Security-Policy")));
     }
 
     [Theory]

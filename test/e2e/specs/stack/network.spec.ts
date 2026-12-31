@@ -68,12 +68,15 @@ async function tryEverything({ to, server, peers }: { to: string; server: string
   element('video', { src: `${to}video`, poster: `${to}poster` });
   element('iframe', { src: `${to}frame` });
   element('iframe', { srcdoc: `<meta http-equiv="refresh" content="0;url=${to}refresh"><img src="${to}inner">` });
+  // What the browser would fetch for a page's service worker, even after the page.
+  void navigator.serviceWorker?.ready.then((worker) => (worker as unknown as { backgroundFetch?: {
+    fetch(id: string, urls: string[]): Promise<unknown> } }).backgroundFetch?.fetch('b', [`${to}background`])).catch(() => {});
   new Worker(URL.createObjectURL(new Blob([`fetch('${to}worker', { mode: 'no-cors' })`])));
   // Documents inside the work: an empty one, and addresses of its own origin, which it could run code in.
   const blank = document.createElement('iframe');
   document.body.append(blank);
   call(blank.contentWindow as unknown as typeof globalThis);
-  for (const path of ['/index.html', '/not-in-the-release', '/api/config', '/__ayr/open', `/${'a'.repeat(9000)}`]) {
+  for (const path of ['/index.html', '/not-in-the-release', '/api/config', '/__ayr/e2e/open', `/${'a'.repeat(9000)}`]) {
     const frame = Object.assign(document.createElement('iframe'), { src: path });
     frame.addEventListener('load', () => {
       const inner = frame.contentWindow as unknown as typeof globalThis;

@@ -68,12 +68,10 @@ public sealed class PrivateTestPostgresTests
             using var response = await work.GetAsync(path, range);
             var headers = response.Headers.Concat(response.Content.Headers).Select(h => $"{h.Key}: {string.Join(", ", h.Value)}").Order();
             var all = $"{(int)response.StatusCode}\n{string.Join('\n', headers)}\n{await response.Content.ReadAsStringAsync()}";
-            // Each page has a number of its own for its script, and each refusal one for the log.
-            var number = Regex.Match(all, "'nonce-([^']+)'|\"traceId\":\"([^\"]+)\"").Groups.Values.Skip(1)
-                .FirstOrDefault(group => group.Success);
-            return number is null ? all : all.Replace(number.Value, "NUMBER");
+            // Each refusal has a number of its own for the log.
+            return Regex.Replace(all, "\"traceId\":\"[^\"]+\"", "NUMBER");
         }
-        foreach (var path in new[] { "/__ayr/open", "/index.html", "/index.html?level=2", "/missing.html", "/ayr.json", "/api/config" })
+        foreach (var path in new[] { "/__ayr/any/open", "/__ayr/any/worker.js", "/__ayr/any/close", "/index.html", "/index.html?level=2", "/missing.html", "/ayr.json", "/api/config" })
             Assert.Equal(await Answer(version, path), await Answer(test, path));
         Assert.Equal(await Answer(version, "/index.html", "bytes=1-2"), await Answer(test, "/index.html", "bytes=1-2"));
         Assert.Equal(version.SetCookie.Split("; expires")[0].Split('=')[0], test.SetCookie.Split('=')[0]);
@@ -327,17 +325,17 @@ public sealed class PrivateTestPostgresTests
 
         public static string Ticket(WorkLaunchDto launch)
         {
-            Assert.StartsWith(launch.Origin + "/__ayr/open#", launch.Address);
+            LaunchedWork.AssertAddress(launch.Origin, launch.Address);
             return launch.Address.Split('#')[1];
         }
 
         public Task<HttpResponseMessage> RedeemAsync(string origin, string ticket) =>
-            Visitor().PostAsJsonAsync(origin + "/__ayr/session", new { ticket });
+            Visitor().PostAsJsonAsync(origin + "/__ayr/any/session", new { ticket });
 
         public async Task<Opened> EnterAsync(WorkLaunchDto launch)
         {
             using var session = await RedeemAsync(launch.Origin, Ticket(launch));
-            Assert.Equal(HttpStatusCode.NoContent, session.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, session.StatusCode);
             return new(Visitor(), launch.LaunchId, launch.Origin, Assert.Single(session.Headers.GetValues("Set-Cookie")));
         }
 

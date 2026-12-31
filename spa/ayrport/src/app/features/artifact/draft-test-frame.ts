@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { Host } from '@jagveerllc/ayrport-player/messages';
 import { APP_CONFIG } from '@/core/instance';
-import { admit, enter } from '@/core/work/launch';
+import { admit, enter, forget } from '@/core/work/launch';
 import type { DraftTest } from './draft-preview';
 
 /**
@@ -80,7 +80,9 @@ export class DraftTestFrame {
       });
       cleanup(() => {
         admission.unsubscribe();
-        void host?.close();
+        if (!host) return;
+        void host.close();
+        forget(this.document, test);
       });
     });
   }

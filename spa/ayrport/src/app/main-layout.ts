@@ -22,7 +22,7 @@ import {
   shownPages,
 } from '@jagveerllc/platform/shell';
 import { Arrival } from '@/core/arrival';
-import { fetchWorkLibraries } from '@/core/work-libraries';
+import { loadWorkLibraries } from '@/core/work-libraries';
 import { Instance } from '@/core/instance';
 import { PageHistory } from '@/core/page-history';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
@@ -156,7 +156,7 @@ export class MainLayout {
     inject(Arrival);
     const history = inject(PageHistory);
     inject(DestroyRef).onDestroy(() => history.clear());
-    fetchWorkLibraries();
+    loadWorkLibraries();
     const warmup = inject(ExploreWarmup);
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
       if (!(event instanceof NavigationEnd)) return;

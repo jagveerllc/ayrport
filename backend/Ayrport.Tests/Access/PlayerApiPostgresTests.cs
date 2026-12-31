@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Ayrport.Tests.Retention;
@@ -36,7 +37,7 @@ public sealed class PlayerApiPostgresTests
         Assert.Equal($"http://g-l{launch.GetProperty("launchId").GetGuid():N}.games.localhost:80", origin);
         var host = new Uri(origin).Host;
         var address = launch.GetProperty("address").GetString()!;
-        Assert.StartsWith(origin + "/__ayr/open#", address);
+        LaunchedWork.AssertAddress(origin, address);
 
         async Task<HttpResponseMessage> Get(string path, string? cookie, string? at = null, HttpMethod? method = null,
             params (string Name, string Value)[] headers)
@@ -46,22 +47,22 @@ public sealed class PlayerApiPostgresTests
             if (cookie is not null) request.Headers.TryAddWithoutValidation("Cookie", cookie);
             return await api.Client.SendAsync(request);
         }
-        Task<HttpResponseMessage> Redeem(string at) => api.SendAsync(HttpMethod.Post, "/__ayr/session", null,
+        Task<HttpResponseMessage> Redeem(string at) => api.SendAsync(HttpMethod.Post, "/__ayr/any/session", null,
             JsonContent.Create(new { ticket = address.Split('#')[1] }), at);
         Task<long> Sent() => api.DbAsync(db => api.Services.SentAsync(db, api.WorkspaceId));
 
         // The first page runs only its own script, in the app's frame. Without its ticket nothing else answers there.
-        var open = await Get("/__ayr/open", null);
+        var open = await Get("/__ayr/any/open", null);
         var policy = open.Headers.GetValues("Content-Security-Policy").Single();
-        var nonce = policy.Split("script-src 'nonce-")[1].Split('\'')[0];
-        Assert.Contains($"<script nonce=\"{nonce}\">", await open.Content.ReadAsStringAsync());
+        var script = (await open.Content.ReadAsStringAsync()).Split("<script>")[1].Split("</script>")[0];
+        Assert.Contains($"script-src 'sha256-{Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(script)))}';", policy);
         Assert.Contains("frame-ancestors http://localhost;", policy);
         Assert.Equal(HttpStatusCode.NotFound, (await Get("/index.html", null)).StatusCode);
 
         var otherHost = $"g-l{Guid.NewGuid():N}.games.localhost";
         await TeamPeople.AssertProblemAsync(await Redeem(otherHost), HttpStatusCode.NotFound, "launch-expired");
         var redeemed = await Redeem(host);
-        Assert.Equal(HttpStatusCode.NoContent, redeemed.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, redeemed.StatusCode);
         var set = redeemed.Headers.GetValues("Set-Cookie").Single();
         Assert.StartsWith("ayrport-work=", set);
         Assert.DoesNotContain("domain=", set, StringComparison.OrdinalIgnoreCase);
@@ -76,6 +77,12 @@ public sealed class PlayerApiPostgresTests
         Assert.Equal(HttpStatusCode.NotFound, (await Get("/index.html", cookie, otherHost)).StatusCode);
         foreach (var path in new[] { "/api/config", "/robots.txt", "/sitemap.xml", "/health/live" })
             Assert.Equal(HttpStatusCode.NotFound, (await Get(path, cookie)).StatusCode);
+        // Ayrport's worker sends the same token in a header, and that is what counts then.
+        var token = (await redeemed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("session").GetString()!;
+        Assert.Equal("ayrport-work=" + token, cookie);
+        Assert.Equal(HttpStatusCode.OK, (await Get("/index.html", null, method: HttpMethod.Head, headers: ("Ayrport-Session", token))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await Get("/index.html", cookie, headers: ("Ayrport-Session", new string('A', 43)))).StatusCode);
         // No worker of the work outlives its frame, and none of its pages opens outside of it.
         foreach (var header in new[] { ("Service-Worker", "script"), ("Sec-Fetch-Dest", "sharedworker"), ("Sec-Fetch-Dest", "document") })
             Assert.Equal(HttpStatusCode.NotFound, (await Get("/index.html", cookie, headers: header)).StatusCode);

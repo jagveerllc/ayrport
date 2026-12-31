@@ -7,7 +7,8 @@ import type { Launch } from './launch';
 export const testLaunch: Launch = {
   launchId: '0f8fad5b-d9cb-469f-a165-70867728950e',
   releaseId: 'release-1',
-  address: 'https://g-l0123.works.example.net/__launch#ticket=once',
+  clean: 'https://start.works.example.net/__ayr/clean-1',
+  address: 'https://g-l0123.works.example.net/__ayr/key/open#ticket=once',
   origin: 'https://g-l0123.works.example.net',
   expiresAt: '2030-01-01T00:00:00Z',
   entry: 'index.html',
@@ -63,13 +64,27 @@ export class TestWork {
     this.frame.dispatchEvent(new Event('load'));
   }
 
-  /** The page that lets the frame in answers. Then the work's own page loads and greets. */
-  async start({ origin }: Pick<Launch, 'origin'> = testLaunch): Promise<void> {
-    this.origin = origin;
-    await vi.waitFor(() => expect(this.addresses.at(-1)).toContain('/__launch'));
+  /** Ayrport's page before a start is over. */
+  async cleaned(): Promise<void> {
+    await vi.waitFor(() => expect(this.addresses.at(-1)).toContain('/__ayr/clean'));
+    this.post({ ayrport: 'clean' }, { origin: new URL(testLaunch.clean).origin });
+    this.loaded();
+    await vi.waitFor(() => expect(this.addresses.at(-1)).not.toContain('/__ayr/clean'));
+  }
+
+  /** The page that lets the frame in answers. */
+  async letIn(): Promise<void> {
+    await this.cleaned();
+    expect(this.addresses.at(-1)).toContain('/__ayr/key/open');
     this.post({ ayrport: 'open' });
     this.loaded();
-    await vi.waitFor(() => expect(this.addresses.at(-1)).not.toContain('/__launch'));
+  }
+
+  /** Then the work's own page loads and greets. */
+  async start({ origin }: Pick<Launch, 'origin'> = testLaunch): Promise<void> {
+    this.origin = origin;
+    await this.letIn();
+    await vi.waitFor(() => expect(this.addresses.at(-1)).not.toContain('/__ayr/'));
     this.post({ ayr: 'hello', versions: [1] });
     this.loaded();
   }

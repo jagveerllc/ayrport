@@ -79,10 +79,10 @@ map $ayrport_forwarded_proto $ayrport_socket_scheme {
 # inline scripts. style-src needs 'unsafe-inline' because Angular injects
 # component styles at runtime. Fonts are the app's own (/fonts/).
 map "" $ayrport_csp {
-    default "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' ${CSP_SCRIPT_SRC}; style-src 'self' 'unsafe-inline'; font-src 'self'; media-src 'self' blob:; img-src 'self' data: blob: ${CSP_IMG_SRC}; connect-src 'self' $ayrport_socket_scheme://$http_host ${CSP_CONNECT_SRC} ${CSP_WORK_SRC}; frame-src 'self' ${CSP_FRAME_SRC} ${CSP_WORK_SRC}; worker-src 'self' blob:; manifest-src 'self'";
+    default "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' ${CSP_SCRIPT_SRC}; style-src 'self' 'unsafe-inline'; font-src 'self'; media-src 'self' blob:; img-src 'self' data: blob: ${CSP_IMG_SRC}; connect-src 'self' $ayrport_socket_scheme://$http_host ${CSP_CONNECT_SRC}; frame-src 'self' ${CSP_FRAME_SRC} ${CSP_WORK_SRC}; worker-src 'self' blob:; manifest-src 'self'";
 }
 
-# Game launch, private test and shared library origins when nginx is the only
+# Game launch, private test, start and shared library origins when nginx is the only
 # entry point (docker compose). Every path goes to the backend, which serves
 # the appropriate files for each host and refuses /api and /health
 # there. The app's own headers (its CSP, X-Frame-Options) must not be added:
@@ -92,7 +92,7 @@ map "" $ayrport_csp {
 # no host.
 server {
     listen 8080;
-    server_name "~^(?:g-l[0-9a-f]{32}|t-[0-9a-f]{32}|shared)\.\Q${WORK_DELIVERY_ROOT_DOMAIN}\E$";
+    server_name "~^(?:g-l[0-9a-f]{32}|t-[0-9a-f]{32}|start|shared)\.\Q${WORK_DELIVERY_ROOT_DOMAIN}\E$";
 
     server_tokens off;
     access_log /var/log/nginx/access.log requests;

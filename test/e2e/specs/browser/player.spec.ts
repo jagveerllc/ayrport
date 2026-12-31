@@ -13,7 +13,8 @@ const board = workPage(`
     document.querySelector('p').textContent = 'Move ' + ++moves;
     player.saves.save('main', { moves }).catch(() => undefined);
   });
-  player.ready();`, '<p></p>');
+  player.ready();
+  document.body.dataset.ready = '';`, '<p></p>');
 
 /** The account's answer to a save. */
 const stored = (route: Route) => route.fulfill({ json: { result: {
@@ -146,8 +147,9 @@ test.describe('touch player', () => {
     }
     // Even beside the tab the centre of a right-edge chess square is tappable.
     const bounds = (await tab.boundingBox())!;
-    await page.touchscreen.tap(390 - 24, bounds.y + bounds.height / 2);
     const board = page.frameLocator('iframe').locator('body');
+    await expect(board).toHaveAttribute('data-ready', '');
+    await page.touchscreen.tap(390 - 24, bounds.y + bounds.height / 2);
     await expect(board).toHaveText('Move 1');
     await expect(tab).toHaveAccessibleName(/Saved to your account/);
     await tab.tap();

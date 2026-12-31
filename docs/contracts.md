@@ -50,9 +50,9 @@ Common tasks: [make requests with an API key](#api-keys) · [find a route](#api-
   when it is opened.
 - The app keeps its OIDC token in its own origin and sends it only to `/api` there. A work runs in
   a sandboxed iframe on its own origin, with its own CSP and permissions headers, no app token and
-  a host-only [cookie](#the-host-of-a-work). A state-changing `/api` request a browser marks
+  a [session of its own](#the-host-of-a-work). A state-changing `/api` request a browser marks
   `Sec-Fetch-Site: cross-site` or `same-site` is 403 `cross-site-request` unless its `Origin` is
-  the app's; the origins of works are same-site with the app. Never set an
+  the app's; the origins of works can be same-site with the app. Never set an
   authentication cookie for a parent domain that they share. A cache in front of protected
   files must authorize every hit. Only the operator can approve specific public
   [shared libraries](configuration.md#shared-libraries) for reuse outside a launch.
@@ -767,26 +767,34 @@ the player, keyed by their subject.
 ## The host of a work
 
 Every start gets a host of its own, `g-l<32-hex launch id>.<WorkDelivery:RootDomain>`, and the private test of a draft one that begins with `t-`,
-so storage and host-only cookies never carry over between works or
-starts. A work's script can still set a cookie with `Domain=<RootDomain>`, which every later start
-of any work on that domain receives, unless the root domain is on the Public Suffix List
-([self-hosting](self-hosting.md#game-delivery)).
+so storage never carries over between works or starts. When a start is over, the browser is told to forget all that it keeps for its host.
 
-**The way in.** `/__ayr/open` is Ayrport's first page there. It takes the ticket out of the address, trades it at `/__ayr/session` for a host-only,
-HttpOnly cookie at path `/` and tells the app ([the frame](#the-frame-of-a-title)). HTTPS uses `__Host-ayrport-work` with `Secure`, `SameSite=None` and
-`Partitioned`, on the app's site or not: a domain under the app's domain becomes a site of its own
-once it is on the Public Suffix List, and browsers pick up the list at different times. On HTTP in
+**The way in.** Four addresses there are Ayrport's own, in `/__ayr/<key>/`, a folder with another random name for each start:
+
+| Address | What it does |
+|---|---|
+| `open` | The first page. It takes the ticket out of the address, trades it for the session and tells the app ([the frame](#the-frame-of-a-title)) |
+| `session` | `POST` with `{ "ticket": "…" }` answers `{ "session": "…" }` and sets the cookie |
+| `worker.js` | A service worker for the whole host. It adds the header `Ayrport-Session` to whatever the work asks for, and sends no cookies |
+| `close` | An empty page with `Clear-Site-Data: "storage"`, for the end |
+
+The worker is why a work starts in a browser that refuses cookies in a frame of another site. Where there is none, the session's cookie does its work: host-only and
+HttpOnly, at path `/`. HTTPS uses `__Host-ayrport-work` with `Secure`, `SameSite=None` and
+`Partitioned`, on the app's site or not. On HTTP in
 Development, including default Compose, the cookie is `ayrport-work`, with the same attributes on
-`*.localhost` and `SameSite=Lax` elsewhere.
+`*.localhost` and `SameSite=Lax` elsewhere. A browser that has neither gets the code `browser-storage`.
+
+**Before it.** A work's script can set a cookie with `Domain=<RootDomain>`. So each start begins on a host that all have in common, `start.<RootDomain>`, with the page
+`/__ayr/clean-<version>`: it takes such cookies away and says `{ "ayrport": "clean" }`. Browsers keep it for a year, and its address changes with its content.
 
 **What is there.** The files of the version, each at its exact path and with the type of the contents list, and nothing else: no `ayr.json`, no `source/`, no list of a folder, no
 packed file, and none of the app's own addresses. A work may have a file such as `api/levels.json`. For a preview that lists `files`, only these are there.
-A page that isn't in a frame, a service worker and everything but GET and HEAD is a 404.
+A page that isn't in a frame, a service worker other than Ayrport's and everything but GET and HEAD is a 404.
 
 **Who may have it.** For every request, including HEAD and ranges, the API checks again that the person may open the title and that its owner may publish.
 A session keeps the version that it began with, so another active version doesn't break it, and deleting its version ends it. Hiding the title ends it too, and
 turning a preview off ends that preview. A session lasts two
-hours. A request in the last hour renews the same cookie for two hours,
+hours. A request in the last hour renews it for two hours,
 up to twelve hours after it began.
 
 **Limits.** A start's requests are limited on its origin:
@@ -794,7 +802,7 @@ a burst of 2,000 (the most files that a work has), then 10 a second, and 429 bey
 session names its start, each request also counts for that person across all their
 starts (a guest's for their address), before the access check: a burst of 10,000,
 then 50 a second, and 429 beyond that. A
-ticket (`/__ayr/session`) counts for its person (30 a minute, and as many previews as [may be started](#start-a-title); a guest's for their
+ticket (`session`) counts for its person (30 a minute, and as many previews as [may be started](#start-a-title); a guest's for their
 address), under a guard of 300 a minute per address.
 
 **What a work can reach.** The Content-Security-Policy of its files is that of the [format's players](https://ayrport.org/format/): its own files and what it has in memory, no other host,
@@ -807,7 +815,7 @@ Ayrport adds the shared host's `/_shared/` path to `connect-src`, to `Connection
 then also allows redirects) and, if JavaScript is approved, to `script-src`. With redirects enabled,
 a whole-file GET matching the approved SHA-256 and file type can return `302` with
 `Cache-Control: no-store` after normal launch and file checks. The request must have an absent,
-`empty` or `script` fetch destination. HEAD, ranges and requests with `Sec-Fetch-Mode: same-origin`
+`empty` or `script` fetch destination. Ayrport's worker gets 204 with the address in `Ayrport-At` instead, and leads the page there. HEAD, ranges and requests with `Sec-Fetch-Mode: same-origin`
 or `navigate` use normal delivery. So do unmatched files and files whose shared copy the API could
 not verify or prepare.
 
@@ -866,7 +874,7 @@ get it also while a moderator hides the title.
 | `{ "preview": "five-lights", "ahead": true }` | Loaded before the person gets there: it counts only from `…/launches/{launchId}/shown` on |
 | `{ "test": true, "release": "…" }` | A maker's own test of any version, also of a chapter or a preview |
 
-The answer has `launchId`, `releaseId`, `address`, `origin`, `expiresAt`, `entry`, `chapter`, `bytes`, `canSave` (somebody is signed in, and it is no preview), `preview` and `contents`: what the player has to
+The answer has `launchId`, `releaseId`, `clean`, `address`, `origin`, `expiresAt`, `entry`, `chapter`, `bytes`, `canSave` (somebody is signed in, and it is no preview), `preview` and `contents`: what the player has to
 know of `ayr.json`. `address` works once, until `expiresAt`. Problems: `not-found` (404), `purchase-required` (402, with its `url`), `release-changed` (409), the download limits (429) and
 `delivery-unavailable` (503).
 
@@ -876,9 +884,11 @@ The web app is the player: it follows the [format's rules for players](https://a
 messages. The page that plays a title and the cards of Explore use the same code (`spa/ayrport/src/app/core/work/`).
 
 1. The app asks for a [launch](#start-a-title) and checks that its `origin` isn't the app's own.
-2. The frame goes to `address`, a page of Ayrport's at the title's new origin. It trades the ticket for the session's cookie and says
+2. The frame goes to `clean`, the [page before every start](#the-host-of-a-work), and goes on when it says `{ "ayrport": "clean" }` or nothing for a second.
+3. The frame goes to `address`, a page of Ayrport's at the title's new origin. It trades the ticket for the session and says
    `{ "ayrport": "open" }` to the app, or `{ "ayrport": "refused", "code": "…" }`. Nothing of the title runs before that.
-3. The app makes its side of the messages and leads the frame to `entry`. The page there greets the player, or shows as it is.
+4. The app makes its side of the messages and leads the frame to `entry`. The page there greets the player, or shows as it is.
+5. After the title, a hidden frame opens `close` beside `address`.
 
 ```html
 <iframe sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock"

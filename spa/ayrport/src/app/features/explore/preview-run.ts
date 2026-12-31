@@ -10,6 +10,7 @@ import {
   admit,
   checkLaunch,
   enter,
+  forget,
   reportLaunch,
   requestLaunch,
 } from '@/core/work/launch';
@@ -128,6 +129,8 @@ export class PreviewRun {
     // There is nothing to save in a preview, so nobody waits for it.
     void this.host?.close();
     this.frame.remove();
+    const launch = this.launch();
+    if (launch) forget(this.page.document, launch);
   }
 
   private fail(): void {

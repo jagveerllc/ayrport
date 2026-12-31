@@ -17,7 +17,7 @@ import { APP_CONFIG } from '@/core/instance';
 import { LastSaves } from '@/core/last-saves';
 import { accountServices, askAccount } from '@/core/work/account-services';
 import { DeviceProgressStore, moveToAccount } from '@/core/work/device-progress';
-import { type Launch, admit, checkLaunch, enter } from '@/core/work/launch';
+import { type Launch, admit, checkLaunch, enter, forget } from '@/core/work/launch';
 import { ROOMS, Rooms, type RoomsHost } from '@/core/work/rooms';
 import { dropOldUnsent, withUnsent } from '@/core/work/unsent-saves';
 import { PlayReport } from './play-report';
@@ -74,6 +74,7 @@ export class LaunchSession implements OnDestroy {
   private readonly closed = new Subject<void>();
   private report?: PlayReport;
   private target?: LaunchTarget;
+  private admitted?: Launch;
   private host?: Host;
   private rooms?: Rooms;
   private leaving = false;
@@ -154,6 +155,7 @@ export class LaunchSession implements OnDestroy {
     // A page that is slow to let the work in can fail before the browser's store has answered.
     const [entered, { answering, additions }] = await Promise.all([admitted, services]);
     if (entered === 'closed' || this.target !== target) return false;
+    this.admitted = launch;
 
     const { contents, preview, chapter } = launch;
     if (!test && !preview) this.report = this.startReport(target, launch);
@@ -214,6 +216,8 @@ export class LaunchSession implements OnDestroy {
     this.host = undefined;
     this.saves.reset();
     frame?.contentWindow?.location.replace('about:blank');
+    if (this.admitted) forget(this.document, this.admitted);
+    this.admitted = undefined;
   }
 
   /** The page is left: it is out of sight now, and its work saves. */

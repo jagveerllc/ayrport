@@ -11,7 +11,8 @@ const started = (id: string) => {
   return {
     launchId: id,
     releaseId: null,
-    address: `${origin}/__ayr/#${'e'.repeat(64)}`,
+    clean: 'https://start.works.example/__ayr/clean-1',
+    address: `${origin}/__ayr/key/open#${'e'.repeat(43)}`,
     origin,
     entry: 'index.html',
     expiresAt: new Date(Date.now() + 120000).toISOString(),

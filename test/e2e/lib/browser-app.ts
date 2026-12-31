@@ -12,7 +12,7 @@ const example = JSON.parse(readFileSync(new URL('../../../examples/labels.json',
 const labels = example.Catalog.Labels.map((type) => ({ boolean: false, values: [], ...type }));
 
 /** `GET /api/config` of an instance where titles can be found, opened and published. */
-export function config({ labeled = true, workLibraries = [] as string[], authoring = true } = {}) {
+export function config({ labeled = true, loadAhead = null as string | null, authoring = true } = {}) {
   return {
     app: { name: 'Ayrport', version: '0.0.0' },
     signIn,
@@ -31,7 +31,7 @@ export function config({ labeled = true, workLibraries = [] as string[], authori
       catalog: {
         readable: true, discoverable: true, publishable: true, labels: labeled ? labels : [],
       },
-      workLibraries,
+      loadAhead,
     },
   };
 }

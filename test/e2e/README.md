@@ -88,7 +88,7 @@ verified email `<username>@example.test`. Browser sessions are saved per person 
 
 ### Rate limits
 
-The backend's rate limits are fixed (`RateLimits.cs`): 30 launches, 30 `/__ayr/session` redemptions (counted for the launch's
+The backend's rate limits are fixed (`RateLimits.cs`): 30 launches, 30 `/__ayr/…/session` redemptions (counted for the launch's
 player) and 30 WebSocket handshakes (counted for the ticket's player) a minute per
 signed-in subject, or per client address for an anonymous caller (an anonymous launch's redemption counts for its
 address), and 20 media uploads per person. The stack takes 100 `.ayr` files a minute (`Processing__UploadsPerMinute`); browsing (the catalog and game details) and images are token buckets of 120

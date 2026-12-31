@@ -23,7 +23,7 @@ test('open an exact private revision, revoke it, then make an inactive version o
   const open = async () => {
     const launch = await publisher.post<Launch>(base + '/builds', revisions);
     const { status, cookie } = await redeem(ticketOf(launch));
-    expect(status).toBe(204);
+    expect(status).toBe(200);
     const get = (path: string, options: { method?: 'HEAD'; range?: string } = {}) =>
       workFile(new URL(launch.origin).host, path, { cookie, ...options });
     for (const [path, text] of Object.entries(files)) expect((await get('/' + path)).text).toBe(text);

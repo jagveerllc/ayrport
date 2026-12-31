@@ -12,8 +12,8 @@ export interface Settings {
     publishable: boolean;
     labels: readonly ConfiguredLabelType[];
   };
-  /** Addresses of public files that most works start with, such as their engine. */
-  workLibraries: readonly string[];
+  /** The page that loads what most works start with, their engine. Null: they have nothing in common. */
+  loadAhead: string | null;
   /** The operator accepts editable work projects alongside uploaded builds. */
   projectsEnabled?: boolean;
   artifactStudioEnabled?: boolean;
@@ -51,7 +51,7 @@ export class Instance {
   readonly remixesEnabled = this.config.settings.remixesEnabled === true;
   /** Titles can be made in Studio. Without it, people write or upload what they made elsewhere. */
   readonly authoring = this.has('authoring');
-  readonly workLibraries = this.config.settings.workLibraries;
+  readonly loadAhead = this.config.settings.loadAhead;
   readonly canRemix =
     this.remixesEnabled && this.lists && this.opens && this.publishes && this.projectsEnabled;
 

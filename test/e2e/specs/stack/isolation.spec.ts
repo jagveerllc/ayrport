@@ -36,7 +36,7 @@ test('every launch gets an origin of its own, and the ticket travels only in the
   expect(second.json.origin).not.toBe(first.json.origin);
   const url = new URL(first.json.address);
   expect(url.origin).toBe(first.json.origin);
-  expect(url.pathname).toBe('/__ayr/open');
+  expect(url.pathname, 'in a folder that no other start has').toMatch(/^\/__ayr\/[\w-]{43}\/open$/);
   expect(url.search).toBe('');
   expect(url.hash).toMatch(/^#[A-Za-z0-9_-]{43}$/);
   expect(first.json.canSave).toBe(false);
@@ -45,7 +45,7 @@ test('every launch gets an origin of its own, and the ticket travels only in the
 test('a ticket redeems once for a host-only cookie; a reused, expired or malformed ticket is refused', async () => {
   const ticket = await launchTicket(anonymous, work.id);
   const first = await redeem(ticket);
-  expect(first.status).toBe(204);
+  expect(first.status).toBe(200);
   const setCookie = first.response.headers['set-cookie']!.find((c) => c.startsWith(`${WORK_COOKIE}=`))!;
   expect(setCookie).toMatch(/; path=\//i);
   expect(setCookie).toMatch(/; httponly/i);
@@ -74,15 +74,15 @@ test('a session ends when it expires, and its cookie is good only on its own lau
   expect((await redeem(b, a.host)).status).toBe(404);
   expect((await workFile(b.host, '/index.html', { cookie: a.cookie })).status).toBe(404);
   expect((await workFile(workHost(randomBytes(16).toString('hex')), '/index.html', { cookie: a.cookie })).status).toBe(404);
-  expect((await redeem(b)).status).toBe(204);
+  expect((await redeem(b)).status).toBe(200);
 
   // Hosts that aren't a launch's (the app, the work domain itself, another label under it) never serve work files
   // or redeem tickets: nginx gives them the app, whose API refuses work hosts.
   for (const host of [new URL(APP).host, `${WORK_ROOT}:${HTTP_PORT}`, `g-x.${WORK_ROOT}:${HTTP_PORT}`]) {
     const file = await workFile(host, '/index.html', { cookie: a.cookie });
     expect(file.text, host).not.toContain('Rocket Run');
-    const session = await raw({ method: 'POST', url: `http://${host}/__ayr/session`, headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    expect(session.status, host).not.toBe(204);
+    const session = await raw({ method: 'POST', url: `http://${host}/__ayr/e2e/session`, headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    expect(session.status, host).not.toBe(200);
     expect(session.headers['set-cookie'], host).toBeUndefined();
   }
 
@@ -93,7 +93,8 @@ test('a session ends when it expires, and its cookie is good only on its own lau
 test('no app token or app cookie reaches the game origin, and the game cannot read the app', async ({ browser }) => {
   const { context, page } = await signIn(browser, 'player');
   const requests: Request[] = [];
-  page.on('request', (request) => requests.push(request));
+  // The service worker's own requests too.
+  context.on('request', (request) => requests.push(request));
   await play(page, work.id);
   const frame = workFrameOf(page);
   const workOrigin = new URL(frame.url()).origin;
@@ -103,13 +104,14 @@ test('no app token or app cookie reaches the game origin, and the game cannot re
   await expect(panel.locator('#scores')).toHaveText('[]');
 
   const toWork = requests.filter((r) => new URL(r.url()).origin === workOrigin);
-  expect(toWork.map((r) => new URL(r.url()).pathname)).toEqual(expect.arrayContaining(['/__ayr/open', '/__ayr/session', '/index.html', '/game.js']));
+  const paths = (list: Request[]) => list.map((r) => new URL(r.url()).pathname.replace(/^\/__ayr\/.*\//, '/__ayr/'));
+  expect(paths(toWork)).toEqual(expect.arrayContaining(['/__ayr/open', '/__ayr/session', '/index.html', '/game.js']));
   for (const request of toWork) {
     const headers = await request.allHeaders();
     expect(headers['authorization'], request.url()).toBeUndefined();
-    const cookies = (headers['cookie'] ?? '').split(/;\s*/).filter(Boolean).map((c) => c.split('=')[0]);
-    expect(cookies.filter((name) => name !== WORK_COOKIE), request.url()).toEqual([]);
+    expect(headers['cookie'], request.url()).toBeUndefined();
   }
+  expect(paths(toWork.filter((r) => r.serviceWorker()))).toEqual(expect.arrayContaining(['/index.html', '/game.js']));
   const toApi = requests.filter((r) => r.url().startsWith(`${APP}/api/works/${work.id}/services`));
   expect(toApi.length, 'the app made the service calls').toBeGreaterThan(0);
   expect((await toApi[0]!.allHeaders())['authorization']).toMatch(/^Bearer /);
@@ -144,6 +146,47 @@ test('no app token or app cookie reaches the game origin, and the game cannot re
   await context.close();
 });
 
+test('what a work leaves on the domain of all works reaches no other start, and nothing of a start stays', async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await play(page, work.id);
+  const first = new URL(workFrameOf(page).url()).origin;
+  const left = await workFrameOf(page).evaluate((domain) => {
+    for (const path of ['/', '/__ayr', '/__ayr/', '/index.html', '/game.js'])
+      for (const kind of ['', '; Partitioned'])
+        document.cookie = `left${path.length}${kind.length}=1; Path=${path}; Domain=${domain}; Max-Age=3600; Secure; SameSite=None${kind}`;
+    localStorage.setItem('left', '1');
+    return document.cookie;
+  }, WORK_ROOT);
+  expect(left).toContain('left10=1');
+
+  const over = page.waitForResponse((response) => response.url().startsWith(first) && response.url().endsWith('/close'));
+  await page.getByRole('link', { name: 'All artifacts' }).click();
+  await over;
+  await page.evaluate((src) => document.body.append(Object.assign(document.createElement('iframe'), { src })), `${first}/__ayr/e2e/open`);
+  const stays = () => page.frames().find((frame) => frame.url() === `${first}/__ayr/e2e/open`)?.evaluate(() => localStorage.length);
+  await expect.poll(stays, { message: 'the browser forgets a start that is over' }).toBe(0);
+  const requests: Request[] = [];
+  context.on('request', (request) => requests.push(request));
+  await play(page, work.id);
+  const origin = new URL(workFrameOf(page).url()).origin;
+  const toWork = requests.filter((r) => r.url().startsWith(origin) && (r.serviceWorker() || r.url().includes('/__ayr/')));
+  expect(toWork.length).toBeGreaterThan(4);
+  for (const request of toWork) expect((await request.allHeaders())['cookie'], request.url()).toBeUndefined();
+  await context.close();
+});
+
+test('a browser without service workers starts a work with the cookie', async ({ browser }) => {
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  const page = await context.newPage();
+  await play(page, work.id);
+  const frame = workFrameOf(page);
+  expect(await frame.evaluate(async () => (await fetch('/game.js')).status)).toBe(200);
+  const workCookies = await context.cookies(new URL(frame.url()).origin);
+  expect(workCookies.map((c) => [c.name, c.domain, c.httpOnly])).toContainEqual([WORK_COOKIE, new URL(frame.url()).hostname, true]);
+  await context.close();
+});
+
 test('the API, health endpoints and service workers do not exist on a game origin', async () => {
   const session = await openSession(anonymous, work.id);
   const token = `Bearer ${await userToken('player')}`;
@@ -153,15 +196,16 @@ test('the API, health endpoints and service workers do not exist on a game origi
   }
   const launch = await raw({ method: 'POST', url: `http://${session.host}/api/works/${work.id}/launch`, headers: { Authorization: token } });
   expect(launch.status).toBe(404);
-  const worker = await workFile(session.host, '/game.js', { cookie: session.cookie, headers: { 'Service-Worker': 'script' } });
-  expect(worker.status).toBe(404);
+  const asWorker = (path: string) => workFile(session.host, path, { cookie: session.cookie, headers: { 'Service-Worker': 'script' } });
+  expect((await asWorker('/game.js')).status).toBe(404);
+  expect((await asWorker('/__ayr/e2e/worker.js')).status, 'Ayrport’s own').toBe(200);
   expect((await workFile(session.host, '/game.js', { cookie: session.cookie })).status).toBe(200);
 });
 
 test('only the app may frame a game: its CSP names no other site, and another site’s frame is blocked', async ({ browser }) => {
   const session = await openSession(anonymous, work.id);
   const ancestors = (csp: string | undefined) => /frame-ancestors ([^;]*)/.exec(csp ?? '')?.[1];
-  const bootstrap = await workFile(session.host, '/__ayr/open');
+  const bootstrap = await workFile(session.host, '/__ayr/e2e/open');
   const index = await workFile(session.host, '/index.html', { cookie: session.cookie });
   expect(bootstrap.headers['permissions-policy']).toContain('microphone=()');
   expect(index.headers['permissions-policy']).toContain('microphone=()');
@@ -183,12 +227,12 @@ test('only the app may frame a game: its CSP names no other site, and another si
   const page = await context.newPage();
   const attacker = `http://attacker.localhost:${HTTP_PORT}/`;
   await page.route(attacker, (route) =>
-    route.fulfill({ contentType: 'text/html', body: `<!doctype html><iframe id="victim" src="${ticket.origin}/__ayr/open#${ticket.ticket}"></iframe>` })
+    route.fulfill({ contentType: 'text/html', body: `<!doctype html><iframe id="victim" src="${ticket.origin}/__ayr/e2e/open#${ticket.ticket}"></iframe>` })
   );
   await page.goto(attacker);
   await expect.poll(() => page.frames().find((f) => f !== page.mainFrame())?.url()).toBe('chrome-error://chromewebdata/');
   await context.close();
-  expect((await redeem(ticket)).status).toBe(204);
+  expect((await redeem(ticket)).status).toBe(200);
 });
 
 test('HEAD and Range requests get the same session, inventory and access checks', async () => {

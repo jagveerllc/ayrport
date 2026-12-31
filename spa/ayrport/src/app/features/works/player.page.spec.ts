@@ -191,7 +191,9 @@ describe('the frame of a work', () => {
     const player = setup();
     await player.launch();
     await vi.waitFor(() => expect(player.work.addresses).toHaveLength(1));
+    await player.work.cleaned();
     player.work.post({ ayrport: 'refused', code: 'expired' });
+    player.work.loaded();
     (await player.next(launches)).flush(testLaunch);
     await player.work.start();
     expect(player.find('title-unavailable')).toBeNull();
@@ -464,7 +466,7 @@ describe('comments', () => {
     await settle();
     expect(el.querySelector('app-discussion')).toBeNull();
     expect(el.querySelector('iframe')).toBe(frame);
-    expect(running.addresses).toHaveLength(2);
+    expect(running.addresses).toHaveLength(3);
     await vi.waitFor(() => {
       expect(document.activeElement).toBe(frame);
       expect(running.events.map(({ event }) => event)).toEqual(['pause', 'resume']);
@@ -602,7 +604,7 @@ describe('player fullscreen', () => {
     expect(surface.querySelector('button')).toBeNull();
     expect(surface.querySelector('iframe')).toBe(frame);
     expect(frame.classList.contains('opacity-0')).toBe(false);
-    expect(running.addresses).toHaveLength(2);
+    expect(running.addresses).toHaveLength(3);
   });
 
   it('fills the window instead when the browser rejects fullscreen', async () => {
@@ -619,7 +621,7 @@ describe('player fullscreen', () => {
     expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
     expect(document.activeElement).toBe(frame);
     expect(fixture.nativeElement.querySelector('iframe')).toBe(frame);
-    expect(running.addresses).toHaveLength(2);
+    expect(running.addresses).toHaveLength(3);
 
     const exit = surface.querySelector<HTMLButtonElement>('[aria-label="Exit fullscreen"]')!;
     expect(exit.textContent).toContain('Exit fullscreen');
@@ -687,7 +689,7 @@ describe('the size of the frame', () => {
     await settle();
     expect(section.classList.contains('player-fit')).toBe(true);
     expect(section.querySelector('iframe')).toBe(frame);
-    expect(running.addresses).toHaveLength(2);
+    expect(running.addresses).toHaveLength(3);
     expect(document.activeElement).toBe(frame);
   });
 

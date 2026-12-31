@@ -17,23 +17,28 @@ namespace Ayrport.Api.Endpoints;
 
 /// <summary>A start's answer (docs/contracts.md): what goes into the frame first, and what the player needs before it does.</summary>
 /// <param name="ReleaseId">Null for a draft, which is no version yet.</param>
+/// <param name="Clean">The page that comes first in the frame, before any start.</param>
 /// <param name="Address">The page that lets the frame in. It works once, until <paramref name="ExpiresAt"/>.</param>
-public sealed record WorkLaunchDto(Guid LaunchId, Guid? ReleaseId, string Address, string Origin, DateTimeOffset ExpiresAt, string Entry,
-    string? Chapter, long Bytes, bool CanSave, LaunchedPreview? Preview, JsonElement Contents);
+public sealed record WorkLaunchDto(Guid LaunchId, Guid? ReleaseId, string Clean, string Address, string Origin, DateTimeOffset ExpiresAt,
+    string Entry, string? Chapter, long Bytes, bool CanSave, LaunchedPreview? Preview, JsonElement Contents);
 
 /// <summary><c>POST /api/works/{workId}/launch</c>'s body. Without any of it the whole work begins.</summary>
 public sealed record LaunchBody(string? Chapter = null, string? Preview = null, bool Test = false, Guid? Release = null, bool Ahead = false);
 public sealed record RedeemLaunchBody(string? Ticket);
+/// <summary>The session's token, for Ayrport's worker. The cookie has the same.</summary>
+public sealed record WorkSessionDto(string Session);
 
 /// <summary>
-/// Work delivery's routes: launches for players and makers, and at each launch's own address the first page
+/// Work delivery's routes: launches for players and makers, and at each launch's own address Ayrport's pages
 /// (<see cref="LaunchPages"/>), the ticket's redemption and the release's files (<see cref="ReleaseFiles"/>). A private test of a
 /// draft (<see cref="ArtifactTests"/>) has the same three. Every check is in the delivery handlers (Application/Delivery); this keeps
-/// what is HTTP: the launch's address, the host-only session cookie and the per-player limit between finding a ticket and redeeming it.
+/// what is HTTP: the launch's address, the session's header and host-only cookie, and the per-player limit between finding a ticket and redeeming it.
 /// </summary>
 public static class WorkDeliveryEndpoints
 {
     private const string SessionCookie = "__Host-ayrport-work";
+    /// <summary>What Ayrport's worker sends the session in.</summary>
+    internal const string SessionHeader = "Ayrport-Session";
 
     public static void MapWorkDeliveryEndpoints(this WebApplication app)
     {
@@ -54,9 +59,16 @@ public static class WorkDeliveryEndpoints
                 ? Results.Ok(win) : ApiProblems.NotFound())
             .MeasureOnSuccess("preview_completed").RequireAuthorization().LimitPlayerData();
 
-        app.MapGet(LaunchPages.Open, (HttpContext http, WorkDeliverySettings delivery) =>
-            delivery.TryWorkHost(http.Request.Host.Host, out _) || ArtifactTests.TryHost(delivery, http.Request.Host.Host, out _)
-                ? LaunchPages.Show(http, delivery) : ApiProblems.NotFound()).OnWorkHosts();
+        MapPage(LaunchPages.Open, (pages, http) => pages.ShowOpen(http));
+        MapPage(LaunchPages.Worker, (pages, http) => pages.SendWorker(http));
+        MapPage(LaunchPages.Close, (_, http) => LaunchPages.ShowClose(http));
+        void MapPage(string path, Func<LaunchPages, HttpContext, IResult> show) =>
+            app.MapGet(path, (HttpContext http, WorkDeliverySettings delivery, LaunchPages pages) =>
+                delivery.TryWorkHost(http.Request.Host.Host, out _) || ArtifactTests.TryHost(delivery, http.Request.Host.Host, out _)
+                    ? show(pages, http) : ApiProblems.NotFound()).OnWorkHosts();
+        if (settings.Enabled)
+            app.MapGet(LaunchPages.Shared, (string name, HttpContext http, LaunchPages pages) => pages.ShowShared(http, name))
+                .RequireHost(settings.StartHost).OnWorkHosts();
         app.MapPost(LaunchPages.Session, RedeemAsync).OnWorkHosts().LimitWorkSessions().WithMetadata(new RequestSizeLimitAttribute(1024));
         app.MapMethods("/{**filePath}", ["GET", "HEAD"], (string? filePath, HttpContext http, WorkDeliverySettings delivery,
             ReleaseFiles files, CancellationToken ct) => ArtifactTests.TryHost(delivery, http.Request.Host.Host, out var test)
@@ -65,7 +77,7 @@ public static class WorkDeliveryEndpoints
     }
 
     private static async Task<IResult> LaunchAsync(Guid workId, LaunchBody? body, HttpContext http, ISender sender,
-        WorkDeliverySettings delivery, CancellationToken ct)
+        WorkDeliverySettings delivery, LaunchPages pages, CancellationToken ct)
     {
         if (http.User.IsKey()) return ApiProblems.NotFound();
         body ??= new();
@@ -76,8 +88,8 @@ public static class WorkDeliveryEndpoints
         if (result.Value is not { } launch) return Refuse(result, http);
         http.Response.Headers.CacheControl = "no-store";
         var origin = delivery.Origin(launch.LaunchId);
-        return Results.Ok(new WorkLaunchDto(launch.LaunchId, launch.ReleaseId, LaunchPages.Address(origin, launch.Ticket), origin,
-            launch.ExpiresAt, launch.Entry, launch.Chapter, launch.Bytes, launch.CanSave, launch.Preview,
+        return Results.Ok(new WorkLaunchDto(launch.LaunchId, launch.ReleaseId, pages.CleanAddress,
+            LaunchPages.Address(origin, launch.Ticket), origin, launch.ExpiresAt, launch.Entry, launch.Chapter, launch.Bytes, launch.CanSave, launch.Preview,
             WorkContents.Say(launch.Contents)));
     }
 
@@ -106,7 +118,7 @@ public static class WorkDeliveryEndpoints
             session = opened;
         }
         http.Response.Cookies.Append(CookieName(delivery), session.Token, SessionCookieOptions(delivery, session.ExpiresAt));
-        return Results.NoContent();
+        return Results.Ok(new WorkSessionDto(session.Token));
     }
 
     internal static IResult Refuse<T>(DeliveryResult<T> result, HttpContext http) => result.Outcome switch
@@ -148,6 +160,10 @@ public static class WorkDeliveryEndpoints
         var tag = encoded ? $"{sha256}-{ReleaseEncodings.Brotli}" : sha256;
         return Results.Stream(content, pin.MediaType, entityTag: new($"\"{tag}\""));
     }
+
+    /// <summary>The token of a request for a file: Ayrport's worker sends it in a header, and a browser without the worker as a cookie.</summary>
+    internal static string? SessionOf(HttpRequest request, WorkDeliverySettings delivery) =>
+        request.Headers.TryGetValue(SessionHeader, out var token) ? token.ToString() : request.Cookies[CookieName(delivery)];
 
     internal static string CookieName(WorkDeliverySettings delivery) =>
         delivery.Scheme == "https" ? SessionCookie : "ayrport-work";

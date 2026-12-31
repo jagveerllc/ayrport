@@ -441,7 +441,7 @@ Each launch gets its own browser origin,
 `{Scheme}://g-l<launch id>.{RootDomain}[:{Port}]`, served by the backend and
 framed only by `AppOrigin`. On those hosts the backend serves only the
 validated files of the launched release, refuses `/api`, `/mcp`, OAuth discovery and `/health`, and
-refuses service workers.
+refuses service workers other than Ayrport's own.
 
 | Key | Default | Env var | Helm | Compose | Notes |
 |---|---|---|---|---|---|
@@ -488,7 +488,7 @@ list in one place. The chart requires game delivery and rejects a second list in
 | `Kind` | `kind` | `wasm` for a `.wasm` file or `javascript` for a self-contained `.js` or `.mjs` file |
 | `Sha256` | `sha256` | Unique SHA-256 of the file, 64 lowercase hexadecimal digits |
 
-The web app fetches the first entry of each kind as soon as somebody arrives, at low priority and at most once a day,
+The web app loads the first entry of each kind as soon as somebody arrives, at low priority and at most once a day,
 so that the first game finds its engine in the browser's cache. Browsers that save data or have a slow connection skip
 this. Put the build that most of your games use first.
 
@@ -533,13 +533,13 @@ The nginx image serves the SPA with a strict Content-Security-Policy
 | `API_UPSTREAM` | `frontend.apiUpstream` (derived) | Backend URL for `/api/`, `/mcp` and OAuth discovery. Empty disables the proxy |
 | `PAGE_HEAD_UPSTREAM` | the backend, or `frontend.apiUpstream` | Backend URL that nginx asks for [public metadata and title previews](contracts.md#public-pages), `/robots.txt` and `/sitemap.xml`. An empty value uses `API_UPSTREAM`. [Check the route](self-hosting.md#check-public-pages) |
 | `CSP_CONNECT_SRC` | derived, plus `frontend.csp.connectSrc` | The origin of `Accounts:Issuer`, where people sign in |
-| `CSP_WORK_SRC` | derived from `workContent` | The game origins, `https://*.games.example.com`: the app frames games and fetches [shared libraries](#shared-libraries) there |
+| `CSP_WORK_SRC` | derived from `workContent` | The game origins, `https://*.games.example.com`: the app frames games there |
 | `CSP_FRAME_SRC` | `frontend.csp.frameSrc` | Other origins to frame; usually empty |
 | `CSP_SCRIPT_SRC` | `frontend.csp.scriptSrc` | Extra script sources; usually empty |
 | `INSTANCE_NAME`, `INSTANCE_DESCRIPTION` | from `config.instance` | Page title and description before the app starts. The chart uses `config.branding.tagline` when there is no description |
 | `INSTANCE_FAVICON`, `INSTANCE_SOCIAL_IMAGE` | from `config.branding` | Paths on the app's address. The social image also needs `INSTANCE_ORIGIN` |
 | `INSTANCE_ORIGIN` | from `config.publicUrl` | The app's HTTPS origin, for absolute links in previews |
-| `WORK_DELIVERY_ROOT_DOMAIN` | (not set) | In Compose, nginx forwards `g-l<launch id>.<root>` and `shared.<root>` to `API_UPSTREAM` on the app's public port. In Kubernetes the Ingress or HTTPRoute routes both hosts |
+| `WORK_DELIVERY_ROOT_DOMAIN` | (not set) | In Compose, nginx forwards `g-l<launch id>.<root>`, `start.<root>` and `shared.<root>` to `API_UPSTREAM` on the app's public port. In Kubernetes the Ingress or HTTPRoute routes them all |
 
 The frontend proxy allows 257 MiB for uploads under `/api`, those with an
 [upload link](contracts.md#upload-links) included, 17 MiB for forms with a picture and 4 MiB for MCP messages. An ingress in front needs at least
