@@ -1,9 +1,9 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import type { Page } from '@jagveerllc/platform/lists';
-import { catchError, map, of } from 'rxjs';
+import { catchError, finalize, map, of } from 'rxjs';
 import { Shelf } from '@/shared/titles/shelf';
 import type { WorkView } from './work-view';
 import { CatalogTile } from './catalog-tile';
@@ -25,12 +25,15 @@ const MAX_SHOWN = 8;
   `,
 })
 export class FeaturedTitles {
+  /** It is known whether there are any. */
+  readonly settled = signal(false);
   protected readonly titles = toSignal(
     inject(HttpClient)
       .get<Page<WorkView>>('/api/works?featured=true&sort=new', inlineErrors())
       .pipe(
         map(({ items }) => items.slice(0, MAX_SHOWN)),
-        catchError(() => of<WorkView[]>([]))
+        catchError(() => of<WorkView[]>([])),
+        finalize(() => this.settled.set(true))
       ),
     { initialValue: [] }
   );

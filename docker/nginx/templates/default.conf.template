@@ -51,6 +51,15 @@ map $request_uri $page_head {
     default "";
 }
 
+# Whose parts of the app the shell names, so that a browser asks for them together (spa/ayrport/scripts/page-parts.mjs).
+map $request_uri $page_parts {
+    "~^/(?:artifacts/[0-9a-f-]{36}|u/[A-Za-z0-9_-]+/[a-z0-9-]+)/open/?(?:\?|$)" play;
+    "~^/(?:artifacts/[0-9a-f-]{36}|u/[A-Za-z0-9_-]+/[a-z0-9-]+)/?(?:\?|$)"      title;
+    "~^/(?:artifacts/?)?(?:\?|$)"                                              list;
+    "~^/explore/?(?:\?|$)"                                                     explore;
+    default                                                                    "";
+}
+
 # Only a title detail page gets the public body. The player, Explore and private
 # routes must not issue another request. The SSI subrequest carries no cookies.
 map $request_uri $title_preview {

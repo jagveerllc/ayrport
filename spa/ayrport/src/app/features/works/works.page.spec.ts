@@ -27,12 +27,22 @@ function route(params: Params) {
 
 const FEATURED = '/api/works?featured=true&sort=new';
 
-/** Every request was expected, besides those for what has tests of its own. */
+/** What stands above the list has tests of its own. The list waits for it. */
+function answerAbove(featured: unknown[] = []) {
+  const http = TestBed.inject(HttpTestingController);
+  const answers = {
+    [FEATURED]: { items: featured },
+    '/api/explore/daily': { challenge: null },
+    '/api/jams': { items: [], canManage: false },
+  };
+  for (const [url, answer] of Object.entries(answers))
+    for (const request of http.match(url)) if (!request.cancelled) request.flush(answer);
+}
+
+/** Every other request was expected. */
 function verify() {
   const http = TestBed.inject(HttpTestingController);
-  http.match(FEATURED);
-  http.match('/api/explore/daily');
-  http.match('/api/jams');
+  answerAbove();
   http.match('/api/bookmarks');
   http.verify();
 }
@@ -42,7 +52,12 @@ describe('WorksPage', () => {
 
   afterEach(verify);
 
-  async function render(cards: unknown[], recent?: unknown[]) {
+  async function render(
+    cards: unknown[],
+    recent?: unknown[],
+    featured?: unknown[],
+    answered = true
+  ) {
     TestBed.configureTestingModule({
       imports: [WorksPage],
       providers: [
@@ -58,6 +73,7 @@ describe('WorksPage', () => {
     const http = TestBed.inject(HttpTestingController);
     // Only the catalog (and a signed-in player's recent works): no bundled artwork file is read any more.
     http.expectOne('/api/works').flush({ items: cards });
+    if (answered) answerAbove(featured);
     if (recent) http.expectOne('/api/me/recent-works').flush(recent);
     await fixture.whenStable();
     fixture.detectChanges();
@@ -90,12 +106,21 @@ describe('WorksPage', () => {
     });
   });
 
-  it('starts with what the operators chose, until something is looked for', async () => {
-    const element = await render([{ id: 'g-1', title: 'Foam' }]);
-    const http = TestBed.inject(HttpTestingController);
-    const items = Array.from({ length: 9 }, (_, i) => ({ id: `f-${i}`, title: `Chosen ${i}` }));
-    http.expectOne(FEATURED).flush({ items });
+  it('shows the list together with what stands above it, or without it when that takes long', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const element = await render([{ id: 'g-1', title: 'Foam' }], [], undefined, false);
+    const tiles = () => element.querySelectorAll('.tiles app-catalog-tile').length;
+    expect(tiles()).toBe(0);
+    vi.advanceTimersByTime(1000);
     TestBed.tick();
+    expect(tiles()).toBe(1);
+    vi.useRealTimers();
+  });
+
+  it('starts with what the operators chose, until something is looked for', async () => {
+    const items = Array.from({ length: 9 }, (_, i) => ({ id: `f-${i}`, title: `Chosen ${i}` }));
+    const element = await render([{ id: 'g-1', title: 'Foam' }], undefined, items);
+    const http = TestBed.inject(HttpTestingController);
     const featured = element.querySelector('[data-testid="featured"]')!;
     expect(featured.querySelectorAll('app-catalog-tile')).toHaveLength(8);
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
@@ -171,7 +196,6 @@ describe('WorksPage', () => {
     const cover = element.querySelector<HTMLImageElement>('app-catalog-tile img')!;
     expect(cover.getAttribute('src')).toBe('/api/works/g-1/media/m-1/preview');
     expect(cover.getAttribute('alt')).toBe('');
-    expect(cover.getAttribute('loading')).toBe('lazy');
   });
 
   it('applies the same search to a separate member catalog and drops its answer after leaving the team', async () => {
@@ -292,6 +316,7 @@ describe('WorksPage search', () => {
     http
       .expectOne('/api/works')
       .flush({ items: [{ id: 'g-1', slug: 'a', title: 'Moonstack', description: '' }] });
+    answerAbove();
     await settle();
 
     const box = element.querySelector<HTMLInputElement>('input[type="search"]')!;
@@ -313,6 +338,7 @@ describe('WorksPage search', () => {
     http
       .expectOne('/api/works')
       .flush({ items: [{ id: 'g-1', slug: 'a', title: 'Moonstack', description: '' }] });
+    answerAbove();
     await settle();
     expect(element.querySelector('[data-testid="catalog-title"]')?.textContent).toContain(
       'All artifacts'
@@ -355,6 +381,7 @@ describe('WorksPage search', () => {
         { id: 'g-2', slug: 'b', title: 'Rally Court', description: '', labels: {} },
       ],
     });
+    answerAbove();
     await settle();
     expect(chip('All').getAttribute('aria-pressed')).toBe('true');
     expect(

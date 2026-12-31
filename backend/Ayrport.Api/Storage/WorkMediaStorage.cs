@@ -12,7 +12,7 @@ public static class WorkMediaKeys
         ? $"media/{mediaId:N}/{ProcessedMediaVerifier.FileName(rendition, svg)}"
         : throw new ArgumentException("Unknown rendition.", nameof(rendition));
 
-    public static readonly string[] RenditionNames = ["full", "preview", "thumb"];
+    public static readonly string[] RenditionNames = [.. MediaRenditions.Gallery.Select(spec => spec.Name)];
 }
 
 /// <summary>

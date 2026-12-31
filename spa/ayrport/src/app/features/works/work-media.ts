@@ -1,8 +1,18 @@
 import { HttpClient } from '@angular/common/http';
-import { Directive, DestroyRef, ElementRef, effect, inject, input, output } from '@angular/core';
+import {
+  Directive,
+  DestroyRef,
+  ElementRef,
+  booleanAttribute,
+  effect,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 import type { Subscription } from 'rxjs';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { Instance } from '@/core/instance';
+import { nearScreen } from '@/shared/utils/near-screen';
 
 /** A graphic can have an animated SVG full rendition and still WebP previews. */
 export interface Rendition {
@@ -25,7 +35,7 @@ export interface MediaImage {
   altText: string;
   caption: string | null;
   public: boolean;
-  renditions: { full: Rendition; preview?: Rendition; thumb?: Rendition };
+  renditions: { full: Rendition; preview?: Rendition; thumb?: Rendition; tile?: Rendition };
 }
 
 /** A work's publisher-uploaded media: its logo and ordered gallery. The catalog sends only the first image. */
@@ -66,6 +76,8 @@ export class MediaSrcDirective {
   readonly mediaPublic = input(false);
   /** Optional artwork can fail silently when the caller provides a fallback. */
   readonly mediaOptional = input(false);
+  /** It loads once it is near the screen. */
+  readonly mediaNear = input(false, { transform: booleanAttribute });
   /** The image couldn't be loaded: the caller shows its fallback. */
   readonly mediaError = output<void>();
 
@@ -73,11 +85,12 @@ export class MediaSrcDirective {
   // Content can still be marked public after an instance becomes members only.
   private readonly publicAccess = inject(Instance).publicAccess;
   private readonly image = inject<ElementRef<HTMLImageElement>>(ElementRef).nativeElement;
+  private readonly near = nearScreen();
   private objectUrl: string | null = null;
 
   constructor() {
     effect((onCleanup) => {
-      const url = this.appMediaSrc();
+      const url = this.mediaNear() && !this.near() ? null : this.appMediaSrc();
       const isPublic = this.publicAccess && this.mediaPublic();
       this.release();
       if (!url) {

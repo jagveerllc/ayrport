@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { Saves } from '@/core/saves';
 import { inlineErrors } from '@jagveerllc/platform/http';
+import { nearScreen } from '@/shared/utils/near-screen';
 import type { ProfileSummary } from '@jagveerllc/platform/profiles';
 import type { TitleLabels } from '@/core/labels';
 import type { Purchase } from '@/shared/titles/buy';
@@ -26,6 +27,8 @@ export interface Card {
   labels?: TitleLabels;
   content?: WorkContent;
   coverUrl?: string;
+  /** The middle of its cover as a small square. A cover can lack it. */
+  tileUrl?: string | null;
   alt?: string;
   publishedAt?: string | null;
   /** It has to be bought first, and this person hasn't: what it costs. */
@@ -76,6 +79,7 @@ export class ArtImage {
   readonly fit = input('cover');
   readonly src = signal('');
   readonly failed = signal(false);
+  private readonly near = nearScreen();
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
   constructor() {
@@ -84,7 +88,7 @@ export class ArtImage {
       this.auth.userId();
       this.src.set('');
       this.failed.set(false);
-      if (!url.startsWith('/api/')) return;
+      if (!this.near() || !url.startsWith('/api/')) return;
       let object = '';
       const sub = this.http.get(url, { ...inlineErrors(), responseType: 'blob' }).subscribe({
         next: (blob) => {
