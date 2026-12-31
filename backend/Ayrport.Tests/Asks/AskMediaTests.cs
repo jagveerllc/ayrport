@@ -350,6 +350,17 @@ public sealed class AskMediaTests
         await NothingAsync(studio, "can't be read");
     }
 
+    /// <summary>The drawing of a large PNG has much more in its answer than the picture.</summary>
+    [PostgresFact]
+    public async Task A_picture_with_a_long_answer_arrives()
+    {
+        await using var studio = await Studio.OpenAsync();
+        var png = TestImages.Png(64, 36);
+        studio.Google.Draw = _ => GoogleStub.Media("image/png", png, "IMAGE", 1120, thoughts: 400, signed: 12_000_000);
+        var done = await studio.DoAsync(picture: new { shape = "square", clear = true });
+        Assert.Equal(("Ready", OnePicture), (done.State, done.Units));
+    }
+
     /// <summary>What the model doesn't want to draw it sometimes replaces, without a word.</summary>
     [PostgresFact]
     public async Task Another_picture_than_the_one_that_was_asked_for_costs_nothing()

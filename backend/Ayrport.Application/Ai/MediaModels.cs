@@ -63,6 +63,9 @@ public sealed class MediaRates(AiModels models, IOptions<AiLimits> limits)
 /// </summary>
 public sealed class MediaModels(AiConnection connection, AiModels models, MediaRates rates)
 {
+    /// <summary>A PNG of a drawing with much in it has 10 MB as an answer, because the model signs it with twice its length.</summary>
+    public const int MaxAnswerBytes = 24 * 1024 * 1024;
+
     private static readonly object[] Safety =
     [
         .. new[] { "HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT" }

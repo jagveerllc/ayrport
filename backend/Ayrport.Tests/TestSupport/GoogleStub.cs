@@ -61,9 +61,17 @@ internal sealed class GoogleStub : HttpMessageHandler
         usageMetadata = new { promptTokenCount = 1000, candidatesTokenCount = 100, totalTokenCount = 1100 }
     };
 
-    public static object Media(string type, byte[] content, string modality, int tokens, int input = 100, int thoughts = 0) => new
+    /// <param name="signed">How long the model's signature is.</param>
+    public static object Media(string type, byte[] content, string modality, int tokens, int input = 100, int thoughts = 0, int signed = 100) => new
     {
-        candidates = new[] { new { content = new { role = "model", parts = new[] { new { inlineData = new { mimeType = type, data = Convert.ToBase64String(content) } } } }, finishReason = "STOP" } },
+        candidates = new[]
+        {
+            new
+            {
+                content = new { role = "model", parts = new[] { new { inlineData = new { mimeType = type, data = Convert.ToBase64String(content) }, thoughtSignature = new string('A', signed) } } },
+                finishReason = "STOP"
+            }
+        },
         usageMetadata = new
         {
             promptTokenCount = input, candidatesTokenCount = tokens, thoughtsTokenCount = thoughts, totalTokenCount = input + tokens + thoughts,

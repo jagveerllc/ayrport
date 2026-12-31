@@ -10,6 +10,7 @@ using Ayrport.Api.Storage;
 using Microsoft.Extensions.Options;
 using Ayrport.Api.Workspaces;
 using Ayrport.Application.Activity;
+using Ayrport.Application.Ai;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Workspaces;
 using Ayrport.Infrastructure.Accounts;
@@ -81,6 +82,8 @@ try
         .AddSingleton<BuildTurns>()
         .AddCors()
         .AddOutputCache();
+    // After AddAi, whose own limit is for texts.
+    services.AddHttpClient(AiSetup.HttpClientName, client => client.MaxResponseContentBufferSize = MediaModels.MaxAnswerBytes);
     services
         .AddSignIn()
         .AddApiKeys<ApiKeyRules>("ayrport_pat_", AgentScopes.All)
