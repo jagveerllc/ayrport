@@ -1,5 +1,15 @@
-import { type FileChange, answerIn, isIdea, reversed, takeIn, withAnswer } from './change';
-import type { ArtifactProject } from './project';
+import {
+  type FileChange,
+  answerIn,
+  isIdea,
+  madeBy,
+  madeIn,
+  reversed,
+  takeIn,
+  withAnswer,
+} from './change';
+import { withMarks } from './contents';
+import { type ArtifactProject, putFile, textOf } from './project';
 
 const project: ArtifactProject = {
   files: [
@@ -53,6 +63,121 @@ describe('A change of the AI model', () => {
     // A file that is gone already isn't missed.
     const gone = { files: next.files.filter(({ path }) => path !== 'style.css') };
     expect(takeIn(gone, reversed(changes))).toEqual({ project, clashes: [] });
+  });
+
+  describe('says who made a file by its name, not by lines', () => {
+    const [ALL, PART] = ['trainedAlgorithmicMedia', 'compositeWithTrainedAlgorithmicMedia'];
+    const song = { path: 'song.mp3', description: 'Rain' };
+    const print = (title: string, ...files: object[]) =>
+      JSON.stringify({ title, files }, null, 2) + '\n';
+    const mark = (path: string, digitalSourceType: string) => ({ path, digitalSourceType });
+    const own =
+      '{ "title": "Rain",\n  "files": [{ "path": "song.mp3", "description": "Rain" }] }\n';
+    const draft = (contents: string, main: string, style?: string): ArtifactProject => ({
+      files: [
+        { path: 'ayr.json', text: contents },
+        { path: 'main.js', text: main },
+        ...(style === undefined ? [] : [{ path: 'style.css', text: style }]),
+      ],
+    });
+    const first: FileChange[] = [
+      { path: 'ayr.json', before: own, after: print('Rain', song, mark('main.js', PART)) },
+      { path: 'main.js', before: 'one\ntwo\nthree\n', after: '1\ntwo\nthree\n' },
+    ];
+    const second: FileChange[] = [
+      {
+        path: 'ayr.json',
+        before: first[0].after,
+        after: print('Rain', song, mark('main.js', PART), mark('style.css', ALL)),
+      },
+      { path: 'main.js', before: '1\ntwo\nthree\n', after: '1\ntwo\n3\n' },
+      { path: 'style.css', before: null, after: 'p {}\n' },
+    ];
+    const start = draft(own, 'one\ntwo\nthree\n');
+    const once = takeIn(start, first).project;
+    const twice = takeIn(once, second).project;
+
+    it('and goes back to exactly what was there, the newest first', () => {
+      expect(textOf(twice, 'ayr.json')).toBe(second[0].after);
+      const back = takeIn(twice, reversed(second), [], new Map([['main.js', PART]])).project;
+      expect(back).toEqual(once);
+      expect(takeIn(back, reversed(first), [], new Map([['main.js', '']])).project).toEqual(start);
+    });
+
+    it('and asks nothing when the older one goes first', () => {
+      const titled = putFile(twice, {
+        path: 'ayr.json',
+        text: second[0].after!.replace('"Rain",\n  "files"', '"Storm",\n  "files"'),
+      });
+      // The second change is still in main.js.
+      const { project: rest, clashes } = takeIn(
+        titled,
+        reversed(first),
+        [],
+        new Map([['main.js', PART]])
+      );
+      expect(clashes).toEqual([]);
+      expect(rest).toEqual(
+        draft(
+          print('Storm', song, mark('main.js', PART), mark('style.css', ALL)),
+          'one\ntwo\n3\n',
+          'p {}\n'
+        )
+      );
+      const none = new Map([
+        ['main.js', ''],
+        ['style.css', ''],
+      ]);
+      expect(takeIn(rest, reversed(second), [], none)).toEqual({
+        project: draft(print('Storm', song), 'one\ntwo\nthree\n'),
+        clashes: [],
+      });
+      expect(madeIn(second, 'style.css')).toEqual({ before: '', after: ALL });
+      expect(madeIn(second, 'main.js')).toBeNull();
+      expect(madeBy(rest, 'main.js')).toBe(PART);
+    });
+
+    it('and still asks when both changed the same words', () => {
+      const renamed = [{ ...first[0], after: print('Shower', song, mark('main.js', PART)) }];
+      const wrote = putFile(takeIn(start, renamed).project, {
+        path: 'ayr.json',
+        text: print('Storm', song, mark('main.js', PART), mark('style.css', ALL)),
+      });
+      const back = [{ ...renamed[0], before: print('Rain', song) }];
+      expect(takeIn(wrote, reversed(back)).clashes).toEqual(['ayr.json']);
+      const { project: whole } = takeIn(wrote, reversed(back), ['ayr.json']);
+      expect(textOf(whole, 'ayr.json')).toBe(
+        print('Rain', song, mark('main.js', PART), mark('style.css', ALL))
+      );
+    });
+
+    it('and leaves the list of files where it is', () => {
+      const list = { files: [mark('a.js', ALL)], title: 'Rain' };
+      const next = withMarks(
+        list,
+        new Map([
+          ['a.js', ''],
+          ['b.js', PART],
+        ])
+      );
+      expect(JSON.stringify(next)).toBe(
+        JSON.stringify({ files: [mark('b.js', PART)], title: 'Rain' })
+      );
+    });
+
+    it('and says it about the source in the list of the source', () => {
+      const project = putFile(putFile(start, { path: 'source/main.gd', text: 'pass' }), {
+        path: 'source/source.json',
+        text: '{"kind":"godot"}',
+      });
+      const made = new Map([['source/main.gd', ALL]]);
+      const { project: said } = takeIn(project, [], [], made);
+      expect(textOf(said, 'source/source.json')).toBe(
+        JSON.stringify({ kind: 'godot', files: [mark('main.gd', ALL)] })
+      );
+      expect(textOf(said, 'ayr.json')).toBe(own);
+      expect(takeIn(said, [], [], new Map([['source/main.gd', '']])).project).toEqual(project);
+    });
   });
 
   it('never writes over a picture', () => {

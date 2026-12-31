@@ -170,6 +170,51 @@ describe('What people ask the AI model for', () => {
     await decided('Kept');
   });
 
+  it('says that the model made a file for as long as a change of it is in there', async () => {
+    const mark = 'compositeWithTrainedAlgorithmicMedia';
+    const marked = JSON.stringify({ files: [{ path: 'main.js', digitalSourceType: mark }] });
+    const wrote = (id: string, minute: number) =>
+      ready({
+        id,
+        outcome: 'Kept',
+        createdAt: `2026-12-31T10:0${minute}:00Z`,
+        files: [{ path: 'main.js', added: 1, removed: 1 }],
+      });
+    const { it, http, load, settle, project, decided } = setup([wrote('a1', 1), wrote('a2', 2)]);
+    // Only the first one had to say it.
+    const first = [
+      { path: 'ayr.json', before: '{}', after: marked },
+      { path: 'main.js', before, after: 'one\n2\nthree\n' },
+    ];
+    const second = [{ path: 'main.js', before: first[1].after, after: 'one\n2\n3\n' }];
+    project.set({
+      files: [
+        { path: 'ayr.json', text: marked },
+        { path: 'main.js', text: second[0].after },
+      ],
+    });
+    const texts = () => project()!.files.map((file) => (file as { text: string }).text);
+    const read = async (id: string, changes: FileChange[]) => {
+      http
+        .expectOne({ method: 'GET', url: `${url}/${id}` })
+        .flush({ ask: wrote(id, 1), costUsd: 0.02, changes });
+      await settle();
+    };
+    await load();
+    void it.undo(it.all()[0].ask);
+    await read('a1', first);
+    expect(texts()).toEqual([marked, 'one\ntwo\n3\n']);
+    await decided('Undone', 'a1');
+    void it.undo(it.all()[1].ask);
+    await read('a2', second);
+    expect(texts()).toEqual(['{}', before]);
+    await decided('Undone', 'a2');
+    void it.bringBack(it.all()[1].ask);
+    await settle();
+    expect(texts()).toEqual([marked, 'one\ntwo\n3\n']);
+    await decided('Kept', 'a2');
+  });
+
   it('asks which one stays when the same lines were changed', async () => {
     const { it, load, settle, project, text, decided, found, session } = setup([ready()]);
     project.set({ files: [{ path: 'main.js', text: 'one\nTWO\nthree\n' }] });

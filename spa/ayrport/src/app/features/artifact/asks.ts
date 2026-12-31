@@ -4,7 +4,7 @@ import { inlineErrors, isNotFound, problemCode } from '@jagveerllc/platform/http
 import { AiModelChoice } from '@jagveerllc/platform/shell';
 import { Announcer } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
-import { type FileChange, type OpenFile, reversed, takeIn } from './change';
+import { type FileChange, type OpenFile, madeBy, madeIn, reversed, takeIn } from './change';
 import type { ProjectSession } from './project-session';
 import { reasonOf } from './reason';
 
@@ -301,6 +301,27 @@ export class Asks {
     if (clash.outcome === 'Kept' && clash.ask.outcome === null) await this.move(clash.ask, null);
   }
 
+  /**
+   * Who made a file of a request, once its change is in the draft or out of it. While another change of the model is in it, it
+   * stays the model's. Without any, it is what it was before the first one.
+   */
+  private async whoMade(path: string, ask: Ask, outcome: AskOutcome): Promise<string> {
+    const now = madeBy(this.session.project(), path);
+    const own = madeIn(await this.changesOf(ask.id), path);
+    if (outcome === 'Kept' && own) return own.after;
+    const others = this.all()
+      .map((one) => one.ask)
+      .filter((one) => one.id !== ask.id && one.outcome && one.files.some((f) => f.path === path));
+    const settled =
+      outcome === 'Kept'
+        ? now || !ask.outcome
+        : !now || others.some((one) => one.outcome === 'Kept');
+    if (settled) return now;
+    const [first] = [ask, ...others].sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+    const said = madeIn(await this.changesOf(first.id), path);
+    return (outcome === 'Kept' ? said?.after : said?.before) ?? now;
+  }
+
   /** One that the test got no answer from doesn't start by itself here: a loop without end can stop this page. */
   private trust({ test }: Ask) {
     const { preview } = this.session;
@@ -317,12 +338,15 @@ export class Asks {
     try {
       if (outcome) {
         const changes = await this.changesOf(ask.id);
+        const made = new Map<string, string>();
+        for (const { path } of changes) made.set(path, await this.whoMade(path, ask, outcome));
         const project = session.project();
         if (this.over || !project) return;
         const { project: next, clashes } = takeIn(
           project,
           outcome === 'Kept' ? changes : reversed(changes),
-          whole
+          whole,
+          made
         );
         if (clashes.length) return this.clash.set({ ask, outcome, files: clashes });
         if (outcome === 'Kept') this.trust(ask);

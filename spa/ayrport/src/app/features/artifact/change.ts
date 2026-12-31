@@ -1,5 +1,6 @@
+import { type List, markIn, marksIn, parseList, printList, withMarks } from './contents';
 import { mergeText } from './lines';
-import { type ArtifactProject, SOURCE, CONTENTS, putFile, textOf } from './project';
+import { type ArtifactProject, CONTENTS, SOURCE, SOURCE_LIST, putFile, textOf } from './project';
 
 /** A text file before and after a change. Null: there was none, or there is none any more. */
 export interface FileChange {
@@ -21,33 +22,100 @@ export const PLAN = SOURCE + 'plan.md';
 export const reversed = (changes: readonly FileChange[]): FileChange[] =>
   changes.map(({ path, before, after }) => ({ path, before: after, after: before }));
 
+/** The lists that say about each file who made it, and the folder that the names in them are in. */
+const LISTS = [
+  [CONTENTS, ''],
+  [SOURCE_LIST, SOURCE],
+] as const;
+const listFor = (path: string) => LISTS[path.startsWith(SOURCE) ? 1 : 0];
+
+/** What a list in this project says about who made a file. */
+export function madeBy(project: ArtifactProject | null, path: string): string {
+  const [list, folder] = listFor(path);
+  return markIn(parseList(textOf(project, list) ?? ''), path.slice(folder.length));
+}
+
+/** What a change says about who made a file, before it and after it. Null: that is the same. */
+export function madeIn(
+  changes: readonly FileChange[],
+  path: string
+): { before: string; after: string } | null {
+  const [name, folder] = listFor(path);
+  const list = changes.find((change) => change.path === name);
+  if (!list) return null;
+  const [before, after] = [list.before, list.after].map((text) =>
+    markIn(parseList(text ?? ''), path.slice(folder.length))
+  );
+  return before === after ? null : { before, after };
+}
+
 /**
  * The project with this change, all or nothing. What somebody has written since stays. Where that is about the same lines,
  * `clashes` names the files and the project stays as it is. The files in `whole` become what the change says, whatever is in
- * them.
+ * them. Who made a file isn't a question of lines: `made` says it for the files of the change, and it stays for the others.
  */
 export function takeIn(
   project: ArtifactProject,
   changes: readonly FileChange[],
-  whole: readonly string[] = []
+  whole: readonly string[] = [],
+  made: ReadonlyMap<string, string> = new Map()
 ): { project: ArtifactProject; clashes: string[] } {
   const clashes: string[] = [];
   let next = project;
   for (const { path, before, after } of changes) {
     const file = project.files.find((one) => one.path === path);
     const now = !file ? null : 'text' in file ? file.text : undefined;
-    const merged = whole.includes(path) || now === before ? after : merge(before, now, after);
+    const merged = merge({ path, before, after }, now, whole.includes(path));
     if (merged === undefined) clashes.push(path);
     else if (merged === null) next = { files: next.files.filter((one) => one.path !== path) };
     else if (merged !== now) next = putFile(next, { path, text: merged });
   }
-  return clashes.length ? { project, clashes } : { project: next, clashes };
+  if (clashes.length) return { project, clashes };
+  for (const [name, folder] of LISTS) {
+    const text = textOf(next, name);
+    const list = parseList(text ?? '');
+    if (text === null || !list) continue;
+    const marks = [...made]
+      .filter(([path]) => listFor(path)[0] === name)
+      .map(([path, mark]) => {
+        const there = next.files.some((one) => one.path === path);
+        return [path.slice(folder.length), there ? mark : ''] as const;
+      });
+    const said = withMarks(list, new Map(marks));
+    if (said !== list) next = putFile(next, { path: name, text: printList(said, text) });
+  }
+  return { project: next, clashes };
 }
 
-function merge(before: string | null, now: string | null | undefined, after: string | null) {
-  if (now === after) return after;
+/** @param now Undefined: it isn't a text any more. */
+function merge(
+  { path, before, after }: FileChange,
+  now: string | null | undefined,
+  whole: boolean
+): string | null | undefined {
+  if (now === before || now === after) return after;
+  const lists = LISTS.some(([name]) => name === path)
+    ? [before, now, after].map((text) => parseList(text ?? '')).filter((list) => list !== null)
+    : [];
+  if (lists.length === 3) return mergeLists(lists, now!, whole);
+  if (whole) return after;
   if (before === null || now === null || now === undefined || after === null) return undefined;
   return mergeText(before, now, after) ?? undefined;
+}
+
+/** What the lists say besides who made each file: that is in all three as it is in the second. */
+function mergeLists(lists: readonly List[], now: string, whole: boolean): string | undefined {
+  const marks = marksIn(lists[1]);
+  const [before, mine, after] = lists.map((list) => {
+    const others = [...marksIn(list).keys()].filter((path) => !marks.has(path));
+    return printList(
+      withMarks(list, new Map([...others.map((path) => [path, ''] as const), ...marks]))
+    );
+  });
+  const merged = whole ? after : mergeText(before, mine, after);
+  if (merged === mine) return now;
+  const list = parseList(merged ?? '');
+  return list ? printList(list, now) : undefined;
 }
 
 /** There is nothing yet but what the work is called and a plan. */

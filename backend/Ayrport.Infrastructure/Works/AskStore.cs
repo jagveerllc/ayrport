@@ -28,19 +28,18 @@ public sealed class AskStore(AyrportDbContext db, TimeProvider clock) : IAskStor
         await db.WorkAsks.AsNoTracking().SingleOrDefaultAsync(ask => ask.Id == id && ask.WorkId == workId, ct) is { } found
             ? new(Read(found), Read<FileChange[]>(found.Changes) ?? []) : null;
 
-    public Task<int> RunningAsync(string subject, CancellationToken ct = default)
-    {
-        var now = clock.GetUtcNow();
-        return db.WorkAsks.CountAsync(ask => ask.State == AskState.Working && ask.Subject == subject && ask.AliveUntil >= now, ct);
-    }
-
-    public async Task<bool> StartAsync(NewAsk ask, CancellationToken ct = default)
+    public async Task<AskStart> StartAsync(NewAsk ask, int atOnce, CancellationToken ct = default)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        // One that nobody works on any more makes room. The rest is up to the index: of two at once, one begins.
+        // Of two that one person begins at once, the second counts the first.
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"asks:" + ask.Subject}, 0))", ct);
+        if (await db.WorkAsks.CountAsync(old => old.State == AskState.Working && old.Subject == ask.Subject && old.WorkId != ask.WorkId &&
+                old.AliveUntil >= ask.CreatedAt, ct) >= atOnce) return AskStart.PersonBusy;
+        // One that nobody works on any more makes room. The rest is up to the index: of two at once for a title, one begins.
         await db.WorkAsks.Where(old => old.WorkId == ask.WorkId && old.State == AskState.Working && old.AliveUntil < ask.CreatedAt)
             .ExecuteUpdateAsync(set => set.SetProperty(old => old.State, AskState.Failed).SetProperty(old => old.Code, "interrupted")
-                .SetProperty(old => old.Note, AskRun.Interrupted).SetProperty(old => old.Step, (AskStep?)null).SetProperty(old => old.EndedAt, ask.CreatedAt), ct);
+                .SetProperty(old => old.Note, AskRun.Interrupted).SetProperty(old => old.Step, (AskStep?)null).SetProperty(old => old.Units, 0)
+                .SetProperty(old => old.EndedAt, ask.CreatedAt), ct);
         var begun = await db.Database.ExecuteSqlAsync($"""
             INSERT INTO "WorkAsks" ("Id", "WorkId", "Subject", "Kind", "State", "Step", "Brief", "Model", "Units", "CreatedAt", "AliveUntil")
             VALUES ({ask.Id}, {ask.WorkId}, {ask.Subject}, {ask.Kind.ToString()}, {nameof(AskState.Working)}, {nameof(AskStep.Writing)}, {ask.Brief},
@@ -51,12 +50,12 @@ public sealed class AskStore(AyrportDbContext db, TimeProvider clock) : IAskStor
             await db.WorkAsks.Where(old => old.WorkId == ask.WorkId).OrderByDescending(old => old.CreatedAt).ThenByDescending(old => old.Id)
                 .Skip(IAskStore.Kept).ExecuteDeleteAsync(ct);
         await transaction.CommitAsync(ct);
-        return begun;
+        return begun ? AskStart.Begun : AskStart.TitleBusy;
     }
 
-    public async Task<bool> StepAsync(Guid id, AskStep step, DateTimeOffset aliveUntil, CancellationToken ct = default) =>
+    public async Task<bool> StepAsync(Guid id, AskStep step, long units, DateTimeOffset aliveUntil, CancellationToken ct = default) =>
         await db.WorkAsks.Where(ask => ask.Id == id && ask.State == AskState.Working).ExecuteUpdateAsync(set => set
-            .SetProperty(ask => ask.Step, step).SetProperty(ask => ask.AliveUntil, aliveUntil), ct) == 1;
+            .SetProperty(ask => ask.Step, step).SetProperty(ask => ask.Units, units).SetProperty(ask => ask.AliveUntil, aliveUntil), ct) == 1;
 
     public async Task<bool> ReadyAsync(Guid id, AskResult result, long units, CancellationToken ct = default)
     {
@@ -73,12 +72,12 @@ public sealed class AskStore(AyrportDbContext db, TimeProvider clock) : IAskStor
         var now = clock.GetUtcNow();
         return await db.WorkAsks.Where(ask => ask.Id == id && ask.State == AskState.Working).ExecuteUpdateAsync(set => set
             .SetProperty(ask => ask.State, AskState.Failed).SetProperty(ask => ask.Step, (AskStep?)null).SetProperty(ask => ask.Code, code)
-            .SetProperty(ask => ask.Note, reason).SetProperty(ask => ask.EndedAt, now), ct) == 1;
+            .SetProperty(ask => ask.Units, ask => code == IAskStore.Stopped ? ask.Units : 0).SetProperty(ask => ask.Note, reason)
+            .SetProperty(ask => ask.EndedAt, now), ct) == 1;
     }
 
-    public async Task<bool> StoppedAsync(Guid id, long units, CancellationToken ct = default) =>
-        await db.WorkAsks.Where(ask => ask.Id == id && ask.Code == IAskStore.Stopped)
-            .ExecuteUpdateAsync(set => set.SetProperty(ask => ask.Units, units), ct) == 1;
+    public Task<bool> StoppedAsync(Guid id, CancellationToken ct = default) =>
+        db.WorkAsks.AnyAsync(ask => ask.Id == id && ask.Code == IAskStore.Stopped, ct);
 
     public async Task<bool> DecideAsync(Guid workId, Guid id, AskOutcome outcome, CancellationToken ct = default) =>
         await db.WorkAsks.Where(ask => ask.Id == id && ask.WorkId == workId && ask.State == AskState.Ready && ask.Changes != "[]")
@@ -88,7 +87,7 @@ public sealed class AskStore(AyrportDbContext db, TimeProvider clock) : IAskStor
     {
         var over = ask.State == AskState.Working && ask.AliveUntil < clock.GetUtcNow();
         return new(ask.Id, ask.Kind, over ? AskState.Failed : ask.State, over ? null : ask.Step, ask.Brief, ask.Model, over ? AskRun.Interrupted : ask.Note,
-            over ? "interrupted" : ask.Code, Read<AskQuestion>(ask.Question), Read<AskedFile[]>(ask.Files) ?? [], Read<AskTest>(ask.Test), ask.Units,
+            over ? "interrupted" : ask.Code, Read<AskQuestion>(ask.Question), Read<AskedFile[]>(ask.Files) ?? [], Read<AskTest>(ask.Test), over ? 0 : ask.Units,
             ask.Outcome, ask.CreatedAt, over ? ask.AliveUntil : ask.EndedAt);
     }
 

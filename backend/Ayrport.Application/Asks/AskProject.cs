@@ -150,17 +150,25 @@ public sealed class AskProject
         if (!texts.ContainsKey(WorkProject.SourceList) && texts.Keys.Concat(others.Keys).Any(path => path.StartsWith(WorkProject.Source, StringComparison.Ordinal)))
             texts[WorkProject.SourceList] = "{\n  \"kind\": \"web\"\n}\n";
 
-        var written = texts.Where(file => Plays(file.Key) && file.Key != FormatSdk.Name && before.texts.GetValueOrDefault(file.Key) != file.Value)
-            .Select(file => (file.Key, New: string.IsNullOrWhiteSpace(before.texts.GetValueOrDefault(file.Key)))).ToArray();
+        var written = texts.Where(file => file.Key is not (WorkProject.Contents or WorkProject.SourceList or FormatSdk.Name or Plan or Route) &&
+                before.texts.GetValueOrDefault(file.Key) != file.Value)
+            .Select(file => (Path: file.Key, New: string.IsNullOrWhiteSpace(before.texts.GetValueOrDefault(file.Key)))).ToLookup(file => Plays(file.Path));
         if (AskContents.Read(texts.GetValueOrDefault(WorkProject.Contents)) is { } list)
         {
             var print = list.ToJsonString();
             if (AskContents.Read(before.texts.GetValueOrDefault(WorkProject.Contents)) is { } old && AskContents.Overstep(list, old) is { } member)
                 throw new MisfitException($"\"{member}\" in ayr.json is only for the person to say, in the forms under Publish. Leave it as it is, and say so in \"note\" when the request is about it.");
-            AskContents.SayWhoMade(list, written);
+            AskContents.SayWhoMade(list, written[true]);
             if (sdk) FormatSdk.Describe(list);
             // As it stood where nothing of it had to change.
             if (list.ToJsonString() != print) texts[WorkProject.Contents] = AskContents.Print(list);
+        }
+        // The source has its own list, with names of its own (SRC-2). What is built from it says so too, once it is built.
+        if (written[false].Any() && AskContents.Read(texts.GetValueOrDefault(WorkProject.SourceList)) is { } source)
+        {
+            var print = source.ToJsonString();
+            AskContents.SayWhoMade(source, written[false].Select(file => (file.Path[WorkProject.Source.Length..], file.New)));
+            if (source.ToJsonString() != print) texts[WorkProject.SourceList] = AskContents.Print(source);
         }
 
         var project = ToJson();
@@ -248,7 +256,7 @@ internal static class AskContents
     }
 
     /// <summary>A tool that knows that a model made something says so in the file (LIST-13), in the words of the IPTC.</summary>
-    internal static void SayWhoMade(JsonObject list, IReadOnlyList<(string Path, bool New)> written)
+    internal static void SayWhoMade(JsonObject list, IEnumerable<(string Path, bool New)> written)
     {
         foreach (var (path, isNew) in written)
         {

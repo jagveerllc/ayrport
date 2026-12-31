@@ -10,17 +10,18 @@ import {
   type Problem,
 } from '@jagveerllc/ayrport-file';
 import {
-  fileIn,
   inHtml,
   type List,
   listIn,
   listsIn,
+  markIn,
+  marksIn,
   newContents,
   parseList,
   printList,
   textIn,
   textsIn,
-  withFile,
+  withMarks,
 } from './contents';
 import {
   BUILD,
@@ -387,7 +388,7 @@ export async function withBuild(
       ...made.files,
     ],
   };
-  const next = sayWhoMade(built, list[BUILD].files);
+  const next = sayWhoMade(built, list[BUILD].files, BUILD in source);
   if (!isProject(next))
     throw new StudioProblem(
       'What the build made and the source together are more than a draft can have.'
@@ -395,21 +396,31 @@ export async function withBuild(
   return { project: next, attachments };
 }
 
-/** Code that is built from what a model wrote, wholly or in part, says so too (LIST-13). Pictures and sound come through a build as they are. */
-function sayWhoMade(project: ArtifactProject, built: readonly string[]): ArtifactProject {
-  const before = parseList(textOf(project, CONTENTS) ?? '');
-  const made = (path: string) => textIn(fileIn(before, path), 'digitalSourceType');
-  if (!before || !project.files.some(({ path }) => path.startsWith(SOURCE) && AI.has(made(path))))
-    return project;
-  const list = built
-    .filter((path) => /\.(html|m?js|css|pck)$/.test(path) && !made(path))
-    .reduce(
-      (now, path) =>
-        withFile(now, path, { digitalSourceType: 'compositeWithTrainedAlgorithmicMedia' }),
-      before
-    );
-  return putFile(project, { path: CONTENTS, text: printList(list) });
+/**
+ * Code that is built from what a model wrote, wholly or in part, says so too (LIST-13), for as long as there is such a part.
+ * Pictures and sound come through a build as they are.
+ * @param again Studio built it last time too, so a mark on it is Studio's.
+ */
+function sayWhoMade(
+  project: ArtifactProject,
+  built: readonly string[],
+  again: boolean
+): ArtifactProject {
+  const text = textOf(project, CONTENTS);
+  const list = parseList(text ?? '');
+  if (text === null || !list) return project;
+  const source = marksIn(parseList(textOf(project, SOURCE_LIST) ?? '') ?? {});
+  const mark = [...source.values()].some((one) => AI.has(one)) ? AI_IN_PART : '';
+  const code = built.filter(
+    (path) =>
+      /\.(html|m?js|css|pck)$/.test(path) && ['', again && AI_IN_PART].includes(markIn(list, path))
+  );
+  const said = withMarks(list, new Map(code.map((path) => [path, mark])));
+  return said === list
+    ? project
+    : putFile(project, { path: CONTENTS, text: printList(said, text) });
 }
-const AI = new Set(['trainedAlgorithmicMedia', 'compositeWithTrainedAlgorithmicMedia']);
+const AI_IN_PART = 'compositeWithTrainedAlgorithmicMedia';
+const AI = new Set(['trainedAlgorithmicMedia', AI_IN_PART]);
 
 export type { Problem };

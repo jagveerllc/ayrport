@@ -33,20 +33,22 @@ public interface IAiCallCounter
 public sealed class AiBill : IAsyncDisposable
 {
     private readonly List<(UsageHold Hold, long Units)> _answers = [];
-    private bool _charged;
+    private long _charged;
 
     /// <summary>In units of <see cref="AiRequests.Meter"/>.</summary>
     public long Units => _answers.Sum(answer => answer.Units);
 
     internal void Add(UsageHold hold, long units) => _answers.Add((hold, units));
 
-    public void Charge() => _charged = true;
+    /// <param name="upTo">What <see cref="Units"/> was after the last answer that counts. The ones after it are given back.</param>
+    public void Charge(long upTo = long.MaxValue) => _charged = upTo;
 
     public async ValueTask DisposeAsync()
     {
+        var sum = 0L;
         foreach (var (hold, units) in _answers)
         {
-            if (_charged) hold.Use(units);
+            if ((sum += units) <= _charged) hold.Use(units);
             await hold.DisposeAsync();
         }
     }

@@ -1,5 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { parseList } from './contents';
+import { marksIn, parseList, withMarks } from './contents';
 import { blankProject } from './starter';
 import {
   type NamedFile,
@@ -62,14 +62,17 @@ const work = (changes: Record<string, unknown> = {}, more: NamedFile[] = []): Na
 
 describe('An .ayr file in Studio', () => {
   it('is packed with what is wrong with it, and opened again with the same files', async () => {
+    // Who made a file of the source is said in the source's own list.
+    const notes = { path: 'notes.txt', digitalSourceType: 'trainedAlgorithmicMedia' };
     const files = work({ 'example.org:mood': { kept: true } }, [
-      { name: 'source/source.json', content: '{"kind":"other"}' },
+      { name: 'source/source.json', content: JSON.stringify({ kind: 'other', files: [notes] }) },
       { name: 'source/notes.txt', content: 'Private notes' },
     ]);
     const packed = await packFiles(files, {});
     expect(packed.problems.filter(({ level }) => level === 'error')).toEqual([]);
     expect(packed.sourceFiles).toBe(1);
     const opened = await openFile(packed.file!);
+    expect(list(opened.project, SOURCE_LIST)['files']).toEqual([expect.objectContaining(notes)]);
     expect(paths(opened.project)).toEqual(files.map(({ name }) => name).sort());
     expect(textOf(opened.project, 'source/notes.txt')).toBe('Private notes');
     expect(list(opened.project)['example.org:mood']).toEqual({ kept: true });
@@ -298,27 +301,30 @@ describe('What a build made', () => {
     expect(list(second.project, SOURCE_LIST)[BUILD]).toEqual({ from: 'b', files: ['index.html'] });
   });
 
-  it('says that a model wrote a part of it when one wrote a part of the source', async () => {
-    const before = await project();
-    const said = async (project: ArtifactProject) => {
-      const files = { 'index.html': '1', 'index.js': '1', 'photo.svg': '<svg/>' };
-      const { project: built } = await withBuild(project, zip(files), 'a');
-      return (
-        (list(built, CONTENTS)['files'] ?? []) as { path: string; digitalSourceType?: string }[]
-      )
-        .filter(({ digitalSourceType }) => digitalSourceType)
-        .map(({ path, digitalSourceType }) => `${path} ${digitalSourceType}`);
+  it('says that a model wrote a part of it for as long as one wrote a part of the source', async () => {
+    const build = async (project: ArtifactProject) =>
+      (
+        await withBuild(
+          project,
+          zip({ 'index.html': '1', 'index.js': '1', 'a.svg': '<svg/>' }),
+          'a'
+        )
+      ).project;
+    const said = (project: ArtifactProject) => [...marksIn(list(project, CONTENTS))];
+    const by = (project: ArtifactProject, mark: string) => {
+      const text = JSON.stringify(
+        withMarks(list(project, SOURCE_LIST), new Map([['main.gd', mark]]))
+      );
+      return putFile(project, { path: SOURCE_LIST, text });
     };
-    expect(await said(before)).toEqual([]);
-    const mark = { path: 'source/main.gd', digitalSourceType: 'trainedAlgorithmicMedia' };
-    const contents = { ...list(before, CONTENTS), files: [mark] };
-    expect(await said(putFile(before, { path: CONTENTS, text: JSON.stringify(contents) }))).toEqual(
-      [
-        'source/main.gd trainedAlgorithmicMedia',
-        'index.html compositeWithTrainedAlgorithmicMedia',
-        'index.js compositeWithTrainedAlgorithmicMedia',
-      ]
-    );
+    const before = await project();
+    expect(said(await build(before))).toEqual([]);
+    const built = await build(by(before, 'trainedAlgorithmicMedia'));
+    expect(said(built)).toEqual([
+      ['index.html', 'compositeWithTrainedAlgorithmicMedia'],
+      ['index.js', 'compositeWithTrainedAlgorithmicMedia'],
+    ]);
+    expect(said(await build(by(built, '')))).toEqual([]);
   });
 
   it('is refused when it is packed or reaches into the source', async () => {

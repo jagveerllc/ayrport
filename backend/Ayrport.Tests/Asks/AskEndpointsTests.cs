@@ -133,8 +133,6 @@ public sealed class AskEndpointsTests
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"{url}/{slow}")).StatusCode);
         Assert.Equal(("Failed", "stopped"), (await studio.EndAsync(slow)).Reason);
         gate.Set();
-        await UntilAsync(async () => (await studio.EndAsync(slow)).Units == 1200);
-        Assert.Equal(("Failed", "stopped"), (await studio.EndAsync(slow)).Reason);
 
         // A failed one costs nothing and says why.
         studio.Ai.Reply = _ => throw new HttpRequestException("https://ai.example.test went away");
@@ -144,7 +142,10 @@ public sealed class AskEndpointsTests
         studio.Api.Accounts.UsageLeft = 0;
         var empty = await studio.EndAsync(await studio.BeginAsync());
         Assert.Equal((("Failed", "usage-limit"), 0), (empty.Reason, empty.Units));
-        Assert.Equal(2, studio.Api.Accounts.Charged.Count);
+        // The answer that was on its way when somebody stopped it is nobody's.
+        var stopped = await studio.EndAsync(slow);
+        Assert.Equal((("Failed", "stopped"), 0), (stopped.Reason, stopped.Units));
+        Assert.Single(studio.Api.Accounts.Charged);
     }
 
     [PostgresFact]
@@ -155,12 +156,12 @@ public sealed class AskEndpointsTests
         await RefusedAsync(HttpStatusCode.Conflict, "draft-conflict", studio.AskAsync(release: "2"));
         await RefusedAsync(HttpStatusCode.BadRequest, null, studio.AskAsync(model: "secret-model"));
         // Three at once for one person, in all their titles.
-        for (var title = 0; title < StartAskCommandHandler.AtOnce; title++)
-        {
-            var (id, now) = (await studio.Api.CreateWorkAsync(WorkAudience.Team, published: false), DateTimeOffset.UtcNow);
-            await studio.Api.DbAsync(db => new Ayrport.Infrastructure.Works.AskStore(db, TimeProvider.System)
-                .StartAsync(new(Guid.NewGuid(), id, Owner, AskKind.Change, "Something", "plain", now, now.AddMinutes(7))));
-        }
+        var titles = new List<Guid>();
+        for (var title = 0; title < 2 * StartAskCommandHandler.AtOnce; title++) titles.Add(await studio.Api.CreateWorkAsync(WorkAudience.Team, published: false));
+        var now = DateTimeOffset.UtcNow;
+        var begun = await Task.WhenAll(titles.Select(id => studio.Api.DbAsync(db => new Ayrport.Infrastructure.Works.AskStore(db, TimeProvider.System)
+            .StartAsync(new(Guid.NewGuid(), id, Owner, AskKind.Change, "Something", "plain", now, now.AddMinutes(7)), StartAskCommandHandler.AtOnce))));
+        Assert.Equal((StartAskCommandHandler.AtOnce, StartAskCommandHandler.AtOnce), (begun.Count(start => start == AskStart.Begun), begun.Count(start => start == AskStart.PersonBusy)));
         await RefusedAsync(HttpStatusCode.Conflict, "ask-running", studio.AskAsync());
         await studio.Api.DbAsync(db => db.WorkAsks.ExecuteDeleteAsync());
         // Without a model there is nothing to ask.
@@ -208,19 +209,24 @@ public sealed class AskEndpointsTests
         NewAsk New(DateTimeOffset at, DateTimeOffset until) => new(Guid.NewGuid(), work, Owner, AskKind.Change, "Something", "plain", at, until);
 
         var lost = New(now.AddMinutes(-10), now.AddMinutes(-3));
-        Assert.True(await Asks(asks => asks.StartAsync(lost)));
-        Assert.Equal((AskState.Failed, "interrupted"), (await Asks(asks => asks.FindAsync(work, lost.Id))) is { Ask: var over } ? (over.State, over.Code) : default);
+        Assert.Equal(AskStart.Begun, await Asks(asks => asks.StartAsync(lost, 3)));
+        Assert.True(await Asks(asks => asks.StepAsync(lost.Id, AskStep.Playing, 5, lost.AliveUntil)));
+        Assert.Equal((AskState.Failed, "interrupted", 0), (await Asks(asks => asks.FindAsync(work, lost.Id))) is { Ask: var over } ? (over.State, over.Code, over.Units) : default);
         // Of two at once, one begins.
         var next = Enumerable.Range(0, 4).Select(_ => New(now, now.AddMinutes(7))).ToArray();
-        Assert.Single(await Task.WhenAll(next.Select(ask => Asks(asks => asks.StartAsync(ask)))), begun => begun);
-        Assert.Equal((1, 0), (await Asks(asks => asks.RunningAsync(Owner)), await Asks(asks => asks.RunningAsync("somebody-else"))));
-        // Its run may still go on. What that has cost isn't the person's, unless they had stopped it.
-        Assert.False(await Asks(asks => asks.StepAsync(lost.Id, AskStep.Playing, now.AddMinutes(7))));
+        Assert.Single(await Task.WhenAll(next.Select(ask => Asks(asks => asks.StartAsync(ask, 3)))), start => start == AskStart.Begun);
+        // Its run may still go on. What that has cost isn't the person's.
+        Assert.False(await Asks(asks => asks.StepAsync(lost.Id, AskStep.Playing, 5, now.AddMinutes(7))));
         Assert.False(await Asks(asks => asks.ReadyAsync(lost.Id, new("Late.", null, [], null), 5)));
-        Assert.False(await Asks(asks => asks.StoppedAsync(lost.Id, 5)));
-        await api.DbAsync(db => db.WorkAsks.Where(ask => ask.Id == lost.Id).ExecuteUpdateAsync(set => set.SetProperty(ask => ask.Code, IAskStore.Stopped)));
-        Assert.True(await Asks(asks => asks.StoppedAsync(lost.Id, 5)));
-        Assert.Equal(5, (await Asks(asks => asks.FindAsync(work, lost.Id)))!.Ask.Units);
+        Assert.False(await Asks(asks => asks.StoppedAsync(lost.Id)));
+        Assert.Equal(0, (await Asks(asks => asks.FindAsync(work, lost.Id)))!.Ask.Units);
+
+        // Unless they stop it themselves: then it is what the model had answered at its last step, from the first moment.
+        var running = (await Asks(asks => asks.ListAsync(work))).Single(ask => ask.State == AskState.Working);
+        Assert.True(await Asks(asks => asks.StepAsync(running.Id, AskStep.Repairing, 7, now.AddMinutes(7))));
+        Assert.True(await Asks(asks => asks.FailAsync(running.Id, IAskStore.Stopped, "Stopped.")));
+        Assert.True(await Asks(asks => asks.StoppedAsync(running.Id)));
+        Assert.Equal(7, (await Asks(asks => asks.FindAsync(work, running.Id)))!.Ask.Units);
 
         await api.DbAsync(db => db.WorkAsks.ExecuteUpdateAsync(set => set.SetProperty(ask => ask.State, AskState.Ready)));
         await api.DbAsync(async db =>
@@ -232,7 +238,7 @@ public sealed class AskEndpointsTests
             await db.SaveChangesAsync();
         });
         var last = New(now.AddMinutes(1), now.AddMinutes(8));
-        Assert.True(await Asks(asks => asks.StartAsync(last)));
+        Assert.Equal(AskStart.Begun, await Asks(asks => asks.StartAsync(last, 3)));
         var kept = await Asks(asks => asks.ListAsync(work));
         Assert.Equal((IAskStore.Kept, last.Id), (kept.Count, kept[^1].Id));
     }

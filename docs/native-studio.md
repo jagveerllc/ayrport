@@ -85,9 +85,10 @@ through the work is in `source/route.json`. Works that have to be [built](#sourc
 **Undo** takes a change out again, also an older one, and leaves what you and others wrote since. **Bring it back** puts it in again. When the same lines have changed twice, you say which
 of the two stays. The last 50 requests of a title are kept with it, for the editors of your workspace, and go when it is deleted.
 
-- **A request that fails costs nothing**, also when the model had answered already and something broke after that. When you **Stop** one, you pay only for what the model had answered by then.
+- **A request that fails costs nothing**, also when the model had answered already and something broke after that. When you **Stop** one, you pay only for what the model had answered by then, and not for the answer that it was still writing.
 - **The model can't publish, set a price or delete a title.** It never changes the license of the work, whom it is for or its version. That is yours to say. Who made it changes only when you say so.
-- **What it wrote is marked** in `ayr.json`, file by file, as the format asks, and so is code that is built from it. The mark stays when you edit the file. Whoever has the file can read it there.
+- **What it wrote is marked** in `ayr.json`, file by file, as the format asks, and so is code that is built from it. For the source, `source/source.json` says it. The mark stays when you edit
+  the file, and goes when you undo everything that the model wrote in it. Whoever has the file can read it there.
 - **It reads** your request, your last requests, and the text files of the draft. In a large work it reads the names and first words of all of them, and then the files that it needs. A file that
   looks as if it had a key or a password in it stays out, and a plan that does has to be changed first, but that check can't find every secret. Don't write private things into your request or your files.
 - **Look before you publish.** A work can play to its end and still say something wrong. Play it, and read what people will read.

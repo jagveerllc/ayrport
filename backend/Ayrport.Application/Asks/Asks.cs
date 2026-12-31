@@ -48,7 +48,10 @@ public sealed record AskTest(IReadOnlyList<PlayedScreen> Screens, IReadOnlyList<
 
 /// <summary>An ask with what came of it.</summary>
 /// <param name="Code">Of a failed one: the stable code of the problem, and <paramref name="Note"/> has the sentence.</param>
-/// <param name="Units">What it was charged, in units of <see cref="AiRequests.Meter"/>.</param>
+/// <param name="Units">
+/// What it is charged, in units of <see cref="AiRequests.Meter"/>. While it works: what the model has answered so far, which is charged when
+/// somebody stops it now.
+/// </param>
 public record Ask(Guid Id, AskKind Kind, AskState State, AskStep? Step, string Brief, string Model, string? Note, string? Code,
     AskQuestion? Question, IReadOnlyList<AskedFile> Files, AskTest? Test, long Units, AskOutcome? Outcome, DateTimeOffset CreatedAt,
     DateTimeOffset? EndedAt);
@@ -58,6 +61,17 @@ public sealed record AskDetails(Ask Ask, IReadOnlyList<FileChange> Changes);
 
 public sealed record NewAsk(Guid Id, Guid WorkId, string Subject, AskKind Kind, string Brief, string Model, DateTimeOffset CreatedAt,
     DateTimeOffset AliveUntil);
+
+public enum AskStart
+{
+    Begun,
+
+    /// <summary>The model still works on another one for this title.</summary>
+    TitleBusy,
+
+    /// <summary>It works on as many for this person as it may.</summary>
+    PersonBusy
+}
 
 public sealed record AskResult(string Note, AskQuestion? Question, IReadOnlyList<FileChange> Changes, AskTest? Test);
 
@@ -78,26 +92,24 @@ public interface IAskStore
 
     Task<AskDetails?> FindAsync(Guid workId, Guid id, CancellationToken ct = default);
 
-    /// <summary>How many the model works on for this person, in all their titles.</summary>
-    Task<int> RunningAsync(string subject, CancellationToken ct = default);
-
-    /// <summary>False while the model still works on another one for this title.</summary>
-    Task<bool> StartAsync(NewAsk ask, CancellationToken ct = default);
+    /// <param name="atOnce">So many the model works on for one person, in all their titles.</param>
+    Task<AskStart> StartAsync(NewAsk ask, int atOnce, CancellationToken ct = default);
 
     /// <summary>
     /// The run goes on with this. Whoever doesn't hear of it before <paramref name="aliveUntil"/> takes it for interrupted. False: somebody
     /// stopped it, somebody took it for interrupted, or it is gone with its title.
     /// </summary>
-    Task<bool> StepAsync(Guid id, AskStep step, DateTimeOffset aliveUntil, CancellationToken ct = default);
+    /// <param name="units">What the model has answered until now.</param>
+    Task<bool> StepAsync(Guid id, AskStep step, long units, DateTimeOffset aliveUntil, CancellationToken ct = default);
 
     /// <summary>False, and nothing is stored: it had ended before.</summary>
     Task<bool> ReadyAsync(Guid id, AskResult result, long units, CancellationToken ct = default);
 
-    /// <summary>Only while it works.</summary>
+    /// <summary>Only while it works. It costs nothing, unless its code is <see cref="Stopped"/>.</summary>
     Task<bool> FailAsync(Guid id, string code, string reason, CancellationToken ct = default);
 
-    /// <summary>What the model had answered when a person stopped it. False: it ended in another way, and costs nothing.</summary>
-    Task<bool> StoppedAsync(Guid id, long units, CancellationToken ct = default);
+    /// <summary>Whether a person stopped it, who pays for what the model had answered at its last step. Otherwise it costs nothing.</summary>
+    Task<bool> StoppedAsync(Guid id, CancellationToken ct = default);
 
     /// <summary>False: there is no such change.</summary>
     Task<bool> DecideAsync(Guid workId, Guid id, AskOutcome outcome, CancellationToken ct = default);

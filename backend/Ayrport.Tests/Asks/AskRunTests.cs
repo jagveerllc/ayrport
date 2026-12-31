@@ -147,6 +147,30 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
     }
 
     [Fact]
+    public async Task A_work_that_had_no_end_in_its_last_test_is_played_once()
+    {
+        Ask Before(AskOutcome outcome, params PlayedScreen[] screens) => new(Guid.NewGuid(), AskKind.Change, AskState.Ready, null, "", "plain", "", null, null, [],
+            new(screens, [], 0), 0, outcome, DateTimeOffset.UnixEpoch, null);
+        var toy = Before(AskOutcome.Kept, [.. Screens(null)]);
+        Edits("Two moons.", new AskEdit("main.js", "1", "2"));
+        _played.Enqueue(Screens(null));
+        await RunAsync(AskKind.Change, "Two moons", earlier: [toy, Before(AskOutcome.Undone, [.. Screens()])]);
+        Assert.Equal((0, 1), (_result!.Test!.Errors.Count, _tested.Count));
+        Assert.Equal([AskStep.Writing, AskStep.Playing], _steps);
+
+        // Where nobody knows, the version before is played too, as a step of its own. It had an end, so this one is repaired.
+        _steps.Clear();
+        Edits("Two moons.", new AskEdit("main.js", "1", "2"));
+        _played.Enqueue(Screens(null));
+        _played.Enqueue(Screens());
+        Edits("", new AskEdit("main.js", "2", "3"));
+        _played.Enqueue(Screens());
+        await RunAsync(AskKind.Change, "Two moons", earlier: [toy, Before(AskOutcome.Kept, [.. Screens()])]);
+        Assert.Equal((0, 1), (_result.Test!.Errors.Count, _result.Test.Repairs));
+        Assert.Equal([AskStep.Writing, AskStep.Playing, AskStep.Playing, AskStep.Repairing, AskStep.Playing], _steps);
+    }
+
+    [Fact]
     public async Task What_no_player_would_open_is_repaired_too()
     {
         _refusal = project => new AskProject(project).Texts["ayr.json"].Contains("main.html") ? "The entry isn't there." : null;
@@ -210,17 +234,20 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
     [Theory]
     [InlineData(IAskStore.Stopped, 1)]
     [InlineData("interrupted", 0)] // Somebody took it for lost, or it went with its title.
-    public async Task Whoever_stops_it_gets_nothing_and_pays_what_was_done(string ended, int paid)
+    public async Task Whoever_stops_it_pays_what_there_was_by_then_and_not_the_answer_that_was_on_its_way(string ended, int paid)
     {
+        // The choice of files is there. It is stopped while the model writes.
+        var large = AskProjectTests.Project(("ayr.json", Contents), ("index.html", Page), ("main.js", "let moons = 1;\n"), ("a.txt", new string('a', 80_000)));
+        Answers(new { paths = new[] { "main.js" } });
         _answers.Enqueue(_ =>
         {
             _ended = ended;
             return new(JsonSerializer.SerializeToElement(Answer("Two moons.", new AskEdit("main.js", "1", "2")), JsonSerializerOptions.Web), Used);
         });
-        await RunAsync(AskKind.Change, "Two moons");
+        await RunAsync(AskKind.Change, "Two moons", large);
         Assert.Null(_result);
         Assert.Null(_failed);
-        Assert.Equal((paid * Cost, 1 - paid), (_charged.Sum(), _givenBack));
+        Assert.Equal((paid * Cost, 2 - paid), (_charged.Sum(), _givenBack));
     }
 
     [Fact]
@@ -331,10 +358,11 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
         return Task.FromResult(_played.Dequeue());
     }
 
-    Task<bool> IAskStore.StepAsync(Guid id, AskStep step, DateTimeOffset aliveUntil, CancellationToken ct)
+    Task<bool> IAskStore.StepAsync(Guid id, AskStep step, long units, DateTimeOffset aliveUntil, CancellationToken ct)
     {
         if (_ended is not null) return Task.FromResult(false);
         _steps.Add(step);
+        _units = units;
         return Task.FromResult(true);
     }
 
@@ -348,21 +376,19 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
 
     Task<bool> IAskStore.FailAsync(Guid id, string code, string reason, CancellationToken ct)
     {
-        _failed = (code, reason);
+        (_failed, _units) = ((code, reason), 0);
         return Task.FromResult(true);
     }
 
-    Task<bool> IAskStore.StoppedAsync(Guid id, long units, CancellationToken ct)
+    Task<bool> IAskStore.StoppedAsync(Guid id, CancellationToken ct)
     {
-        if (_ended != IAskStore.Stopped) return Task.FromResult(false);
-        _units = units;
-        return Task.FromResult(true);
+        if (_ended != IAskStore.Stopped) _units = 0;
+        return Task.FromResult(_ended == IAskStore.Stopped);
     }
 
     Task<IReadOnlyList<Ask>> IAskStore.ListAsync(Guid workId, CancellationToken ct) => throw new NotSupportedException();
     Task<AskDetails?> IAskStore.FindAsync(Guid workId, Guid id, CancellationToken ct) => throw new NotSupportedException();
-    Task<int> IAskStore.RunningAsync(string subject, CancellationToken ct) => throw new NotSupportedException();
-    Task<bool> IAskStore.StartAsync(NewAsk ask, CancellationToken ct) => throw new NotSupportedException();
+    Task<AskStart> IAskStore.StartAsync(NewAsk ask, int atOnce, CancellationToken ct) => throw new NotSupportedException();
     Task<bool> IAskStore.DecideAsync(Guid workId, Guid id, AskOutcome outcome, CancellationToken ct) => throw new NotSupportedException();
 
     Task<WorkspaceEntitlements?> IWorkspacePlans.GetAsync(string subject, string workspaceId, CancellationToken ct) =>

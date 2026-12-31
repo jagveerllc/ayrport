@@ -81,7 +81,7 @@ the title. A project of an assistant that a person connected changes with [tools
 | `POST` | 202 with the ask. It goes on after the answer, also when the page is closed |
 | `GET /{askId}` | `{ask, costUsd, changes: [{path, before, after}]}`. The changes come with one that is ready. Null: there was no such file, or there is none any more |
 | `PUT /{askId}/outcome` `{outcome}` | 204. `Kept` when its change is in the saved draft, `Undone` when it isn't |
-| `DELETE /{askId}` | 204. Stops one that is under way. What the model has answered by then is charged |
+| `DELETE /{askId}` | 204. Stops one that is under way. What the model has answered by then is charged, and not the answer that it was still writing |
 
 ```json
 {
@@ -102,7 +102,7 @@ the title. A project of an assistant that a person connected changes with [tools
 
 An ask has `id`, `kind`, `state` (`Working`, `Ready` or `Failed`), `step` while it works (`Writing`, `Playing` or `Repairing`), `brief`, `model`, `note` (what the model says, or why it failed),
 `code` when it failed, `question` with a plan, `files` with the number of lines that each gained and lost, `test`, `units`, `outcome`, `createdAt` and `endedAt`. `test` has for each screen
-whether the work started and how it ended, the `errors` that are left, and how many `repairs` there were.
+whether the work started and how it ended, the `errors` that are left, and how many `repairs` there were. `units` is what it costs. While it works, that is what stopping it now would cost.
 
 **The server never changes the draft.** The page takes the change of a ready ask into the files as they are by then, [saves the draft](#work-on-a-project) as usual, and says `Kept`. What
 people wrote meanwhile isn't lost that way. One title has one ask at a time, and a person three in all their titles.

@@ -118,7 +118,15 @@ public sealed class AskProjectTests
         Assert.True(game.Built);
         Assert.Equal(["ayr.json", "source/main.gd"], game.Open.Select(file => file.Key));
         Assert.Contains("A build makes this file", Assert.Throws<MisfitException>(() => game.With([new("index.html", "built", "x")])).Message);
-        Assert.Equal("quit()", game.With([new("source/main.gd", "pass", "quit()")]).Texts["source/main.gd"]);
+        var after = game.With([new("source/main.gd", "pass", "quit()"), new("source/hero.gd", "", "pass"), new("source/plan.md", "", "A plan")]);
+        Assert.Equal("quit()", after.Texts["source/main.gd"]);
+        // The list of the source says who wrote it: ayr.json has only what plays.
+        Assert.Equal(game.Texts["ayr.json"], after.Texts["ayr.json"]);
+        var source = JsonNode.Parse(after.Texts["source/source.json"])!;
+        Assert.Equal(["hero.gd trainedAlgorithmicMedia", "main.gd compositeWithTrainedAlgorithmicMedia"],
+            source["files"]!.AsArray().Select(file => $"{file!["path"]} {file["digitalSourceType"]}"));
+        Assert.Equal("index.html", source["ayrport.org:build"]!["files"]![0]!.ToString());
+        Assert.True(after.Built);
     }
 
     [Fact]

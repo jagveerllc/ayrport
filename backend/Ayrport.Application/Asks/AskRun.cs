@@ -24,6 +24,9 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
 
     private readonly AiBill bill = new();
 
+    /// <summary>What was on the bill at the last step, which is what the person sees.</summary>
+    private long reached;
+
     public async Task RunAsync(AskOrder order, CancellationToken ct)
     {
         await using var _ = bill;
@@ -50,10 +53,10 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
 
         Task FailAsync(string code, string reason) => asks.FailAsync(order.Id, code, reason, CancellationToken.None);
 
-        // Who stops it pays for what the model had answered by then.
+        // Who stops it pays for what the model had answered by then, and not for the answer that it was still writing.
         async Task StoppedAsync()
         {
-            if (await asks.StoppedAsync(order.Id, bill.Units, CancellationToken.None)) bill.Charge();
+            if (await asks.StoppedAsync(order.Id, CancellationToken.None)) bill.Charge(reached);
         }
     }
 
@@ -170,6 +173,9 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
     {
         if (before.PlaysLike(first) || first.Built) return (first, null);
         Before? was = null;
+        // Many works have no end. When the last test of this one saw that already, nothing has to be played to know it.
+        var last = order.Kind == AskKind.Change
+            ? order.Earlier.LastOrDefault(ask => ask is { Outcome: AskOutcome.Kept, Test.Screens.Count: > 0 })?.Test!.Screens : null;
         var best = (Project: first, Test: await TestAsync(first));
         var repairs = 0;
         while (best.Test.Errors.Count > 0 && repairs < MostRepairs)
@@ -213,12 +219,17 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
                 return new([], order.Kind == AskKind.Change && was.Refusal == refusal ? [] : [refusal], 0);
             }
             if (await player.PlayAsync(order.Subject, order.WorkId, json, ct) is not { } screens) return new([], [], 0);
-            var errors = Errors(screens, _ => true);
+            var errors = Errors(screens, screen => last?.FirstOrDefault(old => old.Screen == screen.Screen) is not { End: null });
             // A first version has to be right. A change has only to leave the work as good as it was.
             if (order.Kind == AskKind.Change && errors.Count > 0)
             {
-                was ??= new(null, await player.RefusalAsync(order.WorkId, order.Project, ct) is null
-                    ? await player.PlayAsync(order.Subject, order.WorkId, order.Project, ct) : null);
+                if (was is null)
+                {
+                    // Another play, which takes its own time.
+                    await StepAsync(order, AskStep.Playing, ct);
+                    was = new(null, await player.RefusalAsync(order.WorkId, order.Project, ct) is null
+                        ? await player.PlayAsync(order.Subject, order.WorkId, order.Project, ct) : null);
+                }
                 var known = was.Screens?.SelectMany(screen => screen.Errors).ToHashSet(StringComparer.Ordinal) ?? [];
                 errors = [.. Errors(screens, screen => was.Screens?.Any(old => old.Screen == screen.Screen && old.End is not null) ?? false).Where(error => !known.Contains(error.Text))];
             }
@@ -254,7 +265,9 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
     private async Task StepAsync(AskOrder order, AskStep step, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (!await asks.StepAsync(order.Id, step, clock.GetUtcNow() + StepTime, ct)) throw new EndedException();
+        var units = bill.Units;
+        if (!await asks.StepAsync(order.Id, step, units, clock.GetUtcNow() + StepTime, ct)) throw new EndedException();
+        reached = units;
     }
 
     /// <summary>One question. When the answer doesn't fit the project, which costs nothing, the model hears why and gets one more try.</summary>

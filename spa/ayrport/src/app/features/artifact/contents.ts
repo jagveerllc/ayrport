@@ -83,6 +83,32 @@ export function withFile(list: List, path: string, change: List): List {
 export const fileIn = (list: List | null, path: string): List | undefined =>
   listsIn(list, 'files').find((file) => file['path'] === path);
 
+/** How a file was made, in a word of the IPTC (LIST-13). */
+const MARK = 'digitalSourceType';
+export const markIn = (list: List | null, path: string): string => textIn(fileIn(list, path), MARK);
+
+/** The list with these marks and the others that it has. Of a file that has nothing else said about it, an empty one takes the entry along. */
+export function withMarks(list: List, marks: ReadonlyMap<string, string>): List {
+  // What goes comes last, so that the list of files stays in its place.
+  const all = [...marks].sort(([, one], [, other]) => Number(!one) - Number(!other));
+  return all.reduce((now, [path, mark]) => {
+    if (markIn(now, path) === mark) return now;
+    const next = withFile(now, path, { [MARK]: mark });
+    if (mark || Object.keys(fileIn(next, path)!).length > 1) return next;
+    return withMembers(next, {
+      files: listsIn(next, 'files').filter((file) => file['path'] !== path),
+    });
+  }, list);
+}
+
+/** Each file that a list has a mark for. */
+export const marksIn = (list: List): Map<string, string> =>
+  new Map(
+    listsIn(list, 'files')
+      .filter((file) => textIn(file, 'path') && textIn(file, MARK))
+      .map((file) => [textIn(file, 'path'), textIn(file, MARK)])
+  );
+
 /** Whether a list names this file, without reading all of it. */
 export const isLinked = (text: string, path: string): boolean =>
   text.includes(JSON.stringify(path).slice(1, -1));

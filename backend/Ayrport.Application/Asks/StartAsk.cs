@@ -59,12 +59,14 @@ public sealed class StartAskCommandHandler(DraftAccess access, IDraftStore draft
         if (!WorkProject.Valid(draft.Content)) return DraftOutcome.Invalid;
 
         var earlier = await asks.ListAsync(request.WorkId, cancellationToken);
-        // So that nobody keeps the workers that play the results for themselves.
-        if (await asks.RunningAsync(request.Subject!, cancellationToken) >= AtOnce)
-            throw new AskRunningException("The AI model is working on other titles of yours. Wait until one of them is done.");
         var now = clock.GetUtcNow();
         var ask = new NewAsk(Guid.NewGuid(), request.WorkId, request.Subject!, request.Kind, request.Brief.Trim(), model.Id, now, now + AskRun.StepTime);
-        if (!await asks.StartAsync(ask, cancellationToken)) throw new AskRunningException("The AI model is still working on the last request for this title. Wait for it, or stop it.");
+        // So that nobody keeps the workers that play the results for themselves.
+        var start = await asks.StartAsync(ask, AtOnce, cancellationToken);
+        if (start != AskStart.Begun)
+            throw new AskRunningException(start == AskStart.PersonBusy
+                ? "The AI model is working on other titles of yours. Wait until one of them is done."
+                : "The AI model is still working on the last request for this title. Wait for it, or stop it.");
         queue.Add(new(ask.Id, ask.Subject, request.WorkspaceId, request.WorkId, ask.Kind, ask.Brief, model, draft.Content, request.Point, request.Open, earlier));
         return new(DraftOutcome.Ok, new Ask(ask.Id, ask.Kind, AskState.Working, AskStep.Writing, ask.Brief, ask.Model, null, null, null, [], null, 0, null, now, null));
     }
