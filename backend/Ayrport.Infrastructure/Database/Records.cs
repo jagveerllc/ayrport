@@ -178,6 +178,9 @@ public sealed class WorkUploadRecord
     public required string ArchiveSha256 { get; set; }
     public required string ArchivePath { get; set; }
 
+    /// <summary>The revision of the title's draft that it was packed from.</summary>
+    public Guid? DraftRevision { get; set; }
+
     /// <summary>The version it became, or that the title had already with the same content.</summary>
     public Guid? ReleaseId { get; set; }
     public string? ErrorCode { get; set; }

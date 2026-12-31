@@ -9,7 +9,7 @@ public sealed class WorkDraftRecord
     public required string Content { get; set; }
     public int Bytes { get; set; }
 
-    /// <summary>The version it started from. It may be deleted since.</summary>
+    /// <summary>The version it started from or became. It may be deleted since.</summary>
     public Guid? ReleaseId { get; set; }
 
     /// <summary>The title's release counter when saved. Absent on older drafts.</summary>
@@ -40,28 +40,4 @@ public sealed class ReleaseRevisionRecord
 {
     public Guid WorkId { get; set; }
     public long Revision { get; set; }
-}
-
-/// <summary>A frozen draft. The ID is reserved before streaming and only a matching verified release can bind it.</summary>
-public sealed class ProjectSourceRecord
-{
-    public Guid Id { get; set; }
-    public Guid WorkId { get; set; }
-    public Guid Revision { get; set; }
-    public long ReleaseRevision { get; set; }
-    public Guid? BaseReleaseId { get; set; }
-    public required string Content { get; set; }
-    public int Bytes { get; set; }
-    public required string Compiler { get; set; }
-    public required string InputSha256 { get; set; }
-    public string? OutputSha256 { get; set; }
-    public Guid? ReleaseId { get; set; }
-    /// <summary>Until queued. After that the upload's own timeout applies.</summary>
-    public DateTimeOffset? ExpiresAt { get; set; }
-}
-
-public sealed class ProjectSourceFileRecord
-{
-    public Guid SourceId { get; set; }
-    public Guid FileId { get; set; }
 }

@@ -18,10 +18,6 @@ WITH fingerprints(part, row_hash) AS (
   UNION ALL
   SELECT 'release file', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "ReleaseFiles" r
   UNION ALL
-  SELECT 'project', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "ProjectSources" r
-  UNION ALL
-  SELECT 'project file link', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "ProjectSourceFiles" r
-  UNION ALL
   SELECT 'draft', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "WorkDrafts" r
   UNION ALL
   SELECT 'draft file', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "WorkDraftFiles" r
@@ -48,10 +44,7 @@ WITH issues AS (
     ("ContentsJson"::jsonb ->> 'version') IS DISTINCT FROM "Version"
   UNION ALL
   SELECT 'unsupported draft' FROM "WorkDrafts" WHERE
-    ("Content"::jsonb ->> 'kit') IS DISTINCT FROM 'artifact-v1'
-  UNION ALL
-  SELECT 'unsupported source' FROM "ProjectSources" WHERE
-    "Compiler" NOT IN ('static-v1', 'godot-v1', 'web-v1')
+    jsonb_typeof("Content"::jsonb -> 'files') IS DISTINCT FROM 'array' OR ("Content"::jsonb - 'files') <> '{}'
   UNION ALL
   SELECT 'unfinished upload' FROM "WorkUploads" WHERE "Status" IN ('Pending', 'Processing')
   UNION ALL
@@ -62,9 +55,6 @@ WITH issues AS (
   SELECT 'missing entry' FROM "WorkReleases" r WHERE r."IsValidated" AND NOT EXISTS (
     SELECT FROM "ReleaseFiles" f WHERE f."ReleaseId" = r."Id" AND f."Bytes" > 0
       AND f."Path" = regexp_replace(r."ContentsJson"::jsonb ->> 'entry', '[?#].*', ''))
-  UNION ALL
-  SELECT 'wrong project output' FROM "ProjectSources" p JOIN "WorkReleases" r ON r."Id" = p."ReleaseId"
-    WHERE p."WorkId" <> r."WorkId" OR p."OutputSha256" IS DISTINCT FROM r."Sha256"
   UNION ALL
   -- A preview that the version in use doesn't have any more keeps its row, for the challenges that people won.
   SELECT 'missing preview' FROM "Works" w JOIN "WorkReleases" r ON r."Id" = w."ActiveReleaseId"

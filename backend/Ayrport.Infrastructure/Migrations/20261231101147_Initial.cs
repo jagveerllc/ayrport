@@ -1147,6 +1147,7 @@ namespace Ayrport.Infrastructure.Migrations
                     ArchiveBytes = table.Column<long>(type: "bigint", nullable: false),
                     ArchiveSha256 = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
                     ArchivePath = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: false),
+                    DraftRevision = table.Column<Guid>(type: "uuid", nullable: true),
                     ReleaseId = table.Column<Guid>(type: "uuid", nullable: true),
                     ErrorCode = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
                     ErrorPlace = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
@@ -1274,40 +1275,6 @@ namespace Ayrport.Infrastructure.Migrations
                         name: "FK_WorkMediaRenditions_WorkMedia_MediaId",
                         column: x => x.MediaId,
                         principalTable: "WorkMedia",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "ProjectSources",
-                columns: table => new
-                {
-                    Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    WorkId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Revision = table.Column<Guid>(type: "uuid", nullable: false),
-                    ReleaseRevision = table.Column<long>(type: "bigint", nullable: false),
-                    BaseReleaseId = table.Column<Guid>(type: "uuid", nullable: true),
-                    Content = table.Column<string>(type: "text", nullable: false),
-                    Bytes = table.Column<int>(type: "integer", nullable: false),
-                    Compiler = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    InputSha256 = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
-                    OutputSha256 = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: true),
-                    ReleaseId = table.Column<Guid>(type: "uuid", nullable: true),
-                    ExpiresAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_ProjectSources", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_ProjectSources_WorkReleases_ReleaseId",
-                        column: x => x.ReleaseId,
-                        principalTable: "WorkReleases",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                    table.ForeignKey(
-                        name: "FK_ProjectSources_Works_WorkId",
-                        column: x => x.WorkId,
-                        principalTable: "Works",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Cascade);
                 });
@@ -1442,30 +1409,6 @@ namespace Ayrport.Infrastructure.Migrations
                         principalTable: "WorkspaceAssets",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Cascade);
-                });
-
-            migrationBuilder.CreateTable(
-                name: "ProjectSourceFiles",
-                columns: table => new
-                {
-                    SourceId = table.Column<Guid>(type: "uuid", nullable: false),
-                    FileId = table.Column<Guid>(type: "uuid", nullable: false)
-                },
-                constraints: table =>
-                {
-                    table.PrimaryKey("PK_ProjectSourceFiles", x => new { x.SourceId, x.FileId });
-                    table.ForeignKey(
-                        name: "FK_ProjectSourceFiles_ProjectSources_SourceId",
-                        column: x => x.SourceId,
-                        principalTable: "ProjectSources",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
-                    table.ForeignKey(
-                        name: "FK_ProjectSourceFiles_WorkDraftFiles_FileId",
-                        column: x => x.FileId,
-                        principalTable: "WorkDraftFiles",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
                 });
 
             migrationBuilder.CreateIndex(
@@ -1664,29 +1607,6 @@ namespace Ayrport.Infrastructure.Migrations
                 name: "IX_Profiles_Sub",
                 table: "Profiles",
                 column: "Sub");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_ProjectSourceFiles_FileId",
-                table: "ProjectSourceFiles",
-                column: "FileId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_ProjectSources_ExpiresAt",
-                table: "ProjectSources",
-                column: "ExpiresAt",
-                filter: "\"ExpiresAt\" IS NOT NULL");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_ProjectSources_ReleaseId",
-                table: "ProjectSources",
-                column: "ReleaseId",
-                unique: true);
-
-            migrationBuilder.CreateIndex(
-                name: "IX_ProjectSources_WorkId_Revision_ReleaseRevision",
-                table: "ProjectSources",
-                columns: new[] { "WorkId", "Revision", "ReleaseRevision" },
-                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_RemixCopies_Recipient_RequestId",
@@ -2156,36 +2076,6 @@ namespace Ayrport.Infrastructure.Migrations
                 END $$;
                 CREATE TRIGGER "AdvanceReleaseRevision" AFTER INSERT OR DELETE OR UPDATE OF "IsValidated"
                 ON "WorkReleases" FOR EACH ROW EXECUTE FUNCTION ayrport_advance_release_revision();
-                """);
-
-            // A release takes over the project source that was reserved for its upload. An upload that failed gives it up, and one
-            // that turned out to be a version from before.
-            migrationBuilder.Sql("""
-                CREATE FUNCTION ayrport_bind_project_source() RETURNS trigger LANGUAGE plpgsql AS $$
-                BEGIN
-                    IF NOT NEW."IsValidated" THEN
-                        DELETE FROM "ProjectSources" WHERE "ReleaseId" = NEW."Id";
-                    ELSIF TG_OP = 'INSERT' THEN
-                        UPDATE "ProjectSources" SET "ReleaseId" = NEW."Id"
-                        WHERE "Id" = NEW."Id" AND "WorkId" = NEW."WorkId" AND "OutputSha256" = NEW."Sha256"
-                            AND "ExpiresAt" IS NULL AND "ReleaseId" IS NULL;
-                        IF NOT FOUND AND EXISTS (SELECT 1 FROM "ProjectSources" WHERE "Id" = NEW."Id") THEN
-                            RAISE EXCEPTION 'Project reservation does not match the verified output';
-                        END IF;
-                    END IF;
-                    RETURN NULL;
-                END $$;
-                CREATE TRIGGER "BindProjectSource" AFTER INSERT OR UPDATE OF "IsValidated"
-                ON "WorkReleases" FOR EACH ROW EXECUTE FUNCTION ayrport_bind_project_source();
-
-                CREATE FUNCTION ayrport_release_project_reservation() RETURNS trigger LANGUAGE plpgsql AS $$
-                BEGIN
-                    DELETE FROM "ProjectSources" WHERE "Id" = NEW."Id" AND "ReleaseId" IS NULL;
-                    RETURN NULL;
-                END $$;
-                CREATE TRIGGER "ReleaseProjectReservation" AFTER UPDATE OF "Status" ON "WorkUploads"
-                FOR EACH ROW WHEN (NEW."Status" = 'Failed' OR NEW."Status" = 'Ready' AND NEW."ReleaseId" IS DISTINCT FROM NEW."Id")
-                EXECUTE FUNCTION ayrport_release_project_reservation();
                 """);
         }
 

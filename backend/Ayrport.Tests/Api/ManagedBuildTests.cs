@@ -21,45 +21,18 @@ public sealed class ManagedBuildTests
         Assert.Equal(allowed, ManagedBuild.Enabled(config));
     }
 
-    [Theory]
-    [InlineData("web-v1", "index.html")]
-    [InlineData("godot-v1", "project.godot")]
-    public void Only_the_generated_directory_is_a_release(string recipe, string entry)
-    {
-        var files = new List<object> { new { path = entry, text = "private" }, new { path = "src/code.ts", text = "private" } };
-        JsonElement Project() => JsonSerializer.SerializeToElement(new { kit = "artifact-v1", recipe, files });
-        Assert.False(ArtifactOutput.Ready(Project()));
-        files.Add(new { path = "ayr.json", text = "{}" });
-        Assert.False(ArtifactOutput.Ready(Project()));
-        files.Add(new { path = "dist/index.html", text = "approved" });
-        files.Add(new { path = "dist/assets/main.js", text = "script" });
-        Assert.True(ArtifactOutput.Ready(Project()));
-        var output = ArtifactOutput.Files(Project()).ToArray();
-        Assert.Equal(["ayr.json", "index.html", "assets/main.js"], output.Select(file => file.Path));
-        Assert.Equal("approved", output[1].File.GetProperty("text").GetString());
-    }
-
-    /// <summary>A compiler doesn't know of the cover. What <c>ayr.json</c> names comes from the project, unless the build made it.</summary>
+    /// <summary>A builder gets what the work is made of, never what the last build made: that would come back as if it were written.</summary>
     [Fact]
-    public void Files_that_the_contents_list_names_go_with_what_was_built()
+    public void A_build_starts_from_the_source_and_from_what_somebody_wrote_beside_it()
     {
-        var contents = JsonSerializer.Serialize(new
-        {
-            title = "notes.txt", entry = "index.html",
-            cover = new { file = "about/cover.webp", alt = "A tide" },
-            license = new { spdx = "OFL-1.1", file = "about/license.txt" },
-            previews = new[] { new { id = "intro", entry = "previews/intro.html", files = new[] { "previews/intro.html", "index.pck", "Dist/x" } } },
-        });
-        string[] paths = ["ayr.json", "project.godot", "notes.txt", "index.pck", "about/cover.webp", "about/license.txt",
-            "about/draft.txt", "previews/intro.html", "previews/intro.tscn", "dist/index.html", "dist/index.pck"];
+        const string source = """{ "kind": "godot", "ayrport.org:build": { "files": ["index.html", "index.pck"] } }""";
         var project = JsonSerializer.SerializeToElement(new
         {
-            kit = "artifact-v1", recipe = "godot-v1",
-            files = paths.Select(path => new { path, text = path == "ayr.json" ? contents : path }),
+            files = new[] { "ayr.json", "about/cover.webp", "index.html", "index.pck", "source/source.json", "source/project.godot", "source/ayr.json", "source/scenes/main.tscn", "scenes/main.tscn" }
+                .Select(path => new { path, text = path == "source/source.json" ? source : path })
         });
-        var output = ArtifactOutput.Files(project).ToDictionary(file => file.Path, file => file.File.GetProperty("text").GetString());
-        Assert.Equal(["about/cover.webp", "about/license.txt", "ayr.json", "index.html", "index.pck", "previews/intro.html"],
-            output.Keys.Order(StringComparer.Ordinal));
-        Assert.Equal("dist/index.pck", output["index.pck"]);
+        var input = ManagedBuild.Input(project, WorkProject.Build(project)!).ToDictionary(file => file.Name, file => file.File.GetProperty("text").GetString());
+        Assert.Equal(["about/cover.webp", "ayr.json", "project.godot", "scenes/main.tscn"], input.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(("ayr.json", "source/scenes/main.tscn"), (input["ayr.json"], input["scenes/main.tscn"]));
     }
 }

@@ -1,4 +1,3 @@
-using System.Text.Json.Serialization;
 using Ayrport.Api.Auth;
 using Ayrport.Api.Startup;
 using Ayrport.Application.Publishing;
@@ -14,17 +13,12 @@ using Microsoft.AspNetCore.Mvc;
 namespace Ayrport.Api.Endpoints;
 
 /// <summary>
-/// Files that become versions (<see cref="UploadPackageCommand"/>, <see cref="MakeVersionCommand"/>) and how far their check is. The
-/// rules are in the Application handlers, the bytes go to <see cref="IPackageUploadStorage"/>; this maps their outcomes.
+/// Files that become versions (<see cref="UploadPackageCommand"/>) and how far their check is. The rules are in the Application
+/// handlers, the bytes go to <see cref="IPackageUploadStorage"/>; this maps their outcomes.
 /// </summary>
 public static class UploadEndpoints
 {
     internal sealed record CompleteBody(Guid[]? PartIds, string? Sha256);
-
-    /// <param name="Revision">Of the draft that the person sees.</param>
-    /// <param name="ReleaseRevision">Of its versions, as <c>X-Ayrport-Release-Revision</c> says it.</param>
-    internal sealed record MakeVersionBody(Guid Revision,
-        [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] long ReleaseRevision);
 
     /// <summary>One byte more than a file may have, so the answer to a larger one is ours.</summary>
     internal static readonly long MaxBody = new AyrLimits().File + 1;
@@ -42,27 +36,20 @@ public static class UploadEndpoints
                 http.Request.ContentLength, http.Request.ContentType, http.Request.Body), ct)))
             .AllowKeys(AgentScopes.Write).Limit("upload-parts", 40).WithMetadata(new RequestSizeLimitAttribute(UploadParts.MaxBytes + 1));
 
-        group.MapPost("/upload-parts/complete", async (string workspaceId, Guid? work, CompleteBody body, HttpContext http,
+        group.MapPost("/upload-parts/complete", async (string workspaceId, Guid? work, Guid? draft, CompleteBody body, HttpContext http,
             IMediator mediator, CancellationToken ct) =>
         {
             var upload = await mediator.Send(new UploadPackageCommand(http.User.Subject(), workspaceId, work, null, AyrFile.MediaType,
-                Stream.Null, new UploadParts(body.PartIds, body.Sha256)), ct);
+                Stream.Null, new UploadParts(body.PartIds, body.Sha256), draft), ct);
             return Answer(upload, http, $"/api/workspaces/{Uri.EscapeDataString(workspaceId)}/uploads");
         }).AllowKeys(AgentScopes.Write).LimitUploads().WithMetadata(new RequestSizeLimitAttribute(8192));
-
-        // Only a person's own session writes projects.
-        group.MapPost("/works/{workId:guid}/versions", async (string workspaceId, Guid workId, MakeVersionBody body, HttpContext http,
-            IMediator mediator, CancellationToken ct) =>
-            http.User.AgentId() is not null || http.User.IsKey() ? ApiProblems.NotFound()
-                : Answer(await mediator.Send(new MakeVersionCommand(http.User.Subject(), workspaceId, workId, body.Revision,
-                    body.ReleaseRevision), ct), http, $"/api/workspaces/{Uri.EscapeDataString(workspaceId)}/uploads"))
-            .LimitUploads().WithMetadata(new RequestSizeLimitAttribute(1024));
     }
 
     /// <param name="work">The title that the file has to be a version of. Without it the file's <c>id</c> says that.</param>
-    private static async Task<IResult> Upload(string workspaceId, Guid? work, HttpContext http, IMediator mediator, CancellationToken ct) =>
+    /// <param name="draft">The revision of its draft that Studio packed.</param>
+    private static async Task<IResult> Upload(string workspaceId, Guid? work, Guid? draft, HttpContext http, IMediator mediator, CancellationToken ct) =>
         Answer(await mediator.Send(new UploadPackageCommand(http.User.Subject(), workspaceId, work, http.Request.ContentLength,
-            http.Request.ContentType, http.Request.Body), ct), http, $"/api/workspaces/{Uri.EscapeDataString(workspaceId)}/uploads");
+            http.Request.ContentType, http.Request.Body, Draft: draft), ct), http, $"/api/workspaces/{Uri.EscapeDataString(workspaceId)}/uploads");
 
     private static IResult Answer(StudioResult<UploadView> result, HttpContext http, string path)
     {

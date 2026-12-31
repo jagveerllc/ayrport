@@ -40,7 +40,6 @@ internal sealed class FoundingCatalogBehavior<TRequest, TResponse>(FoundingCatal
             UploadPackageCommand x => Publishes(x.Subject, x.WorkspaceId),
             StoreUploadPartCommand x => Publishes(x.Subject, x.WorkspaceId),
             ActivateReleaseCommand { ReleaseId: not null } x => Publishes(x.Subject, x.WorkspaceId),
-            MakeVersionCommand x => Publishes(x.Subject, x.WorkspaceId),
             UploadWorkMediaCommand x => Publishes(x.Subject, x.WorkspaceId),
             UpdateWorkMediaCommand x => Publishes(x.Subject, x.WorkspaceId),
             ReorderWorkMediaCommand x => Publishes(x.Subject, x.WorkspaceId),

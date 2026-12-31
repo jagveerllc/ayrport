@@ -52,7 +52,7 @@ internal sealed class InstanceFeatureBehavior<TRequest, TResponse>(InstanceConfi
                 or ListRecentWorksQuery or CallWorkServiceCommand or SetWorkNameCommand { Shown: true }
                 or FindLaunchTicketQuery or RedeemLaunchCommand or FindWorkFileSessionQuery or GetWorkFileQuery
                 or RenewWorkSessionCommand => configuration.Enabled("delivery"),
-            UploadPackageCommand or StoreUploadPartCommand or MakeVersionCommand or UploadWorkMediaCommand or UploadCollectionCoverCommand or StartVersionCommand =>
+            UploadPackageCommand or StoreUploadPartCommand or UploadWorkMediaCommand or UploadCollectionCoverCommand or StartVersionCommand =>
                 configuration.Enabled("publishing") && configuration.Enabled("processing"),
             CreateWorkCommand or UpdateWorkCommand or ActivateReleaseCommand
                 or UpdateWorkMediaCommand or ReorderWorkMediaCommand

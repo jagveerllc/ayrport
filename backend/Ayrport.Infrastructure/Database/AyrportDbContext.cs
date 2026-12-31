@@ -37,8 +37,6 @@ public sealed class AyrportDbContext(DbContextOptions<AyrportDbContext> options)
     public DbSet<WorkSettingsRecord> WorkSettings => Set<WorkSettingsRecord>();
     public DbSet<PendingVersionRecord> PendingVersions => Set<PendingVersionRecord>();
     public DbSet<ReleaseRevisionRecord> ReleaseRevisions => Set<ReleaseRevisionRecord>();
-    public DbSet<ProjectSourceRecord> ProjectSources => Set<ProjectSourceRecord>();
-    public DbSet<ProjectSourceFileRecord> ProjectSourceFiles => Set<ProjectSourceFileRecord>();
     public DbSet<WorkspaceAsset> WorkspaceAssets => Set<WorkspaceAsset>();
     public DbSet<WorkspaceBlob> WorkspaceBlobs => Set<WorkspaceBlob>();
     public DbSet<WorkDraftRecord> WorkDrafts => Set<WorkDraftRecord>();

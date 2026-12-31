@@ -25,7 +25,6 @@ public sealed class DraftAssistantTests
     private const string Index = "index.html";
     private static readonly object Content = new
     {
-        kit = "artifact-v1", recipe = "static-v1",
         files = new[] { new { path = Index, text = "A shore🚢 hidden" }, new { path = "extra.md", text = "secret=abc" } }
     };
 
@@ -48,7 +47,6 @@ public sealed class DraftAssistantTests
 
         var large = JsonSerializer.SerializeToElement(new
         {
-            kit = "artifact-v1", recipe = "static-v1",
             files = new[] { new { path = Index, text = new string('a', DraftAssistant.MaxCharacters) }, new { path = "b.md", text = "b" } }
         });
         Assert.NotNull(DraftAssistant.Select(large, [new(Index)]));

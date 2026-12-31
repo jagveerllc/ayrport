@@ -301,7 +301,7 @@ public sealed partial class MediaJobTests
         private Guid? revision;
         public async Task SaveScriptAsync(string text)
         {
-            var content = new { kit = "artifact-v1", recipe = "static-v1", files = new[] { new { path = "voice.txt", text } } };
+            var content = new { files = new[] { new { path = "voice.txt", text } } };
             using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/workspaces/{api.WorkspaceId}/works/{work}/draft")
             {
                 Content = JsonContent.Create(new { content, revision, files = Array.Empty<string>() })

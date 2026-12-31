@@ -164,7 +164,48 @@ public sealed class ReleaseCommitterPostgresTests
     }
 
     [PostgresFact]
-    public async Task A_remix_takes_only_versions_from_its_own_project()
+    public async Task The_draft_that_was_packed_goes_on_from_its_version_unless_somebody_changed_it_meanwhile()
+    {
+        await using var studio = await Studio.CreateAsync();
+        var work = await studio.AddTitleAsync("A boat");
+        await using var db = studio.Open();
+        async Task<Guid> SaveAsync(long counter)
+        {
+            var draft = new WorkDraftRecord
+            {
+                WorkId = work, Revision = Guid.NewGuid(), Content = "{}", Bytes = 2, ReleaseRevision = counter, UpdatedAt = DateTimeOffset.UtcNow
+            };
+            await db.WorkDrafts.ExecuteDeleteAsync();
+            db.ChangeTracker.Clear();
+            db.WorkDrafts.Add(draft);
+            await db.SaveChangesAsync();
+            return draft.Revision;
+        }
+        async Task<(Guid?, long?)> DraftAsync()
+        {
+            var draft = await db.WorkDrafts.AsNoTracking().SingleAsync();
+            return (draft.ReleaseId, draft.ReleaseRevision);
+        }
+
+        var packed = await SaveAsync(0);
+        var first = await studio.AddAsync(CheckedFiles.Work(Boat), work, draft: packed);
+        Assert.Equal((WorkUploadStatus.Ready, (first.Id, 1)), (first.Status, await DraftAsync()));
+        // The same file again is the same version, which moves nothing.
+        await studio.AddAsync(CheckedFiles.Work(Boat), work, draft: packed);
+        Assert.Equal((first.Id, 1), await DraftAsync());
+
+        await SaveAsync(1);
+        await studio.AddAsync(CheckedFiles.Work(Boat, "2.0.0"), work, draft: packed);
+        Assert.Equal((null, 1), await DraftAsync());
+
+        // Another file came first, and this version isn't of it.
+        packed = await SaveAsync(1);
+        await studio.AddAsync(CheckedFiles.Work(Boat, "3.0.0"), work, draft: packed);
+        Assert.Equal((null, 1), await DraftAsync());
+    }
+
+    [PostgresFact]
+    public async Task A_remix_takes_only_versions_made_from_its_draft()
     {
         await using var studio = await Studio.CreateAsync();
         var remix = await studio.AddTitleAsync("A remix");
@@ -179,14 +220,11 @@ public sealed class ReleaseCommitterPostgresTests
         var file = CheckedFiles.Work(Boat);
 
         Assert.Equal(PackageRejections.Remix, (await studio.AddAsync(file, remix)).ErrorCode);
-        // What the server packed was something else, or for another title.
-        Assert.Equal(PackageRejections.InvalidPackage, (await studio.AddAsync(file, remix, project: new string('b', 64))).ErrorCode);
         Assert.Equal(0, await db.WorkReleases.CountAsync());
 
-        var made = await studio.AddAsync(file, remix, project: AyrBuilder.Sha256(file));
+        var made = await studio.AddAsync(file, remix, draft: Guid.NewGuid());
         Assert.Equal((WorkUploadStatus.Ready, (Guid?)remix), (made.Status, made.WorkId));
-        Assert.Equal(made.Id, await db.ProjectSources.Select(s => s.ReleaseId).SingleAsync());
-        // Its id is known now, and a file with it is still not from the project.
+        // Its id is known now, and a file with it still comes from elsewhere.
         Assert.Equal(PackageRejections.Remix, (await studio.AddAsync(CheckedFiles.Work(Boat, "2.0.0"))).ErrorCode);
     }
 
@@ -317,9 +355,9 @@ public sealed class ReleaseCommitterPostgresTests
         }
 
         /// <summary>Uploads the file and takes it in, or refuses it, as a worker does. Returns the finished upload.</summary>
-        /// <param name="project">The SHA-256 of what the server packed from the title's project for this upload.</param>
+        /// <param name="draft">The revision of the title's draft that Studio packed.</param>
         /// <param name="commit">What to do in place of the one commit.</param>
-        public async Task<WorkUploadRecord> AddAsync(byte[] file, Guid? title = null, string workspace = Workspace, string? project = null,
+        public async Task<WorkUploadRecord> AddAsync(byte[] file, Guid? title = null, string workspace = Workspace, Guid? draft = null,
             Func<Func<CheckedWork, PublisherRights, Task>, CheckedWork, PublisherRights, Task>? commit = null)
         {
             await using var db = Open();
@@ -327,13 +365,7 @@ public sealed class ReleaseCommitterPostgresTests
             var id = Guid.NewGuid();
             new WorkUploadStore(db).Add(new NewUpload(
                 id, title, workspace, "maker", file.Length, AyrBuilder.Sha256(file), $"uploads/{id:N}",
-                DateTimeOffset.UtcNow));
-            if (project is not null)
-                db.ProjectSources.Add(new ProjectSourceRecord
-                {
-                    Id = id, WorkId = title!.Value, Revision = Guid.NewGuid(), Content = "{}", Bytes = 2, Compiler = "test",
-                    InputSha256 = new string('a', 64), OutputSha256 = project
-                });
+                DateTimeOffset.UtcNow, draft));
             await db.SaveChangesAsync();
             Assert.True(await UploadTransitions.StartAsync(db, id, WorkUploadStatus.Pending, null, DateTimeOffset.UtcNow, default));
             var upload = await db.WorkUploads.AsNoTracking().SingleAsync(u => u.Id == id);

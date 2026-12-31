@@ -81,7 +81,7 @@ public static class PackageRejections
     /// <summary>The upload names a title that belongs to another work's file, or the other way around (trusted side).</summary>
     public const string OtherWork = "package-other-work";
 
-    /// <summary>The title was made from another one's project, and its versions come only from there (trusted side).</summary>
+    /// <summary>The title was made from another one's project, and its versions come only from its draft (trusted side).</summary>
     public const string Remix = "package-remix";
 
     /// <summary>The title has this version, or had it, with something else in it (trusted side).</summary>
@@ -125,7 +125,7 @@ public static class PackageRejections
         TooLarge => "The file is larger than 256 MiB, or has more than 512 MiB or 2,000 files once it is unpacked. Leave out what it doesn't load, and compress large audio and video.",
         PrivateFile => $"{Named(place)} has the name of a key, a password file, a database, a source map or a development folder. Players can get everything in the file, so leave it out. Rename it if the work needs it.",
         OtherWork => "The file has another id than this title. Upload it without choosing a title, or give it the id of this one.",
-        Remix => "This title was made from somebody else's project, so its versions are made from that project in Studio, not from a file.",
+        Remix => "This title was made from somebody else's project, so its versions are made from its draft in Studio, not from another file.",
         VersionExists => $"This title has {(place is null ? "this version" : $"version {place}")} already, or had it before it was deleted, with something else in it. Give the file a higher version number.",
         ProcessingFailed => "Ayrport couldn't finish checking the file. This is usually temporary: upload it again in a few minutes.",
         RetainedQuotaExceeded => "The workspace's storage is full. Delete versions you no longer need, then upload again.",

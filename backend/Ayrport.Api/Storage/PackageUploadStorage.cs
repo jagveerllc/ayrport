@@ -26,19 +26,6 @@ public sealed partial class PackageUploadStorage(
     public Task<StoredPackage> StorePartAsync(Guid key, Stream body, long maxBytes, CancellationToken ct) =>
         StoreAsync(key, body, maxBytes, part: true, ct);
 
-    public async Task<StoredPackage> MakeAsync(Guid uploadId, Func<Stream, CancellationToken, Task> write, long maxBytes,
-        CancellationToken ct = default)
-    {
-        using var turn = await scratchRoom.EnterAsync(AssemblyScratch.Wait, ct);
-        if (turn is null) return new StoredPackage(PackageStoreOutcome.Busy);
-        await using var file = new FileStream(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()), FileMode.CreateNew,
-            FileAccess.ReadWrite, FileShare.None, 64 * 1024, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
-        try { await write(new BoundedFileWriteStream(file, maxBytes), ct); }
-        catch (InvalidDataException) { return new StoredPackage(PackageStoreOutcome.TooLarge); }
-        file.Position = 0;
-        return await StoreAsync(uploadId, file, maxBytes, ct);
-    }
-
     private Task<StoredPackage> StoreAsync(Guid uploadId, Stream body, long maxBytes, bool part, CancellationToken ct) =>
         Local ? StoreLocallyAsync(uploadId, body, maxBytes, part, ct) : StoreInBucketAsync(uploadId, body, maxBytes, part, ct);
 

@@ -133,7 +133,6 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<UploadAccess>();
         services.AddSingleton(new ProjectOptions(configuration.GetValue<bool>("Projects:Enabled")));
         services.AddSingleton(new StudioMediaOptions(configuration.GetValue<bool>("StudioMedia:Enabled")));
-        services.AddScoped<IProjectSources, ProjectSources>();
         services.AddOptions<AiLimits>().Bind(configuration.GetSection(AiOptions.SectionName)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<AiLimits>, AiLimitsValidator>();
         services.AddScoped<IAiCallCounter, AiCallCounter>();

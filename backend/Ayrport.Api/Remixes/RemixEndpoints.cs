@@ -51,11 +51,8 @@ public static class RemixEndpoints
     private sealed record Approval(Guid ReleaseId, string Digest, string TermsVersion, string Terms,
         string Credit, bool RightsConfirmed);
 
-    private static IResult Status(Guid? activeGrantId, RemixSources.Selection? selection)
-    {
-        string? sourcePreview = selection?.Content;
-        return Results.Ok(new { activeGrantId, offer = selection?.Offer, sourcePreview });
-    }
+    private static IResult Status(Guid? activeGrantId, RemixSources.Selection? selection) =>
+        Results.Ok(new { activeGrantId, offer = selection?.Offer, files = selection?.Files });
 
     private static async Task<IResult> PreviewAsync(string workspaceId, Guid workId, HttpContext http,
         RemixSources sources, AyrportDbContext db, CancellationToken ct)

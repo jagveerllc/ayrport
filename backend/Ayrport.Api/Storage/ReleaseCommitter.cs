@@ -114,12 +114,11 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
         var (contents, coverSha256) = Cover(work);
         await WorkspaceQuotaLock.AcquireAsync(db, upload.WorkspaceId, ct);
         var now = clock.GetUtcNow();
-        var pinned = await db.ProjectSources.AsNoTracking().SingleOrDefaultAsync(s => s.Id == upload.Id, ct);
         var title = await FindTitleAsync(upload, contents.Id, ct);
         if (title is not null)
         {
             if (title.IsHidden) throw Refused(PackageRejections.WorkRetired);
-            if (pinned is null && await db.RemixCopies.AnyAsync(copy => copy.WorkId == title.Id, ct)) throw Refused(PackageRejections.Remix);
+            if (upload.DraftRevision is null && await db.RemixCopies.AnyAsync(copy => copy.WorkId == title.Id, ct)) throw Refused(PackageRejections.Remix);
             var versions = await db.WorkReleases.Where(r => r.WorkId == title.Id && r.Version == contents.Version)
                 .Select(r => new { r.Id, r.Fingerprint, r.IsValidated }).ToListAsync(ct);
             if (versions.Any(r => r.Fingerprint != work.Fingerprint)) throw Refused(PackageRejections.VersionExists, contents.Version);
@@ -131,8 +130,6 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
         }
         await RetainedStorageQuota.EnsureFitsAsync(db, upload.WorkspaceId, work.Bytes, rights.RetainedLimitMb, ct);
         title ??= await AddTitleAsync(upload, contents, rights, now, ct);
-        if (pinned is not null && (pinned.WorkId != title.Id || pinned.OutputSha256 != work.Sha256))
-            throw new InvalidDataException("The upload isn't what was made from the project.");
         await FinishAsync(upload.Id, title.Id);
 
         var release = new WorkReleaseRecord
@@ -155,16 +152,13 @@ public sealed class ReleaseCommitter(AyrportDbContext db, IWorkspaceEntitlements
         }
         await AddCoverAsync(title.Id, coverSha256, cover, now, ct);
         await db.SaveChangesAsync(ct);
-        // The release trigger increments the counter. Only advance the draft if the creator
-        // has not edited it or received a competing release while processing was in flight.
-        if (pinned is not null)
-        {
-            var next = pinned.ReleaseRevision + 1;
-            await db.WorkDrafts.Where(d => d.WorkId == title.Id && d.Revision == pinned.Revision &&
-                    d.ReleaseRevision == pinned.ReleaseRevision && db.Set<ReleaseRevisionRecord>()
-                        .Any(r => r.WorkId == d.WorkId && r.Revision == next))
-                .ExecuteUpdateAsync(set => set.SetProperty(d => d.ReleaseRevision, next), ct);
-        }
+        // The release trigger has counted this version. The draft it was packed from follows it, unless somebody has saved
+        // another one or the title got another version while the file was checked.
+        if (upload.DraftRevision is { } packed)
+            await db.WorkDrafts.Where(d => d.WorkId == title.Id && d.Revision == packed && db.ReleaseRevisions
+                    .Any(r => r.WorkId == d.WorkId && r.Revision == d.ReleaseRevision + 1))
+                .ExecuteUpdateAsync(set => set.SetProperty(d => d.ReleaseRevision, d => d.ReleaseRevision + 1)
+                    .SetProperty(d => d.ReleaseId, upload.Id), ct);
         return upload.Id;
 
         // Only while it is still processing; the upload's row stays locked until the commit.

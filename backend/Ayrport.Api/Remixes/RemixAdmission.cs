@@ -52,12 +52,12 @@ internal sealed class RemixAdmission(RemixSources sources, IMakers makers, IOpti
 
     public async Task<ApprovedRemix?> AcceptAsync(NewWork draft, RemixClaim claim, CancellationToken ct)
     {
-        if (!options.CurrentValue.Enabled || await sources.ReadAsync(claim.GrantId, true, ct) is not { } source)
+        if (!options.CurrentValue.Enabled || await sources.ReadAsync(claim.GrantId, ct) is not { } source)
             return null;
         var grant = source.Grant;
         if (grant.TermsVersion != claim.TermsVersion || grant.Digest != claim.Digest ||
             grant.WithdrawnAt != null || await makers.BylineAsync(draft.WorkspaceId, claim.Recipient, ct) is not { } maker) return null;
-        var content = RemixManifest.Copy(source.Content, source.Contents, draft.Title, maker);
+        var content = RemixManifest.Copy(source.Contents, source.Files, draft.Title, maker);
         if (Encoding.UTF8.GetByteCount(content) > WorkDrafts.MaxBytes || !options.CurrentValue.Enabled) return null;
         var copy = new RemixCopy
         {

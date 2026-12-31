@@ -33,9 +33,8 @@ public static class WorkDrafts
 }
 
 /// <summary>
-/// What the editors of a title are writing and no version has yet. A title has one, which they share. The Studio made
-/// <paramref name="Content"/> and reads it again: the server only keeps it. <paramref name="ReleaseId"/> is the version it
-/// started from. <paramref name="Files"/> lists the hashes this draft retains, excluding unreferenced uploads and
+/// What the editors of a title are writing (<see cref="WorkProject"/>). A title has one draft, which they share.
+/// <paramref name="ReleaseId"/> is the version it started from or became. <paramref name="Files"/> lists the hashes this draft retains, excluding unreferenced uploads and
 /// files kept only by older versions.
 /// </summary>
 public sealed record WorkDraft(JsonElement Content, Guid? ReleaseId, Guid Revision, DateTimeOffset UpdatedAt,
@@ -44,7 +43,8 @@ public sealed record WorkDraft(JsonElement Content, Guid? ReleaseId, Guid Revisi
 /// <summary>The current counter is independent of the one saved with the draft. Even a title without a draft has one.</summary>
 public sealed record DraftSnapshot(WorkDraft? Draft, long ReleaseRevision);
 
-public sealed record DraftState(Guid? Revision, int Bytes, long ReleaseRevision)
+/// <param name="SavedAgainst">The counter when the draft was saved. Behind the current one, it knows nothing of a version since.</param>
+public sealed record DraftState(Guid? Revision, int Bytes, long ReleaseRevision, long? SavedAgainst)
 {
     public bool Matches(Guid? revision, long? releaseRevision) =>
         Revision == revision && (releaseRevision is null || ReleaseRevision == releaseRevision);
@@ -192,14 +192,11 @@ public sealed class SaveDraftCommandHandler(DraftAccess access, IDraftStore draf
         var current = await drafts.StateAsync(request.WorkId, cancellationToken);
         if (!current.Matches(request.Revision, request.ReleaseRevision)) return DraftOutcome.Conflict;
         var files = request.Files;
-        if (request.ReleaseRevision is null || !ArtifactProject.Valid(request.Content)) return DraftOutcome.Invalid;
-        if (current.Revision != null && (await drafts.FindAsync(request.WorkId, cancellationToken))?.Draft is { } previous)
-        {
-            if (!ArtifactProject.Valid(previous.Content)) return DraftOutcome.Conflict;
-            // Omitting the field preserves attachments. Only an explicit empty list removes all of them.
-            files ??= previous.Files;
-        }
-        if (!ArtifactProject.MatchesFiles(request.Content, files ?? [])) return DraftOutcome.Invalid;
+        if (request.ReleaseRevision is null || !WorkProject.Valid(request.Content)) return DraftOutcome.Invalid;
+        // Omitting the field preserves attachments. Only an explicit empty list removes all of them.
+        if (files is null && current.Revision is not null)
+            files = (await drafts.FindAsync(request.WorkId, cancellationToken))?.Draft?.Files;
+        if (!WorkProject.MatchesFiles(request.Content, files ?? [])) return DraftOutcome.Invalid;
         // A workspace that is full can still correct and shorten what it has.
         var growth = bytes - current.Bytes;
         if (growth > 0)

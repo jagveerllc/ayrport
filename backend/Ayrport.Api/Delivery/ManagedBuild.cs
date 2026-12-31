@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Ayrport.Api.Auth;
 using Ayrport.Api.Endpoints;
 using Ayrport.Application.Publishing;
@@ -42,9 +43,8 @@ internal static class ManagedBuild
         if (snapshot?.Draft is not { } draft || draft.Revision != body.Revision ||
             snapshot.ReleaseRevision.ToString(CultureInfo.InvariantCulture) != body.ReleaseRevision ||
             draft.ReleaseRevision != body.ReleaseRevision) return Changed();
-        var recipe = ArtifactProject.CompilerFor(draft.Content);
-        if (recipe is not ("web-v1" or "godot-v1") || !ArtifactProject.MatchesFiles(draft.Content, draft.Files))
-            return ApiProblems.Invalid("Check the recipe, entry point and source assets.");
+        if (WorkProject.Build(draft.Content) is not { } build || !WorkProject.MatchesFiles(draft.Content, draft.Files))
+            return ApiProblems.Invalid("There is nothing to build: the project has no source/ whose kind Studio builds.");
         if (!await Slots.WaitAsync(0, ct)) return Busy();
         async Task<bool> CurrentAsync(CancellationToken token) =>
             (await drafts.StateAsync(workId, token)).Matches(body.Revision, snapshot.ReleaseRevision) &&
@@ -58,11 +58,9 @@ internal static class ManagedBuild
             await using var input = Scratch();
             using (var archive = new ZipArchive(input, ZipArchiveMode.Create, true))
             {
-                foreach (var file in draft.Content.GetProperty("files").EnumerateArray())
+                foreach (var (name, file) in Input(draft.Content, build))
                 {
-                    var path = file.GetProperty("path").GetString()!;
-                    if (path.StartsWith("dist/", StringComparison.OrdinalIgnoreCase)) continue;
-                    await using var entry = archive.CreateEntry(path, CompressionLevel.NoCompression).Open();
+                    await using var entry = archive.CreateEntry(name, CompressionLevel.NoCompression).Open();
                     if (file.TryGetProperty("text", out var text))
                         await entry.WriteAsync(Encoding.UTF8.GetBytes(text.GetString()!), token);
                     else
@@ -82,7 +80,7 @@ internal static class ManagedBuild
             }
             if (input.Length > MaxBytes) return ApiProblems.Invalid("The source archive exceeds 128 MiB.");
             input.Position = 0;
-            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(gateway, recipe));
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(gateway, build.Recipe));
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config["ArtifactBuilds:Token"]);
             request.Content = new StreamContent(input);
             request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
@@ -90,6 +88,8 @@ internal static class ManagedBuild
             if (!await CurrentAsync(token)) return Changed();
             using var reply = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
             if (reply.StatusCode == System.Net.HttpStatusCode.TooManyRequests) return Busy();
+            if (reply is { StatusCode: System.Net.HttpStatusCode.UnprocessableEntity, Content.Headers: { ContentType.MediaType: "text/plain", ContentLength: > 0 and <= 8192 } })
+                return Failed(await reply.Content.ReadAsStringAsync(token));
             if (!reply.IsSuccessStatusCode || reply.Content.Headers.ContentType?.MediaType != "application/zip" ||
                 reply.Content.Headers.ContentLength is not (> 0 and <= MaxBytes)) return Failed();
             if (!await CurrentAsync(token)) return Changed();
@@ -104,6 +104,20 @@ internal static class ManagedBuild
         finally { Slots.Release(); }
     }
 
+    /// <summary>
+    /// The source part as a folder of its own, with what the maker gives beside it: <c>ayr.json</c>, the cover, texts of licenses.
+    /// Of two files with one name it has the one of the source, but for <c>ayr.json</c>.
+    /// </summary>
+    internal static IEnumerable<(string Name, JsonElement File)> Input(JsonElement project, WorkBuild build)
+    {
+        var source = WorkProject.Files(project)
+            .Where(file => file.Path.StartsWith(WorkProject.Source, StringComparison.Ordinal) && file.Path != WorkProject.SourceList)
+            .Select(file => (Name: file.Path[WorkProject.Source.Length..], file.File)).Where(file => file.Name != WorkProject.Contents).ToArray();
+        var names = source.Select(file => file.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return source.Concat(WorkProject.Files(project).Where(file => !file.Path.StartsWith(WorkProject.Source, StringComparison.Ordinal) &&
+            !build.Made.Contains(file.Path) && !names.Contains(file.Path)));
+    }
+
     private static FileStream Scratch()
     {
         var options = new FileStreamOptions
@@ -116,5 +130,8 @@ internal static class ManagedBuild
     }
     private static IResult Busy() => ApiProblems.Problem(429, "build-busy", "The builders are busy. Try again shortly.");
     private static IResult Changed() => ApiProblems.Problem(409, "draft-conflict", "The project changed. Test the latest draft.");
-    private static IResult Failed() => ApiProblems.Problem(422, "build-failed", "The build failed. Check your project and try again.");
+
+    /// <param name="reason">What the builder says is wrong with the project, for its maker. The project can have written it, so it is only text.</param>
+    private static IResult Failed(string reason = "The build failed. Check your project and try again.") =>
+        ApiProblems.Problem(422, "build-failed", reason);
 }

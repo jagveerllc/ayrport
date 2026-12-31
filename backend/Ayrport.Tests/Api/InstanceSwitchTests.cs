@@ -127,7 +127,7 @@ public sealed class InstanceSwitchTests
 
         await using var scope = app.Services.CreateAsyncScope();
         var sender = scope.ServiceProvider.GetRequiredService<ISender>();
-        using var draft = JsonDocument.Parse("""{"kit":"artifact-v1","recipe":"static-v1","files":[{"path":"index.html","text":"Low tide"}]}""");
+        using var draft = JsonDocument.Parse("""{"files":[{"path":"index.html","text":"Low tide"}]}""");
         var blank = new CreateWorkCommand("creator", "personal", null, "Tide", "", RequestId: Guid.NewGuid());
         // Past the switch, a request gets as far as its validation or the database.
         async Task<bool> OfferedAsync(CreateWorkCommand request) =>

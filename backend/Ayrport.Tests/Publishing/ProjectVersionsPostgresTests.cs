@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ayrport.Api.Storage;
@@ -19,7 +20,7 @@ using static Ayrport.Tests.Media.WorkMediaApi;
 
 namespace Ayrport.Tests.Publishing;
 
-/// <summary>A project that somebody writes in Studio, and the versions that the server makes of it.</summary>
+/// <summary>A draft that somebody writes in Studio, and the versions that they pack of it.</summary>
 public sealed class ProjectVersionsPostgresTests
 {
     private const string Page = "<!doctype html><h1>Evening light</h1>";
@@ -41,7 +42,7 @@ public sealed class ProjectVersionsPostgresTests
         var files = new List<object>
             { new { path = "ayr.json", text = list }, new { path = "index.html", text = Page }, new { path = "poem.txt", text = "Rain" } };
         if (sha256 is not null) files.Add(new { path = "sounds/rain.bin", sha256 });
-        return JsonSerializer.SerializeToElement(new { kit = "artifact-v1", recipe = "static-v1", files });
+        return JsonSerializer.SerializeToElement(new { files });
     }
 
     private static string Studio(WorkMediaApi api, Guid work) => $"/api/workspaces/{api.WorkspaceId}/works/{work}";
@@ -70,10 +71,27 @@ public sealed class ProjectVersionsPostgresTests
         api.SendAsync(HttpMethod.Put, Studio(api, work) + "/draft", Owner, JsonContent.Create(new { content, revision, files }),
             request => request.Headers.Add("If-Ayrport-Release-Revision", counter.ToString()));
 
-    private static Task<HttpResponseMessage> Make(WorkMediaApi api, Guid work, Guid revision, long releaseRevision = 0,
-        string subject = Owner) =>
-        api.SendAsync(HttpMethod.Post, Studio(api, work) + "/versions", subject,
-            JsonContent.Create(new { revision, releaseRevision = releaseRevision.ToString() }));
+    /// <summary>The version that Studio packs in the browser, where somebody has chosen a cover.</summary>
+    private static async Task<byte[]> PackAsync(JsonElement project, Guid id, byte[]? sound = null)
+    {
+        var parts = ProjectParts.Of(project, (path, _) => AyrPart.Of(path, sound!));
+        var list = JsonNode.Parse(WorkProject.Text(project, WorkProject.Contents)!)!.AsObject();
+        list["id"] ??= id.ToString("D");
+        list["cover"] = new JsonObject { ["file"] = PlainCover.Name, ["alt"] = "A plain color." };
+        parts.Add(AyrPart.Of(PlainCover.Name, PlainCover.Draw(null)));
+        parts[parts.FindIndex(part => part.Name == WorkProject.Contents)] =
+            AyrPart.Of(WorkProject.Contents, Encoding.UTF8.GetBytes(list.ToJsonString()));
+        using var file = new MemoryStream();
+        await AyrPack.WriteAsync(parts, file);
+        return file.ToArray();
+    }
+
+    private static Task<HttpResponseMessage> Send(WorkMediaApi api, Guid work, Guid draft, byte[] file, string subject = Owner)
+    {
+        var body = new ByteArrayContent(file);
+        body.Headers.ContentType = new(AyrFile.MediaType);
+        return api.SendAsync(HttpMethod.Post, $"/api/workspaces/{api.WorkspaceId}/uploads?work={work}&draft={draft}", subject, body);
+    }
 
     /// <summary>A new title with this project.</summary>
     private static async Task<(Guid Id, Guid Revision)> TitleAsync(WorkMediaApi api, JsonElement project)
@@ -114,7 +132,7 @@ public sealed class ProjectVersionsPostgresTests
     }
 
     [PostgresFact]
-    public async Task A_starter_and_title_are_created_together_and_retry_preserves_the_shared_draft()
+    public async Task A_title_and_its_first_draft_are_created_together_and_a_retry_preserves_the_draft()
     {
         await using var api = await StartAsync();
         var path = $"/api/workspaces/{api.WorkspaceId}/works";
@@ -160,7 +178,7 @@ public sealed class ProjectVersionsPostgresTests
     }
 
     [PostgresFact]
-    public async Task A_version_is_made_of_what_its_maker_saw_and_keeps_that_across_later_edits()
+    public async Task A_version_is_of_the_draft_that_its_maker_packed_and_keeps_that_across_later_edits()
     {
         await using var api = await StartAsync(projects: true);
         var (id, first) = await TitleAsync(api, Project(List().ToJsonString()));
@@ -172,179 +190,97 @@ public sealed class ProjectVersionsPostgresTests
         Assert.Equal(HttpStatusCode.NoContent, (await api.SendAsync(HttpMethod.Put, asset, Owner, new ByteArrayContent(sound))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await Save(api, id, project, first, [])).StatusCode);
         var edit = (await Read<SavedDraft>(await Save(api, id, project, first, [sha]))).Revision;
+        var file = await PackAsync(project, id, sound);
 
-        // Neither what somebody saw before nor beside another version.
-        await Refused(await Make(api, id, first), HttpStatusCode.Conflict, "draft-conflict");
-        await Refused(await Make(api, id, edit, releaseRevision: 1), HttpStatusCode.Conflict, "draft-conflict");
-        await Refused(await Make(api, id, edit, subject: Viewer), HttpStatusCode.Forbidden, "publisher-role-required");
-        await Refused(await Make(api, id, edit, subject: Stranger), HttpStatusCode.NotFound, "not-found");
-        Assert.False(await api.DbAsync(db => db.ProjectSources.AnyAsync()));
+        // Not of what somebody saw before, nor by somebody who only looks.
+        await Refused(await Send(api, id, first, file), HttpStatusCode.Conflict, "draft-conflict");
+        await Refused(await Send(api, id, edit, file, Viewer), HttpStatusCode.Forbidden, "publisher-role-required");
+        await Refused(await Send(api, id, edit, file, Stranger), HttpStatusCode.NotFound, "not-found");
+        using (var nameless = await api.SendAsync(HttpMethod.Post, $"/api/workspaces/{api.WorkspaceId}/uploads?draft={edit}", Owner,
+            new ByteArrayContent(file) { Headers = { ContentType = new(AyrFile.MediaType) } }))
+            Assert.Equal(HttpStatusCode.BadRequest, nameless.StatusCode);
+        Assert.False(await api.DbAsync(db => db.WorkUploads.AnyAsync()));
 
-        var before = await api.DbAsync(db => RetainedStorage.UsedBytesAsync(db, api.WorkspaceId, default));
-        var upload = await Read<UploadView>(await Make(api, id, edit));
+        var upload = await Read<UploadView>(await Send(api, id, edit, file));
         Assert.Equal(("Pending", id), (upload.Status, upload.WorkId));
-        Assert.Equal(upload.Id, (await Read<UploadView>(await Make(api, id, edit))).Id);
-        // The project counts twice now, its file once.
-        Assert.Equal(before * 2 - sound.Length, await api.DbAsync(db => RetainedStorage.UsedBytesAsync(db, api.WorkspaceId, default)));
-        var source = $"{Studio(api, id)}/releases/{upload.Id}/source";
-        Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync(source, Owner)).StatusCode);
-
-        // An editor can take the file out while the version is checked, without changing the version.
-        var newer = (await Read<SavedDraft>(await Save(api, id, Project("{}"), edit, []))).Revision;
-        async Task<int> SweepAsync()
-        {
-            await api.DbAsync(db => db.WorkDraftFiles.ExecuteUpdateAsync(set =>
-                set.SetProperty(f => f.ExpiresAt, DateTimeOffset.UtcNow.AddHours(-2))));
-            return await api.Services.GetRequiredService<DraftFileCleanup>().SweepAsync(default);
-        }
-        Assert.Equal(0, await SweepAsync());
         var ready = await CheckedAsync(api, upload.Id);
         Assert.Equal(("Ready", upload.Id, "1.0.0"), (ready.Status, ready.ReleaseId, ready.Version));
         Assert.Equal(sha, await api.DbAsync(db => db.ReleaseFiles.Where(f => f.ReleaseId == upload.Id && f.Path == "sounds/rain.bin")
             .Select(f => f.Sha256).SingleAsync()));
 
-        // What it was made from is for editors only, and never for a key.
+        // The same draft goes on from its version, because nobody touched it meanwhile.
+        var draft = await Read<WorkDraft>(await api.GetAsync(Studio(api, id) + "/draft", Owner));
+        Assert.Equal((edit, upload.Id, "1"), (draft.Revision, draft.ReleaseId, draft.ReleaseRevision));
+        // What is taken out of it later stays in the version.
+        await Read<SavedDraft>(await api.SendAsync(HttpMethod.Put, Studio(api, id) + "/draft", Owner,
+            JsonContent.Create(new { content = Project("{}"), releaseId = draft.ReleaseId, revision = edit, files = Array.Empty<string>() }),
+            request => request.Headers.Add("If-Ayrport-Release-Revision", "1")));
+        await api.DbAsync(db => db.WorkDraftFiles.ExecuteUpdateAsync(set => set.SetProperty(f => f.ExpiresAt, DateTimeOffset.UtcNow.AddHours(-2))));
+        Assert.Equal(1, await api.Services.GetRequiredService<DraftFileCleanup>().SweepAsync(default));
+        Assert.Equal(file, await File.ReadAllBytesAsync(Path.Combine(api.Root, "releases", upload.Id.ToString("N"), ReleasePackages.Work)));
+
+        // What somebody is writing is for editors only, and never for a key.
         await using var server = api.KeyServer(settings: new() { ["Projects:Enabled"] = "true" });
         await using var host = server.WithWebHostBuilder(builder => builder.UseTestSubject(Owner));
         using var client = host.CreateClient();
         using var key = server.ClientFor(await TestKeys.MakeAsync(client, api.WorkspaceId, AgentScopes.Read, AgentScopes.Write));
-        foreach (var address in new[] { source, asset, Studio(api, id) + "/draft" })
+        foreach (var address in new[] { asset, Studio(api, id) + "/draft" })
         {
             Assert.Equal(HttpStatusCode.NotFound, (await api.GetAsync(address, Viewer)).StatusCode);
             Assert.False((await key.GetAsync(address)).IsSuccessStatusCode);
         }
-        Assert.False((await key.PostAsJsonAsync(Studio(api, id) + "/versions", new { revision = newer, releaseRevision = 1 }))
-            .IsSuccessStatusCode);
-        using var export = await api.GetAsync(source, Owner);
-        AssertDownload(export);
-        var saved = (await export.Content.ReadFromJsonAsync<ProjectSource>())!;
-        Assert.Equal((edit, "static-v1", sha), (saved.Revision, saved.Compiler, Assert.Single(saved.Files)));
-        Assert.True(JsonElement.DeepEquals(project, saved.Content));
-        Assert.Equal(await api.DbAsync(db => db.WorkReleases.Select(r => r.Sha256).SingleAsync()), saved.OutputSha256);
-        using var original = await api.GetAsync(asset, Owner);
-        AssertDownload(original);
-        Assert.Equal("application/octet-stream", original.Content.Headers.ContentType!.MediaType);
-        Assert.Equal(sound, await original.Content.ReadAsByteArrayAsync());
-
-        // The draft goes on from it, and what it keeps goes with it.
-        Assert.Equal(HttpStatusCode.Conflict, (await Save(api, id, saved.Content, newer, saved.Files)).StatusCode);
-        var reopened = (await Read<SavedDraft>(await Save(api, id, saved.Content, newer, saved.Files, counter: 1))).Revision;
-        Assert.Equal(sha, Assert.Single((await Read<WorkDraft>(await api.GetAsync(Studio(api, id) + "/draft", Owner))).Files));
-        await Read<SavedDraft>(await Save(api, id, Project("{}"), reopened, [], counter: 1));
-        Assert.True((await api.SendAsync(HttpMethod.Delete, $"{Studio(api, id)}/releases/{upload.Id}", Owner)).IsSuccessStatusCode);
-        Assert.False(await api.DbAsync(db => db.ProjectSources.AnyAsync()));
-        Assert.False(await api.DbAsync(db => db.ProjectSourceFiles.AnyAsync()));
-        Assert.Equal(1, await SweepAsync());
     }
 
     [PostgresFact]
-    public async Task What_the_server_knows_a_maker_need_not_write()
+    public async Task A_file_of_a_draft_is_only_ever_a_download()
     {
         await using var api = await StartAsync(projects: true);
-        var (id, revision) = await TitleAsync(api, Project(List(change: list => list["color"] = "#ff8000").ToJsonString()));
-        var upload = await Read<UploadView>(await Make(api, id, revision));
-        Assert.Equal("Ready", (await CheckedAsync(api, upload.Id)).Status);
-        var release = await api.DbAsync(db => db.WorkReleases.AsNoTracking().SingleAsync());
-        var says = release.Contents!;
-        Assert.Equal((id, "cover.png", "A plain color.", ContentRating.Unknown.Audience),
-            (says.Id, says.Cover.File, says.Cover.Alt, says.Content.Audience));
-        var cover = PlainCover.Draw("#ff8000");
-        Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(cover)), release.CoverSha256);
-        // Until one is active, the newest version says what the title is.
-        var work = await api.WorkAsync(id);
-        Assert.Equal((id, "Evening light", "A lamp in a window.", (Guid?)null),
-            (work.FileId, work.Title, work.Description, work.ActiveReleaseId));
-
-        // A title that came as a file keeps the ID of the file.
-        var other = await api.CreateWorkAsync(WorkAudience.Private, published: false);
-        var known = (await api.WorkAsync(other)).FileId;
-        Assert.NotEqual(other, known);
-        revision = (await Read<SavedDraft>(await Save(api, other, Project(List("1.1.0").ToJsonString()), null, [], counter: 1))).Revision;
-        upload = await Read<UploadView>(await Make(api, other, revision, releaseRevision: 1));
-        Assert.Equal("Ready", (await CheckedAsync(api, upload.Id)).Status);
-        Assert.Equal(known, (await api.DbAsync(db => db.WorkReleases.AsNoTracking().SingleAsync(r => r.Id == upload.Id))).Contents!.Id);
+        var (id, _) = await TitleAsync(api, Project(List().ToJsonString()));
+        var page = Encoding.UTF8.GetBytes("<script>alert(1)</script>");
+        var asset = $"{Studio(api, id)}/draft/files/{Convert.ToHexStringLower(SHA256.HashData(page))}";
+        Assert.Equal(HttpStatusCode.NoContent, (await api.SendAsync(HttpMethod.Put, asset, Owner, new ByteArrayContent(page))).StatusCode);
+        using var original = await api.GetAsync(asset, Owner);
+        AssertDownload(original);
+        Assert.Equal("application/octet-stream", original.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(page, await original.Content.ReadAsByteArrayAsync());
     }
 
     [Theory]
     [InlineData("a work", "LIST-1")]
     [InlineData("""{ "version": "1.0.0", "version": "1.0.0" }""", "LIST-1")]
-    [InlineData("""{ "version": "1.0.0" }""", "about “/title” (LIST-2)")]
+    [InlineData("""{ "title": "Tide" }""", "about “/entry” (LIST-2)")]
     [InlineData("start.html", "about “start.html” (LIST-")]
-    [InlineData("moon.png", "about “moon.png” (LIST-")]
     public async Task What_the_format_refuses_is_said_with_its_reason_and_place(string list, string expected)
     {
         if (list.EndsWith(".html", StringComparison.Ordinal)) list = List(change: says => says["entry"] = list).ToJsonString();
-        if (list.EndsWith(".png", StringComparison.Ordinal))
-            list = List(change: says => says["cover"] = new JsonObject { ["file"] = list, ["alt"] = "A moon" }).ToJsonString();
-        var parts = ProjectParts.Of(Project(list), Guid.NewGuid(), (_, _) => throw new InvalidOperationException());
+        var parts = ProjectParts.Of(Project(list), (_, _) => throw new InvalidOperationException());
+        ProjectParts.LeaveOutWords(parts, list, Guid.NewGuid());
         var refusal = ProjectParts.Refusal(await Assert.ThrowsAsync<AyrException>(() => AyrPack.CheckAsync(parts)));
         Assert.True(refusal.Status == 400 && refusal.Message.Contains(expected), refusal.Message);
     }
 
     [PostgresFact]
-    public async Task What_can_not_become_a_version_leaves_nothing_behind()
+    public async Task A_version_is_never_replaced_and_what_fails_keeps_the_draft()
     {
         await using var api = await StartAsync(projects: true);
-        var (id, revision) = await TitleAsync(api, Project("a work"));
-        async Task<string> Tried(JsonElement project)
-        {
-            revision = (await Read<SavedDraft>(await Save(api, id, project, revision, []))).Revision;
-            return await Refused(await Make(api, id, revision), HttpStatusCode.BadRequest, "invalid-request");
-        }
-        Assert.Contains("(LIST-1)", await Tried(Project("a tide")));
-        Assert.Contains("“start.html”", await Tried(Project(List(change: says => says["entry"] = "start.html").ToJsonString())));
-
-        // A build hasn't made anything yet, or there is only what says what it is.
-        var list = new { path = "ayr.json", text = List().ToJsonString() };
-        foreach (var (recipe, files) in new[] { ("web-v1", new[] { new { path = "index.html", text = Page }, list }),
-            ("static-v1", [list]) })
-            Assert.Contains("isn't ready", await Tried(JsonSerializer.SerializeToElement(new { kit = "artifact-v1", recipe, files })));
-        Assert.False(await api.DbAsync(db => db.ProjectSources.AnyAsync()));
-        Assert.False(await api.DbAsync(db => db.WorkUploads.AnyAsync()));
-        Assert.False(Directory.Exists(Path.Combine(api.Root, "uploads")));
-    }
-
-    [PostgresFact]
-    public async Task A_version_is_never_replaced_and_the_same_one_again_adds_nothing()
-    {
-        await using var api = await StartAsync(projects: true);
-        var (id, revision) = await TitleAsync(api, Project(List().ToJsonString()));
-        // Two tabs at once make one version.
-        var both = await Task.WhenAll(Make(api, id, revision), Make(api, id, revision));
-        var upload = Assert.Single(await api.DbAsync(db => db.WorkUploads.Select(u => u.Id).ToListAsync()));
-        Assert.Contains(both, response => response.StatusCode == HttpStatusCode.Accepted);
-        foreach (var response in both.Where(response => response.StatusCode != HttpStatusCode.Accepted))
-            await Refused(response, HttpStatusCode.Conflict, "upload-in-progress");
-        Assert.Equal("Ready", (await CheckedAsync(api, upload)).Status);
-
-        // Its draft goes on from there, because nobody touched it meanwhile.
-        var again = await Read<UploadView>(await Make(api, id, revision, releaseRevision: 1));
-        Assert.Equal((upload, "Ready"), ((await CheckedAsync(api, again.Id)).ReleaseId, (await CheckedAsync(api, again.Id)).Status));
-        Assert.Equal(upload, Assert.Single(await api.DbAsync(db => db.WorkReleases.Select(r => r.Id).ToListAsync())));
-        Assert.Equal(upload, Assert.Single(await api.DbAsync(db => db.ProjectSources.Select(s => s.Id).ToListAsync())));
+        var project = Project(List().ToJsonString());
+        var (id, revision) = await TitleAsync(api, project);
+        var file = await PackAsync(project, id);
+        var upload = await Read<UploadView>(await Send(api, id, revision, file));
+        Assert.Equal("Ready", (await CheckedAsync(api, upload.Id)).Status);
+        var again = await CheckedAsync(api, (await Read<UploadView>(await Send(api, id, revision, file))).Id);
+        Assert.Equal((upload.Id, "Ready"), (again.ReleaseId, again.Status));
 
         var night = Project(List(change: says => says["title"] = "Night").ToJsonString());
         revision = (await Read<SavedDraft>(await Save(api, id, night, revision, [], counter: 1))).Revision;
-        Assert.Contains("1.0.0", await Refused(await Make(api, id, revision, releaseRevision: 1), HttpStatusCode.BadRequest,
-            "invalid-request"));
-    }
-
-    [PostgresFact]
-    public async Task What_fails_or_expires_releases_its_storage_and_keeps_the_editable_draft()
-    {
-        await using var api = await StartAsync(projects: true);
-        var (id, revision) = await TitleAsync(api, Project(List().ToJsonString()));
-        api.Accounts.Publish(api.WorkspaceId, limits: new() { ["retained_bytes_mb"] = 0 });
-        await Refused(await Make(api, id, revision), HttpStatusCode.PaymentRequired, "storage-quota-exceeded");
+        var refused = await CheckedAsync(api, (await Read<UploadView>(await Send(api, id, revision, await PackAsync(night, id)))).Id);
+        Assert.Equal(("Failed", PackageRejections.VersionExists), (refused.Status, refused.ErrorCode));
+        // A file of another work, which somebody opened here without giving it the title's id.
+        refused = await CheckedAsync(api, (await Read<UploadView>(await Send(api, id, revision, await PackAsync(night, Guid.NewGuid())))).Id);
+        Assert.Equal(("Failed", PackageRejections.OtherWork), (refused.Status, refused.ErrorCode));
         api.Accounts.Publish(api.WorkspaceId, limits: new() { ["upload_bytes_mb"] = 0 });
-        await Refused(await Make(api, id, revision), HttpStatusCode.RequestEntityTooLarge, "upload-too-large");
-        Assert.False(await api.DbAsync(db => db.ProjectSources.AnyAsync()));
-
-        api.Accounts.Publish(api.WorkspaceId);
-        await Read<UploadView>(await Make(api, id, revision));
-        var now = DateTimeOffset.UtcNow;
-        Assert.Single(await api.DbAsync(db => new RetentionRepository(db).ExpireUploadsAsync(now.AddMinutes(1), now, default)));
-        Assert.False(await api.DbAsync(db => db.ProjectSources.AnyAsync()));
+        await Refused(await Send(api, id, revision, file), HttpStatusCode.RequestEntityTooLarge, "upload-too-large");
         Assert.Equal(revision, await api.DbAsync(db => db.WorkDrafts.Select(d => d.Revision).SingleAsync()));
+        Assert.Equal(upload.Id, Assert.Single(await api.DbAsync(db => db.WorkReleases.Select(r => r.Id).ToListAsync())));
     }
 }

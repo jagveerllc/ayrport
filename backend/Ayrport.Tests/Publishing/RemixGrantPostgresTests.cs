@@ -10,6 +10,7 @@ using Ayrport.Application.Players;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Workspaces;
 using Ayrport.Domain.Access;
+using Ayrport.Format;
 using Ayrport.Infrastructure.Database;
 using Ayrport.Tests.Media;
 using Ayrport.Tests.TestSupport;
@@ -25,7 +26,7 @@ public sealed class RemixGrantPostgresTests
 {
     private const string Text = "Rain on the sill\nbecomes a river.";
     private const string Credit = "A. Author";
-    private sealed record Status(Guid? ActiveGrantId, RemixOffer? Offer, string? SourcePreview);
+    private sealed record Status(Guid? ActiveGrantId, RemixOffer? Offer, string[]? Files);
 
     internal static AyrportApiFactory Server(WorkMediaApi api) => new(new()
     {
@@ -46,41 +47,47 @@ public sealed class RemixGrantPostgresTests
         Changes = "A second verse.", Homepage = "https://river.example/", BasedOn = [new("Rain", [new("Jo Example")])]
     };
 
-    /// <summary>A public title with a version of text files that was made from a project in Studio, and a newer draft.</summary>
+    /// <summary>A public title with a version of text files and a cover, and a newer draft.</summary>
     internal static Task<Guid> SeedAsync(WorkMediaApi api, string? workspace = null) => api.DbAsync(async db =>
     {
-        workspace ??= api.WorkspaceId;
-        var id = await PlayableWorks.SeedAsync(db, workspace, WorkAudience.Public, title: River.Title,
-            change: _ => River with { Id = Guid.NewGuid() });
-        var release = await db.WorkReleases.SingleAsync(r => r.WorkId == id);
-        var list = JsonNode.Parse(release.ContentsJson!)!.AsObject();
-        list["format"] = "0.9";
-        // The server draws one when a version is made.
-        list.Remove("cover");
-        var files = new[] { ("index.html", Text), ("ayr.json", list.ToJsonString()), ("notes.txt", "Two verses") }
-            .Select(file => new { path = file.Item1, text = file.Item2 }).ToArray();
-        var content = JsonSerializer.Serialize(new { kit = "artifact-v1", recipe = "static-v1", files });
-        await SourceAsync(api, db, release, content);
+        var title = TestVersions.Work(workspace ?? api.WorkspaceId, River.Title);
+        (title.Audience, title.IsPublished, title.FirstPublishedAt) = (WorkAudience.Public, true, DateTimeOffset.UtcNow);
+        await db.KnowAsync(title.WorkspaceId);
+        var release = await VersionAsync(api, db, title.Id, River with { Id = Guid.NewGuid() });
+        title.Describe(release);
+        title.ActiveReleaseId = release.Id;
+        db.Works.Add(title);
         const string secret = """{"secret":"unsent draft"}""";
         db.WorkDrafts.Add(new WorkDraftRecord
         {
-            WorkId = id, Revision = Guid.NewGuid(), Content = secret, Bytes = secret.Length, UpdatedAt = DateTimeOffset.UtcNow
+            WorkId = title.Id, Revision = Guid.NewGuid(), Content = secret, Bytes = secret.Length, UpdatedAt = DateTimeOffset.UtcNow
         });
         await db.SaveChangesAsync();
-        return id;
+        return title.Id;
     });
 
-    /// <summary>What the version was made from, and its first page.</summary>
-    private static async Task SourceAsync(WorkMediaApi api, AyrportDbContext db, WorkReleaseRecord release, string content)
+    /// <summary>Its version, with what storage has of it.</summary>
+    private static async Task<WorkReleaseRecord> VersionAsync(WorkMediaApi api, AyrportDbContext db, Guid work, WorkContents says)
     {
-        db.ProjectSources.Add(new ProjectSourceRecord
+        var id = Guid.NewGuid();
+        using var package = new MemoryStream();
+        var list = JsonNode.Parse(TestVersions.Json(says))!;
+        list["files"] = new JsonArray(new JsonObject { ["path"] = "notes.txt", ["description"] = "What was left out" });
+        (string Path, byte[] Data)[] files = [("cover.png", PlainCover.Draw(null)), ("index.html", Encoding.UTF8.GetBytes(Text)), ("notes.txt", "Two verses"u8.ToArray())];
+        var packed = await AyrPack.WriteAsync([AyrPart.Of("ayr.json", Encoding.UTF8.GetBytes(list.ToJsonString())),
+            .. files.Select(file => AyrPart.Of(file.Path, file.Data))], package);
+        foreach (var (path, data) in files.Append((ReleasePackages.Work, package.ToArray())))
         {
-            Id = release.Id, ReleaseId = release.Id, WorkId = release.WorkId, Revision = Guid.NewGuid(), Compiler = "static-v1",
-            Content = content, Bytes = Encoding.UTF8.GetByteCount(content), InputSha256 = Sha(content), OutputSha256 = release.Sha256
-        });
-        var index = WorkDeliveryConfig.LocalPath(api.Services, release.Id, River.Entry);
-        Directory.CreateDirectory(Path.GetDirectoryName(index)!);
-        await File.WriteAllTextAsync(index, Text);
+            var file = WorkDeliveryConfig.LocalPath(api.Services, id, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            await File.WriteAllBytesAsync(file, data);
+        }
+        var release = TestVersions.Release(work, says, id);
+        (release.Fingerprint, release.PackageBytes, release.CoverSha256) = (packed.Fingerprint, package.Length, packed.Find("cover.png")!.Sha256!);
+        db.WorkReleases.Add(release);
+        db.ReleaseFiles.AddRange(files.Select(file => packed.Find(file.Path)!)
+            .Select(file => TestVersions.File(id, file.Name, file.Type!, file.Size, file.Sha256)));
+        return release;
     }
 
     private static object Approval(RemixOffer offer, bool rightsConfirmed = true, string credit = Credit) =>
@@ -92,7 +99,7 @@ public sealed class RemixGrantPostgresTests
         var preview = await owner.GetFromJsonAsync<Status>(path);
         Assert.Null(preview!.ActiveGrantId);
         var offer = Assert.IsType<RemixOffer>(preview.Offer);
-        Assert.DoesNotContain("unsent draft", preview.SourcePreview);
+        Assert.Equal(["ayr.json", "index.html", "notes.txt"], preview.Files!);
         using var result = await owner.PostAsJsonAsync(path, Approval(offer));
         Assert.True(result.IsSuccessStatusCode, await result.Content.ReadAsStringAsync());
         var saved = (await result.Content.ReadFromJsonAsync<Status>())!;
@@ -117,9 +124,8 @@ public sealed class RemixGrantPostgresTests
         Assert.False((await key.GetAsync(path)).IsSuccessStatusCode);
         Assert.Empty((await guest.GetFromJsonAsync<RemixOffer[]>("/api/remixes"))!);
         var preview = (await owner.GetFromJsonAsync<Status>(path))!;
-        Assert.Contains("Rain on the sill", preview.SourcePreview);
         var offer = preview.Offer!;
-        Assert.Equal("All 3 text files of this web artifact", Assert.Single(offer.Components));
+        Assert.Equal("All 3 text files of this version", Assert.Single(offer.Components));
         Assert.False((await key.PostAsJsonAsync(path, Approval(offer))).IsSuccessStatusCode);
         api.Accounts.Join(api.WorkspaceId, Owner, WorkspaceRole.Admin);
         Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync(path)).StatusCode);
@@ -249,9 +255,7 @@ public sealed class RemixGrantPostgresTests
 
         var next = await api.DbAsync(async db =>
         {
-            var release = TestVersions.Release(id, River with { Version = "1.1.0" });
-            db.WorkReleases.Add(release);
-            await SourceAsync(api, db, release, await db.ProjectSources.Where(p => p.WorkId == id).Select(p => p.Content).SingleAsync());
+            var release = await VersionAsync(api, db, id, River with { Version = "1.1.0" });
             await db.SaveChangesAsync();
             return release.Id;
         });
@@ -284,48 +288,39 @@ public sealed class RemixGrantPostgresTests
     }
 
     [PostgresFact]
-    public async Task Work_manifest_requires_a_bound_buildable_snapshot_with_no_attachments()
+    public async Task Only_a_small_version_of_text_that_everybody_can_read_can_be_offered()
     {
         await using var api = await StartAsync();
         await using var server = Server(api);
         await using var host = server.WithWebHostBuilder(b => b.UseTestSubject(Owner));
         using var owner = host.CreateClient();
         using var guest = server.CreateClient();
-
-        var upload = await api.CreateWorkAsync(WorkAudience.Public, published: true);
-        Assert.Null((await owner.GetFromJsonAsync<Status>(PathFor(api, upload)))!.Offer);
         var id = await SeedAsync(api);
         var grant = await GrantAsync(owner, api, id);
-        var preview = (await owner.GetFromJsonAsync<Status>(PathFor(api, id)))!;
-        Assert.Contains("artifact-v1", preview.SourcePreview);
         var review = "/api/remixes/" + grant.GrantId;
         Assert.DoesNotContain("unsent draft", await guest.GetStringAsync(review));
 
-        var project = await api.DbAsync(db => db.ProjectSources.SingleAsync(s => s.WorkId == id));
-        async Task Replace(string content, string compiler, string input) => await api.DbAsync(db =>
-            db.ProjectSources.Where(s => s.WorkId == id).ExecuteUpdateAsync(set => set
-                .SetProperty(s => s.Content, content).SetProperty(s => s.InputSha256, input).SetProperty(s => s.Compiler, compiler)));
-        var unrelated = JsonNode.Parse(project.Content)!;
-        unrelated["files"]![0]!["text"] = "Mutated";
-        await Replace(unrelated.ToJsonString(), project.Compiler, Sha(unrelated.ToJsonString()));
-        Assert.Null((await owner.GetFromJsonAsync<Status>(PathFor(api, id)))!.Offer);
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(review)).StatusCode);
-        await Replace(project.Content, "web-v1", project.InputSha256);
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(review)).StatusCode);
-        await Replace(project.Content, project.Compiler, new string('a', 64));
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(review)).StatusCode);
-        var script = project.Content.Insert(project.Content.IndexOf('{') + 1, "\"script\": \"unapproved\",");
-        await Replace(script, project.Compiler, Sha(script));
-        Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(review)).StatusCode);
-        await Replace(project.Content, project.Compiler, project.InputSha256);
-        Assert.Equal(HttpStatusCode.OK, (await guest.GetAsync(review)).StatusCode);
-        await api.DbAsync(async db =>
+        async Task Refused(Func<AyrportDbContext, Task> change, Func<AyrportDbContext, Task> back)
         {
-            var file = Guid.NewGuid();
-            db.WorkDraftFiles.Add(new WorkDraftFileRecord { Id = file, WorkId = id, Sha256 = Sha("private"), Bytes = 7, Stored = true });
-            db.ProjectSourceFiles.Add(new ProjectSourceFileRecord { SourceId = project.Id, FileId = file });
-            await db.SaveChangesAsync();
-        });
+            await api.DbAsync(change);
+            Assert.Null((await owner.GetFromJsonAsync<Status>(PathFor(api, id)))!.Offer);
+            Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(review)).StatusCode);
+            await api.DbAsync(back);
+            Assert.Equal(HttpStatusCode.OK, (await guest.GetAsync(review)).StatusCode);
+        }
+        IQueryable<ReleaseFileRecord> Notes(AyrportDbContext db) => db.ReleaseFiles.Where(f => f.Path == "notes.txt");
+        // A second picture, too much text, and what only its maker may see: that the version has the files it was made from.
+        await Refused(db => Notes(db).ExecuteUpdateAsync(set => set.SetProperty(f => f.Type, "image/png")),
+            db => Notes(db).ExecuteUpdateAsync(set => set.SetProperty(f => f.Type, "text/plain")));
+        await Refused(db => Notes(db).ExecuteUpdateAsync(set => set.SetProperty(f => f.Bytes, 3 * 1024 * 1024)),
+            db => Notes(db).ExecuteUpdateAsync(set => set.SetProperty(f => f.Bytes, 10)));
+        await Refused(db => db.WorkReleases.ExecuteUpdateAsync(set => set.SetProperty(r => r.SourceBytes, 5)),
+            db => db.WorkReleases.ExecuteUpdateAsync(set => set.SetProperty(r => r.SourceBytes, 0)));
+        // Another file than the one that was offered.
+        var fingerprint = await api.DbAsync(db => db.WorkReleases.Select(r => r.Fingerprint).SingleAsync());
+        await api.DbAsync(db => db.WorkReleases.ExecuteUpdateAsync(set => set.SetProperty(r => r.Fingerprint, new string('a', 64))));
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(review)).StatusCode);
+        await api.DbAsync(db => db.WorkReleases.ExecuteUpdateAsync(set => set.SetProperty(r => r.Fingerprint, fingerprint)));
+        Assert.Equal(HttpStatusCode.OK, (await guest.GetAsync(review)).StatusCode);
     }
 }

@@ -40,7 +40,7 @@ public sealed record UploadParts(Guid[]? PartIds, string? Sha256)
     internal static Guid Key(string? subject, string workspace, Guid id) => Digest(new { subject, workspace, id });
 
     // An exact retry gets the same upload and can recover a lost acknowledgement, even after part cleanup.
-    internal Guid UploadId(Guid[] keys, Guid? work) => Digest(new { keys, Sha256, work });
+    internal Guid UploadId(Guid[] keys, Guid? work, Guid? draft) => Digest(new { keys, Sha256, work, draft });
 
     private static Guid Digest<T>(T input)
     {

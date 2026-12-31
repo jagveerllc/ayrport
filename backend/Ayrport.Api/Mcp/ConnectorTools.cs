@@ -169,7 +169,7 @@ internal sealed partial class ConnectorTools(ISender sender, IHttpContextAccesso
             usage = usage == null ? null : new { titles = usage.Works, publishedTitles = usage.PublishedWorks, usage.RetainedBytes, usage.DeliveredBytesThisMonth, usage.Limits },
             artifact = new
             {
-                fileType = AyrFile.MediaType, format = AyrFile.Format, projectFormat = ArtifactProject.Kit,
+                fileType = AyrFile.MediaType, format = AyrFile.Format,
                 canEditProject = ConnectorServer.MayEditProject(grant, accessor.HttpContext!.RequestServices),
                 releaseTool = "ayrport_save_artifact"
             },

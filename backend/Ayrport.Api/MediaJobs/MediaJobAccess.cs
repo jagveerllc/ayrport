@@ -41,13 +41,11 @@ internal sealed class MediaJobAccess(AyrportDbContext db, DraftAccess drafts, ID
     public async Task<bool> HasTranscriptAsync(JobOwner owner, string? digest, CancellationToken ct)
     {
         if (digest == null || (await titles.FindAsync(owner.Work, ct))?.Draft is not { } draft ||
-            !ArtifactProject.Valid(draft.Content)) return false;
-        foreach (var file in draft.Content.GetProperty("files").EnumerateArray())
+            !WorkProject.Valid(draft.Content)) return false;
+        foreach (var (path, file) in WorkProject.Files(draft.Content))
         {
-            var path = file.GetProperty("path").GetString()!;
             if (!(path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) ||
                   path.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) ||
-                path.StartsWith("dist/", StringComparison.OrdinalIgnoreCase) ||
                 !file.TryGetProperty("text", out var source)) continue;
             using var reader = new StringReader(source.GetString()!);
             while (reader.ReadLine() is { } line)

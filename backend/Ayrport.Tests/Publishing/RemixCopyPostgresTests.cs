@@ -86,12 +86,12 @@ public sealed class RemixCopyPostgresTests
     /// </summary>
     private static async Task CreditsAsync(JsonElement project, Guid copy, Guid original)
     {
-        Assert.True(StarterContent.Valid(project));
+        Assert.True(WorkProject.Ready(project));
         var texts = project.GetProperty("files").EnumerateArray()
             .ToDictionary(file => file.GetProperty("path").GetString()!, file => file.GetProperty("text").GetString()!);
         Assert.Equal(["ayr.json", "index.html", "notes.txt"], texts.Keys.Order());
         var list = JsonNode.Parse(texts["ayr.json"])!.AsObject();
-        foreach (var name in new[] { "id", "license", "copyright", "homepage", "date", "changes" })
+        foreach (var name in new[] { "id", "license", "copyright", "homepage", "date", "changes", "cover" })
             Assert.False(list.ContainsKey(name), name);
         Assert.Equal(("1.0.0", "Independent", River.Description, """[{"name":"@studio"}]"""),
             ((string?)list["version"], (string?)list["title"], (string?)list["description"], list["creators"]!.ToJsonString()));
@@ -102,19 +102,21 @@ public sealed class RemixCopyPostgresTests
               { "title": "Rain", "creators": [{ "name": "Jo Example" }] }
             ]
             """), list["basedOn"]), list["basedOn"]!.ToJsonString());
+        Assert.Equal("""[{"path":"notes.txt","description":"What was left out","type":"text/plain"},{"path":"index.html","type":"text/html"}]""",
+            list["files"]!.ToJsonString());
         var version = await ArtifactTestFiles.ReadAsync(project, copy, _ => throw new InvalidOperationException("It has text files only."));
-        Assert.Equal((copy, "River"), (version.Contents.Id, version.Contents.BasedOn![0].Title));
+        Assert.Equal(copy, version.Contents.Id);
     }
 
     [Fact]
     public void A_copy_names_at_most_50_origins_the_newest_first()
     {
         var origins = string.Join(',', Enumerable.Range(1, 50).Select(i => $$"""{ "title": "Work {{i}}", "creators": [{ "name": "Jo" }] }"""));
-        var project = JsonSerializer.Serialize(new
-        {
-            files = new[] { new { path = "ayr.json", text = $$"""{ "title": "River", "basedOn": [{{origins}}] }""" } }
-        });
-        var copy = JsonNode.Parse(RemixManifest.Copy(project, TestVersions.Says("River"), "Delta", "@studio"))!;
+        var contents = JsonNode.Parse(TestVersions.Json(River))!;
+        contents["basedOn"] = JsonNode.Parse($"[{origins}]");
+        contents["files"] = new JsonArray(new JsonObject { ["path"] = "index.html" });
+        var copy = JsonNode.Parse(RemixManifest.Copy(JsonSerializer.SerializeToElement(contents),
+            new Dictionary<string, string> { ["index.html"] = "Rain" }, "Delta", "@studio"))!;
         var titles = JsonNode.Parse((string)copy["files"]![0]!["text"]!)!["basedOn"]!.AsArray().Select(one => (string?)one!["title"]).ToList();
         Assert.Equal((50, "River", "Work 1", "Work 49"), (titles.Count, titles[0], titles[1], titles[^1]));
     }
@@ -135,7 +137,7 @@ public sealed class RemixCopyPostgresTests
         await using (var transaction = await db.Database.BeginTransactionAsync())
         {
             // Pause after the eligibility check, at the point when rechecking the destination can yield.
-            Assert.NotNull(await sources.ReadAsync(grant, forUpdate: true, default));
+            Assert.NotNull(await sources.ReadAsync(grant, default));
             await api.DbAsync(async eraser =>
             {
                 await eraser.Database.OpenConnectionAsync();
@@ -147,7 +149,8 @@ public sealed class RemixCopyPostgresTests
             await transaction.CommitAsync();
         }
         await api.DbAsync(eraser => new PlayerDataEraser(eraser).EraseAsync(deletion));
-        Assert.Null(await sources.ReadAsync(grant, forUpdate: false, default));
+        await using var again = await db.Database.BeginTransactionAsync();
+        Assert.Null(await sources.ReadAsync(grant, default));
     }
 
     [PostgresFact]

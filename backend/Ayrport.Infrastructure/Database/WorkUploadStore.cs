@@ -12,7 +12,7 @@ public sealed class WorkUploadStore(AyrportDbContext db) : IWorkUploadStore
             Id = upload.Id, WorkId = upload.WorkId, WorkspaceId = upload.WorkspaceId,
             CreatedBySubject = upload.CreatedBySubject, Status = WorkUploadStatus.Pending,
             ArchiveBytes = upload.ArchiveBytes, ArchiveSha256 = upload.ArchiveSha256,
-            ArchivePath = upload.ArchivePath, CreatedAt = upload.CreatedAt
+            ArchivePath = upload.ArchivePath, CreatedAt = upload.CreatedAt, DraftRevision = upload.DraftRevision
         });
 
     public async Task<UploadView?> GetAsync(Guid uploadId, string workspaceId, CancellationToken ct = default) =>

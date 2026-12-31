@@ -61,14 +61,13 @@ public static class DraftAssistant
     /// <summary>Null when a part isn't there, is too much, or looks private.</summary>
     public static SelectedText[]? Select(JsonElement project, IReadOnlyList<AssistantSelection> selections)
     {
-        if (!ArtifactProject.Valid(project)) return null;
-        var source = project.GetProperty("files").EnumerateArray().ToDictionary(
-            file => file.GetProperty("path").GetString()!, StringComparer.Ordinal);
+        if (!WorkProject.Valid(project)) return null;
+        var source = WorkProject.Files(project).ToDictionary(file => file.Path, file => file.File, StringComparer.Ordinal);
         var selected = new List<SelectedText>();
         var left = MaxCharacters;
         foreach (var part in selections)
         {
-            if (part.Path.Split('/').Any(Generated.Contains) || !source.Remove(part.Path, out var file) ||
+            if (!source.Remove(part.Path, out var file) ||
                 !file.TryGetProperty("text", out var value) || value.GetString() is not { } text) return null;
             var (start, end) = (part.Start ?? 0, part.End ?? text.Length);
             if (!Between(text, start) || !Between(text, end) || end <= start || (left -= end - start) < 0) return null;
@@ -125,7 +124,6 @@ public static class DraftAssistant
     private static bool Between(string text, int at) =>
         at >= 0 && at <= text.Length && (at == text.Length || !char.IsLowSurrogate(text[at]));
 
-    private static readonly HashSet<string> Generated = new(StringComparer.OrdinalIgnoreCase) { "dist", "node_modules" };
 }
 
 /// <summary>

@@ -31,15 +31,6 @@ public static class DraftEndpoints
     public static void Map(WebApplication app)
     {
         var draft = app.MapGroup("/api/workspaces/{workspaceId}/works/{workId:guid}/draft").RequireAuthorization();
-        app.MapGet("/api/workspaces/{workspaceId}/works/{workId:guid}/releases/{releaseId:guid}/source",
-            async (string workspaceId, Guid workId, Guid releaseId, HttpContext http, IMediator mediator, CancellationToken ct) =>
-            {
-                if (http.User.AgentId() != null || http.User.IsKey()) return ApiProblems.NotFound();
-                var source = await mediator.Send(new GetProjectSource(http.User.Subject(), workspaceId, workId, releaseId), ct);
-                if (source == null) return ApiProblems.NotFound();
-                DownloadHeaders(http.Response.Headers, "attachment; filename=project.json");
-                return Results.Ok(source);
-            }).RequireAuthorization().LimitPackageDownloads();
         draft.MapGet("/assistant", async (string workspaceId, Guid workId, HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "private, no-store";
@@ -57,7 +48,7 @@ public static class DraftEndpoints
             {
                 DraftOutcome.Ok => Results.Ok(result.Value),
                 DraftOutcome.Invalid => ApiProblems.Invalid($"Select up to {DraftAssistant.MaxCharacters:N0} characters of saved " +
-                    "files, without keys, passwords or generated files."),
+                    "files, without keys or passwords."),
                 _ => Problem(result.Outcome)
             };
         }).WithMetadata(new RequestSizeLimitAttribute(24 * 1024)).LimitAiRequests();
@@ -135,7 +126,7 @@ public static class DraftEndpoints
 
     private static IResult Problem(DraftOutcome outcome) => outcome switch
     {
-        DraftOutcome.Invalid => ApiProblems.Invalid("Check the project format, kit and current release revision."),
+        DraftOutcome.Invalid => ApiProblems.Invalid("A project is a list of files, each with a path and its text or SHA-256. Send it with the current release revision."),
         DraftOutcome.Conflict => ApiProblems.Problem(409, "draft-conflict",
             "The draft or its versions changed. Compare them before saving again."),
         DraftOutcome.FilesMissing => ApiProblems.Problem(409, "draft-files-missing",

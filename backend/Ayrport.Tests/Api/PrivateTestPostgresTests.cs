@@ -102,7 +102,8 @@ public sealed class PrivateTestPostgresTests
         await using var studio = await Studio.OpenAsync();
         var start = await studio.StartedAsync();
         Assert.Equal((null, false, "index.html", null, null), (start.ReleaseId, start.CanSave, start.Entry, start.Chapter, start.Preview));
-        Assert.Equal("Tide", start.Contents.GetProperty("title").GetString());
+        // It plays also before it has a title, a cover or a maker, so a test never has them.
+        Assert.Equal("A test", start.Contents.GetProperty("title").GetString());
         await TeamPeople.AssertProblemAsync(await studio.RedeemAsync(start.Origin, new string('a', 64)), HttpStatusCode.NotFound,
             "launch-expired");
         await using var test = await studio.EnterAsync(start);
@@ -285,7 +286,7 @@ public sealed class PrivateTestPostgresTests
                 {
                     content = new
                     {
-                        kit = "artifact-v1", recipe = "static-v1", files = new object[]
+                        files = new object[]
                         {
                             new { path = "ayr.json", text = list }, new { path = "index.html", text = Page },
                             new { path = "sound.mp3", sha256 = SoundSha256 }

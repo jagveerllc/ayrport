@@ -64,10 +64,8 @@ public sealed class DraftFileCleanup(IServiceScopeFactory scopes, IDraftFiles fi
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AyrportDbContext>();
         var now = clock.GetUtcNow();
-        await db.ProjectSources.Where(s => s.ExpiresAt < now).ExecuteDeleteAsync(ct);
         var removed = 0;
-        foreach (var id in await db.WorkDraftFiles.AsNoTracking().Where(f => f.ExpiresAt < now &&
-            !db.ProjectSourceFiles.Any(pin => pin.FileId == f.Id))
+        foreach (var id in await db.WorkDraftFiles.AsNoTracking().Where(f => f.ExpiresAt < now)
             .OrderBy(f => f.ExpiresAt).Take(100).Select(f => f.Id).ToListAsync(ct))
         {
             try

@@ -314,8 +314,6 @@ public sealed class WorkspaceErasurePostgresTests
         ["WorkDraftFiles"] = "expired=True",
         // A tombstoned title retains its monotonic version counter until the row is removed.
         ["ReleaseRevisions"] = "1",
-        ["ProjectSources"] = "0",
-        ["ProjectSourceFiles"] = "0",
         ["RemixGrants"] = "0",
         ["RemixCopies"] = "0",
         ["MediaJobs"] = "0",
@@ -382,9 +380,6 @@ public sealed class WorkspaceErasurePostgresTests
         ["Exhibitions"] = (db, _, work) => Count(db.Set<ExhibitionRecord>().Where(e => e.CoverId == work)),
         ["PendingVersions"] = (db, _, work) => Count(db.PendingVersions.Where(w => w.WorkId == work)),
         ["ReleaseRevisions"] = (db, _, work) => Count(db.ReleaseRevisions.Where(s => s.WorkId == work)),
-        ["ProjectSources"] = (db, _, work) => Count(db.ProjectSources.Where(s => s.WorkId == work)),
-        ["ProjectSourceFiles"] = (db, _, work) => Count(db.ProjectSourceFiles.Where(link =>
-            db.WorkDraftFiles.Any(f => f.Id == link.FileId && f.WorkId == work))),
         ["RemixGrants"] = (db, workspace, _) => Count(db.RemixGrants.Where(g => g.WorkspaceId == workspace)),
         ["RemixCopies"] = (db, workspace, _) => Count(db.RemixCopies.Where(c => c.WorkspaceId == workspace)),
         ["MediaJobs"] = (db, workspace, _) => Count(db.Set<MediaJob>().Where(j => j.WorkspaceId == workspace)),
@@ -612,12 +607,6 @@ public sealed class WorkspaceErasurePostgresTests
         });
         var source = Guid.NewGuid();
         var attachment = Guid.NewGuid();
-        db.ProjectSources.Add(new ProjectSourceRecord
-        {
-            Id = source, WorkId = work, Revision = Guid.NewGuid(), Compiler = "ember-v1/free",
-            Content = "{}", Bytes = 2, InputSha256 = new string('a', 64)
-        });
-        db.ProjectSourceFiles.Add(new ProjectSourceFileRecord { SourceId = source, FileId = attachment });
         db.Set<MediaJob>().Add(new MediaJob
         {
             Id = Guid.NewGuid(), WorkId = work, WorkspaceId = workspaceId, Subject = Owner,

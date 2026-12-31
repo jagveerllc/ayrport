@@ -17,15 +17,15 @@ public static class AyrportEndpoints
             return Results.Ok(new
             {
                 version = 1, file = Ayrport.Format.AyrFile.MediaType,
-                projectFormat = "artifact-v1", studio = config.ArtifactStudioEnabled,
+                studio = config.ArtifactStudioEnabled,
                 managedBuilds = config.ArtifactStudioEnabled && config.ManagedBuilds,
                 operations = new
                 {
                     metadata = root, draft = root + "/draft", test = root + "/builds", compile = root + "/builds/compile",
-                    make = root + "/versions", upload = "/api/workspaces/{workspaceId}/uploads",
+                    upload = "/api/workspaces/{workspaceId}/uploads",
                     parts = "/api/workspaces/{workspaceId}/upload-parts",
                     complete = "/api/workspaces/{workspaceId}/upload-parts/complete",
-                    review = root + "/releases", source = root + "/releases/{releaseId}/source",
+                    review = root + "/releases", download = root + "/releases/{releaseId}/downloads",
                     activate = root + "/active-release", open = "/artifacts/{artifactId}/open"
                 }
             });

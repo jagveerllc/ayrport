@@ -58,9 +58,9 @@ internal static class WorkFiles
     internal static IReadOnlyList<AyrPart> Complete(WorkFile[] files, ListDefaults title, CoverPicture? cover)
     {
         Check(files);
-        var parts = files.Where(file => file.Path != ArtifactProject.Contents)
+        var parts = files.Where(file => file.Path != WorkProject.Contents)
             .Select(file => AyrPart.Of(file.Path, Encoding.UTF8.GetBytes(file.Content))).ToList();
-        var list = Read(files.FirstOrDefault(file => file.Path == ArtifactProject.Contents)?.Content);
+        var list = Read(files.FirstOrDefault(file => file.Path == WorkProject.Contents)?.Content);
         list["id"] ??= title.Id.ToString("D");
         Describe(list, title);
         if (files.All(file => file.Path != Sdk) && files.Any(file => file.Content.Contains(Sdk, StringComparison.Ordinal)))
@@ -84,7 +84,7 @@ internal static class WorkFiles
             parts.Add(AyrPart.Of(PlainCover.Name, PlainCover.Draw(list["color"] is JsonValue value && value.TryGetValue<string>(out var color) ? color : null)));
             list["cover"] = new JsonObject { ["file"] = PlainCover.Name, ["alt"] = "A plain color." };
         }
-        parts.Add(AyrPart.Of(ArtifactProject.Contents, Encoding.UTF8.GetBytes(list.ToJsonString(Readable))));
+        parts.Add(AyrPart.Of(WorkProject.Contents, Encoding.UTF8.GetBytes(list.ToJsonString(Readable))));
         return parts;
     }
 

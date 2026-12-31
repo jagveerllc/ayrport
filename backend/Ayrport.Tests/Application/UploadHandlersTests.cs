@@ -1,4 +1,6 @@
+using System.Reflection;
 using Ayrport.Application.Publishing;
+using Ayrport.Application.Works;
 using Ayrport.Domain.Access;
 using Ayrport.Format;
 using Ayrport.Tests.TestSupport;
@@ -24,7 +26,26 @@ public sealed class UploadHandlersTests
         .With(new PublishingEntitlement(Workspace, true, Now.AddDays(1),
             Limits: new Dictionary<string, int?> { ["upload_bytes_mb"] = 2 }));
 
-    private UploadAccess Access() => new(storage, store, memberships, entitlements, new FixedClock(Now));
+    private UploadAccess Access() => new(storage, store, Drafts(), memberships, entitlements, new FixedClock(Now));
+
+    private readonly Guid draft = Guid.NewGuid();
+    private long versions = 1;
+
+    private IDraftStore Drafts()
+    {
+        var drafts = DispatchProxy.Create<IDraftStore, OneDraft>();
+        ((OneDraft)(object)drafts).State = () => new DraftState(draft, 2, versions, 1);
+        return drafts;
+    }
+
+    /// <summary>Each title has this draft.</summary>
+    public class OneDraft : DispatchProxy
+    {
+        public Func<DraftState> State { get; set; } = null!;
+
+        protected override object Invoke(MethodInfo? method, object?[]? args) => method!.Name == nameof(IDraftStore.StateAsync)
+            ? Task.FromResult(State()) : throw new NotSupportedException(method.Name);
+    }
 
     private UploadPackageCommandHandler Handler() => new(storage, uploads, Access(), unitOfWork, new FixedClock(Now));
 
@@ -72,16 +93,33 @@ public sealed class UploadHandlersTests
     }
 
     [Fact]
-    public async Task A_remix_takes_only_what_the_server_packs_from_its_own_project()
+    public async Task A_version_from_Studio_is_of_the_draft_that_is_there()
     {
-        var remix = store.Add(new EditableWork(Workspace) { RemixCredit = "A game" }).Id;
+        var work = store.Add(new EditableWork(Workspace)).Id;
 
-        Assert.Equal(StudioOutcome.NotFound, await OutcomeAsync(Upload(remix)));
-        Assert.Equal(StudioOutcome.NotFound, (await Access().LimitAsync("editor", Workspace, remix, default)).Outcome);
-        Assert.Equal(StudioOutcome.Ok, (await Access().LimitAsync("editor", Workspace, remix, default, project: true)).Outcome);
-        Assert.Equal(StudioOutcome.NotFound,
-            (await Access().LimitAsync("stranger", Workspace, remix, default, project: true)).Outcome);
+        Assert.Equal(StudioOutcome.DraftConflict, await OutcomeAsync(Upload(work) with { Draft = Guid.NewGuid() }));
+        // Who may not write it learns nothing about it.
+        Assert.Equal(StudioOutcome.NotFound, await OutcomeAsync(Upload(work, "stranger") with { Draft = Guid.NewGuid() }));
+        Assert.Equal(StudioOutcome.Forbidden, await OutcomeAsync(Upload(work, "viewer") with { Draft = Guid.NewGuid() }));
+        // The draft knows nothing of a version that came since it was saved.
+        versions = 2;
+        Assert.Equal(StudioOutcome.DraftConflict, await OutcomeAsync(Upload(work) with { Draft = draft }));
         Assert.Empty(storage.Stored);
+        versions = 1;
+        Assert.Equal(StudioOutcome.Ok, await OutcomeAsync(Upload(work) with { Draft = draft }));
+        Assert.Equal(draft, Assert.Single(uploads.Added).DraftRevision);
+        Assert.False(new UploadPackageCommandValidator().Validate(Upload() with { Draft = draft }).IsValid);
+    }
+
+    [Fact]
+    public async Task A_remix_takes_only_what_was_made_from_its_draft()
+    {
+        var work = store.Add(new EditableWork(Workspace) { RemixCredit = "From a boat" }).Id;
+
+        Assert.Equal(StudioOutcome.NotFound, await OutcomeAsync(Upload(work)));
+        Assert.Equal(StudioOutcome.DraftConflict, await OutcomeAsync(Upload(work) with { Draft = Guid.NewGuid() }));
+        Assert.Empty(storage.Stored);
+        Assert.Equal(StudioOutcome.Ok, await OutcomeAsync(Upload(work) with { Draft = draft }));
     }
 
     [Fact]
@@ -175,9 +213,6 @@ public sealed class UploadHandlersTests
             Stored.Add((uploadId, maxBytes));
             return Task.FromResult(Answer);
         }
-
-        public Task<StoredPackage> MakeAsync(Guid uploadId, Func<Stream, CancellationToken, Task> write, long maxBytes,
-            CancellationToken ct = default) => StoreAsync(uploadId, Stream.Null, maxBytes, ct);
 
         public Task<StoredPackage> StorePartAsync(Guid key, Stream body, long maxBytes, CancellationToken ct) =>
             StoreAsync(key, body, maxBytes, ct);

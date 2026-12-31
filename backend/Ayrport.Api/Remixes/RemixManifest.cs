@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ayrport.Application.Publishing;
@@ -12,8 +11,8 @@ namespace Ayrport.Api.Remixes;
 public sealed record RemixOffer(Guid? GrantId, Guid SourceWorkId, Guid ReleaseId, string Title,
     string Slug, string Credit, string TermsVersion, string Terms, string[] Components, string Digest);
 
-/// <summary>Build the same, bounded draft at approval and acceptance. Never open a ZIP, attachment or working draft.</summary>
-internal sealed record RemixManifest(string Content, string[] Components)
+/// <summary>What an offer covers, and the draft that a copy starts from.</summary>
+internal static class RemixManifest
 {
     internal const string Version = "ayrport-remix-v1";
     internal const string Terms =
@@ -27,39 +26,24 @@ internal sealed record RemixManifest(string Content, string[] Components)
     /// <summary>How many works a file can name in <c>basedOn</c>.</summary>
     private const int MaxOrigins = 50;
 
-    private static string Sha256(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-
-    internal string Digest(WorkReleaseRecord release) =>
-        Sha256(JsonSerializer.Serialize(new
+    /// <summary>A version never changes, so its fingerprint stands for every file of it.</summary>
+    internal static string Digest(WorkReleaseRecord release, string[] components) =>
+        Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
-            release.WorkId, release.Id, release.Sha256, Components, ContentSha256 = Sha256(Content), Version, Terms
-        }));
-
-    internal static RemixManifest? From(WorkReleaseRecord release, ProjectSourceRecord? project)
-    {
-        // Only a fully public text project may be offered. No build-only files, draft attachments,
-        // or hidden sources can become part of a remix.
-        if (release.ContentsJson is null || project is null ||
-            project.Id != release.Id || project.WorkId != release.WorkId || project.ReleaseId != release.Id ||
-            project.ExpiresAt != null || project.Compiler != "static-v1" ||
-            project.InputSha256 != Sha256(project.Content) || project.OutputSha256 != release.Sha256 ||
-            !WorkDrafts.IsSha256(release.Sha256))
-            return null;
-        using var source = JsonDocument.Parse(project.Content);
-        if (!StarterContent.Valid(source.RootElement)) return null;
-        return new(project.Content, [$"All {source.RootElement.GetProperty("files").GetArrayLength()} text files of this web artifact"]);
-    }
+            release.WorkId, release.Id, release.Fingerprint, components, Version, Terms
+        })));
 
     /// <summary>
     /// What the copy starts from: the same files, with a contents list that names the original. It is another work, so it has no
-    /// <c>id</c> yet, and it can't give away the rights that its owner got for this copy alone.
+    /// <c>id</c> or cover yet, and it can't give away the rights that its owner got for this copy alone.
     /// </summary>
-    internal static string Copy(string content, WorkContents original, string title, string maker)
+    /// <param name="contents">The whole contents list of the original.</param>
+    /// <param name="files">Its files but the cover, which have to be text.</param>
+    internal static string Copy(JsonElement contents, IReadOnlyDictionary<string, string> files, string title, string maker)
     {
-        var project = JsonNode.Parse(content)!;
-        var file = project["files"]!.AsArray().First(one => (string?)one!["path"] == ArtifactProject.Contents)!;
-        var list = JsonNode.Parse((string)file["text"]!)!.AsObject();
-        foreach (var name in new[] { "id", "license", "copyright", "homepage", "date", "changes" }) list.Remove(name);
+        var original = WorkContents.Read(WorkContents.Keep(contents));
+        var list = JsonObject.Create(contents)!.DeepClone().AsObject();
+        foreach (var name in new[] { "id", "license", "copyright", "homepage", "date", "changes", "cover", "source" }) list.Remove(name);
         list["version"] = "1.0.0";
         list["title"] = title;
         list["creators"] = new JsonArray(new JsonObject { ["name"] = maker });
@@ -70,7 +54,14 @@ internal sealed record RemixManifest(string Content, string[] Components)
         // The works at the end are named by those that stay.
         while (sources.Count > MaxOrigins) sources.RemoveAt(sources.Count - 1);
         list["basedOn"] = sources;
-        file["text"] = list.ToJsonString(WorkContents.Json);
-        return project.ToJsonString(WorkContents.Json);
+        // What somebody said about a file stays with it. The packing fills in the rest.
+        list["files"] = new JsonArray([.. list["files"]!.AsArray().Select(file => file!.AsObject()).Where(file =>
+            files.ContainsKey((string)file["path"]!)).Select(file => new JsonObject(file.Where(member => member.Key is not ("size" or "sha256"))
+                .Select(member => KeyValuePair.Create(member.Key, member.Value?.DeepClone()))))]);
+        return JsonSerializer.Serialize(new
+        {
+            files = files.Select(file => new { path = file.Key, text = file.Value })
+                .Prepend(new { path = WorkProject.Contents, text = list.ToJsonString(WorkContents.Json) })
+        }, WorkContents.Json);
     }
 }

@@ -10,7 +10,6 @@ public sealed class ConnectorProjectTests : ConnectorWorkshop
 {
     private static object Project(string text) => new
     {
-        kit = "artifact-v1", recipe = "static-v1",
         files = new[] { new { path = "index.html", text } }
     };
 
@@ -52,7 +51,6 @@ public sealed class ConnectorProjectTests : ConnectorWorkshop
         var sea = new string('~', 120_000);
         object Files(string text) => new
         {
-            kit = "artifact-v1", recipe = "static-v1",
             files = new[] { new { path = "index.html", text = "<p>Low tide</p>" }, new { path = "sea.txt", text } }
         };
         var titleId = (await Call("ayrport_create_project", new { title = "Ferry", requestId = Guid.NewGuid(), project = Files(sea) }))
@@ -79,9 +77,8 @@ public sealed class ConnectorProjectTests : ConnectorWorkshop
     public async Task Project_scope_is_explicit_and_preview_and_update_are_bound_to_the_saved_revision()
     {
         var context = (await Call("ayrport_context", new { })).GetProperty("artifact");
-        Assert.Equal((AyrFile.MediaType, AyrFile.Format, "artifact-v1", "ayrport_save_artifact"),
-            (context.GetProperty("fileType").GetString(), context.GetProperty("format").GetString(),
-            context.GetProperty("projectFormat").GetString(), context.GetProperty("releaseTool").GetString()));
+        Assert.Equal((AyrFile.MediaType, AyrFile.Format, "ayrport_save_artifact"), (context.GetProperty("fileType").GetString(),
+            context.GetProperty("format").GetString(), context.GetProperty("releaseTool").GetString()));
         Assert.False(context.GetProperty("canEditProject").GetBoolean());
         var create = new { title = "Tide", requestId = Guid.NewGuid(), project = Project("<p>Morning</p>") };
         await RefusalAsync(mcp, "ayrport_create_project", create);
@@ -99,7 +96,7 @@ public sealed class ConnectorProjectTests : ConnectorWorkshop
         Assert.Equal(("Tide", "1.0.0", "unknown"), ((string?)list["title"], (string?)list["version"],
             (string?)list["content"]!["audience"]));
         var ready = await Call("ayrport_prepare_preview", preview);
-        Assert.Contains($"/edit?revision={revision}", ready.GetProperty("url").GetString());
+        Assert.Contains($"?revision={revision}", ready.GetProperty("url").GetString());
         Assert.DoesNotContain("ticket", ready.GetRawText());
         var update = new { titleId, revision, releaseRevision, project = Project("<p>Evening</p>") };
         var saved = await Call("ayrport_save_project", update);

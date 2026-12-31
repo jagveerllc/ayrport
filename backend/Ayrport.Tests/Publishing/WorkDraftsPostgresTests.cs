@@ -27,7 +27,7 @@ public sealed class WorkDraftsPostgresTests
     {
         var files = new List<object> { new { path = "index.html", text } };
         foreach (var sha256 in hashes ?? []) files.Add(new { path = $"files/{sha256}.bin", sha256 });
-        return new { kit = "artifact-v1", recipe = "static-v1", files };
+        return new { files };
     }
 
     private static Task<HttpResponseMessage> Save(WorkMediaApi api, Guid work, string text, Guid? revision, string subject = Owner,

@@ -29,11 +29,10 @@ internal sealed class ArtifactTestFiles : IDisposable
     internal static bool Current(DraftSnapshot? snapshot, Guid revision, long releaseRevision) =>
         snapshot?.Draft is { } draft && snapshot.ReleaseRevision == releaseRevision && draft.Revision == revision &&
         draft.ReleaseRevision == releaseRevision.ToString(CultureInfo.InvariantCulture) &&
-        ArtifactOutput.Ready(draft.Content) &&
-        ArtifactProject.MatchesFiles(draft.Content, draft.Files);
+        WorkProject.Ready(draft.Content) && WorkProject.MatchesFiles(draft.Content, draft.Files);
 
     /// <summary>Null when the draft is another one by now, or no work can be made of it yet.</summary>
-    /// <exception cref="RuleException">No version could be made of it, with the reason.</exception>
+    /// <exception cref="RuleException">It can't play, with the reason.</exception>
     public async Task<TestWork?> FindAsync(IServiceProvider services, Guid workId, Guid revision, long releaseRevision, CancellationToken ct)
     {
         var drafts = services.GetRequiredService<IDraftStore>();
@@ -59,16 +58,17 @@ internal sealed class ArtifactTestFiles : IDisposable
         return work;
     }
 
-    /// <exception cref="AyrException">No version could be made of it, with the reason.</exception>
+    /// <exception cref="AyrException">It can't play, with the reason.</exception>
     internal static async Task<TestWork> ReadAsync(JsonElement project, Guid id, Func<string, DraftFile> stored, CancellationToken ct = default)
     {
         var ids = new Dictionary<string, Guid>(StringComparer.Ordinal);
-        var parts = ProjectParts.Of(project, id, (path, sha256) =>
+        var parts = ProjectParts.Of(project, (path, sha256) =>
         {
             var file = stored(sha256);
             ids[path] = file.Id;
             return new AyrPart(path, _ => throw new InvalidOperationException("Its size is known.")) { Known = (file.Bytes, sha256) };
         });
+        ProjectParts.LeaveOutWords(parts, WorkProject.Text(project, WorkProject.Contents)!, id);
         var draft = await AyrPack.CheckAsync(parts, ct);
         var types = draft.Contents.GetProperty("files").EnumerateArray()
             .ToDictionary(file => file.GetProperty("path").GetString()!, file => file.GetProperty("type").GetString()!, StringComparer.Ordinal);

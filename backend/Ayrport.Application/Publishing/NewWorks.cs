@@ -101,8 +101,9 @@ public sealed partial class CreateWorkCommandValidator : AbstractValidator<Creat
         RuleFor(x => x).Must(x => x.InitialDraft is null ||
             x.RequestId is not null && x.InitialDraft is { ValueKind: JsonValueKind.Object } initial &&
             Encoding.UTF8.GetByteCount(initial.GetRawText()) <= WorkDrafts.MaxBytes &&
-            StarterContent.Valid(initial))
-            .WithMessage("Start with an artifact project and a unique request ID.");
+            // It must be something to go on from, and can't have another title's files.
+            !string.IsNullOrWhiteSpace(WorkProject.MatchesFiles(initial, []) ? WorkProject.Text(initial, WorkProject.Contents) : null))
+            .WithMessage("Start with a project that has an ayr.json and only text files, and a unique request ID.");
         RuleFor(x => x).Must(x => x.Remix is not { } remix ||
             x.InitialDraft is null && x.Subject == remix.Recipient && x.RequestId == remix.RequestId &&
             remix.RequestId != Guid.Empty && remix.GrantId != Guid.Empty)

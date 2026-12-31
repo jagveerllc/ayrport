@@ -57,7 +57,8 @@ public sealed class DraftStore(AyrportDbContext db) : IDraftStore
          where work.Id == workId
          from draft in db.WorkDrafts.Where(d => d.WorkId == work.Id).DefaultIfEmpty()
          from counter in db.ReleaseRevisions.Where(r => r.WorkId == work.Id).DefaultIfEmpty()
-         select new DraftState((Guid?)draft.Revision, (int?)draft.Bytes ?? 0, (long?)counter.Revision ?? 0))
+         select new DraftState((Guid?)draft.Revision, (int?)draft.Bytes ?? 0, (long?)counter.Revision ?? 0,
+             (long?)draft.ReleaseRevision))
             .SingleAsync(ct);
 
     public Task SaveAsync(NewDraft draft, CancellationToken ct = default) =>
@@ -117,7 +118,6 @@ public sealed class DraftStore(AyrportDbContext db) : IDraftStore
     private IQueryable<WorkDraftFileRecord> Held(Guid workId, DateTimeOffset now)
     {
         var soon = now + ClockDifference;
-        return db.WorkDraftFiles.Where(f => f.WorkId == workId && f.Stored && (f.ExpiresAt == null || f.ExpiresAt > soon ||
-            db.ProjectSourceFiles.Any(pin => pin.FileId == f.Id)));
+        return db.WorkDraftFiles.Where(f => f.WorkId == workId && f.Stored && (f.ExpiresAt == null || f.ExpiresAt > soon));
     }
 }

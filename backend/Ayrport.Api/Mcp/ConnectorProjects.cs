@@ -13,7 +13,7 @@ using ModelContextProtocol.Server;
 namespace Ayrport.Api.Mcp;
 
 public sealed record ProjectEntry(string Path, string? Text = null, string? Sha256 = null);
-public sealed record ProjectInput(string Kit, string Recipe, ProjectEntry[] Files, string? Starter = null);
+public sealed record ProjectInput(ProjectEntry[] Files);
 
 /// <summary>Personal project sources require explicit consent beyond the release tools.
 /// This flow never creates a release, runs a compiler or shares a launch credential.</summary>
@@ -29,13 +29,13 @@ internal sealed partial class ConnectorTools
 
     [McpServerTool(Name = "ayrport_create_project", Title = "Create a private Studio project", ReadOnly = false, Destructive = false, OpenWorld = false)]
     [McpMeta("securitySchemes", JsonValue = ProjectScope)]
-    [Description("Create an editable artifact-v1 project with text files. ayr.json at the root is the contents list of the Ayrport format: what people read about the work, its entry, controls and boards. Without one a short one is made. Use a new UUID for requestId and reuse it only to retry the identical request. This never publishes.")]
+    [Description("Create an editable project from text files: an .ayr file, unpacked. ayr.json is the contents list of the Ayrport format: what people read about the work, its entry, controls and boards. Without one a short one is made. The person adds a cover and other binary files in Studio. Use a new UUID for requestId and reuse it only to retry the identical request. This never publishes.")]
     public Task<CallToolResult> CreateProject(string title, Guid requestId, ProjectInput project,
         CancellationToken ct = default) => Execute(async grant =>
     {
         if (requestId == Guid.Empty) throw new McpException("Use a unique requestId.");
-        if (project.Files?.All(file => file.Path != ArtifactProject.Contents) == true)
-            project = project with { Files = [.. project.Files, new(ArtifactProject.Contents, WorkFiles.Describe(title, await MakerAsync(grant, ct)))] };
+        if (project.Files?.All(file => file.Path != WorkProject.Contents) == true)
+            project = project with { Files = [.. project.Files, new(WorkProject.Contents, WorkFiles.Describe(title, await MakerAsync(grant, ct)))] };
         var initial = Source(project);
         Count(grant);
         var made = await sender.Send(new CreateWorkCommand(grant.Subject, grant.WorkspaceId, null, title, "",
@@ -43,7 +43,7 @@ internal sealed partial class ConnectorTools
         if (made.Work is not { } work)
             throw new McpException(made.Decision == DraftCreationDecision.CreateConflict
                 ? "This requestId belongs to a different request." : "The workspace cannot accept this project.");
-        return Result(new { titleId = work.Id, url = StudioUrl(grant, work.Id) + "/edit" });
+        return Result(new { titleId = work.Id, url = StudioUrl(grant, work.Id) });
     });
 
     [McpServerTool(Name = "ayrport_read_project", Title = "Read a private Studio project", ReadOnly = true, Destructive = false, OpenWorld = false)]
@@ -63,7 +63,7 @@ internal sealed partial class ConnectorTools
         return Result(new
         {
             titleId, revision = draft?.Revision, releaseRevision = snapshot.ReleaseRevision.ToString(CultureInfo.InvariantCulture),
-            project = draft?.Content, savedAgainst = draft?.ReleaseRevision, url = StudioUrl(grant, titleId) + "/edit"
+            project = draft?.Content, savedAgainst = draft?.ReleaseRevision, url = StudioUrl(grant, titleId)
         });
     });
 
@@ -78,16 +78,16 @@ internal sealed partial class ConnectorTools
         var (contents, notRead) = await PagesAsync(paths, offset, path => Task.FromResult(texts[path]));
         return new
         {
-            titleId, project = new { project.Kit, project.Recipe, project.Starter }, fileCount = project.Files.Length,
+            titleId, fileCount = project.Files.Length,
             files = project.Files.Take(MaxListed).Select(file => new { file.Path, characters = file.Text?.Length, file.Sha256 }),
-            contents, notRead, url = StudioUrl(grant, titleId) + "/edit",
+            contents, notRead, url = StudioUrl(grant, titleId),
             next = "This project is too long to save from a chat. Read what you need by paths, and give the person your changes to make in Studio at url."
         };
     }
 
     [McpServerTool(Name = "ayrport_save_project", Title = "Update a private Studio project", ReadOnly = false, Destructive = true, OpenWorld = false)]
     [McpMeta("securitySchemes", JsonValue = ProjectScope)]
-    [Description("Replace the complete artifact-v1 private source after review. Preserve other files and binary references. Send both revisions from ayrport_read_project. When savedAgainst differs from releaseRevision compare changes with the creator before supplying acknowledgeSavedAgainst. Omit revision only when creating the first draft. Leave managed dist/ outputs out. Never publishes.")]
+    [Description("Replace all files of the private project after review. Preserve other files and binary references. Send both revisions from ayrport_read_project. When savedAgainst differs from releaseRevision compare changes with the creator before supplying acknowledgeSavedAgainst. Omit revision only when creating the first draft. Never publishes.")]
     public Task<CallToolResult> SaveProject(Guid titleId, string releaseRevision, ProjectInput project, Guid? revision = null,
         [Description("Only after the creator approves reconciling a stale release base. Supply the exact previous savedAgainst value.")]
         string? acknowledgeSavedAgainst = null, CancellationToken ct = default) => Execute(async grant =>
@@ -98,7 +98,7 @@ internal sealed partial class ConnectorTools
         var stale = snapshot.Draft != null && snapshot.Draft.ReleaseRevision != releaseRevision;
         if (stale && (acknowledgeSavedAgainst is null || acknowledgeSavedAgainst != snapshot.Draft!.ReleaseRevision))
             throw new McpException("release-base-changed: compare the releases and project with the creator. " +
-                "After approval send the prior savedAgainst as acknowledgeSavedAgainst, or open " + StudioUrl(grant, titleId) + "/edit");
+                "After approval send the prior savedAgainst as acknowledgeSavedAgainst, or open " + StudioUrl(grant, titleId));
         if (!stale && acknowledgeSavedAgainst != null) throw new McpException(DraftChanged);
         var content = Source(project);
         var pinned = project.Files.Select(file => file.Sha256).OfType<string>().Distinct().ToArray();
@@ -115,7 +115,7 @@ internal sealed partial class ConnectorTools
 
     [McpServerTool(Name = "ayrport_prepare_preview", Title = "Check a project for private preview", ReadOnly = true, Destructive = false, OpenWorld = false)]
     [McpMeta("securitySchemes", JsonValue = ProjectScope)]
-    [Description("Check the exact saved revision before the user previews it in Studio. Returns an authenticated Studio link. A managed build must be compiled in Studio first.")]
+    [Description("Check the exact saved revision before the user previews it in Studio. Returns an authenticated Studio link. A project whose source/ has to be built is built in Studio first.")]
     public Task<CallToolResult> PreparePreview(Guid titleId, Guid revision, string releaseRevision,
         CancellationToken ct = default) => Execute(async grant =>
     {
@@ -125,11 +125,11 @@ internal sealed partial class ConnectorTools
             throw new McpException(DraftChanged);
         if (await tests.FindAsync(accessor.HttpContext!.RequestServices, titleId, revision, snapshot.ReleaseRevision, ct) is null)
             throw new McpException("not-ready: the project needs ayr.json and the work's own files. " +
-                "The person compiles a managed build in Studio first.");
+                "The person builds a project with a source/ to build in Studio first.");
         return Result(new
         {
             titleId, revision, releaseRevision,
-            url = $"{StudioUrl(grant, titleId)}/edit?revision={revision}&releaseRevision={releaseRevision}"
+            url = $"{StudioUrl(grant, titleId)}?revision={revision}&releaseRevision={releaseRevision}"
         });
     });
 
@@ -137,7 +137,7 @@ internal sealed partial class ConnectorTools
     {
         if (await FindAsync(grant, titleId, ct) is { IsHidden: false } &&
             await sender.Send(new GetDraftQuery(grant.Subject, grant.WorkspaceId, titleId), ct) is { } snapshot &&
-            (snapshot.Draft is null || ArtifactProject.MatchesFiles(snapshot.Draft.Content, snapshot.Draft.Files)))
+            (snapshot.Draft is null || WorkProject.MatchesFiles(snapshot.Draft.Content, snapshot.Draft.Files)))
             return snapshot;
         throw new McpException("This project isn't available.");
     }
@@ -145,9 +145,8 @@ internal sealed partial class ConnectorTools
     private static JsonElement Source(ProjectInput project)
     {
         var content = JsonSerializer.SerializeToElement(project, SourceJson);
-        if (!ArtifactProject.Valid(content) || project.Recipe != "static-v1" &&
-            project.Files.Any(file => file.Path.StartsWith("dist/", StringComparison.OrdinalIgnoreCase)))
-            throw new McpException("Send an artifact-v1 source tree without generated managed output.");
+        if (!WorkProject.Valid(content))
+            throw new McpException("Send files with unique relative paths, each with its text or, for one that the project has already, its sha256.");
         return content;
     }
 }

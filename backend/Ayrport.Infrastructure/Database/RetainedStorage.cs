@@ -27,11 +27,9 @@ public static class RetainedStorage
         var drafts = await db.WorkDrafts.AsNoTracking().Where(d => works.Contains(d.WorkId)).SumAsync(d => (long?)d.Bytes, ct) ?? 0;
         var draftFiles = await db.WorkDraftFiles.AsNoTracking().Where(f => works.Contains(f.WorkId))
             .SumAsync(f => (long?)f.Bytes, ct) ?? 0;
-        var sources = await db.ProjectSources.AsNoTracking().Where(s => works.Contains(s.WorkId))
-            .SumAsync(s => (long?)s.Bytes, ct) ?? 0;
         var assets = await db.WorkspaceBlobs.Where(b => b.WorkspaceId == workspaceId)
             .SumAsync(b => (long?)b.Bytes, ct) ?? 0;
-        return releases + media + drafts + draftFiles + sources + assets +
+        return releases + media + drafts + draftFiles + assets +
             await MediaJob.RetainedBytesAsync(db, workspaceId, ct);
     }
 

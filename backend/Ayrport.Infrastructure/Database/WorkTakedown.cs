@@ -108,7 +108,6 @@ public static class WorkTakedown
         await EndUploadsAsync(db.WorkUploads.Where(u => works.Contains(u.WorkId!.Value)), now, ct);
         await db.Set<MediaJob>().Where(j => works.Contains(j.WorkId)).ExecuteDeleteAsync(ct);
         await db.PendingVersions.Where(w => works.Contains(w.WorkId)).ExecuteDeleteAsync(ct);
-        await db.ProjectSources.Where(s => works.Contains(s.WorkId)).ExecuteDeleteAsync(ct);
         await db.WorkDrafts.Where(d => works.Contains(d.WorkId)).ExecuteDeleteAsync(ct);
         await db.WorkDraftFiles.Where(f => works.Contains(f.WorkId))
             .ExecuteUpdateAsync(set => set.SetProperty(f => f.ExpiresAt, now), ct);
