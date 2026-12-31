@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Infrastructure.Database;
 
-/// <summary>What the app keeps in step with Accounts, and the retention policy.</summary>
+/// <summary>What the app keeps in step with Accounts, the retention policy, and how often workspaces asked the AI model.</summary>
 internal static class OperationsModel
 {
     public static void Configure(ModelBuilder model)
@@ -31,6 +31,12 @@ internal static class OperationsModel
             b.ToTable("WorkspaceRetention");
             b.HasKey(x => x.WorkspaceId);
             b.Property(x => x.WorkspaceId).HasMaxLength(64).ValueGeneratedNever();
+        });
+        model.Entity<AiCallDay>(b =>
+        {
+            b.ToTable("AiCallDays");
+            b.HasKey(x => new { x.WorkspaceId, x.Day });
+            b.Property(x => x.WorkspaceId).HasMaxLength(64);
         });
     }
 }

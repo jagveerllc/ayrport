@@ -19,6 +19,9 @@ API keys, profiles and settings stay: [Upgrade to 0.60.0](docs/self-hosting.md#u
 - **Paid titles** follow the category of the version. The [checks of what stays free](docs/paid-artifacts.md) look at every file that a preview gives away.
 - **Assistants** save any title with `ayrport_save_artifact`, and read and change Studio's projects with tools that need the new permission `ayrport.project`. Connect
   again to give it.
+- **An assistant in Studio**, where the installation has [an AI model](docs/configuration.md#the-assistant-in-studio): select text in your files, say what should
+  change, and compare the answer before you save it. It uses the shared AI settings, and workspaces pay for it from the usage that they have already. It is off by
+  default. The suggestions of 0.58.0, with a service, a price and a list of workspaces of their own, are gone.
 - **A refused ZIP** says which file is the reason. Keys, passwords, databases and source maps have [a reason of their own](docs/publishing.md#package-private-file).
 - **For tools**: `GET /api/artifacts/v1` [describes the API](docs/artifact-api.md), and `tools/artifacts/artifact.py` packs and checks a ZIP offline. The
   pipelines' upload script also works through a symbolic link: it sent nothing before.

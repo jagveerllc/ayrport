@@ -16,10 +16,15 @@ Open the configured application origin, normally
 blank project and examples. With no gateways configured the manual path
 remains available.
 
+## The assistant
+
+Set `AI_PROVIDER` and its model or key in `.env` ([the AI model](../docs/configuration.md#the-assistant-in-studio)). Workspaces pay for it
+from their usage in Accounts, so its catalog needs `ai` and `ayrport.ai_tokens`. No overlay is needed.
+
 ## Independent optional clients
 
 Each overlay adds settings to the backend only. Never give the app the
-Docker socket, a cluster credential or the underlying model key. Install
+Docker socket, a cluster credential or the media provider's own key. Install
 and test each private HTTPS service independently. Supply credentials
 through a trusted local secret launcher and keep them out of source control.
 Compose renders environment secrets into its configuration. Avoid sharing
@@ -28,19 +33,15 @@ the rendered configuration, logs or container inspection output.
 - [Builds](compose.builds.yaml) needs `ARTIFACT_BUILD_GATEWAY` ending in
   `/` and `ARTIFACT_BUILD_TOKEN`. Set up a separate [isolated build
   host](artifact-builds/README.md) first.
-- [Assistant](compose.assistant.yaml) uses the [OpenCode broker](../tools/agent/README.md).
-  Match its provider, model and maximum amount exactly. Set the API's
-  `ASSISTANT_TOKEN` to the broker's API bearer credential. The endpoint
-  ends in `/runs`. The example limits the installation to one proposal per day.
 - [Media](compose.media.yaml) uses a separate verified image gateway and
   `MEDIA_API_KEY`. The example permits one image job per day. Instrumental
   audio and synthetic voice stay off.
 
-The two paid profiles require an approved workspace ID, current disclosure,
-per-request maximum and shared daily spending caps. Set
+The media profile requires an approved workspace ID, current disclosure,
+per-request maximum and daily spending caps. Set
 `PROVIDER_INSTALLATION_MICROS`, `PROVIDER_WORKSPACE_MICROS` and
 `PROVIDER_PERSON_MICROS` in millionths of a US dollar. Each must cover
-the largest enabled request. Use authenticated private endpoints and
+the largest job. Use authenticated private endpoints and
 approve prices, rights and data handling before sending any paid request.
 See [reconciliation](../docs/media-reconciliation.md).
 

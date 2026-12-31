@@ -301,18 +301,23 @@ The three recipes are `static-v1`, `web-v1` and `godot-v1`. Managed projects nee
 fresh `dist/` tree after any source change. Use the [build gateway](../deploy/artifact-builds/README.md)
 or export locally and upload the finished site.
 
-### Private Studio assistance
+### The assistant in Studio
 
-Only a signed-in eligible editor can request [a bounded text proposal](artifact-api.md#private-studio-assistance).
-There are no publication or execution tools in this interface.
+Only a person who may edit the title can ask, in the app. An API key gets 403 `insufficient-scope`. The
+[request and its answer](artifact-api.md#the-assistant) are in the API guide.
 
-| Code | Recovery |
-| --- | --- |
-| `suggestion-notice` | Reload provider settings and review the new disclosure |
-| `suggestion-duplicate` | This ID has already been attempted. Inspect the result before making a new request |
-| `suggestion-declined` | No usable changes arrived. Narrow the request and check the selection |
-| `suggestion-limit` | Respect the retry delay and check the operator allowance |
-| `suggestion-timeout`, `suggestions-unavailable` | Continue editing manually. Review outstanding charges before resubmitting |
+| Status | Code | Recovery |
+| --- | --- | --- |
+| 400 | `invalid-request` | Say what should change in up to 2,000 characters, and select up to 4 parts with at most 16,000 characters together, without keys or passwords |
+| 409 | `draft-conflict` | The draft changed. Load it again, and ask about the text that is there now |
+| 402 | `feature-not-included` | The workspace's plan has no AI. `links.upgrade` leads to the plans |
+| 402 | `usage-limit` | The workspace's usage is used up. `links.upgrade` leads to where it gets more |
+| 403 | `usage-forbidden` | The person's role can't use what is charged |
+| 403 | `product-not-included` | Accounts' catalog has no Ayrport for this workspace |
+| 422 | `invalid-request` | The model declined, or its answer couldn't be used. It cost nothing. Ask in other words, or about less |
+| 429 | `rate-limited` | Too many requests this minute or today, or the provider's quota is used up |
+| 502 | `usage-rejected` | Accounts doesn't know the meter. Whoever runs the installation [adds it](configuration.md#the-assistant-in-studio) |
+| 503 | `accounts-unavailable`, `usage-unavailable`, `unavailable` | Accounts or the model didn't answer. It cost nothing. Try again |
 
 ## API families
 

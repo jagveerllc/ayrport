@@ -6,6 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { expect, it, vi } from 'vitest';
 import { Instance } from '@/core/instance';
+import { provideTestInstance } from '@/core/instance.testing';
 import { UnsavedChanges } from '@jagveerllc/platform/ui';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { testWorkspace } from '@/core/workspaces/workspace.testing';
@@ -18,6 +19,7 @@ async function openWorkspace(recipe = 'static-v1') {
       provideRouter([{ path: 'editor/:gameId', component: ArtifactWorkspacePage }]),
       provideHttpClient(),
       provideHttpClientTesting(),
+      provideTestInstance(),
       { provide: Instance, useValue: { managedBuilds: true } },
       { provide: AuthService, useValue: { userId: () => 'editor' } },
       { provide: WorkspaceService, useValue: { current: () => workspace, canEdit: () => true } },

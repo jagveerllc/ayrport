@@ -65,18 +65,14 @@ test('an assistant proposal changes only the selected text after review, then un
   const { page, context } = await signIn(browser, 'publisher', { path: '/w/' + workspace.slug });
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const proposals: unknown[] = [];
-  // Use the real shared draft and role checks. Simulate only the optional assistant endpoint.
+  // Use the real shared draft and role checks. Simulate only the assistant, which needs an AI model.
   await page.route('**/draft/assistant', async (route) => {
     if (route.request().method() === 'GET') {
-      await route.fulfill({ json: { enabled: true, provider: 'Test provider', disclosure: 'Local fixture',
-        notice: 'version-one', maximumMicros: 5000, maximumFiles: 4, maximumCharacters: 16000 } });
+      await route.fulfill({ json: { enabled: true, maximumFiles: 4, maximumCharacters: 16000 } });
       return;
     }
-    const requested = route.request().postDataJSON();
-    proposals.push(requested);
-    const { requestId, revision, releaseRevision } = requested;
-    await route.fulfill({ json: { requestId, revision, releaseRevision, summary: 'Revised the greeting',
-      edits: [{ path: 'index.html', text: 'Welcome aboard!' }] } });
+    proposals.push(route.request().postDataJSON());
+    await route.fulfill({ json: { summary: 'Revised the greeting', edits: [{ path: 'index.html', text: 'Welcome aboard!' }] } });
   });
   await button('Start blank').click();
   await page.locator('#game-title').fill('Welcome aboard');
@@ -91,7 +87,6 @@ test('an assistant proposal changes only the selected text after review, then un
   }, start);
   await button('Ask the Assistant').click();
   await page.locator('#studio-request').fill('Welcome the passenger');
-  await page.getByRole('checkbox', { name: /I agree to send/ }).check();
   await button('Request proposal').click();
   await expect(button('Apply to shared draft')).toBeVisible();
   expect(proposals).toMatchObject([{ files: [{ path: 'index.html', start, end: start + 'Hello, world.'.length }] }]);

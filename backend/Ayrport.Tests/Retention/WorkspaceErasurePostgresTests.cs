@@ -38,7 +38,7 @@ public sealed class WorkspaceErasurePostgresTests
     {
         ["RetentionPolicies"] = "one row per retention category, for every workspace",
         ["FeedCursors"] = "how far the app has read Accounts' lists",
-        ["UsageSettlements"] = "used by apps that charge for usage",
+        ["UsageSettlements"] = "charges that Accounts hasn't confirmed, by reservation, deleted when it has",
         ["Profiles"] = "copies of what Accounts keeps, and its feed takes them away",
         ["ProfileRelations"] = "copies of the follows and blocks in Accounts",
         ["DeletedAccounts"] = "people Accounts deleted, by subject",
@@ -299,6 +299,7 @@ public sealed class WorkspaceErasurePostgresTests
         ["RemixCopies"] = "0",
         ["MediaJobs"] = "0",
         ["MediaCharges"] = "0",
+        ["AiCallDays"] = "0",
         ["AudioAssetOrigins"] = "0",
         ["MediaAssetOrigins"] = "0",
         ["WorkspaceAssets"] = "0",
@@ -372,6 +373,7 @@ public sealed class WorkspaceErasurePostgresTests
         ["RemixCopies"] = (db, workspace, _) => Count(db.RemixCopies.Where(c => c.WorkspaceId == workspace)),
         ["MediaJobs"] = (db, workspace, _) => Count(db.Set<MediaJob>().Where(j => j.WorkspaceId == workspace)),
         ["MediaCharges"] = (db, workspace, _) => Count(db.Set<MediaCharge>().Where(c => c.Workspace == MediaCharge.Hash(workspace))),
+        ["AiCallDays"] = (db, workspace, _) => Count(db.AiCallDays.Where(d => d.WorkspaceId == workspace)),
         ["AudioAssetOrigins"] = (db, _, game) => Count(db.Set<AudioAssetOrigin>().Where(o =>
             db.AudioAssets.Any(a => a.GameId == game && a.Id == o.AudioId))),
         ["MediaAssetOrigins"] = (db, _, game) => Count(db.Set<MediaAssetOrigin>().Where(o =>
@@ -643,6 +645,7 @@ public sealed class WorkspaceErasurePostgresTests
         {
             Id = Guid.NewGuid(), Workspace = MediaCharge.Hash(workspaceId), Request = MediaCharge.Hash(words), CreatedAt = Start
         });
+        db.AiCallDays.Add(new AiCallDay { WorkspaceId = workspaceId, Day = DateOnly.FromDateTime(Start.UtcDateTime), Calls = 2 });
         db.WorkDraftFiles.Add(new WorkDraftFileRecord
         {
             Id = attachment, GameId = game, Sha256 = new string('d', 64), Bytes = 1, Stored = true

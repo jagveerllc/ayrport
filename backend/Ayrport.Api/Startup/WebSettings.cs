@@ -5,6 +5,7 @@ using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
 using Jagveer.Platform.Contracts;
 using Jagveer.Platform.Runtime;
+using Jagveer.Platform.Runtime.Ai;
 using Microsoft.Extensions.Options;
 
 namespace Ayrport.Api.Startup;
@@ -17,8 +18,9 @@ namespace Ayrport.Api.Startup;
 /// <param name="RemixesEnabled">Allow new offers and copies. Existing credit survives disabling offers.</param>
 /// <param name="ArtifactStudioEnabled">Whether private projects can be built and played on this instance.</param>
 /// <param name="ManagedBuilds">An isolated build gateway is configured for Web and Godot recipes.</param>
+/// <param name="Ai">The AI models that people can choose. Null: nothing here uses AI.</param>
 public sealed record WebSettings(CatalogKinds Catalog, IReadOnlyList<string> GameLibraries, bool ProjectsEnabled, bool StudioMediaEnabled, bool RemixesEnabled = false,
-    bool ArtifactStudioEnabled = false, bool ManagedBuilds = false)
+    bool ArtifactStudioEnabled = false, bool ManagedBuilds = false, AiSettings? Ai = null)
 {
     /// <summary>The features as the web app shows them. Assistants work with games, so without games nobody is asked to connect one.</summary>
     public static InstanceConfiguration Shown(InstanceConfiguration instance, CatalogOptions catalog) =>
@@ -47,11 +49,16 @@ public sealed record WebSettings(CatalogKinds Catalog, IReadOnlyList<string> Gam
             instance.Enabled("publishing") && instance.Enabled("discovery") && instance.Enabled("delivery"),
             services.GetRequiredService<ProjectOptions>().Enabled && instance.Enabled("authoring") &&
             instance.Enabled("publishing") && uploads && readable.Contains(PublicationKinds.Game),
-            instance.Enabled("authoring") && ManagedBuild.Enabled(services.GetRequiredService<IConfiguration>()));
+            instance.Enabled("authoring") && ManagedBuild.Enabled(services.GetRequiredService<IConfiguration>()),
+            services.GetRequiredService<ProjectOptions>().Enabled && services.GetRequiredService<AiModels>() is { Enabled: true } models
+                ? new(models.Offered) : null);
 
         string[] Kinds(Func<string, bool> can) => [.. catalog.EnabledKinds.Where(can)];
     }
 }
+
+/// <summary>What the shared list of AI models reads.</summary>
+public sealed record AiSettings(IReadOnlyList<AiModel> Models);
 
 public sealed record CatalogKinds(string[] EnabledKinds, string[] Readable, string[] Discoverable, string[] Publishable,
     IReadOnlyDictionary<string, IReadOnlyList<LabelType>> Labels);

@@ -140,26 +140,23 @@ model credential. The cluster must enforce the configured runtime class
 and network policies.
 
 Layer any of these optional profiles over manual editing, after replacing
-the example values. These overlays configure API clients. Deploy the
-trusted gateways independently.
+the example values. Deploy the trusted gateways of builds and media independently.
 
 | Profile | Secret key | Prerequisites |
 | --- | --- | --- |
 | [Builds](examples/authoring/builds.yaml) | `artifact-build-token` | [Isolated Web and Godot builders](../../deploy/artifact-builds/README.md), private HTTPS base URL ending in `/` |
-| [Assistant](examples/authoring/assistant.yaml) | `assistant-token` | [OpenCode broker](../../tools/agent/README.md) at a private HTTPS `/runs` endpoint, enforcing proxy and approved recipients |
+| [Assistant](examples/authoring/assistant.yaml) | `ai-api-key` | [An AI model](../../docs/configuration.md#the-assistant-in-studio), and `ai` and `ayrport.ai_tokens` in Accounts' catalog. Workspaces pay for it from their usage |
 | [Media](examples/authoring/media.yaml) | `media-api-key` | Verified image gateway with licensed receipts. Instrumental audio and voice need separate models, prices and approvals |
 
 Each Secret must already exist in the application namespace. Generate distinct
-credentials and grant access only to the API. The model key stays on the
-approved proxy. Constrain network egress to each trusted endpoint.
+credentials and grant access only to the app. Constrain network egress to each trusted endpoint.
 Keep project source, private prompts, receipts and credentials out of logs.
 
-Before enabling paid operations, approve the data disclosure, named workspace
-IDs and the request maximum. Both paid profiles use one `config.providerBudget`
-for the installation, each workspace and each person. Amounts are millionths of
-a US dollar per UTC day. For example, 1000000 represents USD 1. Reconcile the
-shared caps in one final values file when enabling both profiles. Also set
-the per-service limits. The API reserves the maximum before dispatch.
+Before enabling media, approve the data disclosure, named workspace
+IDs and the maximum of a job. `config.providerBudget` limits the installation,
+each workspace and each person. Amounts are millionths of a US dollar per UTC
+day. For example, 1000000 represents USD 1. Also set the limits of each kind
+of media. The API reserves the maximum before dispatch.
 See [pending charges](../../docs/media-reconciliation.md).
 
 Check all four profiles offline from the repository root. The example

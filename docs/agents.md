@@ -14,8 +14,8 @@ for each client, how to end a connection, and what to do when one doesn't work.
 
 Never paste access tokens or credentials into prompts or release files.
 
-The [optional Studio assistant](artifact-api.md#private-studio-assistance) has a separate,
-operator-funded connection. Its one-time text approval grants no MCP permission.
+The [assistant in Studio](native-studio.md#ask-the-assistant) is something else: the installation's own AI model, which only
+proposes text there. It has none of these permissions.
 
 ## From a chat to Ayrport
 

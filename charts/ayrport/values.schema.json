@@ -455,22 +455,19 @@
             "personMicros": { "$ref": "#/definitions/micros" }
           }
         },
-        "suggestions": {
+        "ai": {
+          "allOf": [{ "$ref": "#/definitions/settings/ai" }],
           "type": "object",
           "additionalProperties": false,
-          "required": ["enabled", "endpoint", "provider", "model", "disclosure", "workspaces", "maxCostMicros", "installation", "workspace", "person", "existingSecret"],
           "properties": {
-            "enabled": { "type": "boolean" },
-            "endpoint": { "type": "string" },
-            "provider": { "type": "string", "pattern": "^$|^[A-Za-z0-9][A-Za-z0-9_. -]{0,95}$" },
-            "model": { "type": "string", "pattern": "^$|^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$" },
-            "disclosure": { "type": "string" },
-            "workspaces": { "$ref": "#/definitions/studioWorkspaces" },
-            "maxCostMicros": { "$ref": "#/definitions/micros" },
-            "installation": { "$ref": "#/definitions/suggestionLimit" },
-            "workspace": { "$ref": "#/definitions/suggestionLimit" },
-            "person": { "$ref": "#/definitions/suggestionLimit" },
-            "existingSecret": { "type": "string" }
+            "provider": true,
+            "model": true,
+            "thinkingLevel": true,
+            "baseUrl": true,
+            "projectId": true,
+            "location": true,
+            "models": true,
+            "maxModelCallsPerWorkspacePerDay": { "type": "integer", "minimum": 0, "maximum": 1000000 }
           }
         },
         "administration": {
@@ -520,6 +517,9 @@
           "type": "string"
         },
         "deliveryCheckKey": {
+          "type": "string"
+        },
+        "aiApiKey": {
           "type": "string"
         }
       }
@@ -1724,16 +1724,6 @@
       "type": "integer",
       "minimum": 0,
       "maximum": 9007199254740991
-    },
-    "suggestionLimit": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["requests", "tokens", "concurrent"],
-      "properties": {
-        "requests": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
-        "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
-        "concurrent": { "type": "integer", "minimum": 0, "maximum": 2147483647 }
-      }
     },
     "labelType": {
       "type": "object",

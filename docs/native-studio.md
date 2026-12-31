@@ -54,18 +54,19 @@ before relying on a managed builder.
 
 ## Ask the Assistant
 
-An enabled host can offer **Assistant**. Select a passage in **Files & code**, choose
-**Ask the Assistant** and describe the change. Review the exact checked text, provider and
-operator cost before consenting. A whole-file selection sends the whole file. The service
-uses the saved revision and sends text only. Remove private or sensitive material first.
+Where the installation has an AI model and your plan has AI, Studio has an **Assistant**. Select a passage in **Files & code**,
+choose **Ask the Assistant** and say what should change. Before you ask, the page shows the text that you selected. The model reads
+that text and your request, and nothing else. A whole-file selection sends the whole file. Take private or sensitive material out first.
 
-Read the proposed diff before **Apply to shared draft**. Discarding it leaves the shared
-source unchanged. **Undo changes** saves the previous source as another draft revision.
-Run **Test** again to inspect the result. A stopped request may already have incurred a cost.
+What it uses counts as [usage](workspaces.md#ai-usage). You can choose the model where the installation offers
+several. A request that fails costs nothing.
+
+Read the comparison before **Apply to shared draft**. Discarding it leaves the shared source unchanged. **Undo changes** saves the
+source from before as another draft revision. Run **Test** again to look at the result.
 
 Optional image, instrumental audio and synthetic voice jobs have separate disclosures and rights
 checks. For narration, use one exact line from a saved `.txt` or `.md` file. Review the result
-before inserting it. See [provider boundaries](artifact-api.md#private-studio-assistance).
+before inserting it. See [optional media](artifact-api.md#optional-media).
 [External assistants](agents.md) have their own workspace permissions.
 
 ## History and recovery

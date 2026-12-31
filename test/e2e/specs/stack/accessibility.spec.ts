@@ -127,6 +127,8 @@ test('the universal workspace and private assistant pass axe in both themes', as
   const { upload } = await editor.tool('ayrport_save_artifact', { titleId });
   const { context, page } = await signIn(browser, 'demo');
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  // As in an installation with an AI model.
+  await page.route('**/draft/assistant', (route) => route.fulfill({ json: { enabled: true, maximumFiles: 4, maximumCharacters: 16000 } }));
   await visitAll(page, [
     ['the files a chat needs', new URL(upload!.page).pathname + new URL(upload!.page).hash],
     ['a link for files that has ended', '/send'],

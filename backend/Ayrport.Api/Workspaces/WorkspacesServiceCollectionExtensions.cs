@@ -1,5 +1,6 @@
 using Ayrport.Api.Storage;
 using Ayrport.Application.Access;
+using Ayrport.Application.Ai;
 using Ayrport.Application.Retention;
 using Ayrport.Application.Workspaces;
 using Ayrport.Infrastructure.Accounts;
@@ -21,6 +22,7 @@ public static class WorkspacesServiceCollectionExtensions
         services.AddScoped<IWorkspaceStandings>(sp => sp.GetRequiredService<AccountsWorkspaceAccess>());
         services.AddScoped<IWorkspaceEntitlements>(sp => new CatalogEntitlements(
             sp.GetRequiredService<AccountsWorkspaceAccess>(), sp.GetRequiredService<FoundingCatalogOptions>()));
+        services.AddScoped<IWorkspacePlans, WorkspacePlans>();
         services.AddScoped<IMakers, Makers>();
         if (!ProcessingOptions.IsWorker(configuration)) services.AddHostedService<ServingLossConsumer>();
         return services;

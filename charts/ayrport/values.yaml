@@ -190,25 +190,19 @@ config:
     gateway: "" # HTTPS base URL ending in /
     existingSecret: ""
 
-  # Per UTC day in millionths of a USD, across suggestions and media jobs.
+  # Per UTC day in millionths of a USD, for media jobs.
   providerBudget:
     installationMicros: 0
     workspaceMicros: 0
     personMicros: 0
 
-  # OpenCode broker for selected text. Only the broker reaches the model proxy.
-  suggestions:
-    enabled: false
-    endpoint: "" # https://broker.example.org/runs
-    provider: ""
-    model: ""
-    disclosure: ""
-    workspaces: []
-    maxCostMicros: 0
-    installation: { requests: 0, tokens: 0, concurrent: 0 }
-    workspace: { requests: 0, tokens: 0, concurrent: 0 }
-    person: { requests: 0, tokens: 0, concurrent: 0 }
-    existingSecret: "" # key assistant-token
+  # The Assistant in Studio asks an AI model to change text that people select. Their workspace pays with its usage in Accounts.
+  ai:
+    # none (off) | gemini | vertex (as the pods' own Google identity) | openai (or any server that speaks its Chat Completions)
+    # | anthropic
+    provider: none
+    # model, thinkingLevel, baseUrl, projectId, location and models, the ones people may choose besides: docs/shared-settings.md
+    # maxModelCallsPerWorkspacePerDay: docs/configuration.md
 
   # Delegate featured titles to Administration. When enabled, the local
   # feature and jam controls and operator routes disappear. Use a private service
@@ -240,6 +234,7 @@ config:
 #   accounts-client-secret   the secret of the client <instance>-service in Accounts (always)
 #   delivery-check-key       what Accounts sends to check a title before it takes a payment, 32 to 256 characters
 #                            (config.commerce.creatorSales or config.commerce.resources)
+#   ai-api-key               the AI model's key (config.ai.provider gemini or anthropic)
 secrets:
   # Use an existing Secret with the keys above. When empty, the chart creates
   # a Secret from the values below.
@@ -247,6 +242,8 @@ secrets:
   databasePassword: ""
   accountsClientSecret: ""
   deliveryCheckKey: ""
+  # For config.ai.provider gemini, anthropic and, if your server wants one, openai.
+  aiApiKey: ""
 
 # -----------------------------------------------------------------------------
 # Database

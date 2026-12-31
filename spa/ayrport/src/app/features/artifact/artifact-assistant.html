@@ -154,30 +154,13 @@
               (input)="brief.set(prompt.value)"
             ></textarea>
             <p class="text-right text-xs text-fg-3">{{ brief().length }} / 2000</p>
-            <div class="my-3 space-y-2 text-sm text-fg-2">
-              <p class="wrap-anywhere">{{ info.disclosure }}</p>
-              <p i18n>
-                Maximum operator cost for this request is USD {{ info.maximumMicros / 1000000 }}.
-              </p>
-              <p>
-                Remove secrets and personal data. You can review every change before applying it.
-              </p>
-            </div>
-            <label class="flex items-start gap-2 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                class="mt-1"
-                [disabled]="!scopes().length || !brief().trim()"
-                [checked]="approved()"
-                (change)="approved.set(!approved())"
-              />
-              <span
-                >I agree to send this request and the checked text to
-                {{ info.provider }} once.</span
-              >
-            </label>
+            <p class="my-3 text-sm text-fg-2 wrap-anywhere">
+              Your request and the text you checked go to {{ model() }} and count as usage. Leave
+              out passwords and personal data. Nothing changes until you apply it.
+            </p>
             @if (!request()) {
               <div class="mt-4 flex flex-wrap gap-2">
+                <app-model-select />
                 <button class="btn btn-primary" [disabled]="!ready()" (click)="ask()">
                   Request proposal
                 </button>
@@ -194,8 +177,8 @@
         }
       } @else {
         <p class="my-3 text-fg-2">
-          The Assistant is off for this project. Continue in Files &amp; code or start from
-          Examples. Your server operator can check whether text suggestions are available.
+          The Assistant isn’t available for this project. Continue in Files &amp; code or start from
+          Examples.
         </p>
         <button class="btn btn-secondary btn-sm" (click)="refresh()">Reload settings</button>
       }

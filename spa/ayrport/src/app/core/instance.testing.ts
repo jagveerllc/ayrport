@@ -1,5 +1,6 @@
 import type { Provider } from '@angular/core';
 import type { PublicationKind } from '@/api/types';
+import type { AiModel } from '@jagveerllc/platform/shell';
 import { type TestSettings, testConfig } from '@jagveerllc/platform/testing';
 import { APP_CONFIG, type Settings } from './instance';
 import type { ConfiguredLabelType } from './labels';
@@ -14,6 +15,8 @@ export type TestInstance = Omit<TestSettings, 'settings'> & {
   artifactStudioEnabled?: boolean;
   remixesEnabled?: boolean;
   studioMediaEnabled?: boolean;
+  /** The AI models that people can choose. Without any, AI is off. */
+  aiModels?: AiModel[];
 };
 
 /** For `customization`: Studio takes what was made elsewhere, and has no tools to make it. */
@@ -48,6 +51,7 @@ export function provideTestInstance(options: TestInstance = {}): Provider {
     artifactStudioEnabled = false,
     remixesEnabled = false,
     gameLibraries = [],
+    aiModels,
     ...config
   } = options;
   const settings: Settings = {
@@ -64,6 +68,7 @@ export function provideTestInstance(options: TestInstance = {}): Provider {
     remixesEnabled,
     studioMediaEnabled,
     gameLibraries,
+    ...(aiModels && { ai: { models: aiModels } }),
   };
   return {
     provide: APP_CONFIG,

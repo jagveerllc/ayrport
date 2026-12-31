@@ -59,6 +59,10 @@ public static class RateLimits
     public static TBuilder LimitDrafts<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
         endpoint.Limit("drafts", 120);
 
+    /// <summary>Each takes some seconds, and somebody reads the answer.</summary>
+    public static TBuilder LimitAiRequests<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
+        endpoint.Limit("ai-requests", 8);
+
     /// <summary>A whole release as a ZIP.</summary>
     public static TBuilder LimitPackageDownloads<TBuilder>(this TBuilder endpoint) where TBuilder : IEndpointConventionBuilder =>
         endpoint.Limit("package-download", 10);

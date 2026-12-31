@@ -14,8 +14,8 @@ film, music visualizer, game and branching story can share a single title, relea
 ## What it does
 
 - Edit source files, add assets, try examples and restore private project versions in [Studio](docs/native-studio.md).
-  Manual editing and static tests need no model credentials. Optional [OpenCode assistance](docs/artifact-api.md#private-studio-assistance)
-  proposes changes to selected text for review.
+  Manual editing and static tests need no model credentials. With an AI model, an [assistant](docs/native-studio.md#ask-the-assistant)
+  proposes changes to the text you select.
 - Use the editable [Web](examples/web-starters/tidal-light) and [Godot](examples/godot-starters/README.md)
   projects or upload a [self-contained web export](docs/engines.md). Managed builds need a separate isolated worker.
 - Check each upload in an isolated processor. Launch the verified site on a separate origin.

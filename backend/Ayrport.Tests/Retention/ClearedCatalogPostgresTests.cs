@@ -29,7 +29,7 @@ public sealed class ClearedCatalogPostgresTests
     private static readonly string[] Kept =
     [
         "AgentKeys", "CreatorWithdrawals", "DeletedAccounts", "DownloadUsage", "FeatureReceipts", "FeedCursors", "MediaCharges",
-        "NamedPlayers", "NotificationStates", "PlanEnds", "ProfileRelations", "Profiles", "ProviderReservations", "RetentionPolicies",
+        "NamedPlayers", "NotificationStates", "PlanEnds", "ProfileRelations", "Profiles", "RetentionPolicies",
         "UsageSettlements", "WorkspaceAddresses", "WorkspaceDeliveryUsage", "WorkspaceRetention", "__EFMigrationsHistory"
     ];
 
@@ -290,7 +290,6 @@ public sealed class ClearedCatalogPostgresTests
         INSERT INTO "WorkspaceDeliveryUsage" ("WorkspaceId", "Month", "Bytes", "UpdatedAt") VALUES ('ws_old', now(), 10, now());
         INSERT INTO "UsageSettlements" ("ReservationId", "Quantity", "DueAt") VALUES ('r1', 1, now());
         INSERT INTO "MediaCharges" ("Id", "Request", "CreatedAt", "Unconfirmed", "CostMicros") VALUES (md5('charge')::uuid, 'r1', now(), false, 5);
-        INSERT INTO "ProviderReservations" ("Receipt", "Started", "Tokens") VALUES ('r1', now(), 5);
         INSERT INTO "CreatorWithdrawals" ("Product", "Title", "Release") SELECT 'ayrport', id, release FROM old WHERE kind = 'game';
         """;
 }

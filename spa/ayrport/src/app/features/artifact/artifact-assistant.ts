@@ -1,4 +1,4 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import {
   Component,
   DestroyRef,
@@ -10,7 +10,8 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { inlineErrors, problemCode } from '@jagveerllc/platform/http';
+import { errorMessage, inlineErrors, problemCode } from '@jagveerllc/platform/http';
+import { AiModelChoice, ModelSelect } from '@jagveerllc/platform/shell';
 import { firstValueFrom, Subject, takeUntil } from 'rxjs';
 import type { DraftSnapshot } from '../studio/draft-autosave';
 import { excerpt, review, shareable, type Proposal, type Scope } from './assistant-scope';
@@ -19,10 +20,6 @@ import type { ProjectSession } from './project-session';
 
 interface Settings {
   enabled: boolean;
-  provider: string;
-  notice: string;
-  disclosure: string;
-  maximumMicros: number;
   maximumFiles: number;
   maximumCharacters: number;
 }
@@ -32,6 +29,7 @@ const stale =
 
 @Component({
   selector: 'app-artifact-assistant',
+  imports: [ModelSelect],
   templateUrl: './artifact-assistant.html',
 })
 export class ArtifactAssistant {
@@ -42,6 +40,11 @@ export class ArtifactAssistant {
   readonly back = output<void>();
   private readonly http = inject(HttpClient);
   private readonly destroy = inject(DestroyRef);
+  private readonly ai = inject(AiModelChoice);
+  /** Who reads what is sent. */
+  protected readonly model = computed(
+    () => this.ai.models.find((m) => m.id === this.ai.selected())?.name ?? 'the AI model'
+  );
   private readonly url = computed(() => this.session().base + '/draft/assistant');
   protected readonly settings = signal<Settings | null>(null);
   protected readonly loading = signal(false);
@@ -66,10 +69,6 @@ export class ArtifactAssistant {
       .filter((o) => o.checked)
       .map((o) => o.scope)
   );
-  protected readonly approved = linkedSignal({
-    source: () => [this.scopes(), this.brief(), this.settings()],
-    computation: () => false,
-  });
   protected readonly choices = computed(
     () =>
       this.project()
@@ -96,14 +95,10 @@ export class ArtifactAssistant {
     const info = this.settings();
     return (
       info?.enabled &&
-      !!info.notice &&
-      !!info.disclosure &&
-      !!info.provider &&
       !this.disabled() &&
       !this.request() &&
       !this.proposal() &&
       this.session().draft.state() !== 'conflict' &&
-      this.approved() &&
       !!this.brief().trim() &&
       this.brief().length <= 2000 &&
       this.scopes().length > 0 &&
@@ -147,25 +142,22 @@ export class ArtifactAssistant {
   protected cancel() {
     this.request()?.next();
     this.request.set(null);
-    this.message.set('Request canceled. Text already sent may still be processed.');
+    this.message.set('Request canceled. If the text was already sent, it still counts as usage.');
   }
   protected reset() {
     this.options.set([]);
     this.brief.set('');
-    this.approved.set(false);
     this.problem.set('');
     this.message.set('');
     this.proposal.set(null);
   }
   protected async ask() {
-    const info = this.settings();
     const project = this.project();
-    if (!this.ready() || !info || !project) return;
+    if (!this.ready() || !project) return;
     const session = this.session();
     const files = this.scopes();
     const brief = this.brief().trim();
     const stop = new Subject<void>();
-    this.approved.set(false);
     this.message.set('');
     this.problem.set('');
     this.request.set(stop);
@@ -183,20 +175,12 @@ export class ArtifactAssistant {
         this.problem.set('Save the current draft and check your selection before asking.');
         return;
       }
-      const requestId = crypto.randomUUID();
       const { revision, releaseRevision } = snapshot;
       const response = await firstValueFrom(
         this.http
           .post<Proposal>(
             this.url(),
-            {
-              requestId,
-              revision,
-              releaseRevision,
-              notice: info.notice,
-              brief,
-              files,
-            },
+            { revision, releaseRevision, brief, files, model: this.ai.requested() },
             inlineErrors()
           )
           .pipe(takeUntil(stop), takeUntilDestroyed(this.destroy))
@@ -206,7 +190,7 @@ export class ArtifactAssistant {
         this.problem.set(stale);
         return;
       }
-      const result = review(project, snapshot, requestId, files, response);
+      const result = review(project, snapshot, files, response);
       if (result.diffs.length) this.proposal.set(result);
       else this.message.set('The Assistant returned no changes. Try a more specific request.');
     } catch (error) {
@@ -214,19 +198,8 @@ export class ArtifactAssistant {
       if (problemCode(error) === 'draft-conflict') {
         if (snapshot) session.draft.conflictAt(snapshot);
         this.problem.set(stale);
-      } else if (error instanceof HttpErrorResponse && error.status === 429) {
-        this.problem.set(
-          'The Assistant request limit was reached. Keep editing and try again later.'
-        );
-      } else if (error instanceof HttpErrorResponse && error.status >= 500) {
-        this.problem.set('The Assistant is temporarily unavailable. Your draft is unchanged.');
-      } else if (error instanceof HttpErrorResponse && [404, 409].includes(error.status)) {
-        this.settings.set(null);
-        this.problem.set('Reload Assistant settings and review your selection before retrying.');
       } else {
-        this.problem.set(
-          'No usable proposal arrived. Check for private data, shorten the request or try again later.'
-        );
+        this.problem.set(errorMessage(error));
       }
     } finally {
       if (this.request() === stop) this.request.set(null);
@@ -246,21 +219,6 @@ export class ArtifactAssistant {
     this.message.set('');
     this.problem.set('');
     try {
-      if (!isUndo) {
-        const latest = await firstValueFrom(
-          this.http.get<Settings>(this.url(), inlineErrors()).pipe(takeUntilDestroyed(this.destroy))
-        );
-        if (this.destroy.destroyed || this.proposal() !== proposal) return;
-        if (!latest.enabled || latest.notice !== this.settings()?.notice) {
-          this.reset();
-          this.settings.set(latest);
-          this.problem.set(
-            'Assistant availability changed. Review the current terms before asking again.'
-          );
-          return;
-        }
-        if (!this.current(change.snapshot)) return;
-      }
       if (!(await this.session().apply(change.snapshot, change.project))) {
         this.problem.set(
           'Changes could not be confirmed. Check the shared draft before trying again.'

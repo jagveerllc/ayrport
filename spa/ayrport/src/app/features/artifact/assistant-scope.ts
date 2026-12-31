@@ -13,9 +13,6 @@ export interface Scope {
   end?: number;
 }
 export interface Proposal {
-  requestId: string;
-  revision: string;
-  releaseRevision: string;
   summary: string;
   edits: { path: string; text: string }[];
 }
@@ -26,7 +23,7 @@ export function shareable(file: ArtifactFile): file is Source {
     'text' in file &&
     file.text.length > 0 &&
     validPath(file.path) &&
-    !/(^|\/)(dist|node_modules|AGENTS\.md|opencode\.jsonc?)(\/|$)/i.test(file.path) &&
+    !/(^|\/)(dist|node_modules)(\/|$)/i.test(file.path) &&
     !/(?:^|[/_.-])(?:env|credentials?|creds|secrets?|private[-_]?key|service[-_]?account)(?:$|[/_.-])/i.test(
       file.path
     )
@@ -90,14 +87,10 @@ function changedText(before: string, after: string) {
 export function review(
   project: ArtifactProject,
   snapshot: DraftSnapshot,
-  requestId: string,
   scopes: Scope[],
   proposal: Proposal
 ) {
   if (
-    proposal.requestId !== requestId ||
-    proposal.revision !== snapshot.revision ||
-    proposal.releaseRevision !== snapshot.releaseRevision ||
     typeof proposal.summary !== 'string' ||
     !Array.isArray(proposal.edits) ||
     !proposal.edits.length ||

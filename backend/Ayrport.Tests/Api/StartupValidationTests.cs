@@ -39,7 +39,8 @@ public sealed class StartupValidationTests
         { "Development", "Processing:WorkerEnabled", "true", "Processing:WorkerEnabled requires" },
         { "Development", "Catalog:Labels:game:0:Vaules:0:Key", "poem", "Vaules" },
         { "Development", "Catalog:Labels:game:1:Key", "genre", "Catalog:Labels:game" },
-        { "Development", "Suggestions:Enabled", "true", "Suggestions:Endpoint" },
+        { "Development", "Ai:Provider", "gemini", "Ai:ApiKey" },
+        { "Development", "Ai:MaxModelCallsPerWorkspacePerDay", "-1", "Ai:MaxModelCallsPerWorkspacePerDay" },
         { "Development", "Operator:Subjects:0", " operator", "Operator:Subjects:0" },
         { "Production", "Retention:InactiveReleasesDays", "0", "Retention:InactiveReleasesDays" },
     };

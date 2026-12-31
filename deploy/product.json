@@ -1,6 +1,7 @@
 {
   "id": "ayrport",
   "features": [
+    "ai",
     "publish_games"
   ],
   "limits": [
@@ -11,7 +12,12 @@
     "monthly_delivery_mb",
     "members"
   ],
-  "meters": [],
+  "meters": [
+    "ayrport.ai_tokens"
+  ],
+  "meterUnits": {
+    "ayrport.ai_tokens": "token"
+  },
   "servingFeature": "publish_games",
   "marketplace": {
     "sellAt": "/studio",

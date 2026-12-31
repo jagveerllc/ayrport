@@ -28,6 +28,7 @@ public sealed class AyrportDbContext(DbContextOptions<AyrportDbContext> options)
     public DbSet<DeletedAccount> DeletedAccounts => Set<DeletedAccount>();
     public DbSet<RetentionPolicyRecord> RetentionPolicies => Set<RetentionPolicyRecord>();
     public DbSet<WorkspaceRetentionRecord> WorkspaceRetention => Set<WorkspaceRetentionRecord>();
+    public DbSet<AiCallDay> AiCallDays => Set<AiCallDay>();
 
     public DbSet<GameBoardRecord> GameBoards => Set<GameBoardRecord>();
     public DbSet<GameScoreRecord> GameScores => Set<GameScoreRecord>();

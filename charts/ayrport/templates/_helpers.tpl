@@ -38,17 +38,8 @@
 - name: ArtifactBuilds__Token
   {{- include "ayrport.secretKeyRef" (dict "name" $builds.existingSecret "key" "artifact-build-token" "optional" false) | nindent 2 }}
 {{- end }}
-{{- $s := $c.suggestions }}
-{{- if or $s.enabled $jobs.enabled }}
+{{- if $jobs.enabled }}
 {{- include "ayrport.setting" (dict "name" "ProviderBudget" "value" $c.providerBudget) }}
-{{- end }}
-{{- if $s.enabled }}
-{{- include "ayrport.setting" (dict "name" "Suggestions" "value" (omit $s "existingSecret")) }}
-- name: Suggestions__Token
-  {{- include "ayrport.secretKeyRef" (dict "name" $s.existingSecret "key" "assistant-token" "optional" false) | nindent 2 }}
-{{- else }}
-- name: Suggestions__Enabled
-  value: "false"
 {{- end }}
 {{- end }}
 {{- if and (not $worker) $v.config.administration.enabled }}

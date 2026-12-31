@@ -1,4 +1,5 @@
 using Jagveer.Platform.Runtime.Accounts;
+using Jagveer.Platform.Runtime.Ai;
 using Jagveer.Platform.Runtime.Handlers;
 using Jagveer.Platform.Runtime.SignIn;
 using MediatR;
@@ -8,6 +9,7 @@ using Ayrport.Api.GameServices;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Access;
 using Ayrport.Application.Activity;
+using Ayrport.Application.Ai;
 using Ayrport.Application.Common;
 using Ayrport.Application.Delivery;
 using Ayrport.Application.GameServices;
@@ -133,6 +135,10 @@ public static class ApplicationServiceCollectionExtensions
             sp.GetRequiredService<CatalogOptions>().Enabled(PublicationKinds.Game)));
         services.AddSingleton(new StudioMediaOptions(configuration.GetValue<bool>("StudioMedia:Enabled")));
         services.AddScoped<IProjectSources, ProjectSources>();
+        services.AddOptions<AiLimits>().Bind(configuration.GetSection(AiOptions.SectionName)).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<AiLimits>, AiLimitsValidator>();
+        services.AddScoped<IAiCallCounter, AiCallCounter>();
+        services.AddScoped<AiRequests>();
         services.AddScoped<WorkFiles>();
         return services;
     }

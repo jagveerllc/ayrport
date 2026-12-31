@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, it, expect, vi } from 'vitest';
+import { provideTestInstance } from '@/core/instance.testing';
 import { ArtifactAssistant } from './artifact-assistant';
 import { excerpt, review, selection, shareable } from './assistant-scope';
 import type { ArtifactProject } from './project';
@@ -30,22 +31,15 @@ const snapshot: DraftSnapshot = {
   fingerprint: source.text,
 };
 const proposal = {
-  revision: 'first',
-  releaseRevision: '42',
-  requestId: 'req',
   summary: '<iframe></iframe>',
   edits: [{ path, text: 'start now' }],
 };
 const url = '/api/game/draft/assistant';
-const settings = {
-  enabled: true,
-  provider: 'Example',
-  disclosure: 'Read before sharing',
-  notice: 'v1',
-  maximumMicros: 5500,
-  maximumFiles: 4,
-  maximumCharacters: 16000,
-};
+const settings = { enabled: true, maximumFiles: 4, maximumCharacters: 16000 };
+const models = [
+  { id: 'plain', name: 'Plain', usageMultiplier: 1, default: true },
+  { id: 'large', name: 'Large', usageMultiplier: 3 },
+];
 
 describe('Assistant scopes', () => {
   it('maps textarea ranges to original UTF-16 offsets and rejects half a character', () => {
@@ -60,23 +54,20 @@ describe('Assistant scopes', () => {
     expect(selection(source, editor)).toBeNull();
   });
   it('replaces only approved text, preserving untouched source bytes', () => {
-    const result = review(project, snapshot, 'req', [scope], proposal);
+    const result = review(project, snapshot, [scope], proposal);
     expect(result.next.files[0]).toEqual({ path, text: 'secret context\r\nstart now here' });
     expect(result.diffs[0]).toMatchObject({ prefix: 'start ', removed: '🚀', added: 'now' });
     expect(result.source.files[0]).toEqual(source);
   });
-  it('refuses renamed files, duplicate changes, stale responses and private files', () => {
+  it('refuses renamed files, duplicate changes and private files', () => {
     for (const response of [
-      { requestId: 'else' },
-      { revision: 'other' },
-      { releaseRevision: 'other' },
       { edits: [...proposal.edits, ...proposal.edits] },
       { edits: [{ path: 'other.js', text: 'new' }] },
       { edits: [{ path: 'a.png', text: 'new' }] },
       { edits: [{ path, text: '\0' }] },
     ])
       expect(() =>
-        review(project, snapshot, 'req', [scope, { path: 'index.html' }], {
+        review(project, snapshot, [scope, { path: 'index.html' }], {
           ...proposal,
           ...response,
         })
@@ -94,7 +85,13 @@ describe('Assistant scopes', () => {
 });
 
 async function setup(enabled = true) {
-  TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+  TestBed.configureTestingModule({
+    providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      provideTestInstance({ aiModels: models }),
+    ],
+  });
   const fixture = TestBed.createComponent(ArtifactAssistant);
   const http = TestBed.inject(HttpTestingController);
   const root = fixture.nativeElement as HTMLElement;
@@ -130,7 +127,6 @@ async function setup(enabled = true) {
   await tick();
   const button = (label: string) =>
     Array.from(root.querySelectorAll('button')).find((b) => b.textContent?.trim() === label)!;
-  const consent = () => Array.from(root.querySelectorAll<HTMLInputElement>('input')).at(-1)!;
   const prompt = (text: string) => {
     const editor = root.querySelector('textarea')!;
     editor.value = text;
@@ -139,76 +135,53 @@ async function setup(enabled = true) {
   };
   const request = async () => {
     prompt('Update opening');
-    expect(button('Request proposal').disabled).toBe(true);
-    consent().click();
-    fixture.detectChanges();
     button('Request proposal').click();
     await tick();
     return http.expectOne(url);
   };
-  return { fixture, http, root, content, apply, button, tick, consent, prompt, request, session };
+  return { fixture, http, root, content, apply, button, tick, prompt, request, session };
 }
 
 describe('Assistant requests', () => {
   it('stays optional when the server is disabled', async () => {
     const { root, button, http } = await setup(false);
-    expect(root.textContent).toContain('The Assistant is off');
+    expect(root.textContent).toContain('The Assistant isn’t available');
     expect(button('Files & code')).toBeDefined();
     expect(root.querySelector('textarea')).toBeNull();
     http.verify();
   });
-  it('binds consent to each selection and brief and never posts draft text', async () => {
-    const { root, button, tick, consent, prompt, request, http } = await setup();
+  it('says who reads the text, and sends only where it is and the chosen model', async () => {
+    const { root, button, tick, prompt, request, http } = await setup();
+    expect(button('Request proposal').disabled).toBe(true);
+    expect(root.textContent).toContain('go to Plain and count as usage.');
+    const model = root.querySelector<HTMLSelectElement>('[data-testid="ai-model"]')!;
+    model.value = 'large';
+    model.dispatchEvent(new Event('change'));
     prompt('Try');
-    consent().click();
-    await tick();
-    prompt('Changed');
-    expect(consent().checked).toBe(false);
-    consent().click();
-    await tick();
-    const file = root.querySelector<HTMLInputElement>('input')!;
-    file.click();
-    await tick();
-    file.click();
-    await tick();
-    expect(consent().checked).toBe(false);
+    expect(root.textContent).toContain('go to Large and count as usage.');
     const req = await request();
     expect(req.request.body).toEqual({
       files: [scope],
-      notice: 'v1',
       revision: 'first',
       releaseRevision: '42',
-      requestId: expect.any(String),
       brief: 'Update opening',
+      model: 'large',
     });
     button('Cancel request').click();
     await tick();
     expect(req.cancelled).toBe(true);
-    expect(consent().checked).toBe(false);
-    http.verify();
-  });
-  it('withdraws a proposal if access changed before apply', async () => {
-    const { request, apply, tick, root, button, http } = await setup();
-    const req = await request();
-    req.flush({ ...proposal, requestId: req.request.body.requestId });
-    await tick();
-    button('Apply to shared draft').click();
-    http.expectOne(url).flush({ ...settings, notice: 'v2' });
-    await tick();
-    expect(apply).not.toHaveBeenCalled();
-    expect(root.textContent).toContain('Assistant availability changed');
+    expect(root.textContent).toContain('it still counts as usage');
     http.verify();
   });
   it('renders inert private changes, applies them only on confirmation, and supports undo', async () => {
     const { request, apply, tick, content, root, button, http } = await setup();
     const req = await request();
-    req.flush({ ...proposal, requestId: req.request.body.requestId });
+    req.flush(proposal);
     await tick();
     expect(apply).not.toHaveBeenCalled();
     expect(root.querySelector('iframe')).toBeNull();
     expect(root.textContent).toContain('start now');
     button('Apply to shared draft').click();
-    http.expectOne(url).flush(settings);
     await tick();
     await tick(); // The undo action waits for the post-save snapshot.
     expect(content().files[0]).toEqual({ path, text: 'secret context\r\nstart now here' });
@@ -218,17 +191,18 @@ describe('Assistant requests', () => {
     expect(apply).toHaveBeenCalledTimes(2);
     http.verify();
   });
-  it('withdraws consent when a provider or its disclosure changes', async () => {
-    const { request, tick, http, button, consent, root } = await setup();
+  it('shows why there is no proposal in the words of the server', async () => {
+    const { request, tick, http, button, root } = await setup();
     const req = await request();
-    req.flush({ code: 'suggestion-notice' }, { status: 409, statusText: 'Conflict' });
+    req.flush(
+      { type: 'usage-limit', detail: 'This workspace has used all of its usage.' },
+      { status: 402, statusText: 'Payment Required' }
+    );
     await tick();
-    button('Reload settings').click();
-    http.expectOne(url).flush({ ...settings, provider: 'Updated', notice: 'v2' });
-    await tick();
-    expect(root.textContent).toContain('Updated');
-    expect(consent().checked).toBe(false);
-    expect(button('Request proposal').disabled).toBe(true);
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('used all of its usage');
+    // What they wrote and chose is still there, for another try.
+    expect(root.querySelector('textarea')!.value).toBe('Update opening');
+    expect(button('Request proposal').disabled).toBe(false);
     http.verify();
   });
   it('routes server draft conflicts to the existing compare workflow', async () => {
@@ -241,22 +215,21 @@ describe('Assistant requests', () => {
     http.verify();
   });
   it('can discard a proposal without writing the draft', async () => {
-    const { request, tick, http, button, content, apply, consent } = await setup();
+    const { request, tick, http, button, content, apply } = await setup();
     const req = await request();
-    req.flush({ ...proposal, requestId: req.request.body.requestId });
+    req.flush(proposal);
     await tick();
     button('Discard proposal').click();
     await tick();
     expect(apply).not.toHaveBeenCalled();
     expect(content()).toEqual(project);
-    expect(consent().checked).toBe(false);
     http.verify();
   });
   it('discards a late response after the creator edits the project', async () => {
     const { request, apply, tick, content, root, http } = await setup();
     const req = await request();
     content.set({ ...project, files: [{ path, text: 'replacement' }] });
-    req.flush({ ...proposal, requestId: req.request.body.requestId });
+    req.flush(proposal);
     await tick();
     expect(root.textContent).toContain('make a new request');
     expect(apply).not.toHaveBeenCalled();

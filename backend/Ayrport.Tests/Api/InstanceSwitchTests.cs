@@ -3,12 +3,12 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Ayrport.Api;
 using Ayrport.Api.Storage;
-using Ayrport.Api.Suggestions;
 using Ayrport.Application.Discussion;
 using Ayrport.Application.Publishing;
 using Ayrport.Tests.TestSupport;
 using Jagveer.Platform.Contracts.Problems;
 using Jagveer.Platform.Runtime;
+using Jagveer.Platform.Runtime.Ai;
 using MediatR;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -137,10 +137,10 @@ public sealed class InstanceSwitchTests
 
     /// <summary>The model's settings can stay where they are: without the tools nobody is asked for them, and nothing is sent.</summary>
     [Fact]
-    public async Task Authoring_off_also_turns_suggestions_off()
+    public async Task Authoring_off_also_turns_the_assistant_off()
     {
-        await using var app = new AyrportApiFactory(new() { ["Features:authoring"] = "false", ["Suggestions:Enabled"] = "true" });
-        Assert.False(app.Services.GetRequiredService<SuggestionOptions>().Enabled);
+        await using var app = new AyrportApiFactory(new(ScriptedAi.Settings) { ["Features:authoring"] = "false" });
+        Assert.False(app.Services.GetRequiredService<AiModels>().Enabled);
     }
 
     [Fact]

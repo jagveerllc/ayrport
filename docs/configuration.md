@@ -13,7 +13,7 @@ on the API. The [self-hosting guide](self-hosting.md#google-analytics) lists the
 - [How settings are supplied](#how-settings-are-supplied)
 - [What people can do here](#what-people-can-do-here)
 - [Private media](#private-media)
-- [Optional Studio suggestions](#optional-studio-suggestions)
+- [The assistant in Studio](#the-assistant-in-studio)
 - [Delegating featured titles](#delegating-featured-titles)
 - [Founding catalog](#founding-catalog)
 - [Database](#database)
@@ -89,7 +89,7 @@ setting.
 | `delivery` | Nothing can be opened or played, nothing is listed, and comments are closed. People can still delete theirs |
 | `publishing` | No new titles, uploads, comments or shared collections, and no changes to what players see. Taking a title offline still works |
 | `processing` | No package processing or Studio tests |
-| `authoring` | Turns off private projects, optional media, assistant suggestions and community remixes. Publishing an external ZIP still requires processing and publishing |
+| `authoring` | Turns off private projects, optional media, the [assistant in Studio](#the-assistant-in-studio) and community remixes, whatever their own settings say. Publishing an external ZIP still requires processing and publishing |
 
 `apiKeys`, `mcp` and `connectors` are in [Shared settings](shared-settings.md#features).
 
@@ -143,7 +143,7 @@ Repeat with the pilot disabled. Keep a record of the outcomes without copying dr
 Manual project assets use the ordinary private draft store. To enable optional media
 requests, set `StudioMedia:Enabled` and `StudioMedia:Jobs:Enabled` on the API. Use the
 [media profile](../charts/ayrport/examples/authoring/media.yaml) or the development overlay
-`deploy/compose.media.yaml`. Set [shared spending limits](#shared-spending-limits) and
+`deploy/compose.media.yaml`. Set the [daily spending limits](#daily-spending-limits) and
 the narrower per-media limits below. Verify the profile without granting any builder
 access to a media gateway. Back up private files and the database together.
 
@@ -223,23 +223,11 @@ instructions in the text and copying protected music. Use the same receipt contr
 canonical PCM16 WAV, mono or stereo, 16, 22.05, 24, 32, 44.1 or 48 kHz, 0.1–90 seconds and
 at most 4 MiB. A hash of the exact line binds a voice job to the saved transcript. Review terms and test with a private workspace before admitting real material.
 
-## Optional Studio suggestions
+### Daily spending limits
 
-Manual editing, hosted builds, [external MCP clients](agents.md) and operator-funded requests
-are independent. Do not put provider keys in the browser, build jobs or project source.
-Ayrport doesn't read the shared [`Ai:*` settings](shared-settings.md#ai): the assistant and
-[generated media](#private-media) each have their own.
-The Studio assistant is off by default. Use the [OpenCode broker](../tools/agent/README.md)
-behind authenticated, private TLS. Restrict network egress to the enforcing proxy. The proxy
-must enforce durable idempotency, expiry, model, token and per-run price limits. Verify
-recipient terms, retention, cancellation and billing with a test workspace before admission.
-
-### Shared spending limits
-
-Set **all three** daily USD ceilings in millionths of a dollar. These limits cover both
-assistant and media requests. A missing or zero ceiling disables paid requests. Each
-per-request maximum must fit each ceiling. For example, these Helm limits reserve at most
-one dollar per day across the installation and twenty-five cents per person.
+Media jobs are paid by the operator. Set **all three** daily ceilings, in millionths of a US dollar. While one is missing or
+zero, no job runs, and the most that one job may cost has to fit each of them. For example, these Helm values spend at most
+one dollar a day on the whole installation and twenty-five cents on one person.
 
 ```yaml
 config:
@@ -249,33 +237,29 @@ config:
     personMicros: 250000
 ```
 
-The API paths are `ProviderBudget:InstallationMicros`, `ProviderBudget:WorkspaceMicros`
-and `ProviderBudget:PersonMicros`. Keep the same ceilings on all replicas. Watch the
-80 percent warning and [reconcile receipts](media-reconciliation.md) before returning
-reserved amounts to the budget. A failed request may already have cost money.
+The API's settings are `ProviderBudget:InstallationMicros`, `ProviderBudget:WorkspaceMicros` and `ProviderBudget:PersonMicros`.
+Keep them the same on all replicas. The log warns at 80 percent. A failed job may have cost money already, so
+[check the receipt](media-reconciliation.md) before you give what was held for it back to the budget.
 
-### Text proposals
+## The assistant in Studio
 
-Use the [Helm example](../charts/ayrport/examples/authoring/assistant.yaml) with the
-manual profile. Local Compose uses `deploy/compose.assistant.yaml`. API settings under
-`Suggestions` map to lower camel case under `config.suggestions` in Helm.
+With an AI model, Studio has an **Assistant**: a person selects text in their files and says what should change, and the model
+proposes other text ([in Studio](native-studio.md#ask-the-assistant), [in the API](artifact-api.md#the-assistant)). It is off until
+`Ai:Provider` names a provider. [Shared settings](shared-settings.md#ai) has the provider, its key and the models that people can
+choose. [Generated media](#private-media) has settings of its own.
 
-The API doesn't start with `Enabled` and one of these missing or wrong.
+| Setting | Default | Helm | Meaning |
+| --- | --- | --- | --- |
+| `Ai:MaxModelCallsPerWorkspacePerDay` | `500` | `config.ai.maxModelCallsPerWorkspacePerDay` | How often a workspace may ask in a day (UTC), at most 1,000,000. Requests that end without an answer count too, although the workspace doesn't pay for them. `0` is no limit, and a workspace with unlimited usage has none |
 
-| Setting | Required value when enabled |
-| --- | --- |
-| `Enabled` and `Workspaces` | `true` and a list of admitted workspace IDs |
-| `Endpoint` | Private HTTPS broker endpoint at `/runs` without credentials, query or fragment |
-| `Token` | Dedicated 32–256 printable non-space ASCII characters. Use `existingSecret` with key `assistant-token` in Helm |
-| `Provider`, `Model` and `Disclosure` | Exact operator-approved recipient and model, with the terms and retention shown before consent |
-| `MaxCostMicros` | Same positive per-run cap as the broker and enforcing proxy |
-| `Installation`, `Workspace` and `Person` | Each needs positive `Requests` and `Concurrent` limits and at least 32,768 daily `Tokens` |
+What the assistant uses is paid from [usage in Accounts](workspaces.md#ai-usage). Two things have to be in Accounts' catalog first:
 
-Check the [selection protocol](artifact-api.md#private-studio-assistance). Approval applies
-to a single request on an exact draft revision. A successful proposal still needs review.
-To suspend new requests, turn off `Suggestions:Enabled` across all API replicas and disable
-the broker. Independently suspend media jobs if needed. Investigate pending charges before
-reopening either path.
+1. The feature `ai` on every tier of Ayrport that may use it. Without it, asking answers 402 `feature-not-included`.
+2. The meter `ayrport.ai_tokens` with its price. It adds nothing to what a plan includes: the assistant uses up what the workspace
+   has already. When that is gone, asking answers 402 `usage-limit`. Without the meter, it answers 502 `usage-rejected`.
+
+The assistant needs [`Projects:Enabled`](#game-projects), because it reads a private project. To turn it off, set `Ai:Provider` to `none`.
+The model has 90 seconds to answer, and Accounts is asked before and after. Proxies in front have to wait two minutes.
 
 ## Delegating featured titles
 
@@ -572,6 +556,8 @@ with them from `secrets.*`:
 |---|---|---|
 | `database-password` | `secrets.databasePassword`, generated once for the bundled PostgreSQL | with a database of your own, unless `externalDatabase.existingSecret` (with `passwordKey`) holds it |
 | `accounts-client-secret` | `secrets.accountsClientSecret` | always: the secret of the client `<instance>-service` in Accounts |
+| `delivery-check-key` | `secrets.deliveryCheckKey` | with creator sales or titles for sale |
+| `ai-api-key` | `secrets.aiApiKey` | with `config.ai.provider` `gemini` or `anthropic` |
 
 A missing required key leaves pods in `CreateContainerConfigError`. The
 migration Job gets a hook-scoped copy of the database password only.

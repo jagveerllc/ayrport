@@ -12,7 +12,7 @@ Check `GET /api/artifacts/v1` on each API replica. Confirm `releaseSchema` is 3 
 `projectFormat` is `artifact-v1`. Do this before enabling writes. A chart setting cannot establish
 that a previously deployed processor has actually been replaced.
 
-Keep independent switches for authoring, isolated builds, the [assistant](../tools/agent/README.md)
+Keep independent switches for authoring, isolated builds, the [assistant](configuration.md#the-assistant-in-studio)
 and each licensed media provider. Enable a paid capability only after tests of provider availability,
 rights, privacy disclosures, contractual pricing, gateway limits, cancellation and verified receipts.
 Use a dedicated provider project with enforced spending limits. Use private ingress, deny arbitrary
@@ -32,7 +32,8 @@ try a step with a few people first, use a separate installation unless the featu
 | Private Studio | Two editors change one project without losing work. Restore, test and cancel work with a keyboard and on a phone. Nobody outside the workspace gets the source |
 | Free publication | A new version stays inactive until someone chooses it. Its previews need approval again. Withdrawing it, going back to the version before and a report all work |
 | Sales | The [checks before payments](paid-artifacts.md#verify-before-enabling-payments), with test payments |
-| Managed builds, the assistant and generated media | The [isolation of the builders](../deploy/artifact-builds/README.md) holds on your own machines. Limits stop a request at the amount that you set, and the provider's receipts agree with the [ledger](media-reconciliation.md) |
+| Managed builds and generated media | The [isolation of the builders](../deploy/artifact-builds/README.md) holds on your own machines. Limits stop a request at the amount that you set, and the provider's receipts agree with the [ledger](media-reconciliation.md) |
+| The assistant | One request shows in Accounts as usage of its workspace, at the price that you expect. A workspace without `ai` on its plan, or without usage left, is told so. You have told people which provider reads what they select |
 
 ## Daily checks
 

@@ -36,8 +36,6 @@ WITH fingerprints(part, row_hash) AS (
   UNION ALL
   SELECT 'media job', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "MediaJobs" r
   UNION ALL
-  SELECT 'provider ledger', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "ProviderReservations" r
-  UNION ALL
   SELECT 'account erasure', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "DeletedAccounts" r
   UNION ALL
   SELECT 'play grant', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "GamePlayGrants" r

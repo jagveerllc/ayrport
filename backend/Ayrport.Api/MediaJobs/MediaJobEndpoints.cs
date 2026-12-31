@@ -5,6 +5,7 @@ using Ayrport.Api.Auth;
 using Ayrport.Api.Endpoints;
 using Ayrport.Api.Startup;
 using Ayrport.Application.Common;
+using Ayrport.Application.Works;
 using Ayrport.Infrastructure.Database;
 using Jagveer.Platform.Runtime.SignIn;
 using Microsoft.AspNetCore.Mvc;
@@ -37,6 +38,7 @@ internal sealed class MediaJobEndpoints(AyrportDbContext db, MediaJobAccess acce
     {
         var settings = config.GetSection("StudioMedia:Jobs").Get<MediaJobOptions>() ?? new();
         services.AddSingleton(settings);
+        services.AddSingleton(config.GetSection("ProviderBudget").Get<ProviderBudget>() ?? new());
         services.AddScoped<MediaJobAccess>();
         services.AddScoped<MediaBudget>();
         services.AddScoped<MediaJobEndpoints>();

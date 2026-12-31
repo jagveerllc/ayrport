@@ -2,7 +2,7 @@
 #
 #   scripts    shellcheck, yamllint, and no secrets in the repository's history
 #   backend    restore, build, missing-migration check and every test, against PostgreSQL 17 and with psql
-#   frontend   the packager, builders, assistant's broker and examples, then lint, format, typecheck, unit tests and
+#   frontend   the packager, builders and examples, then lint, format, typecheck, unit tests and
 #              production build of the SPA
 #   sdk        the SDK and its types, the pipeline uploader, creators' downloads, and the end-to-end suite's lint and typecheck
 #   browser    artifact schemas, the examples and the built SPA with API fixtures

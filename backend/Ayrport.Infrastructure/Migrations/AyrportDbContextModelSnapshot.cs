@@ -24,6 +24,23 @@ namespace Ayrport.Infrastructure.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.AiCallDay", b =>
+                {
+                    b.Property<string>("WorkspaceId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Calls")
+                        .HasColumnType("integer");
+
+                    b.HasKey("WorkspaceId", "Day");
+
+                    b.ToTable("AiCallDays", (string)null);
+                });
+
             modelBuilder.Entity("Ayrport.Infrastructure.Database.ArtifactTestRecord", b =>
                 {
                     b.Property<Guid>("Id")

@@ -1,15 +1,5 @@
-# Replace all placeholders after testing the broker and price enforcement.
+# The Assistant in Studio. Choose the provider and the model in docs/shared-settings.md, "The AI model".
 config:
-  providerBudget: { installationMicros: 500000, workspaceMicros: 250000, personMicros: 100000 }
-  suggestions:
-    enabled: true
-    endpoint: https://broker.example.invalid/runs
-    existingSecret: ayrport-assistant # key assistant-token
-    provider: Example
-    model: example-text
-    disclosure: "Replace with the actual recipient, purpose, retention and terms."
-    workspaces: [replace-with-workspace-id]
-    maxCostMicros: 10000
-    installation: { requests: 50, tokens: 1638400, concurrent: 1 }
-    workspace: { requests: 25, tokens: 819200, concurrent: 1 }
-    person: { requests: 10, tokens: 327680, concurrent: 1 }
+  ai:
+    provider: gemini # needs the Secret key ai-api-key, or secrets.aiApiKey
+    maxModelCallsPerWorkspacePerDay: 100

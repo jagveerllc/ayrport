@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Ayrport.Infrastructure.Database;
 
-/// <summary>Daily USD ceilings (millionths) shared across all operator-funded calls. Missing caps fail closed.</summary>
+/// <summary>Daily USD ceilings (millionths) for media jobs, which the operator pays. Missing caps fail closed.</summary>
 public sealed class ProviderBudget
 {
     public long InstallationMicros { get; init; }
@@ -33,13 +33,8 @@ public sealed class ProviderBudget
             SELECT coalesce(sum("CostMicros"),0) AS "Installation",
                 coalesce(sum("CostMicros") FILTER (WHERE "Workspace" = {workspace}),0) AS "Workspace",
                 coalesce(sum("CostMicros") FILTER (WHERE "Person" = {person}),0) AS "Person"
-            FROM (
-                SELECT "Workspace", "Person", "CostMicros" FROM "ProviderReservations"
-                WHERE "Started" >= {day} OR "Lease" > {now}
-                UNION ALL
-                SELECT "Workspace", "Person", "CostMicros" FROM "MediaCharges"
-                WHERE ("CreatedAt" >= {day} OR "Until" > {now}) AND "Id" IS DISTINCT FROM {excludingMedia}
-            ) AS ledger
+            FROM "MediaCharges"
+            WHERE ("CreatedAt" >= {day} OR "Until" > {now}) AND "Id" IS DISTINCT FROM {excludingMedia}
             """).SingleAsync(ct);
         return Within("installation", total.Installation, InstallationMicros) &&
             Within("workspace", total.Workspace, WorkspaceMicros) && Within("person", total.Person, PersonMicros);

@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using Ayrport.Api.Endpoints;
 using Ayrport.Api.MediaJobs;
-using Ayrport.Api.Suggestions;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Workspaces;
 using Ayrport.Domain.Access;
@@ -149,48 +149,42 @@ public sealed class RemixEnforcementTests : ConnectorWorkshop
 public sealed class RemixProviderTests
 {
     [PostgresFact]
-    public async Task A_remix_refuses_suggestions_raw_builds_and_media_including_an_already_queued_job()
+    public async Task A_remix_refuses_the_assistant_raw_builds_and_media_including_an_already_queued_job()
     {
         await using var api = await GameMediaApi.StartAsync();
         var game = await api.CreateGameAsync(GameAudience.Private, published: false);
         var path = $"/api/workspaces/{api.WorkspaceId}/games/{game}";
-        var suggestions = path + "/draft/assistant";
+        var assistant = path + "/draft/assistant";
         var jobs = path + "/media-jobs";
         const string media = "StudioMedia:Jobs:";
-        var settings = new Dictionary<string, string?>
+        var settings = new Dictionary<string, string?>(ScriptedAi.Settings)
         {
             ["Projects:Enabled"] = "true", ["StudioMedia:Enabled"] = "true",
             [media + "Enabled"] = "true", [media + "Workspaces:0"] = api.WorkspaceId, [media + "ApiKey"] = "not-used",
             [media + "Model"] = "licensed", [media + "Disclosure"] = "For testing",
-            [media + "Endpoint"] = "https://gateway.example.test/render", [media + "MaxCostMicros"] = "100",
-            ["Suggestions:Enabled"] = "true", ["Suggestions:Provider"] = "Example", ["Suggestions:Model"] = "mock",
-            ["Suggestions:Token"] = new string('a', 40), ["Suggestions:Endpoint"] = "https://example.test/runs",
-            ["Suggestions:MaxCostMicros"] = "100",
-            ["Suggestions:Workspaces:0"] = api.WorkspaceId, ["Suggestions:Disclosure"] = "For testing"
+            [media + "Endpoint"] = "https://gateway.example.test/render", [media + "MaxCostMicros"] = "100"
         };
         foreach (var scope in new[] { "Installation", "Workspace", "Person" })
         {
-            settings[$"{media}{scope}:Concurrent"] = settings[$"Suggestions:{scope}:Concurrent"] = "1";
-            settings[$"{media}{scope}:Requests"] = settings[$"Suggestions:{scope}:Requests"] = "10";
+            settings[$"{media}{scope}:Concurrent"] = "1";
+            settings[$"{media}{scope}:Requests"] = "10";
             settings[$"ProviderBudget:{scope}Micros"] = settings[$"{media}{scope}:CostMicros"] = "1000";
-            settings[$"Suggestions:{scope}:Tokens"] = "65536";
         }
         await using var server = api.KeyServer(settings: settings);
         await using var host = server.WithWebHostBuilder(b => b.UseTestSubject(GameMediaApi.Owner));
         using var client = host.CreateClient();
-        var text = await client.GetFromJsonAsync<Capability>(suggestions);
         var image = await client.GetFromJsonAsync<MediaOffers>(jobs);
-        Assert.True(text!.Enabled);
+        Assert.True((await client.GetFromJsonAsync<AssistantOffer>(assistant))!.Enabled);
         Assert.True(image!.Capability.Enabled);
         var input = new MediaRequest(Guid.NewGuid(), image.Capability.Notice!, true, "A shore", Rights: true);
         Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync(jobs, input)).StatusCode);
 
         // Simulate stale capabilities and a queued request from an older service.
         await api.DbAsync(db => AcceptedRemix.AddAsync(db, game, api.WorkspaceId));
-        Assert.False((await client.GetFromJsonAsync<Capability>(suggestions))!.Enabled);
+        Assert.False((await client.GetFromJsonAsync<AssistantOffer>(assistant))!.Enabled);
         Assert.False((await client.GetFromJsonAsync<MediaOffers>(jobs))!.Capability.Enabled);
-        var prompt = new SuggestionRequest(Guid.NewGuid(), Guid.NewGuid(), "1", text.Notice ?? "", "A shore", [new Selection("index.html")]);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(suggestions, prompt)).StatusCode);
+        var prompt = new AssistantBody(Guid.NewGuid(), "1", "A shore", [new("index.html")]);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(assistant, prompt)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(jobs, input)).StatusCode);
         using var upload = new ByteArrayContent([1, 2, 3]);
         upload.Headers.ContentType = new("application/zip");

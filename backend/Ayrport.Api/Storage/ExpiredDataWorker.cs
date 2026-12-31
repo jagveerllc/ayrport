@@ -30,9 +30,12 @@ public sealed class ExpiredDataWorker(IServiceScopeFactory scopes, TimeProvider 
         ("socket tickets", (db, now, ct) => db.GameSocketTickets.Where(t => t.ExpiresAt < now).ExecuteDeleteAsync(ct)),
         ("pending works", (db, now, ct) => db.PendingWorks.Where(w => w.ExpiresAt < now).ExecuteDeleteAsync(ct)),
         ("media jobs", MediaJob.SweepAsync),
-        ("provider reservations", (db, now, ct) => db.Database.ExecuteSqlAsync($"""
-            DELETE FROM "ProviderReservations" WHERE "Started" < clock_timestamp() - interval '30 days'
-            """, ct)),
+        ("counts of AI requests", (db, now, ct) =>
+        {
+            // Yesterday's too: a request of last night may still give its count back.
+            var yesterday = DateOnly.FromDateTime(now.UtcDateTime).AddDays(-1);
+            return db.AiCallDays.Where(d => d.Day < yesterday).ExecuteDeleteAsync(ct);
+        }),
         ("abandoned pictures", (db, now, ct) => new GameMediaRepository(db).DiscardAbandonedAsync(now, ct)),
         // Charges stop counting after one minute. Remove the hashes even when nobody posts again.
         ("withdrawn comment limits", (db, now, ct) => db.Database.ExecuteSqlInterpolatedAsync($"""

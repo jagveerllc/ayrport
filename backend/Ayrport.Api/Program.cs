@@ -7,7 +7,6 @@ using Ayrport.Api.MediaJobs;
 using Ayrport.Api.Remixes;
 using Ayrport.Api.Middleware;
 using Ayrport.Api.Startup;
-using Ayrport.Api.Suggestions;
 using Ayrport.Api.Storage;
 using Ayrport.Api.Workspaces;
 using Ayrport.Application.Activity;
@@ -18,6 +17,7 @@ using Ayrport.Infrastructure.Database;
 using Ayrport.Infrastructure.Reports;
 using Jagveer.Platform.Runtime;
 using Jagveer.Platform.Runtime.Accounts;
+using Jagveer.Platform.Runtime.Ai;
 using Jagveer.Platform.Runtime.Database;
 using Jagveer.Platform.Runtime.Email;
 using Jagveer.Platform.Runtime.Handlers;
@@ -59,10 +59,10 @@ try
         "discovery", "processing", "delivery", "publicAccess", "authoring");
     // The tools that make a title in Studio go together: without them, none of their own settings counts.
     if (!instance.Enabled("authoring"))
-        config.AddInMemoryCollection(new[] { "Projects", "StudioMedia", "Remixes", "Suggestions" }
-            .Select(tool => KeyValuePair.Create<string, string?>(tool + ":Enabled", "false")));
+        config.AddInMemoryCollection(new[] { "Projects", "StudioMedia", "Remixes" }
+            .Select(tool => KeyValuePair.Create<string, string?>(tool + ":Enabled", "false"))
+            .Append(new("Ai:Provider", "none")));
     var worker = ProcessingOptions.IsWorker(config);
-    if (!worker) SuggestionEndpoints.Register(services, config);
     if (!worker)
     {
         MediaJobEndpoints.Register(services, config);
@@ -75,6 +75,7 @@ try
         .AddHosting<AyrportDbContext>(config)
         .AddProblems()
         .AddAyrportApplication(config)
+        .AddAi(config)
         .AddAccounts<AyrportDbContext>(config, "ayrport")
         .AddProfiles<PublicPeople>()
         .AddPurchases(config, title => Guid.TryParseExact(title, "D", out _))

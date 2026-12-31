@@ -27,7 +27,6 @@
 {{- fail "config.administration.existingSecret must name a Secret with administration-signing-key" }}
 {{- end }}
 {{- $jobs := $c.studioMedia.jobs }}
-{{- $s := $c.suggestions }}
 {{- $builds := $c.artifactBuilds }}
 {{- if $c.projects.enabled }}
 {{- if or (not $v.gameContent.enabled) (ne $c.processing.mode "job") (not (trim $c.processing.runtimeClassName)) }}
@@ -75,31 +74,16 @@
 {{- end }}
 {{- end }}
 {{- end }}
-{{- if $s.enabled }}
-{{- if or (not $c.projects.enabled) (not $s.workspaces) (not (trim $s.disclosure)) (not $s.model) (not $s.provider) (lt (int64 $s.maxCostMicros) 1) }}
-{{- fail "config.suggestions.enabled needs Studio, workspaces, disclosure, provider, model and positive maxCostMicros" }}
-{{- end }}
-{{- if or (not (regexMatch (printf "^%s/runs$" $origin) $s.endpoint)) (not (trim $s.existingSecret)) }}
-{{- fail "config.suggestions requires a private HTTPS /runs endpoint and an existingSecret with assistant-token" }}
-{{- end }}
-{{- range $scope := list "installation" "workspace" "person" }}
-{{- $limit := index $s $scope }}
-{{- if or (not $limit.requests) (not $limit.concurrent) (lt (int64 $limit.tokens) 32768) }}
-{{- fail (printf "config.suggestions.%s needs positive requests, concurrent and at least 32768 tokens" $scope) }}
-{{- end }}
-{{- end }}
-{{- $maximum = max $maximum $s.maxCostMicros }}
-{{- end }}
 {{- range $cap := list $c.providerBudget.installationMicros $c.providerBudget.workspaceMicros $c.providerBudget.personMicros }}
 {{- if lt (int64 $cap) (int64 $maximum) }}
-{{- fail "config.providerBudget needs installationMicros, workspaceMicros and personMicros covering the most expensive enabled operation" }}
+{{- fail "config.providerBudget needs installationMicros, workspaceMicros and personMicros covering the most expensive enabled media job" }}
 {{- end }}
 {{- end }}
 {{- range $component, $values := $v }}
 {{- if kindIs "map" $values }}
 {{- range $values.extraEnv }}
-{{- if regexMatch "^(ai|suggestions|projects|studiomedia|remixes|providerbudget|artifactbuilds|artifactprotocol|stories)($|:|__)" (lower .name) }}
-{{- fail (printf "%s.extraEnv.%s: set it in config.suggestions, config.projects, config.studioMedia, config.remixes, config.providerBudget or config.artifactBuilds instead" $component .name) }}
+{{- if regexMatch "^(ai|projects|studiomedia|remixes|providerbudget|artifactbuilds|artifactprotocol|stories)($|:|__)" (lower .name) }}
+{{- fail (printf "%s.extraEnv.%s: set it in config.ai, config.projects, config.studioMedia, config.remixes, config.providerBudget or config.artifactBuilds instead" $component .name) }}
 {{- else if regexMatch "^(catalog|processing|gamedelivery|storage)($|:|__)" (lower .name) }}
 {{- fail (printf "%s.extraEnv.%s: use typed chart settings" $component .name) }}
 {{- else if hasPrefix "foundingcatalog" (lower .name) }}
@@ -112,8 +96,8 @@
 {{- end }}
 {{- /* .NET merges lists from two places by index, so each has one. */}}
 {{- range $key, $_ := $c.extraAppSettings }}
-{{- if regexMatch "^(ai|suggestions|projects|studiomedia|remixes|providerbudget|artifactbuilds|artifactprotocol|stories)($|:|__)" (lower $key) }}
-{{- fail (printf "config.extraAppSettings.%s: set it in config.suggestions, config.projects, config.studioMedia, config.remixes, config.providerBudget or config.artifactBuilds instead" $key) }}
+{{- if regexMatch "^(ai|projects|studiomedia|remixes|providerbudget|artifactbuilds|artifactprotocol|stories)($|:|__)" (lower $key) }}
+{{- fail (printf "config.extraAppSettings.%s: set it in config.ai, config.projects, config.studioMedia, config.remixes, config.providerBudget or config.artifactBuilds instead" $key) }}
 {{- else if regexMatch "^(processing|storage)($|:|__)" (lower $key) }}
 {{- fail (printf "config.extraAppSettings.%s: use typed chart settings" $key) }}
 {{- else if hasPrefix "catalog" (lower $key) }}

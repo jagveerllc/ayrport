@@ -17,7 +17,7 @@ SET LOCAL lock_timeout = '10s';
 SET LOCAL search_path = pg_catalog, public;
 SELECT set_config('ayrport.confirm', :'confirm', true) AS confirm, set_config('ayrport.sales', :'sales', true) AS sales \gset
 
--- Every table is in one of the two lists. ArtifactTests came after 0.59.0.
+-- Every table is in one of the two lists. ArtifactTests and AiCallDays came after 0.59.0.
 CREATE TEMP TABLE clearing (name text PRIMARY KEY, cleared boolean NOT NULL, before bigint, after bigint) ON COMMIT DROP;
 INSERT INTO clearing (cleared, name) SELECT true, unnest(ARRAY[
   'Games', 'GameReleases', 'ReleaseFiles', 'ReleaseRevisions', 'GameUploads', 'PendingWorks', 'ProcessingLeases', 'StudioCreations',
@@ -36,7 +36,7 @@ INSERT INTO clearing (cleared, name) SELECT false, unnest(ARRAY[
   'AgentKeys', 'NamedPlayers', 'NotificationStates', 'Profiles', 'ProfileRelations', 'WorkspaceAddresses',
   'DeletedAccounts', 'FeedCursors', 'PlanEnds', 'RetentionPolicies', 'WorkspaceRetention', 'FeatureReceipts',
   -- Used allowances, and withdrawals that Accounts still has to get.
-  'DownloadUsage', 'WorkspaceDeliveryUsage', 'UsageSettlements', 'MediaCharges', 'ProviderReservations', 'CreatorWithdrawals',
+  'DownloadUsage', 'WorkspaceDeliveryUsage', 'UsageSettlements', 'MediaCharges', 'AiCallDays', 'ProviderReservations', 'CreatorWithdrawals',
   '__EFMigrationsHistory']);
 
 CREATE FUNCTION pg_temp.rows_of(name text) RETURNS bigint LANGUAGE plpgsql AS $$

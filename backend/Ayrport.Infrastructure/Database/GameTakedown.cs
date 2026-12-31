@@ -86,7 +86,7 @@ public static class GameTakedown
         await EraseAsync(db, games, now, ct);
         await db.Set<MediaCharge>().Where(c => c.Workspace == MediaCharge.Hash(workspaceId))
             .ExecuteUpdateAsync(s => s.SetProperty(c => c.Workspace, (string?)null), ct);
-        await ProviderAdmission.ForgetWorkspaceAsync(db, workspaceId, ct);
+        await db.AiCallDays.Where(d => d.WorkspaceId == workspaceId).ExecuteDeleteAsync(ct);
         await db.Downloads.Where(u => u.WorkspaceId == workspaceId).ExecuteDeleteAsync(ct);
         await db.WorkspaceRetention.Where(w => w.WorkspaceId == workspaceId).ExecuteDeleteAsync(ct);
         await transaction.CommitAsync(ct);

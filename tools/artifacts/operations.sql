@@ -26,16 +26,11 @@ WITH builds AS (
          count(*) FILTER (WHERE "State" IN ('reserved','running','checking','ready','accepted')
            AND "ExpiresAt" < now() - interval '15 minutes') AS stale
   FROM "MediaJobs"
-), spend AS (
-  SELECT "CostMicros" AS micros, "Unconfirmed" AS uncertain, "Started" AS started, "Lease" AS ends
-  FROM "ProviderReservations"
-  UNION ALL
-  SELECT "CostMicros","Unconfirmed","CreatedAt","Until" FROM "MediaCharges"
 ), charges AS (
-  SELECT coalesce(sum(micros) FILTER (WHERE started >= current_date OR ends > now()), 0) AS charged_or_reserved,
-         coalesce(sum(micros) FILTER (WHERE uncertain), 0) AS unresolved,
-         count(*) FILTER (WHERE uncertain AND started < now() - interval '24 hours') AS overdue
-  FROM spend
+  SELECT coalesce(sum("CostMicros") FILTER (WHERE "CreatedAt" >= current_date OR "Until" > now()), 0) AS charged_or_reserved,
+         coalesce(sum("CostMicros") FILTER (WHERE "Unconfirmed"), 0) AS unresolved,
+         count(*) FILTER (WHERE "Unconfirmed" AND "CreatedAt" < now() - interval '24 hours') AS overdue
+  FROM "MediaCharges"
 ), delivery AS (
   SELECT count(*) AS plays, count(*) FILTER (WHERE "Errors" > 0) AS with_error,
          percentile_disc(0.95) WITHIN GROUP (ORDER BY "LoadMilliseconds") AS p95_load_ms

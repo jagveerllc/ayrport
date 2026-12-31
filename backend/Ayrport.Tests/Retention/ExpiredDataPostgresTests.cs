@@ -47,6 +47,8 @@ public sealed class ExpiredDataPostgresTests
                 {
                     Subject = $"{days}", CardId = game, GameId = game, SeenAt = now.AddDays(-days)
                 });
+            foreach (var days in new[] { 0, 1, 2 })
+                db.AiCallDays.Add(new AiCallDay { WorkspaceId = $"{days}", Day = DateOnly.FromDateTime(now.UtcDateTime).AddDays(-days), Calls = 1 });
             await db.SaveChangesAsync();
             // An early step now fails on every pass.
             await db.Database.ExecuteSqlRawAsync("""DROP TABLE "GameRooms" CASCADE""");
@@ -56,6 +58,7 @@ public sealed class ExpiredDataPostgresTests
 
         Assert.Equal(["current"], await api.DbAsync(db => db.GamePlays.Select(p => p.Source).ToListAsync()));
         Assert.Equal(["179"], await api.DbAsync(db => db.SeenCards.Select(c => c.Subject).ToListAsync()));
+        Assert.Equal(["0", "1"], await api.DbAsync(db => db.AiCallDays.Select(d => d.WorkspaceId).Order().ToListAsync()));
     }
 
     [PostgresFact]

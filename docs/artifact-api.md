@@ -105,39 +105,41 @@ including free previews. The check does not prove that an unused object has
 been erased or that a private draft asset, user entitlement or external payment
 has been restored. Verify those separately before reopening the installation.
 
-## Private Studio assistance
+## The assistant
 
-Private source and public release tools have separate permissions. In the signed-in editor,
-`GET /api/workspaces/{workspaceId}/games/{gameId}/draft/assistant` returns `enabled`.
-When enabled the response includes the operator's disclosure, provider and model, maximum
-operator cost in USD millionths, number of files, total character limit and a notice hash.
-Changing provider, endpoint, price, model or disclosure invalidates prior notices. API keys
-and delegated MCP clients cannot spend the installation's budget through this endpoint.
+`GET /api/workspaces/{workspaceId}/games/{gameId}/draft/assistant` answers `{enabled, maximumFiles, maximumCharacters}` to people who
+may edit the title. `enabled` is false when the installation has [no AI model](configuration.md#the-assistant-in-studio), and for a
+title that is hidden, that isn't for everybody, or that began as a copy of somebody else's. The models that people can choose are in
+`settings.ai.models` of `GET /api/config`.
 
-The editor posts a separate, deliberate request to that same URL after showing the selected text.
+`POST` to the same address asks for a change. Both are for people in the app. An assistant that a person connected changes a
+project with [tools of its own](agents.md).
 
 ```json
 {
-  "requestId": "72cff336-4079-4712-831d-aacfcb98bd0c",
   "revision": "54115381-4077-4c57-aba7-f328d9e11c69",
   "releaseRevision": "1",
-  "notice": "<current hash>",
   "brief": "Describe the sunrise in the opening line.",
-  "files": [{ "path": "index.html", "start": 40, "end": 61 }]
+  "files": [{ "path": "index.html", "start": 40, "end": 61 }],
+  "model": null
 }
 ```
 
-The service takes the text from that exact saved draft. Start is inclusive and end exclusive,
-in UTF-16 units against the original line endings. Omit both offsets for a whole file.
-The limit is four unique selections and 16,000 characters in total, with a separate byte budget.
-Generated outputs and plugin instructions are excluded. This version takes text only.
-Review any material before sending it. Pattern checks cannot catch every credential.
+- `revision` and `releaseRevision` are of the saved draft that the person sees. After another change they answer 409
+  `draft-conflict`.
+- `files` selects up to four files, or parts of them. `start` is inclusive and `end` exclusive, in UTF-16 units of the saved text.
+  Leave both out for a whole file. Together they have at most 16,000 characters. The server reads the text from the draft.
+- Generated files (`dist/`, `node_modules/`) can't be selected, nor text that looks like it has a key or a password. That check
+  can't find every secret: look at what you select.
+- `model` is the ID of a model that people can choose, or null for the default.
 
-The response contains the original three identifiers, a summary and replacement text per selected
-path. The broker cannot publish, edit the shared project or run commands. Reviewing a proposal
-is local. Apply refreshes the terms and uses the ordinary draft revision check. Undo saves another
-revision. Discard or stop leaves the saved source unchanged. If a request may have reached the
-provider, the operator allowance remains reserved even when the editor disconnects.
+The answer is `{summary, edits: [{path, text}]}`. Each `text` replaces what was selected of that file. Nothing is saved: compare
+it, then [save the draft](#building-a-version) as usual.
+
+A person can ask 8 times a minute. The model reads the brief and the selected text, and nothing else of the title, the workspace or the person. Ayrport keeps and logs
+neither the request nor the answer. An answer costs the workspace the [usage](workspaces.md#ai-usage) that the model reports. One that
+fails or can't be used costs nothing. A request that has begun runs to its end, also after the person closed the page.
+[Problems](contracts.md#the-assistant-in-studio) has the errors.
 
 ### Optional media
 
@@ -148,5 +150,5 @@ line from a saved Markdown or text file. Editing that line invalidates the job. 
 a matching safe, licensed receipt and verification before it can be accepted. Insert adds an
 asset to the current draft. Publication always requires a separate decision.
 
-See [the broker](../tools/agent/README.md) for private deployment requirements and
+See [private media](configuration.md#private-media) for what an operator sets up, and
 [charge reconciliation](media-reconciliation.md) for unresolved receipts.

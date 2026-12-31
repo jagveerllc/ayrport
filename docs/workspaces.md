@@ -277,6 +277,8 @@ installation's `Instance:Id`):
 | `POST v1/entitlements/resolve` | `{product, workspaceId, accountSub, capability: "publish_games"}` | `{workspaceId, role}`, or 404 when not a member | a person's role in a workspace |
 | `GET v1/entitlements/events?after=<cursor>&limit=100` | | `{events: [{id, workspaceId, product, kind, effectiveAt}], nextCursor}` | the serving-loss feed |
 | `GET v1/account-deletions?after=<cursor>&limit=100` | | `{events: [{id, sub, kind, deletedAt}], nextCursor}` | the account-deletion feed |
+| `GET v1/accounts/{sub}/workspaces?product=<product>` | | the person's workspaces with the features and limits of their plans | whether the plan has [AI](#ai-usage), on every request to the model |
+| `POST v1/usage/reservations`, `.../{id}/commit`, `.../{id}/release` | `{workspaceId, product, accountSub, meter, quantity, idempotencyKey}`, then `{quantity}` | what is held, then what was charged | [AI usage](#ai-usage) |
 | `POST v1/commerce/access` | `{product, accountSub, resource}` | `{granted: boolean}` | the buyer check for [paid titles](#paid-titles) only |
 | `POST v1/commerce/purchases` | `{product, accountSub}` | `{resources: [resource]}`, the latest purchase first, or 404 without a marketplace | the list of what the signed-in person bought (`GET /api/purchases`). It opens nothing: each title is checked again |
 | `GET v1/commerce/offers?product=<product>` | | `{offers: [{resource, label, kind, amount, currency}]}` | the prices of [paid titles](#paid-titles): what people can buy now |
@@ -373,6 +375,18 @@ counts and limits at `GET /api/workspaces/{id}/usage`. All members see storage a
 limit, a package is at most 256 MiB zipped, 512 MiB unpacked and 2,000 files,
 and each player has at most 10 save slots of 1 MiB per game, and 100 MiB in all titles together.
 
+### AI usage
+
+The [assistant in Studio](native-studio.md#ask-the-assistant) needs the feature `ai` on the workspace's plan, and pays with its usage:
+what the plan includes and what was bought in addition, shared by all apps. The meter is `ayrport.ai_tokens`. Before the model is
+asked, Ayrport holds the most that the answer can take. Then it charges what the model reports, never more than it held. An answer
+that fails or can't be used is free. When Accounts can't be reached after an answer, the charge is stored and sent again until it arrives.
+A workspace also has [a limit for the day](configuration.md#the-assistant-in-studio). Accounts shows what was used, on its Usage page.
+
+In a Team without a paid plan, the team's credit pays first, and then the included usage of the person who asks. It is on the Usage page
+of their Personal workspace. A Team with a paid plan always pays itself, also when that plan includes no usage. It then needs credit or
+on-demand usage.
+
 ### One visitor's share
 
 One visitor can't use up what a workspace's titles may be downloaded in a month. Each has a share of it: a twentieth of
@@ -458,6 +472,8 @@ The ones about access and publishing:
 | 402 | `publishing-plan-required` | The workspace may not publish now |
 | 402 | `purchase-required` | The title needs a [purchase](#paid-titles) before it starts. Sign in, or follow `links.upgrade` when it is there, and try again after the purchase |
 | 402 | `quota-exceeded`, `published-game-limit` | A limit is reached |
+| 402 | `feature-not-included` | The workspace's plan has no [AI](#ai-usage). `links.upgrade` leads to the plans |
+| 402 | `usage-limit` | The workspace has no usage left for [AI](#ai-usage). `links.upgrade` leads to where it gets more |
 | 403 | `publisher-role-required` | A Viewer tried to edit or publish |
 | 403 | `role-not-allowed` | A Member tried to delete a game |
 | 400 | `confirmation-mismatch` | Deleting a game without its slug as `confirm` |

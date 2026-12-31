@@ -46,8 +46,8 @@ An installation from before 0.60.0 follows [Upgrade to 0.60.0](#upgrade-to-0600)
 3. Add [managed builds](../deploy/artifact-builds/README.md) only after proving job isolation.
    External builds remain available without a builder. Confirm which single-threaded web
    exports work in the target browsers.
-4. Keep paid publication and [operator-funded requests](configuration.md#optional-studio-suggestions)
-   off until each has budgets, verified recipients and [checks that pass](operations.md#turn-features-on-one-at-a-time). For sales
+4. Keep the [assistant](configuration.md#the-assistant-in-studio), [media jobs](configuration.md#private-media) and paid publication
+   off until the [checks](operations.md#turn-features-on-one-at-a-time) of each pass. For sales
    configure and test [delivery checks](paid-artifacts.md#configuration-and-activation) in both services.
 
 ## Components
@@ -565,7 +565,7 @@ Titles from before 0.60.0 can't be opened or converted. The upgrade stops while 
    |---|---|
    | `config.stories` | Nothing: stories are titles like the others. For `disableWarmup`, set [`Explore:DisableWarmup`](configuration.md#game-delivery) |
    | Anything but `game` in `config.catalog.enabledKinds` and `config.catalog.labels` | `game`, whose [labels](labels.md) are for all titles |
-   | `config.suggestions.actions` and `config.suggestions.ai`, with `ai-api-key` in its Secret | `endpoint`, `provider`, `model` and `maxCostMicros` in `config.suggestions`, `assistant-token` in its Secret, and `config.providerBudget`, for the [assistant](configuration.md#optional-studio-suggestions) |
+   | `config.suggestions` | `config.ai`, for the [assistant](configuration.md#the-assistant-in-studio). Move the model from `config.suggestions.ai` there, and `ai-api-key` into the chart's own Secret. Workspaces pay for it from their usage, so Accounts' catalog needs `ai` and `ayrport.ai_tokens` first |
 
    With Docker Compose, remove `STORIES_*` from `.env`. Studio's projects are on there now: `STUDIO_PROJECTS_ENABLED=false`
    turns them off.
@@ -585,7 +585,7 @@ Titles from before 0.60.0 can't be opened or converted. The upgrade stops while 
 - Rate limits, fixed, per signed-in person, or per client address for
   anonymous callers: 30 launches a minute (including editor previews), 30 ticket redemptions on game origins (counted for the launch's
   player), 30 live-connection handshakes (counted for the ticket's player),
-  120 game save requests, 60 requests for the person's own data, 6 exports of it,
+  120 game save requests, 60 requests for the person's own data, 6 exports of it, 8 requests to the assistant in Studio,
   5 package uploads, 20 image uploads, 60 times creating, changing, publishing or deleting a title, 120 changes to galleries,
   gamelets, collections and jams, 90 cards of Explore marked as seen, and 20 of each sensitive action (reports, invitations, API keys, the choice to be named
   and deleting data) a minute; browsing the catalog and game

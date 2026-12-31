@@ -1,5 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { platformConfigToken } from '@jagveerllc/platform/config';
+import type { AiModel } from '@jagveerllc/platform/shell';
 import type { PublicationKind } from '@/api/types';
 import { media } from './kinds';
 import { type ConfiguredLabelType, Labels } from './labels';
@@ -24,6 +25,8 @@ export interface Settings {
   managedBuilds?: boolean;
   remixesEnabled?: boolean;
   studioMediaEnabled?: boolean;
+  /** Null: the installation has no AI model. The shared list of models reads it. */
+  ai?: { models: readonly AiModel[] } | null;
 }
 
 export const APP_CONFIG = platformConfigToken<Settings>();

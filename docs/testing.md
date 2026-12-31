@@ -20,7 +20,7 @@ python3 -I tools/artifacts/artifact.py pack examples/artifacts/the-last-ferry --
 python3 -I tools/artifacts/artifact.py check ferry.zip
 ```
 
-Use the [schema tests](../spec/artifacts/README.md#verification), [broker checks](../tools/agent/README.md)
+Use the [schema tests](../spec/artifacts/README.md#verification), the [Studio checks](../test/creation/README.md)
 and [build recipes](../tools/build/README.md) for deeper validation. The browser checks of the examples are in [test/artifacts](../test/artifacts/): CI runs all but the Godot
 export's, `test/artifacts/godot/check.sh`.
 Measure frame pacing and input on target devices separately. Browser emulation is insufficient
@@ -46,7 +46,7 @@ Where to look for a behaviour:
 |---|---|
 | Launches, game files, saves and ETags, access loss | `PlayerApiPostgresTests`, `SaveHandlersTests`, `PlayerDataPostgresTests` |
 | Publishing, replacement releases, moderation | `PublicReleaseWorkflowPostgresTests`, `ReportableContentPostgresTests`, `HiddenTitleDeliveryPostgresTests`, `GamePackageInspectorTests` |
-| Project source and assistant | `ArtifactSourcePostgresTests`, `ConnectorProjectTests`, `SuggestionTests`, `MediaJobTests` |
+| Project source and assistant | `ArtifactSourcePostgresTests`, `ConnectorProjectTests`, `DraftAssistantTests`, `MediaJobTests` |
 | Explore feed, order and cursors | `ExploreFeedTests`, `ExploreChoiceTests`, `ExploreCursorTests` |
 | Processing and verification | `HostedArtifactExtractorTests`, `HostedPackageProcessingPostgresTests` |
 | Brotli copies of release files | `BrotliDeliveryPostgresTests`, `ReleaseEncodingsTests` |

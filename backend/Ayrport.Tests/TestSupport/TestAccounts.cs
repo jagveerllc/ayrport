@@ -55,6 +55,17 @@ public sealed class TestAccounts : IWorkspaceDirectory, IWorkspaceEntitlements, 
     /// <summary>What it answers instead when somebody asks for everything that a person bought.</summary>
     public Func<HttpResponseMessage>? InsteadOfPurchases { get; set; }
 
+    /// <summary>What every workspace's plan has, besides publishing.</summary>
+    public HashSet<string> PlanFeatures { get; } = ["ai"];
+
+    /// <summary>How much every workspace can still use.</summary>
+    public decimal UsageLeft { get; set; } = 1_000_000;
+
+    /// <summary>What was charged, each with what was held for it.</summary>
+    public ConcurrentQueue<(UsageRequest Hold, decimal Quantity)> Charged { get; } = [];
+
+    internal ConcurrentDictionary<string, UsageRequest> Holds { get; } = [];
+
     /// <summary>How often somebody asked what a workspace may publish.</summary>
     public int PublishingQuestions { get; private set; }
 
@@ -225,6 +236,41 @@ public static class TestAccountsExtensions
             new { granted = accounts.Purchases.ContainsKey((asked.Resource, asked.AccountSub)) }));
     }
 
+    private static HttpResponseMessage Plans(this TestAccounts accounts, HttpRequestMessage request)
+    {
+        var subject = Uri.UnescapeDataString(request.RequestUri!.Segments[3].TrimEnd('/'));
+        Assert.Equal(("/v1/accounts/" + Uri.EscapeDataString(subject) + "/workspaces", "?product=ayrport"),
+            (request.RequestUri.AbsolutePath, request.RequestUri.Query));
+        return StubAccounts.Json(JsonSerializer.Serialize(new
+        {
+            sub = subject,
+            workspaces = accounts.ListAsync(subject).Result.Select(w => new
+            {
+                id = w.Id, slug = w.Slug, name = w.Name, kind = w.Kind.ToLowerInvariant(), role = w.Role.ToLowerInvariant(), v = 1,
+                products = new { ayrport = new { tier = "pro", features = accounts.PlanFeatures, limits = new { }, unlimited = Array.Empty<string>() } }
+            })
+        }));
+    }
+
+    private static HttpResponseMessage Usage(this TestAccounts accounts, HttpRequestMessage request)
+    {
+        using var body = request.Content?.ReadAsStream();
+        if (request.RequestUri!.AbsolutePath == "/v1/usage/reservations")
+        {
+            var asked = JsonSerializer.Deserialize<UsageRequest>(body!, JsonSerializerOptions.Web)!;
+            if (asked.Quantity > accounts.UsageLeft)
+                return StubAccounts.Json("""{"type":"usage-limit","status":402,"detail":"No usage left."}""", HttpStatusCode.PaymentRequired);
+            var id = "rsv_" + Guid.NewGuid().ToString("N");
+            accounts.Holds[id] = asked;
+            return StubAccounts.Json(JsonSerializer.Serialize(new UsageReservation(id, DateTimeOffset.UtcNow.AddMinutes(15)), JsonSerializerOptions.Web));
+        }
+        Assert.True(accounts.Holds.TryRemove(request.RequestUri.Segments[4].TrimEnd('/'), out var hold));
+        if (request.RequestUri.Segments[5] == "release") return new(HttpStatusCode.NoContent);
+        Assert.Equal("commit", request.RequestUri.Segments[5]);
+        accounts.Charged.Enqueue((hold!, JsonSerializer.Deserialize<JsonElement>(body!).GetProperty("quantity").GetDecimal()));
+        return StubAccounts.Json("""{"chargedUsd":"0.01"}""");
+    }
+
     /// <summary>
     /// The settings a host needs to start, with every question about workspaces answered by
     /// <paramref name="accounts"/> and nobody reading the feeds of the real service.
@@ -244,6 +290,8 @@ public static class TestAccountsExtensions
                     sp.GetService<FoundingCatalogOptions>() ?? new FoundingCatalogOptions()))
                 .AddSingleton<IWorkspaceMemberships>(accounts)
                 .AddSingleton<IWorkspaceStandings>(accounts)
+                .AddSingleton(new WorkspaceClient(new StubAccounts(accounts.Plans).Transport, "ayrport"))
+                .AddSingleton(new UsageClient(new StubAccounts(accounts.Usage).Transport, "ayrport", TimeProvider.System))
                 .AddSingleton(new CommerceClient(new StubAccounts(accounts.Commerce).Transport, "ayrport"))
                 .AddSingleton(new EmailClient(new StubAccounts(accounts.Email).Transport, "ayrport"));
         });

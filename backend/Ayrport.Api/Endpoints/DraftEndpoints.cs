@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using Ayrport.Api.Auth;
 using Ayrport.Api.Startup;
-using Ayrport.Api.Suggestions;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
 using Jagveer.Platform.Runtime.SignIn;
@@ -13,6 +12,15 @@ namespace Ayrport.Api.Endpoints;
 
 /// <summary><c>PUT /api/workspaces/{workspaceId}/games/{gameId}/draft</c>'s body.</summary>
 public sealed record SaveDraftBody(JsonElement Content, Guid? ReleaseId, Guid? Revision, IReadOnlyList<string>? Files);
+
+/// <summary>
+/// <c>POST /api/workspaces/{workspaceId}/games/{gameId}/draft/assistant</c>'s body. <paramref name="Model"/> is one of
+/// <c>settings.ai.models</c> of <c>/api/config</c>, or null for the default.
+/// </summary>
+public sealed record AssistantBody(Guid Revision, string ReleaseRevision, string Brief, IReadOnlyList<AssistantSelection> Files,
+    string? Model = null);
+
+public sealed record AssistantOffer(bool Enabled, int MaximumFiles, int MaximumCharacters);
 
 /// <summary>What people are writing in the Studio and no version has yet. Keys and assistants save versions.</summary>
 public static class DraftEndpoints
@@ -32,7 +40,27 @@ public static class DraftEndpoints
                 DownloadHeaders(http.Response.Headers, "attachment; filename=project.json");
                 return Results.Ok(source);
             }).RequireAuthorization().LimitPackageDownloads();
-        SuggestionEndpoints.Map(draft);
+        draft.MapGet("/assistant", async (string workspaceId, Guid gameId, HttpContext http, IMediator mediator, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            return await mediator.Send(new OffersAssistantQuery(http.User.Subject(), workspaceId, gameId), ct) is { } enabled
+                ? Results.Ok(new AssistantOffer(enabled, DraftAssistant.MaxFiles, DraftAssistant.MaxCharacters))
+                : ApiProblems.NotFound();
+        }).LimitEdits();
+        draft.MapPost("/assistant", async (string workspaceId, Guid gameId, AssistantBody body, HttpContext http, IMediator mediator,
+            CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "private, no-store";
+            var result = await mediator.Send(new SuggestDraftEditsCommand(http.User.Subject(), workspaceId, gameId, body.Revision,
+                body.ReleaseRevision, body.Brief, body.Files, body.Model), ct);
+            return result.Outcome switch
+            {
+                DraftOutcome.Ok => Results.Ok(result.Value),
+                DraftOutcome.Invalid => ApiProblems.Invalid($"Select up to {DraftAssistant.MaxCharacters:N0} characters of saved " +
+                    "files, without keys, passwords or generated files."),
+                _ => Problem(result.Outcome)
+            };
+        }).WithMetadata(new RequestSizeLimitAttribute(24 * 1024)).LimitAiRequests();
         draft.MapGet("", async (string workspaceId, Guid gameId, HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
             var result = await mediator.Send(new GetDraftQuery(http.User.Subject(), workspaceId, gameId), ct);

@@ -24,7 +24,8 @@ public sealed class ConfigEndpointTests
         Assert.Equal(["apiKeys", "mcp", "connectors", "publishing", "discovery", "processing", "delivery", "publicAccess", "authoring"],
             Names(root.GetProperty("customization").GetProperty("features")));
         Assert.Equal(["catalog", "gameLibraries", "projectsEnabled", "studioMediaEnabled", "remixesEnabled",
-            "artifactStudioEnabled", "managedBuilds"], Names(root.GetProperty("settings")));
+            "artifactStudioEnabled", "managedBuilds", "ai"], Names(root.GetProperty("settings")));
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("settings").GetProperty("ai").ValueKind);
         Assert.False(root.GetProperty("settings").GetProperty("artifactStudioEnabled").GetBoolean());
         Assert.False(root.GetProperty("settings").GetProperty("managedBuilds").GetBoolean());
         Assert.False(root.GetProperty("settings").GetProperty("projectsEnabled").GetBoolean());

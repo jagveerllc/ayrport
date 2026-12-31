@@ -8,7 +8,6 @@ python3 -I -B tools/artifacts/test_storage.py
 python3 -I -B sdk/upload/test_desktop_upload.py
 python3 -I -B deploy/artifact-builds/test_gateway.py
 python3 -I -B deploy/artifact-builds/test_render.py
-node --test tools/agent/*.test.mjs
 # The version of the build workers, whose output this compares byte by byte.
 npx --yes --package node@24.22.3 python3 -I -B tools/build/test_runner.py
 bash test/artifacts/check-catalog.sh
