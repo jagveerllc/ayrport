@@ -22,7 +22,11 @@ test('a visitor signs in and out again, and the session ends in Accounts too', a
 
   await page.getByTestId('user-menu').click();
   await expect(page.getByRole('menu')).toContainText(emailOf({ username: 'publisher' }));
+  // Accounts ends its session and sends the person back to a page loaded anew. The address alone doesn't say so: it is ours before, too.
+  await page.waitForLoadState();
+  const back = page.waitForEvent('load');
   await page.getByTestId('sign-out').click();
+  await back;
   await page.waitForURL((url) => url.href.startsWith(APP) && !url.pathname.startsWith('/auth/'), { timeout: 30_000 });
   await expect(page.getByTestId('sign-in').first()).toBeVisible();
   expect(await signedInAs(page)).toBeNull();
