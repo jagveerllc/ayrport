@@ -1,6 +1,4 @@
 using System.Net.Http.Json;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
@@ -14,64 +12,45 @@ namespace Ayrport.Tests.TestSupport;
 public static class PlayableWorks
 {
     /// <summary>
-    /// A work with a validated, active release (one file) in <paramref name="workspaceId"/>, published for
+    /// A work with a validated, active version (one file) in <paramref name="workspaceId"/>, published for
     /// <paramref name="audience"/> unless told otherwise. Returns its id.
     /// </summary>
+    /// <param name="change">What the version says about itself that others don't.</param>
     public static async Task<Guid> SeedAsync(AyrportDbContext db, string workspaceId, WorkAudience audience,
-        bool published = true, string title = "Test game", ContentRating? rating = null,
-        ArtifactProfile? profile = null)
+        bool published = true, string title = "Test game", ContentRating? rating = null, Func<WorkContents, WorkContents>? change = null)
     {
         var now = DateTimeOffset.UtcNow;
-        var workId = Guid.NewGuid();
-        var releaseId = Guid.NewGuid();
         await db.KnowAsync(workspaceId);
-        var sha = Convert.ToHexStringLower(Guid.NewGuid().ToByteArray()).PadRight(64, '0');
-        db.Works.Add(new WorkRecord
-        {
-            Id = workId, WorkspaceId = workspaceId, Slug = "game-" + workId.ToString("N"), Title = title,
-            Rating = rating ?? ContentRating.Everyone,
-            Description = "A test game.", Audience = audience, IsPublished = published, FirstPublishedAt = published ? now : null, ActiveReleaseId = releaseId,
-            MetadataRevision = 1, CreatedAt = now, UpdatedAt = now
-        });
-        db.WorkReleases.Add(new WorkReleaseRecord
-        {
-            Id = releaseId, WorkId = workId, Sha256 = sha, StorageKey = "releases/" + releaseId.ToString("N"),
-            ArtifactJson = (profile ?? new ArtifactProfile("play", ["game"], [], [], [])).ToJson(),
-            IsValidated = true, CreatedAt = now, ValidatedAt = now
-        });
-        db.ReleaseFiles.Add(new ReleaseFileRecord
-        {
-            ReleaseId = releaseId, Path = "index.html", Bytes = 10, Sha256 = new string('b', 64)
-        });
-        await db.SaveChangesAsync();
-        return workId;
+        var says = TestVersions.Says(title) with { Content = rating ?? new(ContentRating.ForEveryone, []) };
+        var work = TestVersions.Work(workspaceId, title);
+        (work.Audience, work.IsPublished, work.FirstPublishedAt) = (audience, published, published ? now : null);
+        await AddVersionAsync(db, work, change?.Invoke(says) ?? says);
+        return work.Id;
     }
 
-    public static async Task StoreManifestAsync(AyrportDbContext db, string root, Guid releaseId)
+    /// <summary>Adds the work with this active version, one file and the version's previews.</summary>
+    public static async Task<WorkReleaseRecord> AddVersionAsync(AyrportDbContext db, WorkRecord work, WorkContents says)
     {
-        var manifest = await db.WorkReleases.Where(r => r.Id == releaseId).Select(r => r.ArtifactJson).SingleAsync();
-        var bytes = Encoding.UTF8.GetBytes(manifest!);
-        var folder = Directory.CreateDirectory(Path.Combine(root, "releases", releaseId.ToString("N")));
-        await File.WriteAllBytesAsync(Path.Combine(folder.FullName, WorkPackageManifest.FileName), bytes);
-        if (await db.ReleaseFiles.AnyAsync(f => f.ReleaseId == releaseId && f.Path == WorkPackageManifest.FileName))
-            return;
-        db.ReleaseFiles.Add(new ReleaseFileRecord
-        {
-            ReleaseId = releaseId, Path = WorkPackageManifest.FileName, Bytes = bytes.Length,
-            Sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes))
-        });
+        var release = TestVersions.Release(work.Id, says);
+        work.Describe(release);
+        (work.ActiveReleaseId, work.MetadataRevision) = (release.Id, 1);
+        db.Works.Add(work);
+        db.WorkReleases.Add(release);
+        db.ReleaseFiles.Add(TestVersions.File(release.Id));
+        TestVersions.ShowPreviews(db, release);
         await db.SaveChangesAsync();
+        return release;
     }
 
-    /// <summary>A picture that players see of the title: its cover, without files.</summary>
+    /// <summary>The picture that players see of the title, its cover, without files.</summary>
     public static async Task<Guid> PictureAsync(AyrportDbContext db, Guid work)
     {
         var id = Guid.NewGuid();
+        var cover = await db.Works.Where(w => w.Id == work).Select(w => w.CoverSha256).SingleAsync();
         db.WorkMedia.Add(new WorkMediaRecord
         {
-            Id = id, WorkId = work, Kind = WorkMediaKind.Screenshot, LiveKind = WorkMediaKind.Screenshot,
-            AltText = "A boat", LiveAltText = "A boat", IsLive = true,
-            Status = WorkMediaStatus.Ready, SourceFormat = ImageFormat.Png, SourceSha256 = new string('c', 64),
+            Id = id, WorkId = work, Kind = WorkMediaKind.Cover, AltText = "",
+            Status = WorkMediaStatus.Ready, SourceFormat = ImageFormat.Png, SourceSha256 = cover!,
             CreatedBySubject = "curator", CreatedAt = DateTimeOffset.UtcNow
         });
         db.WorkMediaRenditions.Add(new WorkMediaRenditionRecord

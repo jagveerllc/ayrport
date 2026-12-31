@@ -13,30 +13,30 @@ public sealed class FakeWorks : IWorkRepository
     public Func<CancellationToken, Task>? BeforeCatalog { get; set; }
     public int Reads { get; private set; }
 
-    public FakeWorks With(WorkSnapshot work, string title = "A game", IReadOnlyList<string>? labels = null)
+    public FakeWorks With(WorkSnapshot work, string title = "A game", IReadOnlyList<string>? labels = null) =>
+        With(new WorkDetails(work, "a-game", title, "About a game.", new(ContentRating.ForEveryone, [])) { Labels = labels ?? [] });
+
+    public FakeWorks With(WorkDetails work)
     {
-        works[work.Id] = new WorkDetails(work, "a-game", title, "About a game.", labels);
+        works[work.Access.Id] = work;
         return this;
     }
 
-    /// <summary>The works <see cref="GetAsync"/> was asked for with their current details (previews).</summary>
-    public List<Guid> CurrentReads { get; } = [];
-
-    public Task<WorkDetails?> GetAsync(Guid workId, CancellationToken cancellationToken = default,
-        bool current = false)
+    public Task<WorkDetails?> GetAsync(Guid workId, CancellationToken cancellationToken = default)
     {
         Reads++;
-        if (current)
-            CurrentReads.Add(workId);
         return Task.FromResult(works.GetValueOrDefault(workId));
     }
 
-    /// <summary>Each work's active release notes (<see cref="GetActiveReleaseNotesAsync"/>).</summary>
-    public Dictionary<Guid, WorkReleaseNotes> Releases { get; } = [];
+    public Task<Guid?> FindAsync(string workspaceId, string slug, CancellationToken cancellationToken = default) =>
+        Task.FromResult(works.Values.Where(w => w.Access.WorkspaceId == workspaceId && w.Slug == slug).Select(w => (Guid?)w.Access.Id)
+            .SingleOrDefault());
 
-    public Task<WorkReleaseNotes?> GetActiveReleaseNotesAsync(Guid workId,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(Releases.GetValueOrDefault(workId));
+    /// <summary>Each work's active version.</summary>
+    public Dictionary<Guid, ActiveVersion> Versions { get; } = [];
+
+    public Task<ActiveVersion?> GetActiveAsync(Guid workId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Versions.GetValueOrDefault(workId));
 
     /// <summary>The order of the last catalog read.</summary>
     public CatalogOrder? LastOrder { get; private set; }
@@ -50,8 +50,8 @@ public sealed class FakeWorks : IWorkRepository
         return after is not null ? [] : works.Values
             .Where(g => g.Access is { IsPublished: true, Audience: WorkAudience.Public })
             .Where(g => search?.Labels is null || search.Labels.All(filter => Has(g, filter)))
-            .Where(g => search?.MobileFriendly != true || g.MobileFriendly)
-            .Where(g => search?.Category is not { } category || g.Artifact?.Categories.Contains(category) == true)
+            .Where(g => search?.Touch != true || g.Inputs.Contains("touch"))
+            .Where(g => search?.Category is not { } category || g.Categories.Contains(category))
             .Where(g => search?.Similar is null || g.Access.Id != search.Similar.WorkId && Has(g, search.Similar.Label))
             .Where(g => search is null || search.Words.All(word =>
                 g.Title.Contains(search.Close ? word[..3] : word, StringComparison.OrdinalIgnoreCase) ||
@@ -60,7 +60,7 @@ public sealed class FakeWorks : IWorkRepository
             .Take(take).ToList();
 
         static bool Has(WorkDetails work, LabelFilter filter) =>
-            (work.Labels ?? []).Intersect(filter.Labels).Any() != filter.Without;
+            work.Labels.Intersect(filter.Labels).Any() != filter.Without;
     }
 }
 
@@ -95,30 +95,18 @@ public sealed class FakeGrants : IPlayGrantRepository
         Task.FromResult(Grant?.WorkId == workId && Grant.Subject == subject ? Grant : null);
 }
 
-/// <summary>
-/// Ready media for handler tests that only list it: the current images (<see cref="Ready"/>), and the ones players see
-/// (<see cref="Live"/>, the same as the current ones for a work it doesn't list).
-/// </summary>
+/// <summary>The pictures that players see of a work, for handler tests that only list them.</summary>
 public sealed class FakeReadyMedia : IWorkMediaRepository
 {
     public Dictionary<Guid, IReadOnlyList<WorkMediaItem>> Ready { get; } = new();
-    public Dictionary<Guid, IReadOnlyList<WorkMediaItem>> Live { get; } = new();
 
-    public Task<IReadOnlyDictionary<Guid, IReadOnlyList<WorkMediaItem>>> ListReadyAsync(
+    public Task<IReadOnlyDictionary<Guid, IReadOnlyList<WorkMediaItem>>> ListShownAsync(
         IReadOnlyCollection<Guid> workIds, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyDictionary<Guid, IReadOnlyList<WorkMediaItem>>>(workIds.ToDictionary(id => id,
             id => Ready.GetValueOrDefault(id) ?? []));
 
-    public Task<IReadOnlyDictionary<Guid, IReadOnlyList<WorkMediaItem>>> ListLiveAsync(
-        IReadOnlyCollection<Guid> workIds, CancellationToken ct = default) =>
-        Task.FromResult<IReadOnlyDictionary<Guid, IReadOnlyList<WorkMediaItem>>>(workIds.ToDictionary(id => id,
-            id => Live.GetValueOrDefault(id) ?? Ready.GetValueOrDefault(id) ?? []));
-
     public Task<IReadOnlyList<WorkMediaItem>> ListAsync(Guid workId, CancellationToken ct = default) =>
         throw new NotSupportedException();
-
-    public async Task<WorkMediaItem?> GetLiveAsync(Guid workId, Guid mediaId, CancellationToken ct = default) =>
-        (await ListLiveAsync([workId], ct))[workId].SingleOrDefault(image => image.Id == mediaId);
 
     public Task<WorkMediaItem?> GetAsync(Guid workId, Guid mediaId, CancellationToken ct = default) =>
         throw new NotSupportedException();

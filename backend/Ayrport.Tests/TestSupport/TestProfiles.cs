@@ -82,6 +82,9 @@ public sealed class FakeMakers : IMakers
     public Task<MakerPage?> FindPageAsync(string handle, CancellationToken ct = default) =>
         Task.FromResult<MakerPage?>(new(handle, null, null, null));
 
+    public Task<string?> FindWorkspaceAsync(string handle, string? viewer, CancellationToken ct = default) =>
+        Task.FromResult(handle.StartsWith("h-", StringComparison.Ordinal) && !Unseen.Contains(handle[2..]) ? handle[2..] : null);
+
     public static Maker Of(string workspaceId) =>
         new(new ProfileSummary(workspaceId, ProfileKinds.Team, "h-" + workspaceId, null, null), ForEveryone: true);
 
