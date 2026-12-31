@@ -324,30 +324,32 @@
             Restore the source here. Choose the active version and publish from
             <a class="underline" [routerLink]="session.manage">Manage</a>.
           </p>
-          <ul class="mt-5 grid gap-4">
-            @for (version of session.versions(); track version.id) {
-              <li class="flex flex-wrap items-center justify-between gap-3">
-                <div class="min-w-0 wrap-anywhere">
-                  <strong>{{ version.version || (version.createdAt | date: 'medium') }}</strong>
-                  @if (session.title()?.activeReleaseId === version.id) {
-                    <span> · Active</span>
-                  }
-                  <p class="text-sm text-fg-3">
-                    {{ version.sha256.slice(0, 12) }} · {{ version.notes }}
-                  </p>
-                </div>
-                <button
-                  class="btn btn-secondary"
-                  (click)="pending.set(version)"
-                  [disabled]="draft.state() === 'conflict'"
-                >
-                  Restore source
-                </button>
-              </li>
-            } @empty {
-              <li role="status">Test your draft and save a version to see it here.</li>
-            }
-          </ul>
+          @if (session.versions().length) {
+            <ul class="mt-5 grid gap-4">
+              @for (version of session.versions(); track version.id) {
+                <li class="flex flex-wrap items-center justify-between gap-3">
+                  <div class="min-w-0 wrap-anywhere">
+                    <strong>{{ version.version || (version.createdAt | date: 'medium') }}</strong>
+                    @if (session.title()?.activeReleaseId === version.id) {
+                      <span> · Active</span>
+                    }
+                    <p class="text-sm text-fg-3">
+                      {{ version.sha256.slice(0, 12) }} · {{ version.notes }}
+                    </p>
+                  </div>
+                  <button
+                    class="btn btn-secondary"
+                    (click)="pending.set(version)"
+                    [disabled]="draft.state() === 'conflict'"
+                  >
+                    Restore source
+                  </button>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="mt-5" role="status">Test your draft and save a version to see it here.</p>
+          }
         </div>
       }
     } @else if (busy()) {
