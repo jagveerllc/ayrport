@@ -182,7 +182,7 @@ saved at once. Without an account, the browser keeps it.
 | **Notifications** | What you hear about, and on which device |
 | **Feed and playback** | [How Explore picks titles and what it shows](playing.md#choose-what-explore-shows), and its sound |
 | **My saves** | Your [cloud saves](playing.md#keep-your-progress): download or delete them |
-| **Your data** | Taking back that titles may name you, and deleting your player data |
+| **Your data** | [Taking your name back](playing.md#play-games) from every game, and deleting your player data |
 | **API keys**, **Connect an assistant** | [How other programs get in](agents.md) |
 | **Account**, **Email** | Your name, sign-in and what you get by email, in Accounts |
 
