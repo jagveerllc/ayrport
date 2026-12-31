@@ -1,7 +1,8 @@
 /*
- * How Ayrport looks: flat black or white, one heavy typeface, round controls, nothing drawn around things, red for what to
- * press, and a title's own colour behind its name. The shared packages say how their pieces work, and this file gives them Ayrport's look. It is
- * outside every layer, so it comes after the kit's classes without having to repeat their selectors.
+ * How Ayrport looks: flat black or white, one heavy typeface, round controls, nothing drawn around things but the fields
+ * to fill in, red for what to press, and a title's own colour behind its name. The shared packages say how their pieces
+ * work, and this file gives them Ayrport's look. It is outside every layer, so it comes after the kit's classes without
+ * having to repeat their selectors.
  */
 :root {
   --jv-font-sans:
@@ -13,6 +14,7 @@
   --jv-surface-3: #2c2c2e;
   --jv-line: #2c2c2e;
   --jv-line-strong: #636366;
+  --jv-line-field: #828286;
   --jv-fg: #ffffff;
   --jv-fg-2: #d0d0d4;
   --jv-fg-3: #a8a8a8;
@@ -44,6 +46,7 @@
   --color-surface-3: #e2e2e2;
   --color-line: #dedede;
   --color-line-strong: #8a8a8a;
+  --color-line-field: #868686;
   --color-fg: #000000;
   --color-fg-2: #333333;
   --color-fg-3: #5c5c5c;
@@ -588,12 +591,8 @@ app-shell:not(.managing) .appbar-inner > :not(.appbar-brand, nav, div) {
 :is(.input, .select) {
   height: 2.75rem;
   padding-inline: 1.125rem;
-  border-color: transparent;
   border-radius: 999px;
   font-size: 1rem;
-}
-:is(.input, .select):hover {
-  border-color: transparent;
 }
 :is(.input, .select):focus {
   border-color: var(--color-fg);
