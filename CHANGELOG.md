@@ -14,7 +14,7 @@ title with an editor, an address and rules each.
 - **One Studio.** A [private project](docs/native-studio.md) holds the source of any title. Test it on a host of its own, then save a version of exactly what you
   tested. With [builders](docs/artifacts.md#building-web-and-godot-projects) of the operator's, Studio also
   compiles Web and Godot projects.
-- **Previews instead of samples and gamelets.** A version has up to twenty [free previews](docs/gamelets.md): a challenge to win, the beginning of a story, a clip or a
+- **Previews instead of samples and gamelets.** A version has up to fifty [free previews](docs/gamelets.md): a challenge to win, the beginning of a story, a clip or a
   view. They are entries in the file and need no files of their own. Explore has them while the title is public, and Studio has a switch for each. In Studio they
   can be tried in every version, also before it is live. A preview of a title for sale names the only files that it can load.
 - **Titles play by the format's rules for players.** The player page and Explore use the format's own library for what a title and its player say to each other, so a title behaves here
