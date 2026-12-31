@@ -296,7 +296,7 @@ What goes wrong later is in the `code` and the `note` of an ask that is `Failed`
 | `usage-limit` | The workspace's usage is used up. What the page shows leads to where it gets more |
 | `usage-forbidden`, `product-not-included` | The person's role can't use what is charged, or Accounts' catalog has no Ayrport for this workspace |
 | `usage-rejected` | Accounts doesn't know the meter. Whoever runs the installation [adds it](configuration.md#ai-in-studio) |
-| `invalid-request` | The model declined, or its answer couldn't be used, twice. Ask in other words, or about less |
+| `invalid-request` | The model declined, or its answer couldn't be used, twice. Try once more, ask in other words, or about less |
 | `rate-limited` | Too many requests today, or the provider's quota is used up |
 | `accounts-unavailable`, `usage-unavailable`, `unavailable` | Accounts or the model didn't answer. Try again |
 | `stopped` | A person stopped it |

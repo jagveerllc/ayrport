@@ -60,6 +60,8 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
         var answer = await AskAsync(order, AskStep.Writing, _ => AskPrompts.Plan(order.Model, new AskPrompts.Parts()
             .Add("request", order.Brief).Add("plan", before.Texts.GetValueOrDefault(AskProject.Plan)).Add("earlier requests", Earlier(order))),
             answer => AskPrompts.ReadPlan(answer), ct);
+        // It says why it plans nothing.
+        if (answer.Plan.Length == 0) return new(answer.Note, null, [], null);
         var after = before.WithFiles([KeyValuePair.Create(AskProject.Plan, answer.Plan)], answer.Describe);
         return new(answer.Note, answer.Question, AskProject.Between(before, after), null);
     }

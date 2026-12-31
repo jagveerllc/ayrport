@@ -81,6 +81,16 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
     }
 
     [Fact]
+    public async Task An_idea_that_the_model_plans_nothing_for_gets_its_words()
+    {
+        Answers(new { title = "", description = "", language = "en", action = "play", categories = new[] { "game" }, plan = new { about = " ", parts = Array.Empty<object>() },
+            question = "", answers = Array.Empty<string>(), note = "I can't make that. How about a game in which everybody wins?" });
+        await RunAsync(AskKind.Plan, "Something unkind");
+        Assert.StartsWith("I can't make that.", _result!.Note);
+        Assert.Empty(_result.Changes);
+    }
+
+    [Fact]
     public async Task A_first_version_is_played_and_repaired_before_anybody_sees_it()
     {
         Answers(new { list = List, files = new[] { new { path = "index.html", lines = new[] { "<button>Moon</button>" } }, new { path = "main.js", lines = new[] { "import './ayrport.js';", "let moons = 1;" } } },

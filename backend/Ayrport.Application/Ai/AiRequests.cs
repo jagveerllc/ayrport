@@ -109,7 +109,7 @@ public sealed class AiRequests(IWorkspacePlans plans, IAiCallCounter calls, IUsa
     }
 
     private static RuleException Useless(bool declined) => new(422, declined
-        ? "The AI model declined this. You weren't charged for it. Ask in other words."
+        ? "The AI model declined this. You weren't charged for it. Try once more, or ask in other words."
         : "The AI model didn't return anything usable. You weren't charged for it. Try something shorter.");
 
     private async Task ForgetAsync(Guid id, string workspaceId, DateOnly day)
