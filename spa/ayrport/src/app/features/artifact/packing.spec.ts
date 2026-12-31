@@ -1,5 +1,6 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { marksIn, parseList, withMarks } from './contents';
+import { marksIn, parseList, withFile, withMarks } from './contents';
+import { sha256 as hashOf } from '@/shared/utils/sha256';
 import { blankProject } from './starter';
 import {
   type NamedFile,
@@ -15,8 +16,12 @@ import {
   type ArtifactProject,
   BUILD,
   CONTENTS,
+  SOURCE,
   SOURCE_LIST,
+  aboutFile,
+  bringFiles,
   buildOf,
+  describeFile,
   putFile,
   textOf,
 } from './project';
@@ -325,6 +330,55 @@ describe('What a build made', () => {
       ['index.js', 'compositeWithTrainedAlgorithmicMedia'],
     ]);
     expect(said(await build(by(built, '')))).toEqual([]);
+  });
+
+  it('takes along what is said about a picture that comes through the build as it is', async () => {
+    const start = await project();
+    const png = String.fromCharCode(0, 1, 2);
+    const files = { 'index.js': '1', 'game.pck': png + png, 'pictures/fox.png': png };
+    const { project: first } = await withBuild(start, zip(files), 'a');
+    const { sha256 } = first.files.find(({ path }) => path === 'pictures/fox.png') as {
+      sha256: string;
+    };
+    const mark = {
+      path: 'pictures/fox.png',
+      description: 'A fox',
+      digitalSourceType: 'trainedAlgorithmicMedia',
+    };
+    const next = describeFile(
+      putFile(first, { path: SOURCE + mark.path, sha256 }),
+      SOURCE + mark.path,
+      mark
+    );
+    const { project: built } = await withBuild(next, zip(files), 'b');
+    const said = (path: string) => aboutFile(built, path);
+    expect(said('pictures/fox.png')).toEqual(mark);
+    // The package has the picture in it. The code is nobody's but the person's.
+    expect(said('game.pck')).toMatchObject({
+      digitalSourceType: 'compositeWithTrainedAlgorithmicMedia',
+    });
+    expect(said('index.js')).toBeUndefined();
+    // What somebody wrote about the copy stays with the next build.
+    const own = withFile(list(built, CONTENTS), 'pictures/fox.png', { description: 'My fox' });
+    const again = await withBuild(
+      putFile(built, { path: CONTENTS, text: JSON.stringify(own) }),
+      zip(files),
+      'c'
+    );
+    expect(aboutFile(again.project, 'pictures/fox.png')).toMatchObject({
+      description: 'My fox',
+      digitalSourceType: 'trainedAlgorithmicMedia',
+    });
+    // Another picture that somebody brings under this name isn't what the model made.
+    const mine = String.fromCharCode(9, 0);
+    const brought = bringFiles(again.project, [
+      { path: SOURCE + mark.path, sha256: await hashOf(new Blob([strToU8(mine, true)])) },
+    ]);
+    const last = await withBuild(brought, zip({ ...files, 'pictures/fox.png': mine }), 'd');
+    for (const path of ['pictures/fox.png', SOURCE + mark.path]) {
+      expect(aboutFile(last.project, path)).toHaveProperty('description');
+      expect(aboutFile(last.project, path)).not.toHaveProperty('digitalSourceType');
+    }
   });
 
   it('is refused when it is packed or reaches into the source', async () => {

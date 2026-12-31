@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Ayrport.Application.Ai;
+using Ayrport.Application.Works;
 using Jagveer.Platform.Runtime.Ai;
 
 namespace Ayrport.Application.Asks;
@@ -14,7 +15,13 @@ public enum AskKind
     Make,
 
     /// <summary>A change to what is there, or a question about it.</summary>
-    Change
+    Change,
+
+    /// <summary>A new picture for the work, or a change to one that it has.</summary>
+    Picture,
+
+    /// <summary>A text, read aloud.</summary>
+    Voice
 }
 
 public enum AskState { Working, Ready, Failed }
@@ -32,6 +39,28 @@ public sealed record AskPoint(string Screen, double X, double Y);
 
 /// <summary>The file that the person has open, and the lines that they selected.</summary>
 public sealed record AskOpenFile(string Path, int? From = null, int? To = null);
+
+/// <summary>How a picture should be.</summary>
+/// <param name="Shape">One of <see cref="AskMedia.Shapes"/>. A picture that is changed keeps its own.</param>
+/// <param name="Clear">Without a background.</param>
+/// <param name="Like">Pictures of the work with the same people and things, or in the same style.</param>
+/// <param name="Change">The picture of the work that should be another one.</param>
+/// <param name="Styles">Three at once, each in a style of its own.</param>
+public sealed record AskPicture(string? Shape = null, bool Clear = false, IReadOnlyList<string>? Like = null, string? Change = null, bool Styles = false);
+
+/// <param name="Name">One of <see cref="AskMedia.Voices"/>.</param>
+/// <param name="Style">How it speaks, in a few words.</param>
+public sealed record AskVoice(string Name, string? Style = null);
+
+/// <summary>
+/// A picture or a recording that the model made. It waits among the title's files (<see cref="WorkDrafts.MadeGrace"/>) until the person's page
+/// puts it into the work.
+/// </summary>
+/// <param name="Name">For its name in the work, without a folder.</param>
+/// <param name="Description">What the picture shows, for people who can't see it.</param>
+/// <param name="Style">Of three in different styles: what this one is called.</param>
+/// <param name="Before">The file that it was made from and takes the place of.</param>
+public sealed record MadeFile(string Sha256, string Type, long Bytes, string Name, string? Description = null, string? Style = null, string? Before = null);
 
 /// <summary>How a file changed: lines that came and lines that went.</summary>
 public sealed record AskedFile(string Path, int Added, int Removed);
@@ -52,15 +81,16 @@ public sealed record AskTest(IReadOnlyList<PlayedScreen> Screens, IReadOnlyList<
 /// What it is charged, in units of <see cref="AiRequests.Meter"/>. While it works: what the model has answered so far, which is charged when
 /// somebody stops it now.
 /// </param>
+/// <param name="Made">The files of a picture or a voice. Whether they are in the work is only in the draft.</param>
 public record Ask(Guid Id, AskKind Kind, AskState State, AskStep? Step, string Brief, string Model, string? Note, string? Code,
     AskQuestion? Question, IReadOnlyList<AskedFile> Files, AskTest? Test, long Units, AskOutcome? Outcome, DateTimeOffset CreatedAt,
-    DateTimeOffset? EndedAt);
+    DateTimeOffset? EndedAt, AskPicture? Picture = null, AskVoice? Voice = null, IReadOnlyList<MadeFile>? Made = null);
 
 /// <param name="Changes">The whole text of each file before and after, so that a change can be shown, taken over and undone.</param>
 public sealed record AskDetails(Ask Ask, IReadOnlyList<FileChange> Changes);
 
 public sealed record NewAsk(Guid Id, Guid WorkId, string Subject, AskKind Kind, string Brief, string Model, DateTimeOffset CreatedAt,
-    DateTimeOffset AliveUntil);
+    DateTimeOffset AliveUntil, AskPicture? Picture = null, AskVoice? Voice = null);
 
 public enum AskStart
 {
@@ -73,7 +103,7 @@ public enum AskStart
     PersonBusy
 }
 
-public sealed record AskResult(string Note, AskQuestion? Question, IReadOnlyList<FileChange> Changes, AskTest? Test);
+public sealed record AskResult(string Note, AskQuestion? Question, IReadOnlyList<FileChange> Changes, AskTest? Test, IReadOnlyList<MadeFile>? Made = null);
 
 /// <summary>
 /// What people asked the AI model for a title, and what it made of that. It belongs to the draft: its editors read it, and it goes with
@@ -131,9 +161,9 @@ public interface IWorkPlayer
     Task<IReadOnlyList<PlayedScreen>?> PlayAsync(string subject, Guid workId, JsonElement project, CancellationToken ct = default);
 }
 
-/// <summary>What a run needs. Nothing of it but the brief is stored.</summary>
+/// <summary>What a run needs. Nothing of it but the brief, and how a picture or a voice should be, is stored.</summary>
 public sealed record AskOrder(Guid Id, string Subject, string WorkspaceId, Guid WorkId, AskKind Kind, string Brief, AiModel Model,
-    JsonElement Project, AskPoint? Point, AskOpenFile? Open, IReadOnlyList<Ask> Earlier);
+    JsonElement Project, AskPoint? Point, AskOpenFile? Open, IReadOnlyList<Ask> Earlier, AskPicture? Picture = null, AskVoice? Voice = null);
 
 /// <summary>Runs asks outside of the request that began them, so that a closed tab loses nothing.</summary>
 public interface IAskQueue

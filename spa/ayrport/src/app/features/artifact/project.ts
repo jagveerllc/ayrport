@@ -1,4 +1,12 @@
-import { isLinked, moveInContents, parseList, printList } from './contents';
+import {
+  type List,
+  fileIn,
+  isLinked,
+  moveInContents,
+  parseList,
+  printList,
+  withFile,
+} from './contents';
 import { StudioProblem } from './problem';
 
 /** A file of a work: its text, or for a picture, a sound and everything else the SHA-256 of what the title keeps. */
@@ -14,6 +22,12 @@ export const CONTENTS = 'ayr.json';
 /** What the work was made from, with a list of its own. */
 export const SOURCE = 'source/';
 export const SOURCE_LIST = 'source/source.json';
+/** The lists that say something about each file, and the folder that the names in them are in. */
+export const LISTS = [
+  [CONTENTS, ''],
+  [SOURCE_LIST, SOURCE],
+] as const;
+export const listFor = (path: string) => LISTS[path.startsWith(SOURCE) ? 1 : 0];
 
 export const MAX_DRAFT = 2 * 1024 * 1024;
 export const MAX_FILE = 64 * 1024 * 1024;
@@ -124,6 +138,42 @@ export function putFile(project: ArtifactProject, file: ArtifactFile): ArtifactP
   if (index < 0) files.push(file);
   else files[index] = file;
   return checked(files);
+}
+
+/** What the work says about one of its files. */
+export function aboutFile(project: ArtifactProject | null, path: string): List | undefined {
+  const [list, folder] = listFor(path);
+  return fileIn(parseList(textOf(project, list) ?? ''), path.slice(folder.length));
+}
+
+/** The project where the work says this about one of its files, beside what it says already. */
+export function describeFile(project: ArtifactProject, path: string, about: List): ArtifactProject {
+  const [name, folder] = listFor(path);
+  const text = textOf(project, name);
+  const list = parseList(text ?? '');
+  if (text === null || !list)
+    throw new StudioProblem(
+      `${name} has a mistake in it, so it can’t say what this is and who made it. Repair it first.`
+    );
+  const next = withFile(list, path.slice(folder.length), about);
+  return putFile(project, { path: name, text: printList(next, text) });
+}
+
+/** The project with files that somebody brings, each in the place of one with the same name. */
+export function bringFiles(
+  project: ArtifactProject,
+  files: readonly ArtifactFile[]
+): ArtifactProject {
+  const next = files.reduce(putFile, project);
+  // Another picture than the one that was there isn't what an AI model made.
+  return project.files.reduce((now, old) => {
+    const brought = files.find(({ path }) => path === old.path);
+    const other =
+      brought && 'sha256' in brought && 'sha256' in old && brought.sha256 !== old.sha256;
+    return other && aboutFile(now, old.path)?.['digitalSourceType']
+      ? describeFile(now, old.path, { digitalSourceType: undefined })
+      : now;
+  }, next);
 }
 
 /** Renames a file, also where `ayr.json` and the list of the source name it. A page or a script that names it stays as it is. */

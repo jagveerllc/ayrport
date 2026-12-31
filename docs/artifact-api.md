@@ -77,7 +77,7 @@ the title. A project of an assistant that a person connected changes with [tools
 
 | Request | Answer |
 | --- | --- |
-| `GET` | `{enabled, plays, plan, make, change, asks}`. `enabled` is false without a model, and for a title that is hidden, for adults only or began as a copy of somebody else's. `plays` says whether results are played. `plan`, `make` and `change` have a `{model, about, most}` for each model: what one more of these usually costs, and never more than, in US dollars. `asks` has the last 50, the oldest first |
+| `GET` | `{enabled, plays, plan, make, change, picture, styles, voice, voices, asks}`. `enabled` is false without a model, and for a title that is hidden, for adults only or began as a copy of somebody else's. `plays` says whether results are played. `plan`, `make` and `change` have a `{model, about, most}` for each model: what one more of these usually costs, and never more than, in US dollars. `picture`, `styles` and `voice` are [below](#pictures-and-voices). `asks` has the last 50, the oldest first |
 | `POST` | 202 with the ask. It goes on after the answer, also when the page is closed |
 | `GET /{askId}` | `{ask, costUsd, changes: [{path, before, after}]}`. The changes come with one that is ready. Null: there was no such file, or there is none any more |
 | `PUT /{askId}/outcome` `{outcome}` | 204. `Kept` when its change is in the saved draft, `Undone` when it isn't |
@@ -94,7 +94,7 @@ the title. A project of an assistant that a person connected changes with [tools
 }
 ```
 
-- `kind` is `Plan` (an idea, or what should be different in a plan), `Make` (the first version, from `source/plan.md`; `brief` may be empty) or `Change`.
+- `kind` is `Plan` (an idea, or what should be different in a plan), `Make` (the first version, from `source/plan.md`; `brief` may be empty), `Change`, [`Picture` or `Voice`](#pictures-and-voices).
 - `brief` has up to 4,000 characters, without keys or passwords.
 - `revision` and `releaseRevision` are of the saved draft that the person sees. After another change they answer 409 `draft-conflict`.
 - `open` is the file that the person has open, with the lines that are selected in it, if any. `point` can say where on the screen they point: `{screen, x, y}`, with `wide` or `phone` and percent.
@@ -110,12 +110,29 @@ people wrote meanwhile isn't lost that way. One title has one ask at a time, and
 A person can ask 8 times a minute. Ayrport keeps the asks with the title until it is deleted, and logs neither the request nor the answer. An ask costs the workspace the
 [usage](workspaces.md#ai-usage) that the model reports for all its answers, charged once, when the result is stored. One that fails costs nothing. [Problems](contracts.md#ai-in-studio) has the errors.
 
-## Optional media
+### Pictures and voices
 
-`GET /api/workspaces/{workspaceId}/works/{workId}/media-jobs` lists what the operator offers for making single pictures, instrumental music and spoken narration. The
-maker agrees to the rights and to the offer for each job. A voice reads exactly one line that isn't empty from a saved Markdown or text file, with a voice and a language
-from the offer. Changing that line ends the job. A result can be accepted only with a receipt that says it is safe and licensed, and after it was checked. Then it can be added
-to the draft. Publishing stays a step of its own.
+```json
+{
+  "kind": "Picture",
+  "brief": "The fox from the first page asleep under a lamp.",
+  "revision": "54115381-4077-4c57-aba7-f328d9e11c69",
+  "releaseRevision": "1",
+  "picture": { "shape": "wide", "clear": false, "like": ["pictures/fox-in-snow.jpg"], "change": null, "styles": false }
+}
+```
 
-[Private media](configuration.md#private-media) says what an operator sets up, and [charge reconciliation](media-reconciliation.md) what to do about receipts
-that are missing.
+- For a picture, `brief` says what it shows, in up to 2,000 characters. `shape` is `wide` (16:9), `tall` (9:16), `portrait` (3:4) or `square`. `clear` leaves out the background. `like` names up to
+  four pictures of the work whose people, things and style it should have.
+- `change` names a picture of the work that should be different, and `brief` says how. It keeps its shape, so `shape` is null.
+- `styles` draws three at once, each in a style of its own, for the first picture of a work. It goes with neither `like` nor `change`.
+- For a voice, `kind` is `Voice`, `brief` is the text that is read, in up to 2,000 characters, and `voice` is `{name, style}`: one of the offered voices, and in up to 200 characters how it speaks, or null.
+
+The answer to `GET` has `picture` and `styles`, each a `{model, about, most}`, or null when the installation draws none. `voice` is `{model, about, aboutEach, most, mostEach}`, where the two `Each` are for every
+1,000 bytes of the text in UTF-8, and `voices` has the `{name, sounds, higher}` of those that can be chosen.
+
+A ready ask has `made`, with a `{sha256, type, bytes, name, description, style, before}` for each file. `name` is a proposal without a folder, `description` says what a picture shows, `style` what one of
+three is called, and `before` is the hash of the file that was changed. Read the file as [a file of the draft](#work-on-a-project), and put it into the draft by its hash. The server doesn't: it
+keeps a file that isn't in the draft for seven days, and also one that such a file took the place of, so that it can come back.
+
+Mark the file in `ayr.json`, or one in `source/` in `source/source.json`, as `trainedAlgorithmicMedia`, or as `compositeWithTrainedAlgorithmicMedia` when it is somebody's own picture with changes. Studio's page does.

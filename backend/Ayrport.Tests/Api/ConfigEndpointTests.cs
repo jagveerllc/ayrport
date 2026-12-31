@@ -22,13 +22,12 @@ public sealed class ConfigEndpointTests
         Assert.Equal("ayrport", root.GetProperty("signIn").GetProperty("clientId").GetString());
         Assert.Equal(["apiKeys", "mcp", "connectors", "publishing", "discovery", "processing", "delivery", "publicAccess", "authoring"],
             Names(root.GetProperty("customization").GetProperty("features")));
-        Assert.Equal(["catalog", "loadAhead", "projectsEnabled", "studioMediaEnabled", "remixesEnabled",
-            "artifactStudioEnabled", "managedBuilds", "ai"], Names(root.GetProperty("settings")));
+        Assert.Equal(["catalog", "loadAhead", "projectsEnabled", "remixesEnabled", "artifactStudioEnabled",
+            "managedBuilds", "ai"], Names(root.GetProperty("settings")));
         Assert.Equal(JsonValueKind.Null, root.GetProperty("settings").GetProperty("ai").ValueKind);
         Assert.False(root.GetProperty("settings").GetProperty("artifactStudioEnabled").GetBoolean());
         Assert.False(root.GetProperty("settings").GetProperty("managedBuilds").GetBoolean());
         Assert.False(root.GetProperty("settings").GetProperty("projectsEnabled").GetBoolean());
-        Assert.False(root.GetProperty("settings").GetProperty("studioMediaEnabled").GetBoolean());
         Assert.False(root.GetProperty("settings").GetProperty("remixesEnabled").GetBoolean());
         Assert.Equal(["readable", "discoverable", "publishable", "labels"], Names(root.GetProperty("settings").GetProperty("catalog")));
         foreach (var hidden in new[] { secret, AyrportApiFactory.UnusedDatabase, TestAccounts.Settings["Accounts:ApiUrl"]!,

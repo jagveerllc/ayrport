@@ -28,7 +28,6 @@ public sealed class ExpiredDataWorker(IServiceScopeFactory scopes, TimeProvider 
         ("rooms", (db, now, ct) => db.WorkRooms.Where(r => r.ExpiresAt < now).ExecuteDeleteAsync(ct)),
         ("socket tickets", (db, now, ct) => db.WorkSocketTickets.Where(t => t.ExpiresAt < now).ExecuteDeleteAsync(ct)),
         ("pending works", (db, now, ct) => db.PendingVersions.Where(w => w.ExpiresAt < now).ExecuteDeleteAsync(ct)),
-        ("media jobs", MediaJob.SweepAsync),
         ("counts of AI requests", (db, now, ct) =>
         {
             // Yesterday's too: a request of last night may still give its count back.

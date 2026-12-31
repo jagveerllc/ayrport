@@ -1,5 +1,6 @@
 import { type ProfileSummary, profileName } from '@jagveerllc/platform/profiles';
 import type { TitleLabels } from '@/core/labels';
+import type { FileCounts } from '@/core/work/words';
 import type { Purchase } from '@/shared/titles/buy';
 import type { WorkMedia } from './work-media';
 import { formatNumber } from '@jagveerllc/platform/i18n';
@@ -68,6 +69,21 @@ export interface WorkFile {
   requires?: readonly string[];
   uses?: readonly string[];
   chapters?: readonly { id: string; title: string }[];
+  /** What it says about single files, in numbers: which ones an AI model made, and whose they are when they are somebody else's. */
+  files?: {
+    byAi?: FileCounts;
+    partlyByAi?: FileCounts;
+    credits?: readonly {
+      files: FileCounts;
+      creators?: readonly WorkCreator[];
+      copyright?: string;
+      license?: WorkLicense;
+      /** The addresses that they were taken from. */
+      origins?: readonly string[];
+    }[];
+    /** Credits that aren't here, because there are too many. */
+    more?: number;
+  };
 }
 
 /** Whether a work can use one of these services, as its file says (LIST-11). */

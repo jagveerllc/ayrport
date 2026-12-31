@@ -40,6 +40,13 @@ public sealed class AiBill : IAsyncDisposable
 
     internal void Add(UsageHold hold, long units) => _answers.Add((hold, units));
 
+    /// <summary>What is on <paramref name="part"/> is on this one from now on, and no longer there.</summary>
+    public void Take(AiBill part)
+    {
+        _answers.AddRange(part._answers);
+        part._answers.Clear();
+    }
+
     /// <param name="upTo">What <see cref="Units"/> was after the last answer that counts. The ones after it are given back.</param>
     public void Charge(long upTo = long.MaxValue) => _charged = upTo;
 
@@ -64,53 +71,70 @@ public sealed class AiRequests(IWorkspacePlans plans, IAiCallCounter calls, IUsa
     /// <summary>The meter in Accounts, as <c>deploy/product.json</c> names it.</summary>
     public const string Meter = "ai_tokens";
 
+    /// <summary>What is counted here and in Accounts shares a connection to the database, so questions side by side begin one after the other.</summary>
+    private readonly SemaphoreSlim door = new(1);
+
     /// <param name="input">The most tokens that the instruction and the prompt can take.</param>
     /// <param name="read">What the answer says, or null when it can't be used.</param>
     /// <param name="bill">What the answer costs goes there, and is held until the bill is settled.</param>
     /// <exception cref="ProblemException">Why there is no answer, in words for the person. It isn't on the bill.</exception>
-    public async Task<T> AskAsync<T>(string subject, string workspaceId, AiRequest request, long input, Func<JsonElement, T?> read, AiBill bill,
+    public Task<T> AskAsync<T>(string subject, string workspaceId, AiRequest request, long input, Func<JsonElement, T?> read, AiBill bill,
         CancellationToken ct) where T : class
     {
-        if (!models.Enabled) throw new FeatureDisabledException("ai");
-        var plan = await plans.GetAsync(subject, workspaceId, ct) ?? throw new RuleException(404);
-        plan.RequireFeature("ai", "This workspace's plan doesn't include AI.");
-
-        var day = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        var most = plan.UsageUnlimited ? 0 : limits.Value.MaxModelCallsPerWorkspacePerDay;
-        if (most > 0 && !await calls.CountAsync(workspaceId, day, most, ct))
-            throw new RuleException(429, $"This workspace has asked the AI model {most} times today. Try again tomorrow.");
-
-        // From here it runs to its end on the server, also when the person closes the tab: the provider charges for it either way.
-        var id = Guid.NewGuid();
         var model = request.Model ?? models.Default;
         var units = model.Reserve(input, request.MaxOutput);
-        var ran = false;
+        return AskAsync(subject, workspaceId, units, async () =>
+        {
+            var answer = await ai.AskAsync(request with { Model = model }, CancellationToken.None);
+            return (read(answer.Json) ?? throw new AiAnswerException("The answer can't be used.", answer.Usage), model.Weigh(answer.Usage) ?? units);
+        }, bill, ct);
+    }
+
+    /// <summary>The same for a model that <see cref="IAiClient"/> can't ask.</summary>
+    /// <param name="units">The most that the answer can cost.</param>
+    /// <param name="ask">Asks it, and says what the answer costs. Questions with a bill each can run side by side.</param>
+    public async Task<T> AskAsync<T>(string subject, string workspaceId, long units, Func<Task<(T Answer, long Units)>> ask, AiBill bill, CancellationToken ct)
+    {
+        if (!models.Enabled) throw new FeatureDisabledException("ai");
+        var id = Guid.NewGuid();
+        var day = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var (counted, ran) = (false, false);
         UsageHold? unused = null;
         try
         {
-            var hold = unused = await meter.ReserveAsync(workspaceId, subject, Meter, units, $"request-{id:N}", CancellationToken.None);
-            var answer = await AskAsync(id, request with { Model = model }, () => ran = true);
-            if (read(answer.Json) is not { } result) throw Useless(declined: false);
+            await door.WaitAsync(ct);
+            try
+            {
+                var plan = await plans.GetAsync(subject, workspaceId, ct) ?? throw new RuleException(404);
+                plan.RequireFeature("ai", "This workspace's plan doesn't include AI.");
+                var most = plan.UsageUnlimited ? 0 : limits.Value.MaxModelCallsPerWorkspacePerDay;
+                if (most > 0 && !(counted = await calls.CountAsync(workspaceId, day, most, ct)))
+                    throw new RuleException(429, $"This workspace has asked the AI model {most} times today. Try again tomorrow.");
 
+                // From here it runs to its end on the server, also when the person closes the tab: the provider charges for it either way.
+                unused = await meter.ReserveAsync(workspaceId, subject, Meter, units, $"request-{id:N}", CancellationToken.None);
+            }
+            finally { door.Release(); }
+
+            var (answer, used) = await AskAsync(id, ask, () => ran = true);
             // Never more than was held, which is the most it should take.
-            var used = model.Weigh(answer.Usage) ?? units;
             if (used > units) log.LogWarning("AI request {Request} used {Units} units, more than the {Held} held. The rest isn't charged", id, used, units);
-            bill.Add(hold, Math.Min(used, units));
+            bill.Add(unused, Math.Min(used, units));
             unused = null;
-            return result;
+            return answer;
         }
         finally
         {
             if (unused is not null) await unused.DisposeAsync();
-            if (!ran && most > 0) await ForgetAsync(id, workspaceId, day);
+            if (counted && !ran) await ForgetAsync(id, workspaceId, day);
         }
     }
 
-    private async Task<AiAnswer> AskAsync(Guid id, AiRequest request, Action started)
+    private async Task<T> AskAsync<T>(Guid id, Func<Task<T>> ask, Action started)
     {
         try
         {
-            var answer = await ai.AskAsync(request, CancellationToken.None);
+            var answer = await ask();
             started();
             return answer;
         }
@@ -139,11 +163,13 @@ public sealed class AiRequests(IWorkspacePlans plans, IAiCallCounter calls, IUsa
 
     private static RuleException Useless(bool declined) => new(422, declined
         ? "The AI model declined this. You weren't charged for it. Try once more, or ask in other words."
-        : "The AI model didn't return anything usable. You weren't charged for it. Try something shorter.");
+        : "The AI model didn't return anything usable. You weren't charged for it. Try once more, or ask for something smaller.");
 
     private async Task ForgetAsync(Guid id, string workspaceId, DateOnly day)
     {
+        await door.WaitAsync(CancellationToken.None);
         try { await calls.ForgetAsync(workspaceId, day, CancellationToken.None); }
         catch (Exception error) { log.LogWarning(error, "AI request {Request} never ran, but still counts for today", id); }
+        finally { door.Release(); }
     }
 }

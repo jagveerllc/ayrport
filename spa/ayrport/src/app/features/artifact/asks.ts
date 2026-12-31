@@ -5,17 +5,47 @@ import { AiModelChoice } from '@jagveerllc/platform/shell';
 import { Announcer } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import { type FileChange, type OpenFile, madeBy, madeIn, reversed, takeIn } from './change';
+import type { MadeFile } from './made';
+import { mediaType } from './media-type';
+import { type ArtifactFile, buildOf, encode } from './project';
 import type { ProjectSession } from './project-session';
 import { reasonOf } from './reason';
 
-/** From an idea to a plan, from the plan to a first version, or a change to what is there. */
-export type AskKind = 'Plan' | 'Make' | 'Change';
+/** From an idea to a plan, from the plan to a first version, or a change to what is there: the model writes. */
+export type WrittenKind = 'Plan' | 'Make' | 'Change';
+export type AskKind = WrittenKind | 'Picture' | 'Voice';
 export type AskOutcome = 'Kept' | 'Undone';
 
 export interface PlayedScreen {
   screen: 'wide' | 'phone';
   started: boolean;
   end: 'won' | 'lost' | 'completed' | null;
+}
+
+export type Shape = 'wide' | 'tall' | 'portrait' | 'square';
+/** How a picture should be. */
+export interface PictureWish {
+  /** Null for one that is changed: it keeps its own. */
+  shape: Shape | null;
+  /** Without a background. */
+  clear: boolean;
+  /** Pictures of the work that it goes with. */
+  like: string[] | null;
+  /** The picture of the work that should be another one. */
+  change: string | null;
+  /** Three at once, each in a style of its own. */
+  styles: boolean;
+}
+export interface VoiceWish {
+  name: string;
+  /** How it speaks, in a few words. */
+  style: string | null;
+}
+/** One of the voices that somebody can choose. Nobody real has it. */
+export interface Voice {
+  name: string;
+  sounds: string;
+  higher: boolean;
 }
 
 /** What somebody asked the AI model for, and what came of it. */
@@ -34,6 +64,10 @@ export interface Ask {
   test: { screens: PlayedScreen[]; errors: string[]; repairs: number } | null;
   /** Whether its change is in the draft. Null: no page has taken it over yet. */
   outcome: AskOutcome | null;
+  picture?: PictureWish | null;
+  voice?: VoiceWish | null;
+  /** Pictures or a recording. Whether they are in the work is only in the draft. */
+  made?: MadeFile[] | null;
   createdAt: string;
   endedAt: string | null;
 }
@@ -49,6 +83,12 @@ export interface AskPrice {
   most: number;
 }
 
+/** A text that is read aloud costs more the longer it is: `…Each` is for every 1,000 bytes of it. */
+interface VoicePrice extends AskPrice {
+  aboutEach: number;
+  mostEach: number;
+}
+
 interface AsksOfDraft {
   enabled: boolean;
   plays: boolean;
@@ -56,7 +96,34 @@ interface AsksOfDraft {
   make: AskPrice[];
   change: AskPrice[];
   asks: PricedAsk[];
+  /** Null: nothing draws here. So are three styles, and a voice. */
+  picture?: AskPrice | null;
+  styles?: AskPrice | null;
+  voice?: VoicePrice | null;
+  voices?: Voice[] | null;
 }
+
+/** What somebody has chosen for the next picture. What they left open, the page chooses. */
+export interface PictureDraft {
+  brief: string;
+  shape: Shape;
+  clear: boolean;
+  like: string[] | null;
+  change: string | null;
+  styles: boolean | null;
+}
+const NO_PICTURE: PictureDraft = {
+  brief: '',
+  shape: 'wide',
+  clear: false,
+  like: null,
+  change: null,
+  styles: null,
+};
+/** The most pictures that another one can go with. */
+export const MOST_LIKE = 4;
+/** What the model that draws can look at. */
+const SEEN = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
 /** A change that can't go into the files, or out of them, because the same lines are different now. */
 export interface Clash {
@@ -85,6 +152,14 @@ export class Asks {
   /** What is written in the box, and the lines that it is about. */
   readonly brief = signal('');
   readonly open = signal<OpenFile | null>(null);
+  /** What the box asks for: something in the files, a picture or a recording. */
+  readonly mode = signal<'words' | 'picture' | 'voice'>('words');
+  readonly nextPicture = signal<PictureDraft>(NO_PICTURE);
+  readonly nextVoice = signal<{ brief: string; name: string | null; style: string }>({
+    brief: '',
+    name: null,
+    style: '',
+  });
 
   private readonly offer = signal<AsksOfDraft | null>(null);
   /** The oldest first. */
@@ -94,6 +169,56 @@ export class Asks {
   readonly enabled = computed(() => this.offer()?.enabled === true);
   /** Results are played before anybody gets them. Otherwise they are only checked as files. */
   readonly plays = computed(() => this.offer()?.plays === true);
+  readonly draws = computed(() => this.enabled() && !!this.offer()?.picture);
+  readonly speaks = computed(() => this.enabled() && !!this.offer()?.voice);
+  readonly voices = computed(() => this.offer()?.voices ?? []);
+  /** Every picture and recording that the model made for this title, by its SHA-256. */
+  readonly made = computed(
+    () =>
+      new Map(
+        this.all().flatMap(({ ask }) =>
+          (ask.made ?? []).map((made) => [made.sha256, { ask, made }] as const)
+        )
+      )
+  );
+  /** The pictures of the work that the model can look at. What a build has copied is there once. */
+  readonly pictures = computed(() => {
+    const project = this.session.project();
+    const built = new Set(buildOf(project)?.made);
+    return (project?.files ?? []).filter(
+      (file): file is Extract<ArtifactFile, { sha256: string }> =>
+        'sha256' in file && !built.has(file.path) && SEEN.has(mediaType(file.path))
+    );
+  });
+  /** The next picture as it is sent. */
+  readonly picture = computed((): PictureWish & { brief: string } => {
+    const { brief, shape, clear, like, change, styles } = this.nextPicture();
+    const there = this.pictures().map(({ path }) => path);
+    const changed = change && there.includes(change) ? change : null;
+    // Pictures of a work go together, so a new one goes with the last one that the model drew, unless somebody says otherwise.
+    const last = this.pictures()
+      .filter(({ sha256 }) => this.made().has(sha256))
+      .at(-1)?.path;
+    const goes = (like ?? (last && !changed ? [last] : [])).filter(
+      (path) => there.includes(path) && path !== changed
+    );
+    return {
+      brief,
+      shape: changed ? null : shape,
+      clear,
+      like: goes,
+      change: changed,
+      styles: !changed && !goes.length && (styles ?? !there.length),
+    };
+  });
+  readonly voice = computed(() => {
+    const { brief, name, style } = this.nextVoice();
+    // A work mostly has one voice.
+    const last = this.all()
+      .filter(({ ask }) => ask.voice)
+      .at(-1)?.ask.voice;
+    return { brief, name: name ?? last?.name ?? this.voices()[0]?.name ?? '', style };
+  });
   readonly running = computed(() => {
     const last = this.all().at(-1)?.ask;
     return last?.state === 'Working' ? last : null;
@@ -128,7 +253,9 @@ export class Asks {
   }
 
   /** What the model does right now. */
-  doing({ kind, step }: Ask): string {
+  doing({ kind, step, picture }: Ask): string {
+    if (kind === 'Picture') return picture?.styles ? 'Drawing three pictures…' : 'Drawing…';
+    if (kind === 'Voice') return 'Reading it aloud…';
     if (step === 'Repairing') return 'Repairing what the test found…';
     if (step === 'Playing')
       return this.plays() ? 'Playing it on a wide screen and on a phone…' : 'Checking the files…';
@@ -140,11 +267,27 @@ export class Asks {
   }
 
   /** What it costs with the chosen model. */
-  price(kind: AskKind): AskPrice | null {
+  price(kind: WrittenKind): AskPrice | null {
     const offer = this.offer();
     const prices = offer?.[kind === 'Plan' ? 'plan' : kind === 'Make' ? 'make' : 'change'];
     return prices?.find(({ model }) => model === this.models.selected()) ?? prices?.[0] ?? null;
   }
+
+  /** What the next picture costs, or three of them. */
+  readonly picturePrice = computed(
+    () => this.offer()?.[this.picture().styles ? 'styles' : 'picture'] ?? null
+  );
+  readonly voicePrice = computed((): AskPrice | null => {
+    const price = this.offer()?.voice;
+    const parts = encode(this.voice().brief.trim()).length / 1000;
+    return price
+      ? {
+          model: price.model,
+          about: price.about + price.aboutEach * parts,
+          most: price.most + price.mostEach * parts,
+        }
+      : null;
+  });
 
   /** Reads what was asked before, once. */
   load(): Promise<void> {
@@ -172,14 +315,48 @@ export class Asks {
   }
 
   /** Asks for what is written in the box. */
-  async send(kind: AskKind): Promise<void> {
-    if (!(await this.start(kind, this.brief().trim(), this.open()))) return;
+  async send(kind: WrittenKind): Promise<void> {
+    if (!(await this.start(kind, this.brief().trim(), { open: this.open() }))) return;
     this.brief.set('');
     this.open.set(null);
   }
 
+  /** Asks for the next picture. Its shape and what it goes with stay for the one after it. */
+  async draw(): Promise<void> {
+    const { brief, ...picture } = this.picture();
+    if (!(await this.start('Picture', brief.trim(), { picture }))) return;
+    this.nextPicture.update((next) => ({ ...next, brief: '', change: null, styles: null }));
+  }
+
+  /** Has a text read aloud. */
+  async speak(): Promise<void> {
+    const { brief, name, style } = this.voice();
+    const voice = { name, style: style.trim() || null };
+    if (!(await this.start('Voice', brief.trim(), { voice }))) return;
+    this.nextVoice.set({ brief: '', name, style });
+  }
+
+  /** Opens the box with what was asked for, to ask again. */
+  again({ kind, brief, picture, voice }: Ask) {
+    if (kind === 'Picture' && picture) {
+      const { shape, ...rest } = picture;
+      this.nextPicture.set({ ...rest, brief, shape: shape ?? this.nextPicture().shape });
+      this.mode.set('picture');
+    } else if (kind === 'Voice' && voice) {
+      this.nextVoice.set({ brief, name: voice.name, style: voice.style ?? '' });
+      this.mode.set('voice');
+    } else {
+      this.brief.set(brief);
+      this.mode.set('words');
+    }
+  }
+
   /** Sends what the files are now. False: it didn't begin, and `problem` or the draft's own notice says why. */
-  async start(kind: AskKind, brief = '', open: OpenFile | null = null): Promise<boolean> {
+  async start(
+    kind: AskKind,
+    brief = '',
+    about: { open?: OpenFile | null; picture?: PictureWish; voice?: VoiceWish } = {}
+  ): Promise<boolean> {
     if (this.busy() || this.session.locked()) return false;
     this.moving.set(true);
     this.problem.set('');
@@ -191,11 +368,12 @@ export class Asks {
         return false;
       }
       const { revision, releaseRevision } = snapshot;
-      const model = this.models.requested();
+      const { open = null, ...media } = about;
+      const how = media.picture || media.voice ? media : { model: this.models.requested(), open };
       const ask = await firstValueFrom(
         this.http.post<Ask>(
           this.url,
-          { kind, brief, revision, releaseRevision, model, open },
+          { kind, brief, revision, releaseRevision, ...how },
           inlineErrors()
         )
       ).catch((error: unknown) => {
@@ -234,7 +412,7 @@ export class Asks {
         this.changes.set(id, changes);
         this.put({ ask, costUsd });
         // For another try, unless they are writing something else already.
-        if (ask.state === 'Failed' && this.own === id && !this.brief()) this.brief.set(ask.brief);
+        if (ask.state === 'Failed' && this.own === id && !this.written(ask.kind)) this.again(ask);
         if (waits(ask)) this.due.set(ask);
         else this.refresh();
       } catch (error) {
@@ -245,12 +423,23 @@ export class Asks {
     }, wait);
   }
 
+  /** What they have written into the box for this kind of request since. */
+  private written(kind: AskKind) {
+    return kind === 'Picture'
+      ? this.nextPicture().brief
+      : kind === 'Voice'
+        ? this.nextVoice().brief
+        : this.brief();
+  }
+
   private put(priced: PricedAsk) {
     const all = this.all();
     const at = all.findIndex(({ ask }) => ask.id === priced.ask.id);
     const { state, step, note } = priced.ask;
     if (state !== all[at]?.ask.state || step !== all[at]?.ask.step)
-      this.announcer.announce(state === 'Working' ? this.doing(priced.ask) : (note ?? ''));
+      this.announcer.announce(
+        state === 'Working' ? this.doing(priced.ask) : note || arrived(priced.ask)
+      );
     this.all.set(at < 0 ? [...all, priced] : all.map((one, i) => (i === at ? priced : one)));
   }
 
@@ -373,6 +562,16 @@ export class Asks {
 
 /** Its change is ready, and in no draft yet. */
 const waits = (ask: Ask) => ask.state === 'Ready' && ask.outcome === null && ask.files.length > 0;
+
+/** For those who don't see it come. */
+const arrived = ({ kind, made }: Ask): string =>
+  kind === 'Picture'
+    ? made?.length === 1
+      ? 'The picture is here. Look at it before you use it.'
+      : 'The pictures are here. Choose one.'
+    : kind === 'Voice'
+      ? 'The recording is here. Listen to it before you use it.'
+      : '';
 
 /** An amount as people say it: “2¢”, “$1.20”. */
 export function money(usd: number): string {

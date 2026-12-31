@@ -12,7 +12,6 @@ on the API. The [self-hosting guide](self-hosting.md#google-analytics) lists the
 
 - [How settings are supplied](#how-settings-are-supplied)
 - [What people can do here](#what-people-can-do-here)
-- [Private media](#private-media)
 - [AI in Studio](#ai-in-studio)
 - [Delegating featured titles](#delegating-featured-titles)
 - [Founding catalog](#founding-catalog)
@@ -88,7 +87,7 @@ setting.
 | `delivery` | Nothing can be opened or played, nothing is listed, and comments are closed. People can still delete theirs |
 | `publishing` | No new titles, uploads, comments or shared collections, and no changes to what players see. Taking a title offline still works |
 | `processing` | No uploads are checked, so there are no new versions, and no tests in Studio |
-| `authoring` | Turns off private projects, optional media, the [AI model in Studio](#ai-in-studio) and community remixes, whatever their own settings say. Publishing an uploaded file still requires processing and publishing |
+| `authoring` | Turns off private projects, the workspace's private library of pictures and sounds (`StudioMedia:Enabled`), the [AI model in Studio](#ai-in-studio) and community remixes, whatever their own settings say. Publishing an uploaded file still requires processing and publishing |
 
 `apiKeys`, `mcp` and `connectors` are in [Shared settings](shared-settings.md#features).
 
@@ -136,119 +135,20 @@ an assistant, adding a price and restoring an earlier version. Confirm the requi
 survives. Report one published test title, restrict it, review the appeal and restore it.
 Repeat with the pilot disabled. Keep a record of the outcomes without copying draft text.
 
-## Private media
-
-Manual project assets use the ordinary private draft store. To enable optional media
-requests, set `StudioMedia:Enabled` and `StudioMedia:Jobs:Enabled` on the API. Use the
-[media profile](../charts/ayrport/examples/authoring/media.yaml) or the development overlay
-`deploy/compose.media.yaml`. Set the [daily spending limits](#daily-spending-limits) and
-the narrower per-media limits below. Verify the profile without granting any builder
-access to a media gateway. Back up private files and the database together.
-
-### Image generation
-
-This requires a trusted, licensed image gateway. The gateway must honor request IDs exactly once,
-enforce the spending limit, apply content and rights checks before and after generation, support
-reconciliation by ID and avoid logging bodies. Review provider terms, usage rights and privacy
-disclosure before allowing a workspace. Use a dedicated HTTPS endpoint without URL credentials,
-query string or redirects. Put the bearer key under `media-api-key` in an existing Kubernetes Secret.
-Do not give the key to a processing worker, untrusted render or client.
-
-```yaml
-config:
-  studioMedia:
-    enabled: true
-    jobs:
-      enabled: true
-      endpoint: https://media.example.org/render
-      model: approved-image-model
-      disclosure: "Replace with the recipient, terms and retention for this model."
-      existingSecret: studio-media
-      workspaces: ["pilot"]
-      maxCostMicros: 50000
-      installation: { requests: 20, costMicros: 1000000, concurrent: 2 }
-      workspace: { requests: 10, costMicros: 500000, concurrent: 1 }
-      person: { requests: 5, costMicros: 250000, concurrent: 1 }
-```
-
-For Compose or a standalone API set the corresponding `StudioMedia__Jobs__*` variables only
-on the API, including `StudioMedia__Jobs__ApiKey` from a secret. Budgets are in millionths of a
-US dollar and reset each UTC day. Set matching project limits at the gateway. These are operator
-limits and never bill the creator. Disable jobs on all replicas to suspend new generation.
-
-The gateway accepts a JSON POST with `id`, `operation` (image or edit), `model`, `maxCostMicros`,
-`prompt` and, for an edit, `image` and `mask` as base64 PNG. Success requires HTTP 200 and
-JSON with the matching `id` and `model`, `safe: true`, `licensed: true`, actual `costMicros` and base64 `image`.
-Use non-interlaced 8-bit RGB or RGBA PNG, at most 4 MiB, with the same dimensions for edits.
-Return 422 for an uncharged refusal. Never return a URL. Complete within 90 seconds.
-Review results expire within 24 hours. Settled operation records expire after 30 days. The trusted
-API clears inputs at dispatch and sweeps abandoned work. A timeout or unknown outcome keeps the
-reservation. Reconcile expired unconfirmed `MediaCharges` entries by ID against the provider's
-ledger using the [reconciliation procedure](media-reconciliation.md). Unconfirmed spending records
-survive until reconciliation. Never resubmit the uncertain request.
-
-### Audio and approved narration
-
-An artifact can always include local audio the creator is entitled to use.
-Generated audio and speech each require their own model, price and consent.
-For voice, use one unchanged line from a saved `.txt` or `.md` file.
-
-Add either or both blocks under `config.studioMedia.jobs` in the preceding example.
-The endpoint, Secret, workspace list and all three budgets are shared. The highest per-job
-price must fit each budget. To leave images disabled omit the top-level model, disclosure
-and price. Disable everything by switching off the individual offers and then the gateway.
-
-```yaml
-audio:
-  enabled: true
-  model: licensed-sounds
-  disclosure: "Replace with recipient, terms and retention for sounds."
-  maxCostMicros: 50000
-voice:
-  enabled: true
-  model: licensed-narration
-  disclosure: "Replace with recipient, terms and retention for speech."
-  maxCostMicros: 50000
-  voices: ["studio-1"]
-  languages: ["en-US"]
-```
-
-Only use a gateway that enforces original non-vocal output for `audio` and literal plain-text
-narration for `voice`. Allow only licensed synthetic voice IDs. Reject impersonation, cloning,
-instructions in the text and copying protected music. Use the same receipt contract with
-`licensed: true` and base64 `audio` instead of image data. Speech adds `voice`, `language` and
-`pace` (0.5–2) to the request and requires the same voice ID in the receipt. Audio must be
-canonical PCM16 WAV, mono or stereo, 16, 22.05, 24, 32, 44.1 or 48 kHz, 0.1–90 seconds and
-at most 4 MiB. A hash of the exact line binds a voice job to the saved transcript. Review terms and test with a private workspace before admitting real material.
-
-### Daily spending limits
-
-Media jobs are paid by the operator. Set **all three** daily ceilings, in millionths of a US dollar. While one is missing or
-zero, no job runs, and the most that one job may cost has to fit each of them. For example, these Helm values spend at most
-one dollar a day on the whole installation and twenty-five cents on one person.
-
-```yaml
-config:
-  providerBudget:
-    installationMicros: 1000000
-    workspaceMicros: 500000
-    personMicros: 250000
-```
-
-The API's settings are `ProviderBudget:InstallationMicros`, `ProviderBudget:WorkspaceMicros` and `ProviderBudget:PersonMicros`.
-Keep them the same on all replicas. The log warns at 80 percent. A failed job may have cost money already, so
-[check the receipt](media-reconciliation.md) before you give what was held for it back to the budget.
-
 ## AI in Studio
 
 With an AI model, people make and change titles in their own words ([in Studio](native-studio.md#make-it-with-an-ai-model), [in the API](artifact-api.md#ask-the-ai-model)). It is off until
 `Ai:Provider` names a provider. [Shared settings](shared-settings.md#ai) has the provider, its key and the models that people can
-choose. [Generated media](#private-media) has settings of its own.
+choose.
 
 | Setting | Default | Helm | Meaning |
 | --- | --- | --- | --- |
 | `Ai:TokenPricePerMillionUsd` | none | `config.ai.tokenPricePerMillionUsd` | What a million `ai_tokens` cost in Accounts' catalog, in US dollars. Studio says with it what a request will cost before somebody sends it. Needed with a provider. With `0` it names no price |
-| `Ai:MaxModelCallsPerWorkspacePerDay` | `500` | `config.ai.maxModelCallsPerWorkspacePerDay` | How often a workspace may ask the model in a day (UTC), at most 1,000,000. A request takes one to four of these with its repairs, seldom more. Those that end without an answer count too, although the workspace doesn't pay for them. `0` is no limit, and a workspace with unlimited usage has none |
+| `Ai:MaxModelCallsPerWorkspacePerDay` | `500` | `config.ai.maxModelCallsPerWorkspacePerDay` | How often a workspace may ask the model in a day (UTC), at most 1,000,000. A request takes one to four of these with its repairs, seldom more. Those that end without an answer count too, although the workspace doesn't pay for them. A picture takes two, three styles take seven, and a voice takes two. `0` is no limit, and a workspace with unlimited usage has none |
+| `Ai:Pictures:Model` | none | `config.ai.pictures.model` | The model of Gemini that draws, such as `gemini-nano-banana-3`. Needs `gemini` or `vertex` as `Ai:Provider`. Without it Studio offers no pictures |
+| `Ai:Pictures:InputMultiplier`, `OutputMultiplier`, `PictureMultiplier` | `1`, `5`, `20` | `config.ai.pictures.*` | How many `ai_tokens` one token is that this model reads, that it thinks or writes, and that a picture consists of |
+| `Ai:Voice:Model` | none | `config.ai.voice.model` | The model of Gemini that reads aloud, such as `gemini-3.8-flash-tts`. Needs the same providers. Without it Studio offers no voices |
+| `Ai:Voice:InputMultiplier`, `SoundMultiplier` | `0.67`, `12` | `config.ai.voice.*` | The same for a token that it reads, and for one of the recording. A second has 25 |
 
 What people ask for is paid from [usage in Accounts](workspaces.md#ai-usage). Two things have to be in Accounts' catalog first:
 
@@ -259,6 +159,11 @@ What people ask for is paid from [usage in Accounts](workspaces.md#ai-usage). Tw
 **Results are played before people get them** where [builders](#game-projects) are configured that have an image for the recipe `play-v1`. They play one work at a time, for half a minute to two minutes, so
 plan for as many as people will ask at once. One person has one of them at a time, and 20 minutes of playing within an hour. While none is free, a result waits for three minutes
 and is then only checked as a file. Without builders, that is all, and Studio says so.
+
+**Pictures and voices** are files of the work like any other, and count as [storage](workspaces.md#limits). The multipliers are the providers' prices next to a token that your default model
+reads. The defaults fit `gemini-nano-banana-3` and `gemini-3.8-flash-tts` beside `gemini-helium`: with another model, work them out again. Compose has `AI_PICTURES_MODEL` and `AI_VOICE_MODEL`. The
+default model looks at each picture before somebody gets it, and reads each text before it is read aloud. The provider gets what a person asks for, and the pictures of the work that
+they choose to go with it. Say so to them. Nobody can have a voice imitated: the model gets the name of one of its own voices and never a recording.
 
 A request goes on after its page is closed, in the API's own process. When that restarts, the request ends with `interrupted`, and what was held for it goes back.
 

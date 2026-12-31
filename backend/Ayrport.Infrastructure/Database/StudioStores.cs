@@ -55,7 +55,7 @@ public sealed class WorkReleaseStore(AyrportDbContext db) : IWorkReleaseStore
             .Where(r => r.WorkId == workId && r.IsValidated && (releaseId == null || r.Id == releaseId))
             .OrderByDescending(r => r.CreatedAt).ThenBy(r => r.Id).Select(r => new { r.Id, r.ContentsJson }).FirstOrDefaultAsync(ct)
             is { ContentsJson: { } list } release
-            ? new(release.Id, JsonElement.Parse(list), await db.ReleaseFiles.AsNoTracking().Where(f => f.ReleaseId == release.Id)
+            ? new(release.Id, WorkContents.Written(list), await db.ReleaseFiles.AsNoTracking().Where(f => f.ReleaseId == release.Id)
                 .OrderBy(f => f.Path).Select(f => new ReleaseFile(f.Path, f.Bytes, f.Sha256, f.Type, f.IsOpen)).ToListAsync(ct)) : null;
 
     public async Task<IReadOnlyDictionary<Guid, long>> ReleaseSizesAsync(IReadOnlyCollection<Guid> releaseIds,

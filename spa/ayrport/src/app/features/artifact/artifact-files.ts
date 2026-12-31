@@ -16,7 +16,8 @@ import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
 import type { OpenFile } from './change';
 import { videoSnippet } from './video';
 import { Icon } from '@/shared/components/icon';
-import { KeptMedia, mediaKind } from './kept-media';
+import { KeptMedia } from './kept-media';
+import { mediaKind } from './media-type';
 import { Packer } from './packer';
 import { StudioProblem } from './problem';
 import { reasonOf } from './reason';
@@ -24,6 +25,7 @@ import {
   type ArtifactFile,
   type ArtifactProject,
   pathIssue,
+  bringFiles,
   putFile,
   removeFile,
   renameFile,
@@ -244,7 +246,7 @@ export class ArtifactFiles {
       if (this.destroy.destroyed) return;
       if (this.disabled() || initial !== this.project())
         throw new StudioProblem('The files changed meanwhile. Add yours again.');
-      const next = project.files.reduce(putFile, initial);
+      const next = bringFiles(initial, project.files);
       const replaced = initial.files.length + project.files.length - next.files.length;
       this.publish({ project: next, attachments }, project.files[0].path);
       if (replaced)

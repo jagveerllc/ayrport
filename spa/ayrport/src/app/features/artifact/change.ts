@@ -1,6 +1,17 @@
-import { type List, markIn, marksIn, parseList, printList, withMarks } from './contents';
+import { type List, markIn, marksIn, parseList, printList, textIn, withMarks } from './contents';
 import { mergeText } from './lines';
-import { type ArtifactProject, CONTENTS, SOURCE, SOURCE_LIST, putFile, textOf } from './project';
+import { mediaKind } from './media-type';
+import {
+  type ArtifactProject,
+  CONTENTS,
+  LISTS,
+  SOURCE_LIST,
+  SOURCE,
+  aboutFile,
+  listFor,
+  putFile,
+  textOf,
+} from './project';
 
 /** A text file before and after a change. Null: there was none, or there is none any more. */
 export interface FileChange {
@@ -22,17 +33,9 @@ export const PLAN = SOURCE + 'plan.md';
 export const reversed = (changes: readonly FileChange[]): FileChange[] =>
   changes.map(({ path, before, after }) => ({ path, before: after, after: before }));
 
-/** The lists that say about each file who made it, and the folder that the names in them are in. */
-const LISTS = [
-  [CONTENTS, ''],
-  [SOURCE_LIST, SOURCE],
-] as const;
-const listFor = (path: string) => LISTS[path.startsWith(SOURCE) ? 1 : 0];
-
 /** What a list in this project says about who made a file. */
 export function madeBy(project: ArtifactProject | null, path: string): string {
-  const [list, folder] = listFor(path);
-  return markIn(parseList(textOf(project, list) ?? ''), path.slice(folder.length));
+  return textIn(aboutFile(project, path), 'digitalSourceType');
 }
 
 /** What a change says about who made a file, before it and after it. Null: that is the same. */
@@ -118,9 +121,15 @@ function mergeLists(lists: readonly List[], now: string, whole: boolean): string
   return list ? printList(list, now) : undefined;
 }
 
-/** There is nothing yet but what the work is called and a plan. A project that has to be built is more, also before its first build. */
-export const isIdea = (project: ArtifactProject | null): boolean =>
-  !!project?.files.every(({ path }) => OF_AN_IDEA.has(path));
+/** There is nothing yet but what the work is called, a plan, and pictures and recordings for it with their words. A project that has to be built is more, also before its first build. */
+export const isIdea = (project: ArtifactProject | null): boolean => {
+  const entry = textIn(parseList(textOf(project, CONTENTS) ?? ''), 'entry');
+  return !!project?.files.every(
+    ({ path }) =>
+      OF_AN_IDEA.has(path) ||
+      (path !== entry && !path.startsWith(SOURCE) && (!!mediaKind(path) || /\.txt$/i.test(path)))
+  );
+};
 const OF_AN_IDEA = new Set([CONTENTS, SOURCE_LIST, PLAN, SOURCE + 'route.json']);
 
 const asked = (question: string) => `**${question.replace(/\s+/g, ' ')}** `;

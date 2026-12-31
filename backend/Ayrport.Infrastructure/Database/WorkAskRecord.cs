@@ -25,6 +25,13 @@ public sealed class WorkAskRecord
     /// <summary>The whole text of these files before and after.</summary>
     public string? Changes { get; init; }
     public string? Test { get; init; }
+
+    /// <summary>How a picture or a voice should be.</summary>
+    public string? Picture { get; init; }
+    public string? Voice { get; init; }
+
+    /// <summary>The files that came of it, by their hashes.</summary>
+    public string? Made { get; init; }
     public long Units { get; init; }
     public AskOutcome? Outcome { get; init; }
     public DateTimeOffset CreatedAt { get; init; }

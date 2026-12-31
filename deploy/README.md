@@ -22,11 +22,14 @@ Set `AI_PROVIDER`, its model or key and `AI_TOKEN_PRICE` in `.env` ([the AI mode
 from their usage in Accounts, so its catalog needs `ai` and `ayrport.ai_tokens`. No overlay is needed. With [builders](artifact-builds/README.md), results are played
 before people get them.
 
-## Independent optional clients
+With `gemini`, `AI_PICTURES_MODEL` and `AI_VOICE_MODEL` name the models that draw pictures and read texts aloud. Without them Studio doesn't
+offer it.
 
-Each overlay adds settings to the backend only. Never give the app the
-Docker socket, a cluster credential or the media provider's own key. Install
-and test each private HTTPS service independently. Supply credentials
+## Builders
+
+The overlay adds settings to the backend only. Never give the app the
+Docker socket or a cluster credential. Install
+and test the private HTTPS service independently. Supply credentials
 through a trusted local secret launcher and keep them out of source control.
 Compose renders environment secrets into its configuration. Avoid sharing
 the rendered configuration, logs or container inspection output.
@@ -34,19 +37,8 @@ the rendered configuration, logs or container inspection output.
 - [Builds](compose.builds.yaml) needs `ARTIFACT_BUILD_GATEWAY` ending in
   `/` and `ARTIFACT_BUILD_TOKEN`. Set up a separate [isolated build
   host](artifact-builds/README.md) first.
-- [Media](compose.media.yaml) uses a separate verified image gateway and
-  `MEDIA_API_KEY`. The example permits one image job per day. Instrumental
-  audio and synthetic voice stay off.
 
-The media profile requires an approved workspace ID, current disclosure,
-per-request maximum and daily spending caps. Set
-`PROVIDER_INSTALLATION_MICROS`, `PROVIDER_WORKSPACE_MICROS` and
-`PROVIDER_PERSON_MICROS` in millionths of a US dollar. Each must cover
-the largest job. Use authenticated private endpoints and
-approve prices, rights and data handling before sending any paid request.
-See [reconciliation](../docs/media-reconciliation.md).
-
-Include the chosen overlays on each Compose command. For example, to validate
+Include the overlay on each Compose command. For example, to validate
 the manual stack with the build gateway configured, run
 
 ```sh

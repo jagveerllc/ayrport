@@ -113,6 +113,13 @@ const full = {
     content: { audience: 'everyone', notes: ['A storm at sea'] },
     accessibility: { features: ['captions', 'keyboard'], hazards: ['none'], controls: ['fullKeyboardControl'], summary: 'Works with one hand.' },
     display: { layout: 'wide', inputs: ['keyboard', 'touch'], sound: 'optional', howTo: 'Arrow keys to walk.' },
+    files: {
+      byAi: { picture: 5, sound: 1 }, partlyByAi: { page: 1, code: 3 }, more: 2,
+      credits: [
+        { files: { picture: 2 }, creators: [{ name: 'Ed', homepage: 'https://ed.example' }], license: { spdx: 'CC-BY-4.0' }, origins: ['https://ed.example/photos/harbor'] },
+        { files: { other: 1 }, copyright: '© The font people', license: { spdx: 'OFL-1.1' } },
+      ],
+    },
     uses: ['saves', 'person'], requires: [] as string[], chapters: [{ id: 'one', title: 'Dusk' }, { id: 'two', title: 'Dawn' }],
   },
 };
@@ -138,6 +145,8 @@ test('a title with all its file says, and every question before it starts, pass 
   await page.goto('/u/ada/verse');
   await expect(page.getByTestId('download')).toBeVisible();
   await expect(page.getByTestId('name-for-work')).toBeVisible();
+  await expect(page.getByText('5 pictures, 1 sound', { exact: true })).toBeVisible();
+  await page.getByText('Where this is from').click();
   await expectAccessible(page, 'the page of a title');
   await page.setViewportSize({ width: 320, height: 640 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);

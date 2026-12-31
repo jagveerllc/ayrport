@@ -1,7 +1,7 @@
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input } from '@angular/core';
 import { RegionDatePipe } from '@jagveerllc/platform/i18n';
-import { audienceFor, soundFor, wordFor, wordsFor } from '@/core/work/words';
+import { audienceFor, filesFor, soundFor, wordFor, wordsFor } from '@/core/work/words';
 import { languageName } from './listing-text';
 import type { WorkFile, WorkLicense } from './work-view';
 
@@ -78,6 +78,71 @@ const webAddress = (address: string | undefined): string | null =>
             <dt i18n>Copyright</dt>
             <dd>
               <bdi>{{ said.copyright }}</bdi>
+            </dd>
+          </div>
+        }
+        @if (said.files?.byAi; as made) {
+          <div>
+            <dt i18n>Made with AI</dt>
+            <dd>{{ count(made) }}</dd>
+          </div>
+        }
+        @if (said.files?.partlyByAi; as made) {
+          <div>
+            <dt i18n>Partly made with AI</dt>
+            <dd>{{ count(made) }}</dd>
+          </div>
+        }
+        @if (said.files?.credits; as credits) {
+          <div>
+            <dt i18n>Single files</dt>
+            <dd>
+              @for (credit of credits; track $index) {
+                <div class="not-first:mt-2">
+                  {{ count(credit.files) }}
+                  <div class="font-normal text-fg-2">
+                    @if (credit.creators) {
+                      <ng-container
+                        [ngTemplateOutlet]="people"
+                        [ngTemplateOutletContext]="{ $implicit: credit.creators }"
+                      />
+                    }
+                    @if (credit.copyright) {
+                      <bdi class="block">{{ credit.copyright }}</bdi>
+                    }
+                    @if (credit.license) {
+                      <ng-container i18n>License:</ng-container>&ngsp;
+                      <ng-container
+                        [ngTemplateOutlet]="license"
+                        [ngTemplateOutletContext]="{ $implicit: credit.license }"
+                      />
+                    }
+                    @if (addressesOf(credit.origins); as origins) {
+                      <details>
+                        <summary class="min-h-6 cursor-pointer py-1" i18n>
+                          Where this is from
+                        </summary>
+                        <ul class="grid gap-2">
+                          @for (address of origins; track address) {
+                            <li>
+                              <a
+                                class="link inline-block min-h-6 break-all"
+                                [href]="address"
+                                target="_blank"
+                                [rel]="rel"
+                                >{{ address }}</a
+                              >
+                            </li>
+                          }
+                        </ul>
+                      </details>
+                    }
+                  </div>
+                </div>
+              }
+              @if (said.files?.more; as more) {
+                <p class="mt-2 font-normal text-fg-2">{{ moreOf(more) }}</p>
+              }
             </dd>
           </div>
         }
@@ -182,6 +247,7 @@ export class WorkStatement {
   protected readonly rel = 'noopener noreferrer nofollow';
   protected readonly web = webAddress;
   protected readonly words = wordsFor;
+  protected readonly count = filesFor;
   private readonly page = inject(DOCUMENT).documentElement.lang;
   protected readonly language = computed(() => languageName(this.file().language, this.page));
   protected readonly audience = computed(() => audienceFor(this.file().content.audience));
@@ -190,5 +256,13 @@ export class WorkStatement {
     !!names?.length && !names.includes('unknown') && wordsFor(names) !== wordFor('none');
   protected readonly nameOf = (license: WorkLicense | undefined) =>
     [license?.name, license?.spdx].filter(Boolean).join(', ');
+  protected readonly addressesOf = (addresses: readonly string[] | undefined) => {
+    const all = (addresses ?? []).map(webAddress).filter((address) => address !== null);
+    return all.length ? all : null;
+  };
+  protected readonly moreOf = (count: number) =>
+    count === 1
+      ? $localize`And one more in the file.`
+      : $localize`And ${count}:count: more in the file.`;
   protected readonly hostOf = (address: string) => new URL(address).host;
 }

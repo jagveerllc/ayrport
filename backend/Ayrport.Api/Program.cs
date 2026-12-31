@@ -3,7 +3,6 @@ using Ayrport.Api.Auth;
 using Ayrport.Api.Delivery;
 using Ayrport.Api.Endpoints;
 using Ayrport.Api.Mcp;
-using Ayrport.Api.MediaJobs;
 using Ayrport.Api.Remixes;
 using Ayrport.Api.Middleware;
 using Ayrport.Api.Startup;
@@ -64,7 +63,6 @@ try
     var worker = ProcessingOptions.IsWorker(config);
     if (!worker)
     {
-        MediaJobEndpoints.Register(services, config);
         RemixEndpoints.Register(services, config);
         services.AddScoped<IRemixAdmission, RemixAdmission>();
     }
@@ -128,7 +126,6 @@ try
         app.MapBrowserActions("work_started", "title_shared");
         app.MapAyrportMcp();
         app.MapAyrportEndpoints();
-        MediaJobEndpoints.Map(app);
         RemixEndpoints.Map(app);
         RemixAdmission.Map(app);
     }

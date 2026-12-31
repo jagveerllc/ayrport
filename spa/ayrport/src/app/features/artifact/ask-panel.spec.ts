@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideTestInstance } from '@/core/instance.testing';
 import { provideTestWorkspaces, testWorkspace } from '@/core/workspaces/workspace.testing';
 import { AskPanel } from './ask-panel';
-import type { Ask, AskKind, Asks, Clash } from './asks';
+import type { Ask, Asks, Clash, WrittenKind } from './asks';
 import { readyAsk, testAsk, testPrices } from './asks.testing';
 import type { ArtifactProject } from './project';
 import type { ProjectSession } from './project-session';
@@ -42,13 +42,16 @@ function render(all: Ask[] = [], project = page, costUsd = 0.02) {
     all: signal(all.map((ask) => ({ ask, costUsd }))),
     loaded: signal(true),
     enabled: signal(true),
+    mode: signal('words'),
+    draws: signal(false),
+    speaks: signal(false),
     plays: signal(true),
     running: signal(null),
     moving: signal(false),
     busy: signal(false),
     clash: signal<Clash | null>(null),
     problem: signal(''),
-    price: (kind: AskKind) => testPrices(prices[kind])[0],
+    price: (kind: WrittenKind) => testPrices(prices[kind])[0],
     doing: () => 'Writing…',
     load: vi.fn(),
     send: vi.fn(),

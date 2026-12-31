@@ -1,6 +1,8 @@
 import {
   Component,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   inject,
   input,
@@ -11,18 +13,21 @@ import {
 import { AiModelChoice, ModelSelect } from '@jagveerllc/platform/shell';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { Icon } from '@/shared/components/icon';
-import { type Ask, type AskKind, about, money } from './asks';
+import { type Ask, type WrittenKind, about, money } from './asks';
 import { PLAN, isIdea } from './change';
 import { ChangedLines } from './changed-lines';
+import { MadeFiles } from './made-files';
+import { PictureForm } from './picture-form';
 import { textOf } from './project';
 import type { ProjectSession } from './project-session';
+import { VoiceForm } from './voice-form';
 
 const SHOWN = 6;
 
 /** Asks the AI model for changes, and says what it did: what changed, how the test went, what it cost. Each can be undone. */
 @Component({
   selector: 'app-ask-panel',
-  imports: [ChangedLines, Icon, ModelSelect],
+  imports: [ChangedLines, Icon, MadeFiles, ModelSelect, PictureForm, VoiceForm],
   templateUrl: './ask-panel.html',
 })
 export class AskPanel {
@@ -33,7 +38,10 @@ export class AskPanel {
 
   private readonly ai = inject(AiModelChoice);
   private readonly workspaces = inject(WorkspaceService);
+  private readonly injector = inject(Injector);
   private readonly box = viewChild<ElementRef<HTMLTextAreaElement>>('box');
+  private readonly pictures = viewChild(PictureForm);
+  private readonly voices = viewChild(VoiceForm);
 
   protected readonly asks = computed(() => this.session().asks);
   protected readonly about = about;
@@ -41,7 +49,7 @@ export class AskPanel {
   protected readonly model = computed(
     () => this.ai.models.find(({ id }) => id === this.ai.selected())?.name ?? 'The AI model'
   );
-  protected readonly kind = computed((): AskKind =>
+  protected readonly kind = computed((): WrittenKind =>
     isIdea(this.session().project()) ? 'Plan' : 'Change'
   );
   protected readonly words = computed(() => {
@@ -59,6 +67,19 @@ export class AskPanel {
           example: 'Make it calmer, and end it with a question.',
         };
   });
+  /** What can be asked for here. */
+  protected readonly modes = computed(() => {
+    const asks = this.asks();
+    return [
+      ['words', this.kind() === 'Change' ? 'Change' : 'Plan'] as const,
+      ...(asks.draws() ? [['picture', 'Picture'] as const] : []),
+      ...(asks.speaks() ? [['voice', 'Voice'] as const] : []),
+    ];
+  });
+  protected readonly mode = computed(() => {
+    const mode = this.asks().mode();
+    return this.modes().some(([one]) => one === mode) ? mode : 'words';
+  });
   protected readonly price = computed(() => this.asks().price(this.kind()));
   protected readonly locked = computed(
     () => this.disabled() || this.asks().busy() || this.session().locked()
@@ -72,8 +93,12 @@ export class AskPanel {
   protected readonly hidden = computed(() => this.asks().all().length - this.newest().length);
   protected readonly usage = computed(() => this.workspaces.accountUrl('usage'));
 
+  /** Goes to the box that is there after the next change of the page. */
   focus() {
-    this.box()?.nativeElement.focus();
+    afterNextRender(
+      () => (this.pictures() ?? this.voices() ?? this.box()?.nativeElement)?.focus(),
+      { injector: this.injector }
+    );
   }
 
   protected send(event: Event) {

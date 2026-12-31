@@ -138,26 +138,18 @@ model credential. The cluster must enforce the configured runtime class
 and network policies.
 
 Layer any of these optional profiles over manual editing, after replacing
-the example values. Deploy the trusted gateways of builds and media independently.
+the example values. Deploy the gateway of the builders by itself.
 
 | Profile | Secret key | Prerequisites |
 | --- | --- | --- |
 | [Builds](examples/authoring/builds.yaml) | `artifact-build-token` | [Isolated Web and Godot builders](../../deploy/artifact-builds/README.md), private HTTPS base URL ending in `/` |
-| [AI in Studio](examples/authoring/ai.yaml) | `ai-api-key` | [An AI model](../../docs/configuration.md#ai-in-studio) with `config.ai.tokenPricePerMillionUsd`, and `ai` and `ayrport.ai_tokens` in Accounts' catalog. Workspaces pay for it from their usage |
-| [Media](examples/authoring/media.yaml) | `media-api-key` | Verified image gateway with licensed receipts. Instrumental audio and voice need separate models, prices and approvals |
+| [AI in Studio](examples/authoring/ai.yaml) | `ai-api-key` | [An AI model](../../docs/configuration.md#ai-in-studio) with `config.ai.tokenPricePerMillionUsd`, and `ai` and `ayrport.ai_tokens` in Accounts' catalog. Workspaces pay for it from their usage. Pictures and voices need a model each |
 
 Each Secret must already exist in the application namespace. Generate distinct
 credentials and grant access only to the app. Constrain network egress to each trusted endpoint.
 Keep project source, private prompts, receipts and credentials out of logs.
 
-Before enabling media, approve the data disclosure, named workspace
-IDs and the maximum of a job. `config.providerBudget` limits the installation,
-each workspace and each person. Amounts are millionths of a US dollar per UTC
-day. For example, 1000000 represents USD 1. Also set the limits of each kind
-of media. The API reserves the maximum before dispatch.
-See [pending charges](../../docs/media-reconciliation.md).
-
-Check all four profiles offline from the repository root. The example
+Check the three profiles offline from the repository root. The example
 values only render manifests and do not grant access to any provider.
 
 ```sh

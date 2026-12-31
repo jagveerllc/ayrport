@@ -16,15 +16,6 @@
   value: {{ $c.projects.enabled | quote }}
 - name: StudioMedia__Enabled
   value: {{ $c.studioMedia.enabled | quote }}
-{{- $jobs := $c.studioMedia.jobs }}
-{{- if $jobs.enabled }}
-{{- include "ayrport.setting" (dict "name" "StudioMedia__Jobs" "value" (omit $jobs "existingSecret")) }}
-- name: StudioMedia__Jobs__ApiKey
-  {{- include "ayrport.secretKeyRef" (dict "name" $jobs.existingSecret "key" "media-api-key" "optional" false) | nindent 2 }}
-{{- else }}
-- name: StudioMedia__Jobs__Enabled
-  value: "false"
-{{- end }}
 {{- if $c.remixes.enabled }}
 - name: Remixes__Enabled
   value: "true"
@@ -35,9 +26,6 @@
 {{- if $builds.enabled }}
 - name: ArtifactBuilds__Token
   {{- include "ayrport.secretKeyRef" (dict "name" $builds.existingSecret "key" "artifact-build-token" "optional" false) | nindent 2 }}
-{{- end }}
-{{- if $jobs.enabled }}
-{{- include "ayrport.setting" (dict "name" "ProviderBudget" "value" $c.providerBudget) }}
 {{- end }}
 {{- end }}
 {{- if and (not $worker) $v.config.administration.enabled }}

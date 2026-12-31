@@ -129,6 +129,13 @@ internal static class AskPrompts
           player.ready();
         """;
 
+    private const string Kept = """
+        The part "pictures and recordings" names files that the person has put into the work, with what each shows or says. Use them, each where it
+        fits best: a picture as an <img> with its path and what it shows as alt text, or drawn on a canvas once it has loaded, and
+        a recording after a press, with a button that stops it, and with its words on the page. What you draw yourself goes with the pictures
+        in colors and style. Never name a picture or a recording that isn't there.
+        """;
+
     private const string Planning = """
         You plan a small work with somebody who has an idea and may not know how to program: a game, a story, a poem, a picture that moves,
         music, a lesson, a tool. It will be made as a web page from plain files, without pictures, sounds or fonts from elsewhere: everything
@@ -204,18 +211,18 @@ internal static class AskPrompts
 
     private static readonly JsonElement PickSchema = Root(Obj(Req("paths", List(Str()))));
 
-    internal static AiRequest Plan(AiModel model, Parts parts) => new(Text(Planning, Material), parts.ToString(), "work_plan", PlanSchema, PlanOutput)
+    internal static AiRequest Plan(AiModel model, Parts parts) => new(Text(Planning, Material, parts.Kept), parts.ToString(), "work_plan", PlanSchema, PlanOutput)
     {
         Model = model, Patience = TimeSpan.FromMinutes(2)
     };
 
-    internal static AiRequest Make(AiModel model, Parts parts) => new(Text(Making, Works, Example, Material), parts.ToString(), "work_files", MakeSchema, MakeOutput)
+    internal static AiRequest Make(AiModel model, Parts parts) => new(Text(Making, Works, Example, Material, parts.Kept), parts.ToString(), "work_files", MakeSchema, MakeOutput)
     {
         Model = model, Patience = TimeSpan.FromMinutes(5)
     };
 
     internal static AiRequest Change(AiModel model, Parts parts, bool repair) => new(
-        repair ? Text(Changing, Repairing, Works, Material) : Text(Changing, Works, Material), parts.ToString(), "work_edits", ChangeSchema, repair ? RepairOutput : ChangeOutput)
+        repair ? Text(Changing, Repairing, Works, Material, parts.Kept) : Text(Changing, Works, Material, parts.Kept), parts.ToString(), "work_edits", ChangeSchema, repair ? RepairOutput : ChangeOutput)
     {
         Model = model, Patience = TimeSpan.FromMinutes(3)
     };
@@ -225,7 +232,7 @@ internal static class AskPrompts
         Model = model, Patience = TimeSpan.FromMinutes(1)
     };
 
-    private static string Text(params string[] parts) => string.Join("\n\n", parts);
+    private static string Text(params string[] parts) => string.Join("\n\n", parts.Where(part => part.Length > 0));
 
     /// <summary>The most tokens that the model can read in this: code is about three bytes a token, other scripts more, and the schema is on top.</summary>
     internal static long Input(AiRequest request) =>
@@ -254,6 +261,17 @@ internal static class AskPrompts
             foreach (var (path, content) in files) Add($"file {path}", content.Length == 0 ? "(empty)" : content);
             return this;
         }
+
+        /// <summary>The pictures and recordings of the work. What to do with them is only said where there are some.</summary>
+        public Parts Media(AskProject project)
+        {
+            var media = string.Join('\n', project.Media.Select(file => $"{file.Path}: {(file.Says.Length > 0 ? Short(file.Says, 1000) : "it isn't said what")}"));
+            if (media.Length > 0) Kept = AskPrompts.Kept;
+            return Add("pictures and recordings", media, most: 6000);
+        }
+
+        /// <summary>What to do with them, or nothing.</summary>
+        internal string Kept { get; private set; } = "";
 
         public override string ToString() => text.ToString() + $"[{mark}] the end\n";
     }
@@ -370,7 +388,7 @@ internal static class AskPrompts
     internal static string Cut(string text, int most) => text.Length <= most ? text : text[..(char.IsHighSurrogate(text[most - 1]) ? most - 1 : most)];
 
     /// <summary>On one line.</summary>
-    private static string Short(string text, int most)
+    internal static string Short(string text, int most)
     {
         text = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Replace("\0", "", StringComparison.Ordinal);
         return Cut(text, most);

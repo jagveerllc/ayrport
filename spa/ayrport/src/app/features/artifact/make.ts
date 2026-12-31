@@ -2,8 +2,6 @@ import {
   Component,
   DOCUMENT,
   DestroyRef,
-  Injector,
-  afterNextRender,
   computed,
   effect,
   inject,
@@ -26,7 +24,6 @@ import { about } from './asks';
 import { type OpenFile, PLAN, isIdea } from './change';
 import { textIn } from './contents';
 import { DraftTestFrame } from './draft-test-frame';
-import { ArtifactMediaJobs } from './media-jobs';
 import type { NamedFile } from './packing';
 import { PlanCard } from './plan-card';
 import { playedFiles, textOf } from './project';
@@ -41,7 +38,6 @@ const REST_MS = 1200;
   selector: 'app-studio-make',
   imports: [
     ArtifactFiles,
-    ArtifactMediaJobs,
     AskPanel,
     ConfirmDialogComponent,
     DatePipe,
@@ -63,10 +59,8 @@ export class StudioMake {
   readonly go = output<string>();
 
   private readonly instance = inject(Instance);
-  private readonly injector = inject(Injector);
   protected readonly canBuild = this.instance.managedBuilds;
   protected readonly hasAi = inject(AiModelChoice).models.length > 0;
-  protected readonly hasMedia = this.instance.studioMediaEnabled;
   private readonly panel = viewChild(AskPanel);
 
   private readonly chosen = signal<View | null>(null);
@@ -157,8 +151,9 @@ export class StudioMake {
   /** Opens the box, about these lines of a file. */
   protected ask(open: OpenFile) {
     this.asks().open.set(open);
+    this.asks().mode.set('words');
     this.show('ask');
-    afterNextRender(() => this.panel()?.focus(), { injector: this.injector });
+    this.panel()?.focus();
   }
 
   /** What went wrong in the preview goes to the model. */

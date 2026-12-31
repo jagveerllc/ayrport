@@ -83,7 +83,7 @@ public sealed record WorkFileView(Guid Id, string Version, string Fingerprint, l
     WorkFileView.LicenseView? License, WorkFileView.CoverView Cover, string? Date, string? Changes, string? Homepage,
     IReadOnlyList<WorkOrigin>? BasedOn, string? Action, IReadOnlyList<string>? Categories, ContentRating Content,
     WorkAccessibility? Accessibility, WorkDisplay? Display, IReadOnlyList<string>? Requires, IReadOnlyList<string>? Uses,
-    IReadOnlyList<ChapterName>? Chapters)
+    IReadOnlyList<ChapterName>? Chapters, WorkFileNotes? Files)
 {
     /// <param name="Text">The address of its text, when the file has it.</param>
     public sealed record LicenseView(string? Spdx, string? Name, string? Text);
@@ -99,7 +99,7 @@ public sealed record WorkFileView(Guid Id, string Version, string Fingerprint, l
             new(says.Cover.Alt), says.Date, says.Changes, says.Homepage,
             says.BasedOn is { } sources ? [.. sources.Select(one => one with { License = one.License is { } of ? of with { File = null } : null })] : null,
             says.Action, says.Categories, says.Content, says.Accessibility, says.Display, says.Requires, says.Uses,
-            says.Chapters.Count > 0 ? [.. says.Chapters.Select(ChapterName.Of)] : null));
+            says.Chapters.Count > 0 ? [.. says.Chapters.Select(ChapterName.Of)] : null, says.Notes));
     }
 }
 

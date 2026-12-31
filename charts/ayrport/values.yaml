@@ -159,22 +159,9 @@ config:
   operator:
     subjects: []
 
-  # Private artwork and sound library. Generation is an independent API-only opt-in.
+  # Private artwork and sound library.
   studioMedia:
     enabled: false
-    jobs:
-      enabled: false
-      endpoint: ""
-      model: ""
-      disclosure: ""
-      workspaces: []
-      existingSecret: ""
-      maxCostMicros: 0
-      audio: { enabled: false, model: "", disclosure: "", maxCostMicros: 0 }
-      voice: { enabled: false, model: "", disclosure: "", maxCostMicros: 0, voices: [], languages: [] }
-      installation: { requests: 0, costMicros: 0, concurrent: 0 }
-      workspace: { requests: 0, costMicros: 0, concurrent: 0 }
-      person: { requests: 0, costMicros: 0, concurrent: 0 }
 
   # New community offers and copies. Accepted terms stay enforceable with this switch off.
   remixes:
@@ -190,19 +177,15 @@ config:
     gateway: "" # HTTPS base URL ending in /
     existingSecret: ""
 
-  # Per UTC day in millionths of a USD, for media jobs.
-  providerBudget:
-    installationMicros: 0
-    workspaceMicros: 0
-    personMicros: 0
-
-  # In Studio, people ask an AI model for a first version of a title and for changes. Their workspace pays with its usage in Accounts.
+  # In Studio, people ask AI models for a first version of a title, for changes, for pictures and for voices. Their workspace pays with its usage
+  # in Accounts.
   ai:
     # none (off) | gemini | vertex (as the pods' own Google identity) | openai (or any server that speaks its Chat Completions)
     # | anthropic
     provider: none
     # model, thinkingLevel, baseUrl, projectId, location and models, the ones people may choose besides: docs/shared-settings.md
-    # tokenPricePerMillionUsd (needed with a provider) and maxModelCallsPerWorkspacePerDay: docs/configuration.md, "AI in Studio"
+    # tokenPricePerMillionUsd (needed with a provider), maxModelCallsPerWorkspacePerDay, and pictures and voice with their models:
+    # docs/configuration.md, "AI in Studio"
 
   # Delegate featured titles to Administration. When enabled, the local
   # feature and jam controls and operator routes disappear. Use a private service

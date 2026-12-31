@@ -17,7 +17,7 @@ public sealed class AskStore(AyrportDbContext db, TimeProvider clock) : IAskStor
     {
         Id = ask.Id, WorkId = ask.WorkId, Subject = "", Kind = ask.Kind, State = ask.State, Step = ask.Step, Brief = ask.Brief, Model = ask.Model,
         Note = ask.Note, Code = ask.Code, Question = ask.Question, Files = ask.Files, Test = ask.Test, Units = ask.Units, Outcome = ask.Outcome,
-        CreatedAt = ask.CreatedAt, EndedAt = ask.EndedAt, AliveUntil = ask.AliveUntil
+        Picture = ask.Picture, Voice = ask.Voice, Made = ask.Made, CreatedAt = ask.CreatedAt, EndedAt = ask.EndedAt, AliveUntil = ask.AliveUntil
     };
 
     public async Task<IReadOnlyList<Ask>> ListAsync(Guid workId, CancellationToken ct = default) =>
@@ -40,10 +40,12 @@ public sealed class AskStore(AyrportDbContext db, TimeProvider clock) : IAskStor
             .ExecuteUpdateAsync(set => set.SetProperty(old => old.State, AskState.Failed).SetProperty(old => old.Code, "interrupted")
                 .SetProperty(old => old.Note, AskRun.Interrupted).SetProperty(old => old.Step, (AskStep?)null).SetProperty(old => old.Units, 0)
                 .SetProperty(old => old.EndedAt, ask.CreatedAt), ct);
+        var (picture, voice) = (ask.Picture is null ? null : Write(ask.Picture), ask.Voice is null ? null : Write(ask.Voice));
         var begun = await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO "WorkAsks" ("Id", "WorkId", "Subject", "Kind", "State", "Step", "Brief", "Model", "Units", "CreatedAt", "AliveUntil")
+            INSERT INTO "WorkAsks" ("Id", "WorkId", "Subject", "Kind", "State", "Step", "Brief", "Model", "Picture", "Voice", "Units", "CreatedAt",
+                "AliveUntil")
             VALUES ({ask.Id}, {ask.WorkId}, {ask.Subject}, {ask.Kind.ToString()}, {nameof(AskState.Working)}, {nameof(AskStep.Writing)}, {ask.Brief},
-                {ask.Model}, 0, {ask.CreatedAt}, {ask.AliveUntil})
+                {ask.Model}, {picture}, {voice}, 0, {ask.CreatedAt}, {ask.AliveUntil})
             ON CONFLICT DO NOTHING
             """, ct) == 1;
         if (begun)
@@ -61,8 +63,9 @@ public sealed class AskStore(AyrportDbContext db, TimeProvider clock) : IAskStor
     {
         var (now, files) = (clock.GetUtcNow(), Write(result.Changes.Select(change => Lines.Compare(change)).ToArray()));
         var (question, changes, test) = (result.Question is null ? null : Write(result.Question), Write(result.Changes), result.Test is null ? null : Write(result.Test));
+        var made = result.Made is null ? null : Write(result.Made);
         return await db.WorkAsks.Where(ask => ask.Id == id && ask.State == AskState.Working).ExecuteUpdateAsync(set => set
-            .SetProperty(ask => ask.State, AskState.Ready).SetProperty(ask => ask.Step, (AskStep?)null).SetProperty(ask => ask.Note, result.Note)
+            .SetProperty(ask => ask.State, AskState.Ready).SetProperty(ask => ask.Made, made).SetProperty(ask => ask.Step, (AskStep?)null).SetProperty(ask => ask.Note, result.Note)
             .SetProperty(ask => ask.Question, question).SetProperty(ask => ask.Files, files).SetProperty(ask => ask.Changes, changes)
             .SetProperty(ask => ask.Test, test).SetProperty(ask => ask.Units, units).SetProperty(ask => ask.EndedAt, now), ct) == 1;
     }
@@ -88,7 +91,7 @@ public sealed class AskStore(AyrportDbContext db, TimeProvider clock) : IAskStor
         var over = ask.State == AskState.Working && ask.AliveUntil < clock.GetUtcNow();
         return new(ask.Id, ask.Kind, over ? AskState.Failed : ask.State, over ? null : ask.Step, ask.Brief, ask.Model, over ? AskRun.Interrupted : ask.Note,
             over ? "interrupted" : ask.Code, Read<AskQuestion>(ask.Question), Read<AskedFile[]>(ask.Files) ?? [], Read<AskTest>(ask.Test), over ? 0 : ask.Units,
-            ask.Outcome, ask.CreatedAt, over ? ask.AliveUntil : ask.EndedAt);
+            ask.Outcome, ask.CreatedAt, over ? ask.AliveUntil : ask.EndedAt, Read<AskPicture>(ask.Picture), Read<AskVoice>(ask.Voice), Read<MadeFile[]>(ask.Made));
     }
 
     private static string Write<T>(T value) => JsonSerializer.Serialize(value, Json);

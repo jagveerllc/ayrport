@@ -13,7 +13,7 @@ namespace Ayrport.Application.Asks;
 /// most twice. All its questions are one bill (<see cref="AiBill"/>), which is charged once the result is stored: what fails on the way costs
 /// nothing, whatever the model had answered. The draft isn't touched: the person's page takes the change over.
 /// </summary>
-public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, TimeProvider clock, ILogger<AskRun> log)
+public sealed class AskRun(AiRequests ai, AskMedia media, IWorkPlayer player, IAskStore asks, TimeProvider clock, ILogger<AskRun> log)
 {
     public const int MostRepairs = 2;
 
@@ -35,6 +35,7 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
             var before = new AskProject(order.Project);
             var result = order.Kind switch
             {
+                AskKind.Picture or AskKind.Voice => await MediaAsync(order, ct),
                 AskKind.Plan => await PlanAsync(order, before, ct),
                 AskKind.Make => await MakeAsync(order, before, ct),
                 _ => await ChangeAsync(order, before, ct)
@@ -62,10 +63,17 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
 
     public const string Interrupted = "This was interrupted, and nothing was changed. Try again.";
 
+    private async Task<AskResult> MediaAsync(AskOrder order, CancellationToken ct)
+    {
+        await StepAsync(order, AskStep.Writing, ct);
+        var (note, made) = order.Kind == AskKind.Picture ? await media.DrawAsync(order, bill, ct) : await media.SpeakAsync(order, bill, ct);
+        return new(note, null, [], null, made);
+    }
+
     private async Task<AskResult> PlanAsync(AskOrder order, AskProject before, CancellationToken ct)
     {
         var answer = await AskAsync(order, AskStep.Writing, _ => AskPrompts.Plan(order.Model, new AskPrompts.Parts()
-            .Add("request", order.Brief).Add("plan", PlanOf(before)).Add("earlier requests", Earlier(order))),
+            .Add("request", order.Brief).Add("plan", PlanOf(before)).Media(before).Add("earlier requests", Earlier(order))),
             answer => AskPrompts.ReadPlan(answer), ct);
         // It says why it plans nothing.
         if (answer.Plan.Length == 0) return new(answer.Note, null, [], null);
@@ -78,7 +86,7 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
         AskProject? after = null;
         var plan = PlanOf(before);
         var answer = await AskAsync(order, AskStep.Writing, misfit => AskPrompts.Make(order.Model, new AskPrompts.Parts()
-            .Add("request", order.Brief.Length > 0 ? order.Brief : "Make the work of the plan.").Add("plan", plan)
+            .Add("request", order.Brief.Length > 0 ? order.Brief : "Make the work of the plan.").Add("plan", plan).Media(before)
             .Files(Readable(before).Where(file => file.Key != AskProject.Plan && !Blank(file.Value))).Add("mistake in your last answer", misfit)),
             answer =>
             {
@@ -139,7 +147,7 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
     {
         var given = Readable(project).Where(file => read?.Contains(file.Key) ?? true).ToArray();
         var names = given.Select(file => file.Key).ToHashSet(StringComparer.Ordinal);
-        return Asked(new AskPrompts.Parts(), order).Files(given)
+        return Asked(new AskPrompts.Parts(), order).Files(given).Media(project)
             .Add("other files of the work, which you can't read or change here", string.Join('\n', project.Texts.Keys.Concat(project.Others)
                 .Where(path => !names.Contains(path) && path != WorkProject.SourceList)), most: 4000);
     }
@@ -158,7 +166,7 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
     private static string? Earlier(AskOrder order)
     {
         var text = new StringBuilder();
-        foreach (var ask in order.Earlier.Where(ask => ask is { State: AskState.Ready, Kind: not AskKind.Make }).TakeLast(6))
+        foreach (var ask in order.Earlier.Where(ask => ask is { State: AskState.Ready, Kind: AskKind.Plan or AskKind.Change }).TakeLast(6))
             text.Append("- The person: ").Append(AskPrompts.Cut(ask.Brief, 300)).Append("\n  You: ").Append(AskPrompts.Cut(ask.Note ?? "", 300))
                 .Append(ask.Outcome == AskOutcome.Undone ? " (The person has undone this.)\n" : "\n");
         return text.Length > 0 ? text.ToString() : null;

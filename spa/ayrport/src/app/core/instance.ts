@@ -19,7 +19,6 @@ export interface Settings {
   artifactStudioEnabled?: boolean;
   managedBuilds?: boolean;
   remixesEnabled?: boolean;
-  studioMediaEnabled?: boolean;
   /** Null: the installation has no AI model. The shared list of models reads it. */
   ai?: {
     models: readonly AiModel[];
@@ -48,7 +47,6 @@ export class Instance {
   readonly listPath = this.lists ? '/artifacts' : '/';
   /** What sorts titles. */
   readonly labels = new Labels(this.catalog.labels);
-  readonly studioMediaEnabled = this.config.settings.studioMediaEnabled === true;
   readonly managedBuilds = this.config.settings.managedBuilds === true;
   readonly artifactStudioEnabled = this.config.settings.artifactStudioEnabled === true;
   readonly projectsEnabled = this.config.settings.projectsEnabled === true;

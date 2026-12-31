@@ -18,9 +18,10 @@ public sealed class AskProjectTests
 
     internal static readonly string Song = new('a', 64);
 
-    internal static JsonElement Project(params (string Path, string Text)[] files) => JsonSerializer.SerializeToElement(new
+    /// <summary>With a song. One without a text is another file like that.</summary>
+    internal static JsonElement Project(params (string Path, string? Text)[] files) => JsonSerializer.SerializeToElement(new
     {
-        files = files.Select(file => (object)new { path = file.Path, text = file.Text }).Append(new { path = "song.mp3", sha256 = Song })
+        files = files.Append(("song.mp3", null)).Select(file => file.Text is null ? (object)new { path = file.Path, sha256 = Song } : new { path = file.Path, text = file.Text })
     });
 
     private static readonly AskProject Shore = new(Project(("ayr.json", Contents), ("index.html", "<p>One</p>\n<p>Two</p>\n"), ("main.js", "")));
@@ -127,6 +128,22 @@ public sealed class AskProjectTests
             source["files"]!.AsArray().Select(file => $"{file!["path"]} {file["digitalSourceType"]}"));
         Assert.Equal("index.html", source["ayrport.org:build"]!["files"]![0]!.ToString());
         Assert.True(after.Built);
+    }
+
+    [Fact]
+    public void Pictures_and_recordings_are_named_as_a_page_names_them_with_what_they_show_or_say()
+    {
+        var project = new AskProject(Project(
+            ("ayr.json", """
+                { "files": [ { "path": "fox.jpg", "description": "The copy." } ] }
+                """),
+            ("source/source.json", """
+                { "kind": "ayrport.org:vite", "ayrport.org:build": { "files": ["fox.jpg"] },
+                  "files": [ { "path": "public/fox.jpg", "description": "A fox." }, { "path": "public/lamp.mp3", "transcript": "public/lamp.txt" } ] }
+                """),
+            ("source/public/lamp.txt", "The lamp is awake.\n"),
+            ("source/public/fox.jpg", null), ("source/public/lamp.mp3", null), ("source/public/font.woff2", null), ("fox.jpg", null)));
+        Assert.Equal([("song.mp3", ""), ("fox.jpg", "A fox."), ("lamp.mp3", "It says: “The lamp is awake.”")], project.Media);
     }
 
     [Fact]

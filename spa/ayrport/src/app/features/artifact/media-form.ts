@@ -1,7 +1,9 @@
 import { Component, computed, input, signal } from '@angular/core';
 import { type List, fileIn, textIn, withFile } from './contents';
 import { LicenseField, PeopleField } from './fields';
-import { KeptMedia, mediaKind } from './kept-media';
+import { KeptMedia } from './kept-media';
+import { BY_AI, PARTLY_BY_AI } from './made';
+import { mediaKind } from './media-type';
 import { SOURCE } from './project';
 import type { ProjectSession } from './project-session';
 
@@ -10,8 +12,8 @@ const MADE = [
   ['', 'Not stated'],
   ['digitalCreation', 'A person made it on a computer'],
   ['digitalCapture', 'It is a photo or a recording'],
-  ['compositeWithTrainedAlgorithmicMedia', 'Parts of it are from AI'],
-  ['trainedAlgorithmicMedia', 'AI made it'],
+  [PARTLY_BY_AI, 'Parts of it are from AI'],
+  [BY_AI, 'AI made it'],
 ] as const;
 
 /** What the file says about each of its pictures, sounds and videos. */
@@ -99,7 +101,7 @@ const MADE = [
                         <select
                           #made
                           class="select mt-2"
-                          [disabled]="locked()"
+                          [disabled]="locked() || file.known"
                           (change)="write(file.path, { digitalSourceType: made.value })"
                         >
                           @for (one of madeFor(file.entry); track one[0]) {
@@ -111,6 +113,11 @@ const MADE = [
                             </option>
                           }
                         </select>
+                        @if (file.known) {
+                          <span class="mt-1 block font-normal text-fg-3"
+                            >Studio knows it, because you asked for it here.</span
+                          >
+                        }
                       </label>
                       <app-people-field
                         label="Made by somebody else than the work"
@@ -170,6 +177,7 @@ export class MediaForm {
           kind,
           entry,
           said: textIn(entry, 'description'),
+          known: 'sha256' in file && this.session().asks.made().has(file.sha256),
         },
       ];
     });

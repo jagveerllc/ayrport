@@ -2,13 +2,14 @@ using System.Buffers;
 using System.Collections.Frozen;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Ayrport.Format;
 
 namespace Ayrport.Application.Publishing;
 
 /// <summary>
-/// What a version says about itself: its <c>ayr.json</c> without the list of its files, in the format's own words. A version
+/// What a version says about itself: its <c>ayr.json</c> in the format's own words, with notes in place of the list of its files. A version
 /// is taken in only when its list is right, so this reads what is stored without checking it again, and skips members that
 /// nobody here knows. Its maker wrote all of it: it is text, and proves nothing.
 /// </summary>
@@ -46,17 +47,37 @@ public sealed record WorkContents
     public IReadOnlyList<WorkBoard> Boards { get; init; } = [];
     public IReadOnlyList<WorkAchievement> Achievements { get; init; } = [];
 
-    /// <summary>What is stored of a contents list: everything but <c>files</c>, which has a table of its own.</summary>
+    /// <summary>What it says about single files.</summary>
+    [JsonPropertyName(NotesName)]
+    public WorkFileNotes? Notes { get; init; }
+
+    /// <summary>A name that isn't the format's, so it has its owner in front. In a file it means nothing.</summary>
+    private const string NotesName = "ayrport.org:files";
+
+    /// <summary>What is stored of a contents list: everything but <c>files</c>, which has a table of its own, and what it says about them in short.</summary>
     public static string Keep(JsonElement contents)
     {
         var kept = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(kept))
         {
             writer.WriteStartObject();
-            foreach (var member in contents.EnumerateObject().Where(member => member.Name != "files")) member.WriteTo(writer);
+            foreach (var member in contents.EnumerateObject().Where(member => member.Name is not ("files" or NotesName))) member.WriteTo(writer);
+            if (WorkFileNotes.Of(contents) is { } notes)
+            {
+                writer.WritePropertyName(NotesName);
+                JsonSerializer.Serialize(writer, notes, Json);
+            }
             writer.WriteEndObject();
         }
         return Encoding.UTF8.GetString(kept.WrittenSpan);
+    }
+
+    /// <summary>What is stored, as its maker wrote it.</summary>
+    public static JsonElement Written(string kept)
+    {
+        var list = JsonNode.Parse(kept)!.AsObject();
+        list.Remove(NotesName);
+        return JsonSerializer.SerializeToElement(list);
     }
 
     public static WorkContents Read(string kept) => JsonSerializer.Deserialize<WorkContents>(kept, Json)!;

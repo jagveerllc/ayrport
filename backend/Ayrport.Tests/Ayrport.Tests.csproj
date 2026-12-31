@@ -18,7 +18,6 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
-    <EmbeddedResource Include="../scripts/reconcile-media-charge.sql" LogicalName="MediaReconciliation.sql" />
     <None Update="Api/Fixtures/administration*manifest.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../test/fixtures/*-files.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

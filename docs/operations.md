@@ -28,8 +28,8 @@ try a step with a few people first, use a separate installation unless the featu
 | Private Studio | Two editors change one project without losing work. Writing, the preview and opening an old version work with a keyboard and on a phone. Nobody outside the workspace gets the source |
 | Free publication | A new version stays inactive until someone chooses it, and its previews come with it. Withdrawing the title, going back to the version before and a report all work |
 | Sales | The [checks before payments](paid-artifacts.md#verify-before-enabling-payments), with test payments |
-| Managed builds and generated media | The [isolation of the builders](../deploy/artifact-builds/README.md) holds on your own machines. Limits stop a request at the amount that you set, and the provider's receipts agree with the [ledger](media-reconciliation.md) |
-| AI in Studio | One request shows in Accounts as usage of its workspace, at the price that its button said. Results are played on your builders. A workspace without `ai` on its plan, or without usage left, is told so. You have told people which provider reads their requests and files |
+| Managed builds | The [isolation of the builders](../deploy/artifact-builds/README.md) holds on your own machines. |
+| AI in Studio | One request shows in Accounts as usage of its workspace, at the price that its button said. Results are played on your builders. A workspace without `ai` on its plan, or without usage left, is told so. A picture that the provider refuses costs nothing. You have told people which provider reads their requests, files and pictures |
 
 ## Daily checks
 
@@ -38,18 +38,17 @@ does not output user identities, title names, prompts, paths, tickets or credent
 
 ```sh
 psql -X -q 'service=ayrport_monitor' -v fail_on_alert=1 \
-  -v installation_micros="$DAILY_MICROS" -f tools/artifacts/operations.sql
+  -f tools/artifacts/operations.sql
 ```
 
-Use zero for `DAILY_MICROS` when no operator-funded providers are configured. Without
+Without
 `fail_on_alert` this reports the same numbers without failing for an alert. Run every five minutes.
 An unavailable database is a monitoring failure. The following thresholds are starting points
 for a small installation. Review them against representative load before changing them.
 
 | Signal | Initial response |
 | --- | --- |
-| Build over 15 minutes old, three failures in an hour, or a stale media job | Pause new jobs, check worker health, runner isolation and quota. Cancel stuck work. Retry only with new approval. |
-| At least 80% of daily spend or unresolved charge older than a day | Pause funded calls, inspect the [settlement ledger](media-reconciliation.md) and check proxy receipts. |
+| Build over 15 minutes old, or three failures in an hour | Pause new jobs, check worker health, runner isolation and quota. Cancel stuck work. Retry only with new approval. |
 | Of 20 or more plays, at least 5% with errors, or at least 20% that never loaded | Check the hosts of the titles, their cookies and the CDN. Compare with the version that worked last. Somebody who leaves early also counts as not loaded. |
 | Test lease expired over 24 hours ago | Inspect retention worker status and backlog. Revocation must still deny use before physical cleanup. |
 | Storage rising unexpectedly | Compare release, project and asset bytes over time with bucket inventory, lifecycle settings, retained versions, upload quotas and deletion lag. Reported bytes are logical sizes. |

@@ -144,6 +144,9 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<BuildInput>();
         services.AddScoped<IAskStore, AskStore>();
         services.AddScoped<IWorkPlayer, WorkPlayer>();
+        services.AddSingleton<MediaRates>();
+        services.AddScoped<MediaModels>();
+        services.AddScoped<AskMedia>();
         services.AddScoped<AskRun>();
         services.AddSingleton<AskPrices>();
         services.AddSingleton<AskQueue>();

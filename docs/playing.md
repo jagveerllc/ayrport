@@ -19,8 +19,9 @@ Search **Discover** for the title or creator and choose a category. The title's 
 include screenshots, controls, chapters and scores. The main action opens the whole title, and a chapter opens it there.
 Use **Back** to return to the list. Team-only titles require membership in that workspace.
 
-**What the maker says** has the credits, the license, the languages, what the title is played with and how accessible it is. It comes
-from the title's file, and Ayrport doesn't check it.
+**What the maker says** has the credits, the license, the languages, what the title is played with and how accessible it is. It also
+says which pictures, sounds and other files an AI model made, and whose single files are when they are somebody else's. It comes from the title's file, and Ayrport doesn't check it. When nothing is
+said about AI, the maker hasn't said anything about it.
 
 Titles with mature themes are left out until you turn on **Include titles with mature themes**. Each one shows
 its content notes first, and opens when you choose to see it.

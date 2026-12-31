@@ -318,155 +318,6 @@ namespace Ayrport.Infrastructure.Migrations
                     b.ToTable("MediaAssetOrigins", (string)null);
                 });
 
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.MediaCharge", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<long>("CostMicros")
-                        .HasColumnType("bigint");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Person")
-                        .HasColumnType("text");
-
-                    b.Property<string>("Request")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<bool>("Unconfirmed")
-                        .HasColumnType("boolean");
-
-                    b.Property<DateTimeOffset?>("Until")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("Workspace")
-                        .HasColumnType("text");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CreatedAt");
-
-                    b.HasIndex("Request")
-                        .IsUnique();
-
-                    b.HasIndex("Until");
-
-                    b.ToTable("MediaCharges", (string)null);
-                });
-
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.MediaJob", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset?>("AcceptedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<long>("Bytes")
-                        .HasColumnType("bigint");
-
-                    b.Property<byte[]>("Candidate")
-                        .HasColumnType("bytea");
-
-                    b.Property<string>("CandidateSha256")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<bool>("Dispatched")
-                        .HasColumnType("boolean");
-
-                    b.Property<DateTimeOffset>("ExpiresAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int?>("Height")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Language")
-                        .HasMaxLength(35)
-                        .HasColumnType("character varying(35)");
-
-                    b.Property<Guid?>("LeaseId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset?>("LeaseUntil")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<byte[]>("Mask")
-                        .HasColumnType("bytea");
-
-                    b.Property<string>("Model")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("Notice")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("Operation")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<double?>("Pace")
-                        .HasColumnType("double precision");
-
-                    b.Property<string>("Prompt")
-                        .HasColumnType("text");
-
-                    b.Property<DateTimeOffset?>("RightsApprovedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<byte[]>("Source")
-                        .HasColumnType("bytea");
-
-                    b.Property<string>("State")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("Subject")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.Property<string>("TranscriptSha256")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<string>("Voice")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<int?>("Width")
-                        .HasColumnType("integer");
-
-                    b.Property<Guid>("WorkId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("WorkspaceId")
-                        .IsRequired()
-                        .HasColumnType("text");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ExpiresAt");
-
-                    b.HasIndex("WorkId");
-
-                    b.HasIndex("State", "CreatedAt");
-
-                    b.HasIndex("WorkspaceId", "Bytes");
-
-                    b.HasIndex("Subject", "WorkId", "CreatedAt");
-
-                    b.ToTable("MediaJobs", (string)null);
-                });
-
             modelBuilder.Entity("Ayrport.Infrastructure.Database.NotificationReadRecord", b =>
                 {
                     b.Property<string>("Subject")
@@ -937,6 +788,9 @@ namespace Ayrport.Infrastructure.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<string>("Made")
+                        .HasColumnType("text");
+
                     b.Property<string>("Model")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -948,6 +802,9 @@ namespace Ayrport.Infrastructure.Migrations
                     b.Property<string>("Outcome")
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Picture")
+                        .HasColumnType("text");
 
                     b.Property<string>("Question")
                         .HasColumnType("text");
@@ -971,6 +828,9 @@ namespace Ayrport.Infrastructure.Migrations
 
                     b.Property<long>("Units")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("Voice")
+                        .HasColumnType("text");
 
                     b.Property<Guid>("WorkId")
                         .HasColumnType("uuid");
@@ -2580,15 +2440,6 @@ namespace Ayrport.Infrastructure.Migrations
                     b.HasOne("Ayrport.Infrastructure.Database.WorkspaceAsset", null)
                         .WithMany()
                         .HasForeignKey("VersionId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Ayrport.Infrastructure.Database.MediaJob", b =>
-                {
-                    b.HasOne("Ayrport.Infrastructure.Database.WorkRecord", null)
-                        .WithMany()
-                        .HasForeignKey("WorkId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

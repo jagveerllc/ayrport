@@ -46,7 +46,7 @@ An installation from before 0.60.0 follows [Upgrade to 0.60.0](#upgrade-to-0600)
 3. Add [managed builds](../deploy/artifact-builds/README.md) only after proving job isolation.
    External builds remain available without a builder. Confirm which single-threaded web
    exports work in the target browsers.
-4. Keep [AI in Studio](configuration.md#ai-in-studio), [media jobs](configuration.md#private-media) and paid publication
+4. Keep [AI in Studio](configuration.md#ai-in-studio) and paid publication
    off until the [checks](operations.md#turn-features-on-one-at-a-time) of each pass. For sales
    configure and test [delivery checks](paid-artifacts.md#configuration-and-activation) in both services.
 
