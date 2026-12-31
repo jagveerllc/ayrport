@@ -74,7 +74,7 @@ button {
 const ferry = {
   'index.html': '70f38218f61d20d6e6593a24b533688318325cb8a94dac133f63ae52a943c0df',
   'main.js': '5424e5e45228d0fa0bd36325e71356f2cf4af9e888c2b2a213563ac73f020c5d',
-  'ayrport-game.json': 'e4b681ddde14d18dd4d1ba6c31b5dc278671e5e8b1cf3dc5107714dd640082e9',
+  'ayrport-game.json': '9cb143986f3825a881fcb7bbd78583464a9e1ed2df00f617e498c36d865e644b',
 };
 
 export async function ferryProject(http: HttpClient): Promise<ArtifactProject> {
