@@ -103,6 +103,9 @@ conventions; the web app uses the repository's ESLint and Prettier settings
 (`npm run lint`, `npm run format`). [CLAUDE.md](CLAUDE.md) lists the
 conventions in more detail.
 
+The format's player and SDK come from the format's repository, which [NOTICE](NOTICE) names. Until they are on npm, builds of them are in
+`spa/ayrport/vendor/`. To renew one, build it there, `npm pack` it into that folder and run `npm install` in `spa/ayrport`.
+
 ### Commit messages
 
 We encourage, but don't require, [Conventional Commits](https://www.conventionalcommits.org/)

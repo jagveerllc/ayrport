@@ -16,6 +16,16 @@ title with an editor, an address and rules each.
   compiles Web and Godot projects.
 - **Previews instead of samples and gamelets.** A version has up to twenty [free previews](docs/gamelets.md): a challenge to win, the beginning of a story, a clip or a
   view. Each is approved for one version. A preview can share files of the version that it names, so a game's engine and data are in the ZIP once.
+- **Titles play by the format's rules for players.** The player page and Explore use the format's own library for what a title and its player say to each other, so a title behaves here
+  as it does in any other player. [What a title can ask for](docs/game-services.md): saves, settings, scores, achievements, the person's name and, as an addition of
+  Ayrport's, rooms. A visitor has them too, in this browser, and takes everything along when they sign in. Nothing of a title runs before its frame is let in to its own address.
+- **A title's page shows what its maker says**: credits, license, languages, how it is played, accessibility and content notes, all from the file and marked as the
+  maker's words. Chapters open where they begin. If the browser or the player lacks what a title needs, Ayrport says so before the start.
+- **Addresses name the maker and the title**: `/u/{maker}/{title}`. `/artifacts/{id}` leads there.
+- **Makers can offer their file for download**, with a switch in Studio that is off at first. Titles for sale can't be downloaded.
+- **A title gets a person's name only with a yes for this title.** Ayrport asks before the start, on its own page. The switch for all titles at once is gone, and Settings has a
+  button that takes every yes back.
+- **In Explore, a swipe or key on the preview belongs to the preview.** The buttons, **Page Down** and a swipe on what is below it go on. A win in a preview unlocks no achievement any more.
 - **Paid titles** follow the category of the version. The [checks of what stays free](docs/paid-artifacts.md) look at every file that a preview gives away.
 - **Assistants** save any title with `ayrport_save_artifact`, and read and change Studio's projects with tools that need the new permission `ayrport.project`. Connect
   again to give it.
@@ -480,7 +490,7 @@ Ayrport has a new look: red instead of violet, and a red planet for a logo.
 - For assistants: a change with an empty `stateToken` says that the token is missing. It used to say that the title had changed meanwhile.
 - **Ayrport adds its game SDK to a game that needs it.** Load `ayrport.v2.js` in `index.html`, and a build without the file gets
   Ayrport's copy. So an assistant can make a game with saves and scores without you fetching anything first
-  ([how it works](docs/engines.md#game-services)).
+  ([how it works](docs/game-services.md)).
 
 **For self-hosters**
 
@@ -1263,7 +1273,7 @@ Publishers can add short [gamelets](docs/gamelets.md) to a game, and players swi
 
 - On phones, games fill the screen. Open the Ayrport controls from a tab on either edge and
   move it to the other side if it covers a game control.
-- Games using the [autosave slot](docs/game-services.md#autosave) can resume a guest's progress in
+- Games using the [autosave slot](docs/game-services.md#saves) can resume a guest's progress in
   the same browser. The player shows when a checkpoint is saving, has been saved or failed to save.
 - After the download, the player shows the game's first gallery illustration until the game is ready.
   Keyboard controls work without a click. If startup takes a while, choose **Show game** to see the game.

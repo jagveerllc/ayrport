@@ -136,7 +136,7 @@ fine for a free title. Only a version with a type can [be sold](creator-marketpl
 
 A preview is a separate, runnable website in the release. For example, put a short
 intro in `previews/first-steps/index.html` with its own relative assets, or
-[share files of the full page](gamelets.md#share-files-with-the-full-title). Keep the
+[share files of the full page](gamelets.md#titles-for-sale). Keep the
 full page at the root. Declare the handoff in `ayrport-game.json`.
 
 ```json

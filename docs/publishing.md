@@ -86,7 +86,7 @@ Games run in a frame that allows scripts, their own storage and pointer lock. Ca
 navigating the whole page are not available.
 
 To keep players' progress, scores or multiplayer rooms, use the optional
-[game services SDK](engines.md#game-services). Include the SDK script in the release ZIP.
+[game services SDK](game-services.md). Include the SDK script in the release ZIP.
 
 ## 3. Upload it
 
@@ -165,7 +165,7 @@ cover, or pick your own; the words on it are black or white, whichever is easier
 again before saving. **Discard my edits** restores the latest listing.
 
 Beside them, under **Logo and gallery**, add a logo and up to eight images ([media](media.md)). If your game uses the
-[SDK](engines.md#game-services), configure **Scoreboards** and **Achievements** under **Scores**, with the keys the
+[SDK](game-services.md), configure **Scoreboards** and **Achievements** under **Scores**, with the keys the
 game uses. Players' scores count only on boards that are there; scoring in your private preview adds the ones that are missing.
 To [automate this setup](agents.md#set-up-a-game-from-a-script), use a personal API key with
 Read and Write. A published game also requires Publish.
@@ -290,8 +290,8 @@ Players see them under "What's new" on the game's page. A change to the live ver
 
 A gamelet is a free playable preview. The same release can also contain clips, illustrations and
 reading excerpts. Place each preview's page in `previews/{slug}/` and declare the
-slug, the mode and any files that it [shares with the full title](gamelets.md#share-files-with-the-full-title) in `ayrport-game.json`. In Manage, use **Previews** to review the exact revision.
-Approvals are release-specific. Follow [preview publication](gamelets.md#publish) and
+slug, the mode and any files that it [shares with the full title](gamelets.md#titles-for-sale) in `ayrport-game.json`. In Manage, use **Previews** to review the exact revision.
+Approvals are release-specific. Follow [preview publication](gamelets.md) and
 [paid release checks](paid-artifacts.md#review-before-sale) before switching versions.
 
 ## Delete a game

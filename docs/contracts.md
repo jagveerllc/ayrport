@@ -697,7 +697,7 @@ members, credentials or player data, delete games or collections, or report anyt
 
 ## Scoreboards
 
-A board is a game's named list of players' best scores (`scores.submit`, [SDK setup](engines.md#game-services)).
+A board is a game's named list of players' best scores (`scores.submit`, [SDK setup](game-services.md)).
 A game has at most 32, published and preview partitions together. Players can't make one: their score on a key without a board is 404
 `unknown-board`. The first score in a private preview makes the board with the default settings. To edit or
 delete a board, an editor needs publishing access and the game must be free of a moderator's decision to hide it. Titles, order and format apply
@@ -735,7 +735,7 @@ the player's ids across games for anyone who sees both.
 ## Achievements
 
 A game has up to 100 achievements, which it unlocks for the player through the game services
-(`achievements.unlock(id)`, [SDK setup](engines.md#game-services)). Each is
+(`achievements.unlock(id)`, [SDK setup](game-services.md)). Each is
 `{id, name, description, hidden}`: `id` is 1 to 32 letters, digits, `-` and `_`; `name` 1 to 60
 characters and `description` (or null) up to 200, each one line (trimmed; no control, format or
 private-use characters or runs of spaces); `hidden` keeps it off the game page until the player
@@ -940,55 +940,79 @@ response counts exactly. Before that, each server takes up to 8 MiB (and at most
 next files from it and gives back what is left after 30 quiet seconds or when it stops. So the usage people see can be ahead
 of what was sent by that much for each server.
 
-The JS/Godot bridge uses versioned `postMessage` requests with exact origin, frame source, nonce,
-method and payload checks. The trusted parent performs save API calls with its own app-origin
-bearer. Cloud saving is opt-in: uploading a Godot export does not sync `user://` automatically.
-Saves are bounded JSON in PostgreSQL, keyed by `(workId, subject, slot)` with 1 MiB per slot and
-10 slots per game/player. `If-None-Match: *` creates, a quoted ETag in `If-Match` overwrites or
-deletes, and stale revisions fail. Creating an occupied slot returns `412` `save-conflict` even
-when all ten slots are full, so the game can reload the slot and merge changes. An eleventh
-slot returns `409` `save-limit`, and so does a save with which everything the player saved, in all titles, would take up more than
-100 MiB in the database. A supplied `requestKey` makes identical PUT retries return
-the original revision for seven days. Reusing it for different data or preconditions fails.
-The `/api/me/saves` routes use the signed-in subject directly and remain available if the game
-is unpublished, the publisher's paid access expires, or a moderator hides the game. They do
-not let the player relaunch or write through a game whose play access has ended. The inventory
-returns at most 500 most recently updated slots; `/export` returns all slots for that subject.
+## Start a title
 
-For the v2 [autosave slot](game-services.md#autosave), the trusted host can retain one interrupted
-cloud update per account, game and play or preview mode in IndexedDB. It expires after seven days
-and is pruned when the store next opens. Recovery requires a fresh authorized read and an exact
-revision match. A deletion, a newer revision, or a first create prevents replay. Guest launches
-outside previews may advertise `canAutosaveLocally` independently of cloud access. They get one
-browser-only `autosave` slot per game via v2 load, save and delete. It cannot access cloud slots,
-other games or an account's pending updates. The frame receives no storage keys.
+`POST /api/works/{workId}/launch` starts the whole title with `{}`, or a part of it:
 
-The [SDK setup guide](engines.md#game-services) and [sample](publishing.md#try-it-with-the-sample-game) show
-game-side integration.
+| Body | |
+|---|---|
+| `{ "chapter": "two" }` | Begins at a chapter |
+| `{ "preview": "five-lights" }` | A preview, for everybody |
+| `{ "preview": "five-lights", "ahead": true }` | Loaded before the person gets there: it counts only from `…/launches/{launchId}/shown` on |
+| `{ "test": true, "release": "…" }` | A maker's own test of any version, also of a chapter or a preview |
 
-## Game services
+The answer has `launchId`, `releaseId`, `address`, `origin`, `expiresAt`, `entry`, `chapter`, `bytes`, `canSave` (somebody is signed in), `preview` and `contents`: what the player has to
+know of `ayr.json`. `address` works once, until `expiresAt`. Problems: `not-found` (404), `purchase-required` (402, with its `url`), `release-changed` (409), the download limits (429) and
+`delivery-unavailable` (503).
 
-The bridge gives a game saves, preferences, scores, leaderboards, achievements and multiplayer
-through the trusted player host. The app-authenticated `/api/works/{workId}/services` RPC and single-use-ticket
-WebSocket endpoint preserve game/subject isolation. The game never receives account tokens.
-Publisher previews have their own scores, achievement unlocks and rooms. Saves and preferences follow
-the same player across previews and published releases.
-The [game services reference](game-services.md) has the methods, limits, retention, error codes
-and client-reported score semantics.
+## The frame of a title
 
-Games report loading progress and readiness with `Ayrport.game.loadingProgress(fraction)` and
-`Ayrport.game.ready()`: `type:"lifecycle"` messages (`event` `loading` with `progress` from 0 to 1,
-or `ready`), never answered. The player page accepts them under the same origin, frame and nonce
-checks as requests, passes progress on only while it rises and before ready, and ready once. The SDK also sends `error` with
-`errorType`, `file`, `line` and `column` when a script fails, for the [statistics](#plays).
+The web app is the player: it follows the [format's rules for players](https://ayrport.org/format/), with the format's own library for the
+messages. The page that plays a title and the cards of Explore use the same code (`spa/ayrport/src/app/core/work/`).
 
-Preferences use the `loadPreferences` and `updatePreferences` RPC methods and the
-`canPreferences` capability. A separate `WorkPreferences` table keys a bounded flat
-object by game and authenticated subject; releases and publisher preview share it
-([limits](game-services.md#player-preferences)). The host and API recheck identity and
-access; preference keys never select a game or user. A guest's settings (`canPreferencesLocally`)
-stay in the trusted player's browser storage, one flat object per game beside the guest autosave,
-with the same limits and answers. They never reach the API.
+1. The app asks for a [launch](#start-a-title) and checks that its `origin` isn't the app's own.
+2. The frame goes to `address`, a page of Ayrport's at the title's new origin. It trades the ticket for the session's cookie and says
+   `{ "ayrport": "open" }` to the app, or `{ "ayrport": "refused", "code": "…" }`. Nothing of the title runs before that.
+3. The app makes its side of the messages and leads the frame to `entry`. The page there greets the player, or shows as it is.
+
+```html
+<iframe sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock"
+  allow="autoplay *; fullscreen *; gamepad *; picture-in-picture 'none'" referrerpolicy="no-referrer"></iframe>
+```
+
+- **The frame has no `src`.** Every step in it is a `location.replace`, so that none is a step in the person's history. Without `src` a right needs a
+  name, and Firefox takes only `*` there.
+- **Every message is checked**: the window, the origin, the form, the types and the sizes. The title gets no token, no account ID and no address of
+  the API. What it asks for, the app asks the [services](#services-of-a-title) with the person's own sign-in.
+- **When something covers the title**, such as a menu, a question or another tab, it gets `pause`, then `resume`.
+- **Leaving takes no time.** The page goes at once. Its frame stays out of sight until the title has said `closed` and the last save has an answer, for
+  3.5 seconds at most. When a save has failed already, the app asks first.
+- **When a tab begins with a title**, from a link on another website, the app puts the title's page into the history before it. Back then leads there.
+- **What a title needs** (`requires`) is looked up before the start. If the browser or the player lacks it, the app names it and starts nothing.
+
+### Explore starts the next preview early
+
+While a card is on screen, Explore loads the next one out of sight, where the connection allows it and the browser can move a frame without loading it again.
+It asks for the launch with `ahead` and lets the frame in to its address. On a device with at least 8 GB of memory and 8 processor cores, the preview also starts, paused and
+silent. This is the one place where two titles can be there at once, against the format's advice in
+[SEC-17](https://ayrport.org/rules/#SEC-17). They have different origins, and the second one gets no input. The start counts once the card is on screen, when the app says
+`shown`. After ten minutes it is thrown away.
+
+## Services of a title
+
+`POST /api/works/{workId}/services?release={releaseId}` takes the [format's requests](https://ayrport.org/format/) as they are, with the person's
+sign-in, and answers with the format's results:
+
+```json
+{ "service": "saves.save", "with": { "slot": "main", "data": { "level": 3 }, "revision": 4 } }
+```
+
+```json
+{ "result": { "slot": "main", "revision": 5, "savedAt": "2026-12-31T12:00:00Z", "savedBy": "1.2.0" } }
+```
+
+- `saves.list`, `load`, `save` and `delete`, `settings.load` and `update`, `scores.submit`, `mine` and `top`, `achievements.unlock` and `list`, and `person.get`. For
+  [rooms](game-services.md#rooms): `rooms.create`, `join`, `read`, `send`, `leave` and `ticket`.
+- Problems have the format's codes: `invalid`, `not-found`, `conflict`, `too-large`, `full`, `busy` and `unavailable`. Without one of them, the app tells the title `failed` if the request
+  may have arrived, and `unavailable` if it certainly didn't.
+- `release` is the version that asks. Without it, the active one is meant. A maker's own test adds `test=true`, and has scores, achievements and rooms of its own.
+- For a visitor the app answers from the browser's storage, by the same rules, and sends nothing.
+- Live events of a room go over a WebSocket at `/api/works/{workId}/rooms/{roomId}/socket`. The app opens it with a ticket from `rooms.ticket`, which works once
+  and for 30 seconds. The title sees neither.
+- `PUT /api/works/{workId}/name` `{ "shown": true }` is the person's answer whether this title may have their handle.
+  `DELETE /api/me/names` takes back every yes.
+
+[Saves, scores and other services](game-services.md) is the guide for makers, with the limits.
 
 ## The Explore feed
 
@@ -1022,129 +1046,25 @@ is drawn as in `random`.
 `workId` if that is null. The web app sends it after a second on screen, and only for people who leave out what they've seen.
 It is kept for 180 days. `DELETE /api/explore/seen` forgets all of the person's (204).
 
-A card identifies one approved release-specific preview slot. The `previewId` identifies
-the slot and `revisionId` identifies what was approved. Resolve the launch again on each
-open. Only challenges report progress. Acknowledgement and access rules still apply.
+A card is one [preview](#previews). Ask for a new launch each time it is opened.
 
-`GET /api/works/{workId}/previews` lists direct preview cards for a public title. Use
-the canonical `/artifacts/{id}` for the full title.
-
-`GET /api/explore/daily` returns `{day,challenge}`: the UTC date, and the one gamelet that everybody gets on that day, or
-null while no game has one. It is the first of that day's own random shuffle, so it only changes during the day when its
+`GET /api/explore/daily` returns `{day,challenge}`: the UTC date, and the one challenge that everybody gets on that day, or
+null while no title has one. It is the first of that day's own random shuffle, so it only changes during the day when its
 game goes offline or a new one comes before it. It never has mature themes.
 
-## Gamelets
+## Previews
 
-A preview uses the gamelet API. A gamelet in the player is a challenge preview. It has versions of its own and shares the
-parent's visibility, plan, download limit, discussion and likes. Publishing a gamelet never
-replaces the full game. Only a published Public parent with a validated active release and serving
-rights can appear in [Explore](#the-explore-feed). Private, Team and People games can stage and preview drafts.
-See [Gamelets](gamelets.md) for the runtime and a publishing example. A card never carries
-executable HTML. Use the game's own `/like` endpoint and its discussion to interact.
+[Previews](gamelets.md) come from `ayr.json` of the active version. They have the title's audience, moderation, download limit, likes and discussion.
 
-### Gamelet publishing
+| Request | |
+|---|---|
+| `GET /api/works/{workId}/previews` | The previews of a public title, as cards of Explore |
+| `GET /api/works/{workId}/previews/progress` | `{ workId, completedIds, total }`: the challenges that the signed-in person has won |
+| `GET /api/workspaces/{workspaceId}/works/{workId}/previews` | All of the active version, with `shown`, for Studio |
+| `PUT /api/workspaces/{workspaceId}/works/{workId}/previews/{preview}` | `{ "shown": false }` turns one off, for later versions too |
+| `POST /api/works/{workId}/launch` | `{ "preview": "five-lights" }` [starts one](#start-a-title), without an account |
+| `POST /api/works/{workId}/launches/{launchId}/shown` | 204. A start with `ahead` counts from here on |
+| `POST /api/works/{workId}/launches/{launchId}/won` | `{ previewId, completed, firstWin }`. Records the signed-in person's win of a challenge |
 
-Relative to `/api/workspaces/{workspaceId}/works/{workId}/previews`. Use the Studio session or
-a [personal API key](#api-keys) for that workspace. The caller must be an editor.
-
-| Operation | Request | Response |
-|---|---|---|
-| Read | GET the collection | 200 with `{limit,items,releaseId,declarations}` for the active validated release. Each item has id, workId, slug, stateToken, activeRevisionId and revisions (newest first) |
-| Write | POST the collection with `{entry:"project",slug,releaseId}` | 201 with the saved item, private until enabled |
-| Write | POST `/{id}/revisions` with `{entry:"project",stateToken,releaseId}` | 201 with the updated item for the existing slug |
-| Write and Publish | PUT `/{id}/publication` with `{stateToken,revisionId}` | 200 with the updated item. An explicit null revision disables the gamelet |
-| Interactive Studio only | DELETE `/{id}?stateToken=…` | 204. Retires the gamelet, releases the slot and removes its revisions |
-
-Use a declaration from the current verified release. The server derives the slot's
-mode, display metadata and file inventory. The approval digest binds the release ID,
-archive hash, slug, mode, title, objective, duration, destination and ordered file
-records, of the preview's folder and of the files it [shares](gamelets.md#share-files-with-the-full-title). A reused slug or identical archive never transfers approval to a new release.
-Recheck availability before serving, replacing or withdrawing a slot. See
-[paid activation](paid-artifacts.md#configuration-and-activation).
-
-- 409 `preview-limit` after 20 gamelets including drafts. 409 `preview-conflict` for stale state,
-  a changed release, a conflicting slug or enabling without a published Public parent.
-
-### Story excerpts
-
-A story uses a `continue` preview. The permitted route comes from the verified declaration.
-[Hand off to a full title](artifacts.md#explore-and-the-full-title) only after normal access checks.
-
-### Playing a gamelet
-
-The Ayrport player calls `POST /api/works/{workId}/previews/{previewId}/launch` with
-`{revisionId,preview:false}` for a public, active revision. An editor may set `preview:true`
-for a draft, including with a Read key for that workspace. The response carries `launchId`,
-`embedUrl`, `contentOrigin`, `bridgeNonce`, `expiresAt`, `canSave`, `entry`, `slug`, `releaseId` and
-`packageBytes` (the uncompressed length of the `index.pck` it loads, its own or a shared one, or null). Keep the ticket in
-the URL fragment. Append the app origin and bridge nonce as `ayrport_origin` and
-`ayrport_nonce` fragment fields. Embed in an iframe with `sandbox="allow-scripts allow-same-origin"`
-and `referrerpolicy="no-referrer"` on the returned per-launch game origin.
-
-The bootstrap redeems the ticket once within one minute, then opens the document with a separate
-HTTP-only session cookie. An attempt lasts up to 30 minutes. A preview origin serves the files of `previews/{slug}/` at
-its root, and the files that the declaration shares at their paths in the release. Any other path is a 404. A release
-change revokes the attempt. No full-game launch, play count, save token
-or game services session is created. Every private response remains uncached.
-
-A challenge opens at `/index.html#ayrport_gamelet={slug}&ayrport_origin={origin}&ayrport_nonce={nonce}`, with
-`&ayrport_package=1` when the player already holds its `index.pck`. The other modes open at `/index.html`. They get no
-nonce, the bootstrap reports `ready` for them, and what they send is ignored.
-
-For a challenge on an eligible connection, the player can request `ayrport_prefetch=1` in the bootstrap fragment.
-The trusted bootstrap can fetch up to 20 MiB of `index.pck` into a single-use memory buffer and
-transfer it to the player with the `warmed` event. It waits for `activate` before loading any game
-document. The activated project may request the buffer once with `package` and receive a `package`
-reply containing `payload.bytes` (ArrayBuffer or null). Always support a normal download when no
-buffer is available. Prefetch consumes ordinary delivery quota and cannot confer progress.
-
-The player may activate the next gamelet before its card is on screen. It then sends `initialize` with
-`paused:true` and `muted:true`, and `mute` and `resume` once the card is there, up to ten minutes later.
-Between the two the frame may not be drawn. The player counts a round and records a win only from the
-moment the card is on screen. A gamelet that reported `audioState` while it waited has 2.5 seconds to
-answer the `mute` with another one, or the player launches it anew.
-
-Exchange messages of shape `{type:'ayrport.gamelet.v1',event,nonce,payload}` only with the exact
-other window and origin. Verify the nonce on every message. The [gamelets guide](gamelets.md#host-protocol)
-lists the events in both directions. The outcomes of `result` and `completed` are
-`{outcome:'won'}`, `{outcome:'lost'}` and `{outcome:'timeout'}`.
-
-A gamelet with an end animation may report `result` first, using the same outcome payload.
-Send it as soon as the outcome is decided, then send a matching `completed` when the
-animation finishes or the player skips it. The host accepts the first valid outcome after `ready` and ignores duplicates or conflicting
-outcomes for that round. A document that only sends `completed` still works.
-
-The host starts recording an eligible win on the first report. Swiping away does not
-cancel the request. During the animation, playback and sound continue, the player can
-swipe to another card, and ordinary pause and mute commands still apply. The host ends
-the round on `completed` or after five seconds of active playback following `result`,
-whichever comes first. Pausing the game, opening a menu or discussion, or hiding the
-page suspends that clock and delays automatic navigation. Replaying or leaving the card
-cancels the old clock. Guest play and Studio previews never record progress.
-
-For a win with `canSave:true`, the signed-in player sends `{"outcome":"won"}` to
-`POST /api/works/{workId}/previews/{previewId}/launches/{launchId}/complete`. The response
-carries `workId`, `previewId`, `completed`, `firstWin` and `achievementId` (only a newly granted
-award, otherwise null). Only the player who received that revision can record progress while
-it remains active. Wins are client-reported. The server selects any award from the published
-revision and parent definitions. A repeat win never grants another award for that challenge.
-`GET /api/works/{workId}/previews/progress` returns `{workId,completedIds,total}` across active
-challenges for the signed-in player. Guests, previews and API keys cannot record wins.
-
-### Winning a gamelet from the full game
-
-A game can offer the same declared challenges from its own menu. On a win during ordinary play,
-send `{protocol:'ayrport.bridge',version:2,type:'lifecycle',event:'gameletWon',slug,nonce}`
-to the verified Ayrport parent origin. Use the full-game bridge nonce and the exact declared
-slug. The host checks the frame, origin, message shape and nonce. This event has no reply.
-Explore uses the separate `ayrport.gamelet.v1` protocol above.
-
-For a signed-in player, the trusted host sends `{"outcome":"won"}` to
-`POST /api/works/{workId}/launches/{launchId}/previews/{slug}/complete` using the ordinary
-game launch ID. The response has the same fields as a win from Explore. Both entry points share
-one completion per player and gamelet, including the one-time award. The server requires the
-same player and a live, redeemed, non-preview session that was served the full, metered
-`index.html`. HEAD, range requests and package prefetch do not qualify. The delivered release
-must still be active and validated, and the public game's published gamelet must still match its
-declaration. Ineligible launches or challenges return 404. Reporting a win does not consume
-delivery quota or start another play.
+`preview` is the ID in the file, and `previewId` the one for "seen" and "won". A card has `mode` (`challenge` or `excerpt`), `title`, `objective`, `seconds`, `continueAt`, and from
+the title `creators`, `content`, `accessibility` and `requires`. A win is what the player's browser says.

@@ -31,7 +31,7 @@ even when the release is unavailable.
 
 ## Preparing a release
 
-Keep assets for buyers outside `previews/`. Each preview is an independent website at `previews/{slug}/index.html` with local relative URLs. Its preview origin serves the files below that one folder and the [files it shares](gamelets.md#share-files-with-the-full-title), to everybody. Never ship a full recording and hide it with a seek limit or crop. Generate a separate file for the public clip. See [the artifact guide](artifacts.md) for the manifest and publication steps.
+Keep assets for buyers outside `previews/`. Each preview is an independent website at `previews/{slug}/index.html` with local relative URLs. Its preview origin serves the files below that one folder and the [files it shares](gamelets.md#titles-for-sale), to everybody. Never ship a full recording and hide it with a seek limit or crop. Generate a separate file for the public clip. See [the artifact guide](artifacts.md) for the manifest and publication steps.
 
 The inventory checks below apply together. The checker also validates previews of proposed films and mixed releases. Passing those checks alone does not make a release eligible for sale.
 

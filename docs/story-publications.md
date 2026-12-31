@@ -13,7 +13,7 @@ description: "Package illustrated scenes, narration and a free excerpt in one we
    continuation from an excerpt. Unknown route values should return to the beginning.
 4. Put only the public excerpt and its dependencies in `previews/first-steps/`, starting with
    `index.html`. Follow the [working declaration and handoff](artifacts.md#explore-and-the-full-title).
-   Use the [optional progress SDK](game-services.md#autosave) if the reader should remember a place.
+   Use the [optional progress SDK](game-services.md#saves) if the reader should remember a place.
 5. Test each branch, approve a version, then [publish](publishing.md) the title and review the
    exact [preview revision](gamelets.md). Paid stories must preserve protected content and a
    destination outside the free previews. See [paid release checks](paid-artifacts.md).

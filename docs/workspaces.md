@@ -454,7 +454,7 @@ Errors are RFC 9457 problems (`application/problem+json`) whose stable code is b
 their `type` (as in the sibling products) and their `code`; clients branch on it. Their `detail` is a
 sentence for the person, which the app shows as it is.
 Codes for one area are in its guide ([contracts](contracts.md), [media](media.md), [stories](story-publications.md),
-[gamelets](gamelets.md)), and game services answer their own to the game ([game services](game-services.md#errors)).
+[gamelets](gamelets.md)), and game services answer their own to the game ([game services](game-services.md#limits-and-errors)).
 The ones about access and publishing:
 
 | Status | `code` | When |

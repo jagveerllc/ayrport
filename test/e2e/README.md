@@ -18,6 +18,13 @@ These checks use loopback port 18074 (override with `BROWSER_PORT`). Failures pr
 `test/e2e/test-results/browser` locally or `ci-reports/browser` in Cloud Build. Keep the Playwright image in
 `cloudbuild/ci.yaml` aligned with the package version.
 
+After a change of the player, the history or a frame's rights, run them in the other engines too, for example in Playwright's own image of the same
+version. A few tests send Chromium's own touches or look at its list of rights, and fail there:
+
+```sh
+npm run browser -- --browser firefox specs/browser/player.spec.ts specs/browser/going-back.spec.ts specs/browser/explore.spec.ts
+```
+
 ## Run it
 
 From the repository root, with Docker (Compose v2), Node.js 22.22.3+ (22.x) or 24.15+ (24.x) and Python 3:

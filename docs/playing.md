@@ -15,12 +15,18 @@ description: "Find games and stories, play on a phone, win the day's challenge, 
 
 ## Play games
 
-Search **Discover** for the title or creator and choose a category. The detail page may
-include screenshots, controls and scores. The main action opens the whole work.
+Search **Discover** for the title or creator and choose a category. The title's page may
+include screenshots, controls, chapters and scores. The main action opens the whole title, and a chapter opens it there.
 Use **Back** to return to the list. Team-only titles require membership in that workspace.
+
+**What the maker says** has the credits, the license, the languages, what the title is played with and how accessible it is. It comes
+from the title's file, and Ayrport doesn't check it.
 
 Titles with mature themes are left out until you turn on **Include titles with mature themes**. Each one shows
 its content notes first, and opens when you choose to see it.
+
+Some makers let you **download** a title. You get one `.ayr` file, which plays without Ayrport and without a network in any
+[player of the format](https://ayrport.org/). Its license says what else you may do with it. Your progress stays here.
 
 Select a screenshot to see it larger, then **Zoom in** to scroll around it. **Fit** restores the full image.
 If an image fails to load, select **Retry**. Press **Escape** or select **Close** to leave the viewer.
@@ -43,18 +49,18 @@ Public games can be played without signing in. Signing in adds:
 - the games people and teams shared with you.
 
 Your **handle** is your name here and in every app of the same account: next to your comments, and on your page at `/u/name`.
-You choose it when you sign up. Scoreboards leave you anonymous until you turn on **Show my name** under
-**Settings**, **Your data**.
+You choose it when you sign up. A title gets it only when you agree: Ayrport asks before the first start of one that has a use for it, and a yes also
+puts your handle beside your scores there. Change your mind on the title's page, or take back every yes at once under **Settings**, **Your data**.
 
 If a game misbehaves, sign in and use **Report this game** on its details page to tell the moderators. If it copies your
 work, the same button lets you send a copyright notice by email without an account.
 
 ## Explore
 
-**Explore** shows short previews of public work, one card at a time. A card can show
-a picture, play a clip, offer a passage with a continuation or set a playable challenge.
-Swipe up or use the arrows to move on. The full title can require a purchase even when
-its preview is free.
+**Explore** shows short [previews](gamelets.md) of public titles, one card at a time. A card can be an excerpt to read, watch or hear, or a
+challenge to win.
+Use the arrows or **Page Down** to move on, or swipe up on what is below the preview: a swipe on the preview itself belongs to it.
+Previews start without sound. The full title can require a purchase even when its preview is free.
 
 ### Choose what Explore shows
 
@@ -114,8 +120,8 @@ interrupt a save. The game decides what it saves and when, so you might replay t
 **Save conflict** means another session changed your progress. Follow the game's prompt to choose
 which one to keep. The warning can stay until the game saves again or you reopen it.
 
-If you played as a guest and then sign in, Ayrport asks before the next launch whether to move that
-progress to your account. When your account has progress too, you choose which one to keep. What you
+If you played as a guest and then sign in, Ayrport asks before the next start whether to move your
+saves, settings, scores and achievements to your account. When your account has progress too, you choose which one to keep. What you
 leave on the device stays there.
 
 A guest's progress and settings belong to the browser, so anyone who uses it can continue from them.
@@ -123,8 +129,8 @@ On a shared computer, press **Start fresh** beside the saved progress to delete 
 Private browsing or site storage settings can block or discard guest progress, and clearing the
 site's data removes it.
 
-Games that support cloud saves keep your progress on the server, per game and per save slot. Nothing about a save is
-visible to the game's publisher.
+Your account keeps your progress for each title. A new version goes on with it. Nothing about a save is visible to the
+title's maker.
 
 - **My saves**, in **Settings**, lists your 500 most recently updated slots, including saves for games you can no longer play.
   **Download all saves** includes every slot. **Delete all saves** also affects slots beyond the list.
@@ -135,6 +141,5 @@ visible to the game's publisher.
 
 ## When a game starts over
 
-A game that keeps progress only in its own frame's storage (`localStorage`, IndexedDB) starts over on every launch,
-because each launch is a new origin. Publishers can move that progress to cloud saves with the
-[game SDK](engines.md#game-services).
+A title that keeps progress only in the browser's own storage (`localStorage`, IndexedDB) starts over each time, because every start has an
+address of its own. Its maker can keep progress [in saves](game-services.md#saves) instead.
