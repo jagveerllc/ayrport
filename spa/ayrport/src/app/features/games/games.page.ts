@@ -1,4 +1,4 @@
-import { artifactSlug, categoryName } from '@/core/artifact';
+import { CATEGORIES, artifactSlug, categoryName } from '@/core/artifact';
 import { HttpClient } from '@angular/common/http';
 import {
   Component,
@@ -32,6 +32,7 @@ import { TitleTile } from '@/shared/titles/title-tile';
 import { CoverComponent } from './cover';
 import { JamBanner } from '../jams/jam-banner';
 import { TeamWorks } from '../works/team-works';
+import { FeaturedTitles } from './featured-titles';
 import { GameTile } from './game-tile';
 import { LabelButtons, LabelSelects } from '@/shared/components/label-filters';
 import { Instance } from '@/core/instance';
@@ -54,6 +55,8 @@ const SEARCH_DELAY_MS = 300;
 interface CatalogFilter {
   q: string;
   category: string | null;
+  /** Only titles of the people and Teams that the person follows. */
+  following: boolean;
   labels: readonly string[];
   sort: string;
   device: string | null;
@@ -67,6 +70,7 @@ function filterOf(params: ParamMap, labels: Labels): CatalogFilter {
   return {
     category: artifactSlug(params.get('category')),
     q: (params.get('q') ?? '').trim().slice(0, MAX_QUERY),
+    following: params.get('following') === 'true',
     labels: labels.chosen(params.getAll('label')),
     sort: known(CATALOG_SORTS, params.get('sort')) ?? CATALOG_SORTS[0].key,
     device: DEVICE_FILTERS.find((device) => params.get(device.key) === 'true')?.key ?? null,
@@ -76,6 +80,7 @@ function filterOf(params: ParamMap, labels: Labels): CatalogFilter {
 const NO_FILTER: CatalogFilter = {
   q: '',
   category: null,
+  following: false,
   labels: [],
   sort: CATALOG_SORTS[0].key,
   device: null,
@@ -86,6 +91,7 @@ function paramsOf(filter: CatalogFilter): Record<string, string | readonly strin
   return {
     sort: filter.sort === NO_FILTER.sort ? null : filter.sort,
     category: filter.category,
+    following: filter.following ? 'true' : null,
     q: filter.q || null,
     label: filter.labels.length ? filter.labels : null,
     ...Object.fromEntries(
@@ -117,6 +123,17 @@ function paramsOf(filter: CatalogFilter): Record<string, string | readonly strin
               (input)="onSearch($any($event.target).value)"
             />
           </label>
+          @if (auth.isAuthenticated()) {
+            <button
+              type="button"
+              class="chip"
+              [attr.aria-pressed]="filter().following"
+              (click)="show({ following: !filter().following })"
+              i18n
+            >
+              Following
+            </button>
+          }
           <button
             type="button"
             class="chip"
@@ -209,6 +226,7 @@ function paramsOf(filter: CatalogFilter): Record<string, string | readonly strin
         (chosenChange)="show({ labels: $event })"
       />
       @if (!filtered()) {
+        <app-featured-titles />
         @if (recent().length) {
           <app-shelf class="mt-0! mb-10" name="Continue" i18n-name data-testid="recent-games">
             @for (item of recent(); track item.game.id) {
@@ -227,7 +245,7 @@ function paramsOf(filter: CatalogFilter): Record<string, string | readonly strin
         }
         <app-jam-banner class="mb-8" listed />
       }
-      @if (team()) {
+      @if (team() && !filter().following) {
         <app-team-works kind="game" [query]="teamQuery()" />
       }
       <h2
@@ -277,6 +295,7 @@ function paramsOf(filter: CatalogFilter): Record<string, string | readonly strin
     LoadMore,
     RouterLink,
     CoverComponent,
+    FeaturedTitles,
     GameTile,
     Icon,
     JamBanner,
@@ -289,14 +308,13 @@ function paramsOf(filter: CatalogFilter): Record<string, string | readonly strin
 })
 export class GamesPage {
   private readonly http = inject(HttpClient);
-  private readonly auth = inject(AuthService);
+  protected readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   protected readonly categoryName = categoryName;
   protected readonly categories = computed(() => {
-    const defaults = ['game', 'story', 'music', 'illustration', 'animation', 'poem', 'film'];
     const selected = this.filter().category;
-    return selected && !defaults.includes(selected) ? [...defaults, selected] : defaults;
+    return selected && !CATEGORIES.includes(selected) ? [...CATEGORIES, selected] : CATEGORIES;
   });
   protected readonly maxQuery = MAX_QUERY;
   private readonly labels = inject(Instance).labels('game');
@@ -309,15 +327,16 @@ export class GamesPage {
   protected readonly sorts = CATALOG_SORTS;
   protected readonly devices = DEVICE_FILTERS;
   protected readonly filtered = computed(() => {
-    const { q, labels, device, category } = this.filter();
-    return !!(q || labels.length || device || category);
+    const { q, labels, device, category, following } = this.filter();
+    return !!(q || labels.length || device || category || following);
   });
   protected readonly heading = computed(() => {
-    const { q, labels, category } = this.filter();
+    const { q, labels, category, following } = this.filter();
     if (!this.filtered())
       return this.team() ? $localize`Public artifacts` : $localize`All artifacts`;
     return [
       $localize`Artifacts`,
+      following && $localize`Following`,
       category && categoryName(category),
       ...this.labels.named(labels).map((label) => label.name),
       q && `“${q}”`,
@@ -328,7 +347,9 @@ export class GamesPage {
   protected readonly emptyTitle = computed(() =>
     this.filter().q
       ? $localize`No artifacts match “${this.filter().q}:q:”`
-      : $localize`No artifacts match`
+      : this.filter().following
+        ? $localize`Nothing here from anyone you follow.`
+        : $localize`No artifacts match`
   );
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly workspaces = inject(WorkspaceService);
@@ -367,7 +388,7 @@ export class GamesPage {
       user = nextUser;
       workspace = nextWorkspace;
     });
-    // Another link to this page, such as Games in the menu, changes only the address.
+    // Another link to this page, such as the one in the menu, changes only the address.
     this.route.queryParamMap.pipe(skip(1), takeUntilDestroyed()).subscribe((params) => {
       const filter = filterOf(params, this.labels);
       if (JSON.stringify(filter) === JSON.stringify(this.filter())) return;

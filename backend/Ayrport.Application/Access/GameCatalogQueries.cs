@@ -109,7 +109,8 @@ public sealed class GetGameDetailsQueryHandler(GameReadService access, IGameMedi
 /// Null when checking the publishers takes longer than <see cref="Budget"/>. <see cref="Viewer"/> is null for a visitor.
 /// </summary>
 public sealed record ListCatalogQuery(string? Viewer, string? Cursor = null, string? Query = null, IReadOnlyList<string>? Labels = null, string? Sort = null,
-    string? Mobile = null, string? Controller = null, bool IncludeMature = false, bool Featured = false, string? Category = null)
+    string? Mobile = null, string? Controller = null, bool IncludeMature = false, bool Featured = false, bool Following = false,
+    string? Category = null)
     : IRequest<ListPage<GameCardView>?>
 {
     public static readonly TimeSpan Budget = TimeSpan.FromSeconds(10);
@@ -153,7 +154,7 @@ public sealed class ListCatalogQueryHandler(GameCatalogService catalog, IGameMed
             var search = new CatalogSearch(CatalogSearch.WordsOf(request.Query),
                 options.Labels.Filter(PublicationKinds.Game, request.Labels ?? []), request.Mobile == "true",
                 Controller: request.Controller == "true", IncludeMature: request.IncludeMature, Featured: request.Featured,
-                Category: request.Category);
+                Following: request.Following, Category: request.Category);
             var after = CatalogCursor.Parse(request.Cursor, request.Category, request.Sort);
             var page = await catalog.PageAsync(request.Viewer, after, search, request.Sort, timeout.Token);
             // Nothing has the words as they were typed: show the closest names, on one page.

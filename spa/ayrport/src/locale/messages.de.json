@@ -28,7 +28,6 @@
     "7132078449210987153": "Veröffentlichen",
     "1185262023772448987": "Der Speicher zählt die Builds, Bilder und Aufnahmen aller Titel. Downloads zählen, was Leute laden, um sie zu spielen, zu lesen, anzusehen oder anzuhören.",
     "5990547362122513298": "Bringen Sie auf Ayrport, was Sie im Chat erschaffen: Spiele, Geschichten, Gedichte, Grafiken und Musik.",
-    "1731778226324468004": "Ihr Assistent kann die öffentlichen Spiele durchsuchen. Er kann auch das Studio des Arbeitsbereichs lesen, den Sie wählen, wenn Sie dort Bearbeiter sind.",
     "3166596919103915108": "Mit der Berechtigung zum Schreiben speichert er private Entwürfe und bearbeitet Einträge. Niemand außerhalb des Arbeitsbereichs sieht die Entwürfe. Zum Veröffentlichen braucht es eine eigene Berechtigung und einen passenden Tarif. Sehen Sie sich zuerst die Vorschau an und bitten Sie dann darum.",
     "1447474169682174562": "Schreibe eine kurze Geschichte über einen Leuchtturm, in der ich den Weg wähle, mit einer Zeichnung für jede Szene. Speichere sie auf Ayrport und zeig mir die Vorschau.",
     "3966891822335770378": "Fotos, Musik und größere Spiele",
@@ -705,6 +704,17 @@
     "4583371574724762312": "Alle Speicherstände der Werke in Ihrem Konto werden dauerhaft gelöscht. Laden Sie sie vorher herunter, falls Sie sie später noch brauchen.",
     "1558713476687724259": "Projektdateien",
     "8417562682213905431": "Private Studio-Projektdateien lesen und bearbeiten. Wählen Sie auch „Schreiben“, um diesen Zugriff zu gewähren.",
-    "964082160594187467": "Ein ZIP-Archiv der Version 3 mit index.html und ayrport-game.json im Stammverzeichnis, maximal 256 MiB."
+    "964082160594187467": "Ein ZIP-Archiv der Version 3 mit index.html und ayrport-game.json im Stammverzeichnis, maximal 256 MiB.",
+    "4643591148728960560": "Spiel",
+    "5245657366616111982": "Geschichte",
+    "855872803871324523": "Musik",
+    "6820852851824137404": "Gedicht",
+    "6756125457322998566": "Zur Sammlung hinzufügen",
+    "5079085646131470204": "Ihr Assistent kann die öffentlichen Titel durchsuchen. Er kann auch das Studio des Arbeitsbereichs lesen, den Sie wählen, wenn Sie dort Bearbeiter sind.",
+    "7885570895165894241": "Animation",
+    "5696426442699897685": "Film",
+    "6703947649972852818": "Empfohlen",
+    "5028777105388019087": "Details",
+    "2078315663370643770": " Gefolgt "
   }
 }

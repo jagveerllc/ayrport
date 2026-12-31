@@ -28,7 +28,6 @@
     "7132078449210987153": "Publication",
     "1185262023772448987": "Le stockage compte les builds, images et enregistrements de tous les titres. Les téléchargements comptent ce que les gens chargent pour y jouer, les lire, les regarder ou les écouter.",
     "5990547362122513298": "Mettez sur Ayrport ce que vous créez dans une conversation : jeux, histoires, poèmes, œuvres graphiques et musique.",
-    "1731778226324468004": "Votre assistant peut chercher parmi les jeux publics. Il peut aussi lire Studio dans l’espace de travail que vous choisissez, si vous y êtes éditeur.",
     "3166596919103915108": "Avec l’autorisation d’écrire, il enregistre des brouillons privés et modifie des fiches. Personne en dehors de l’espace de travail ne voit les brouillons. Publier demande une autorisation à part et un forfait qui le permet. Regardez d’abord l’aperçu, puis demandez-le.",
     "1447474169682174562": "Écris une courte histoire de phare où je choisis le chemin, avec un dessin pour chaque scène. Enregistre-la sur Ayrport et montre-moi l’aperçu.",
     "3966891822335770378": "Photos, musique et jeux plus volumineux",
@@ -705,6 +704,17 @@
     "4583371574724762312": "Toutes les sauvegardes des œuvres de votre compte seront définitivement supprimées. Téléchargez-les au préalable si vous pensez en avoir besoin plus tard.",
     "1558713476687724259": "Fichiers du projet",
     "8417562682213905431": "Lire et modifier les fichiers des projets privés de Studio. Sélectionnez aussi « Écrire » pour autoriser cet accès.",
-    "964082160594187467": "Une archive ZIP de version 3 contenant index.html et ayrport-game.json à la racine, de 256 Mio maximum."
+    "964082160594187467": "Une archive ZIP de version 3 contenant index.html et ayrport-game.json à la racine, de 256 Mio maximum.",
+    "4643591148728960560": "Jeu",
+    "5245657366616111982": "Histoire",
+    "855872803871324523": "Musique",
+    "6820852851824137404": "Poème",
+    "6756125457322998566": "Ajouter à une collection",
+    "5079085646131470204": "Votre assistant peut chercher parmi les titres publics. Il peut aussi lire Studio dans l’espace de travail que vous choisissez, si vous y êtes éditeur.",
+    "7885570895165894241": "Animation",
+    "5696426442699897685": "Film",
+    "6703947649972852818": "À la une",
+    "5028777105388019087": "Détails",
+    "2078315663370643770": " Abonnements "
   }
 }

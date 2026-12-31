@@ -1,3 +1,4 @@
+using Jagveer.Platform.Contracts.Accounts;
 using Jagveer.Platform.Runtime.Profiles;
 using Microsoft.EntityFrameworkCore;
 using Ayrport.Application.Access;
@@ -53,6 +54,12 @@ public sealed class GameRepository(AyrportDbContext db, ProfileDirectory people,
             games = games.Where(g => g.LiveSuitability == ContentRating.General);
         if (search?.Featured == true)
             games = games.Where(g => g.IsFeatured);
+        if (search?.Following == true)
+        {
+            var me = await people.FindIdAsync(viewer, cancellationToken);
+            games = games.Where(g => db.Set<ProfileRelation>().Any(r =>
+                r.SourceId == me && r.Kind == RelationKinds.Follow && r.TargetId == g.WorkspaceId));
+        }
         if (search?.Jam is { } jam)
             games = games.Where(g => db.JamEntries.Any(e => e.JamId == jam && e.GameId == g.Id));
         games = games.Labelled(search?.Labels ?? []);

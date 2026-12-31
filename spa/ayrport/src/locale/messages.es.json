@@ -28,7 +28,6 @@
     "7132078449210987153": "Publicación",
     "1185262023772448987": "El almacenamiento cuenta las compilaciones, imágenes y grabaciones de todos los títulos. Las descargas cuentan lo que la gente carga para jugarlos, leerlos, verlos o escucharlos.",
     "5990547362122513298": "Lleva a Ayrport lo que creas en un chat: juegos, historias, poemas, gráficos y música.",
-    "1731778226324468004": "Tu asistente puede buscar en los juegos públicos. También puede leer Studio en el espacio de trabajo que elijas, si eres editor allí.",
     "3166596919103915108": "Con el permiso para escribir, guarda borradores privados y edita fichas. Nadie de fuera del espacio de trabajo ve los borradores. Publicar necesita un permiso aparte y un plan que lo incluya. Mira primero la vista previa y pídelo después.",
     "1447474169682174562": "Escribe una historia corta sobre un faro en la que yo elija el camino, con un dibujo para cada escena. Guárdala en Ayrport y enséñame la vista previa.",
     "3966891822335770378": "Fotos, música y juegos más grandes",
@@ -705,6 +704,17 @@
     "4583371574724762312": "Se eliminará de forma permanente todo el progreso guardado en las obras de tu cuenta. Descárgalo antes si crees que lo necesitarás.",
     "1558713476687724259": "Archivos del proyecto",
     "8417562682213905431": "Leer y editar archivos de proyectos privados de Studio. Selecciona también «Escribir» para conceder este acceso.",
-    "964082160594187467": "Un archivo ZIP de versión 3 de hasta 256 MiB con index.html y ayrport-game.json en la raíz."
+    "964082160594187467": "Un archivo ZIP de versión 3 de hasta 256 MiB con index.html y ayrport-game.json en la raíz.",
+    "4643591148728960560": "Juego",
+    "5245657366616111982": "Historia",
+    "855872803871324523": "Música",
+    "6820852851824137404": "Poema",
+    "6756125457322998566": "Añadir a una colección",
+    "5079085646131470204": "Tu asistente puede buscar en los títulos públicos. También puede leer Studio en el espacio de trabajo que elijas, si eres editor allí.",
+    "7885570895165894241": "Animación",
+    "5696426442699897685": "Película",
+    "6703947649972852818": "Destacados",
+    "5028777105388019087": "Detalles",
+    "2078315663370643770": " Siguiendo "
   }
 }

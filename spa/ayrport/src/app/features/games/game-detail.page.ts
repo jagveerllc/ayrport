@@ -315,6 +315,15 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
               }
             </ul>
           }
+          @if (!preview) {
+            <a
+              class="btn btn-secondary mt-6"
+              routerLink="/collections"
+              [queryParams]="{ mine: true, add: item.id }"
+              i18n
+              >Add to collection</a
+            >
+          }
           <app-support-link [url]="item.supportUrl" [tip]="item.tip" />
           @if (!auth.isAuthenticated() && !item.purchase) {
             <p class="mt-6 text-fg-3" i18n>Sign in to save your progress across devices.</p>
