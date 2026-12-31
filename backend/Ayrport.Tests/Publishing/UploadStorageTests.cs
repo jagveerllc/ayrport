@@ -1,6 +1,9 @@
+using System.Net;
 using System.Security.Cryptography;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Publishing;
+using Ayrport.Application.Works;
+using Google;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Internal;
@@ -71,6 +74,20 @@ public sealed class UploadStorageTests
         Assert.Null(await scratch.EnterAsync(TimeSpan.Zero, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task A_draft_takes_a_file_of_a_version_within_the_bucket()
+    {
+        var (bucket, release, id) = (new Bucket(), Guid.NewGuid(), Guid.NewGuid());
+        await using var services = new ServiceCollection().AddSingleton<IProcessingStorage>(bucket).BuildServiceProvider();
+        var drafts = new DraftFileStorage(services, Options.Create(new StorageOptions { Mode = StorageMode.Gcs }));
+        var file = new StoredFile("", 1, release, "sounds/a.mp3");
+
+        Assert.False(await drafts.TakeAsync(id, file));
+        bucket.Objects[$"releases/{release:N}/sounds/a.mp3"] = [7];
+        Assert.True(await drafts.TakeAsync(id, file));
+        Assert.Equal([7], bucket.Objects[$"drafts/{id:N}"]);
+    }
+
     private static PackageUploadStorage Storage(Bucket bucket) => new(
         Options.Create(new StorageOptions { Mode = StorageMode.Gcs }),
         Options.Create(new ProcessingOptions { Mode = ProcessingMode.Job }),
@@ -110,6 +127,12 @@ public sealed class UploadStorageTests
 
         public Task DownloadAsync(string bucket, string key, Stream destination, CancellationToken ct,
             long? start = null, long? end = null) => throw new NotSupportedException();
+        public Task CopyAsync(string bucket, string from, string to, CancellationToken ct)
+        {
+            Objects[to] = Objects.TryGetValue(from, out var bytes) ? bytes
+                : throw new GoogleApiException("storage") { HttpStatusCode = HttpStatusCode.NotFound };
+            return Task.CompletedTask;
+        }
         public Task<string> SignReadAsync(string bucket, string key, TimeSpan ttl, CancellationToken ct) =>
             throw new NotSupportedException();
         public Task<string> SignWriteAsync(string bucket, string key, TimeSpan ttl, CancellationToken ct) =>

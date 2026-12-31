@@ -150,6 +150,12 @@ describe('DraftAutosave', () => {
 
   it('sends each file once before the draft that names it, and all of them when some are missing', async () => {
     const [old, added] = [new Blob(['old']), new Blob(['added'])];
+    const asked = async (missing: string[]) => {
+      const request = http.expectOne({ method: 'POST', url: `${url}/files` });
+      request.flush({ missing });
+      await wait();
+      return request.request.body.files as string[];
+    };
     const send = async (hash: string) => {
       const request = http.expectOne({ method: 'PUT', url: `${url}/files/${hash}` });
       request.flush(null);
@@ -158,6 +164,7 @@ describe('DraftAutosave', () => {
     };
     write(text('a', { releaseId: 'r1', files: new Map([['f2', added]]) }));
     await wait(2000);
+    expect(await asked(['f2'])).toEqual(['f2']);
     expect(await send('f2')).toBe(added);
     expect(await answer({ revision: 'one' })).toMatchObject({ releaseId: 'r1', files: ['f2'] });
 
@@ -170,8 +177,9 @@ describe('DraftAutosave', () => {
     write(text('b', { releaseId: 'r1', files: new Map([['f2', added]]) }));
     await wait(2000);
     await answer({ code: 'draft-files-missing' }, 409);
+    // One of them is still there.
+    expect(await asked(['f1'])).toEqual(['f1', 'f2']);
     await send('f1');
-    await send('f2');
     expect(await answer({ revision: 'two' })).toMatchObject({
       releaseId: null,
       files: ['f1', 'f2'],
@@ -286,6 +294,8 @@ describe('DraftAutosave', () => {
   it('does not commit an in-flight file transfer after an account change', async () => {
     write(text('private', { files: new Map([['a', new Blob(['secret'])]]) }));
     await wait(2000);
+    http.expectOne(url + '/files').flush({ missing: ['a'] });
+    await wait();
     auth.user.set({ ...auth.user()!, sub: 'other' });
     http.expectOne(url + '/files/a').flush(null);
     await wait();

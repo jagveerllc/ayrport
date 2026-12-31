@@ -65,7 +65,9 @@
           <div class="saved-works">
             @for (work of saved(); track work.id) {
               <button type="button" class="chip" (click)="add(work)">
-                <app-icon name="plus" [size]="16" />{{ work.title }}
+                <app-icon name="plus" [size]="16" /><span [attr.lang]="work.language">{{
+                  work.title
+                }}</span>
               </button>
             }
             @if (!saved().length) {
@@ -78,7 +80,9 @@
                 <li>
                   <app-work-cover class="entry-cover" [card]="item.work" />
                   <div class="min-w-0 flex-1">
-                    <h3 class="rows-name">{{ item.work.title }}</h3>
+                    <h3 class="rows-name" [attr.lang]="item.work.language">
+                      {{ item.work.title }}
+                    </h3>
                     @if (item.work.remixCredit; as credit) {
                       <p class="rows-text" i18n>
                         Original creator · <bdi>{{ credit }}</bdi>

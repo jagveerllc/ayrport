@@ -47,7 +47,7 @@ test('Explore shows a preview as soon as its title is public, pauses it and open
 
   await tab.getByTestId('full-title').click();
   await expect(frame).toHaveCount(0);
-  await expect(tab.locator('iframe').contentFrame().getByRole('heading')).toHaveText('The whole story at sunset', { timeout: 30_000 });
+  await expect(tab.locator('iframe:not([hidden])').contentFrame().getByRole('heading')).toHaveText('The whole story at sunset', { timeout: 30_000 });
 
   // Its maker turns it off, and the title stays.
   await maker.put(`/workspaces/${workspace}/works/${work.id}/previews/walk`, { shown: false });

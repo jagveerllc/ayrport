@@ -19,7 +19,7 @@ public sealed record WorkCard(Guid Id, string Slug, string Title, string Descrip
     IReadOnlyList<string> Creators, ProfileSummary? Maker, [property: JsonConverter(typeof(LabelsJson))] IReadOnlyList<string> Labels,
     ContentRating Content, string? CoverUrl, string? Alt, DateTimeOffset? PublishedAt, string? Color)
 {
-    /// <summary>The language of its texts. Null for a card that shows none of them yet.</summary>
+    /// <summary>The language of its texts.</summary>
     public string? Language { get; init; }
 
     /// <summary>What it costs and where to buy it, for a viewer who has to before they can open it.</summary>

@@ -36,6 +36,22 @@ public sealed class WorkOriginSiteWarningTests
         Assert.Equal(partitioned, cookie.Extensions.Contains("Partitioned"));
     }
 
+    /// <summary>Where a work can leave a cookie for another one, but nowhere that the app, or a service next to it, has its own.</summary>
+    [Theory]
+    [InlineData("example-games.net", "https://app.example.com", "example-games.net")]
+    [InlineData("play.example-games.net", "https://app.example.com", "play.example-games.net,example-games.net")]
+    [InlineData("games.example.com", "https://app.example.com", "games.example.com")]
+    [InlineData("games.example.com", "https://example.com", "games.example.com")]
+    [InlineData("games.localhost", "http://localhost:8080", "games.localhost")]
+    public void Cookies_are_taken_away_only_where_works_alone_can_have_left_them(string works, string app, string domains)
+    {
+        var delivery = new WorkDeliverySettings(Options.Create(new WorkDeliveryOptions
+        {
+            RootDomain = works, AppOrigin = app, Scheme = new Uri(app).Scheme
+        }));
+        Assert.Equal(domains.Split(','), delivery.CookieDomains);
+    }
+
     [Theory]
     [InlineData("games.example.com", "https://app.example.com", "example.com")]
     [InlineData("games.example.com", "https://example.com", "example.com")]

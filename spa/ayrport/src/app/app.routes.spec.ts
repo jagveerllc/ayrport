@@ -179,7 +179,7 @@ describe('routes', () => {
 /** The pages of an instance that lists titles, or doesn't. */
 function listing(discoverable: boolean) {
   const catalog = { readable: false, publishable: false, labels: [], discoverable };
-  return pages({ catalog, workLibraries: [] });
+  return pages({ catalog, loadAhead: null });
 }
 
 it('keeps a project mounted only for the same workspace and title', () => {

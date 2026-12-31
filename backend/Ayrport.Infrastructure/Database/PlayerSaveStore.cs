@@ -12,7 +12,7 @@ public sealed class PlayerSaveStore(AyrportDbContext db) : IPlayerSaveStore
                join work in db.Works.AsNoTracking() on save.WorkId equals work.Id
                where save.Subject == subject
                orderby save.UpdatedAt descending
-               select new MySaveView(save.WorkId, work.Title, save.Slot, save.Revision, save.UpdatedAt))
+               select new MySaveView(save.WorkId, work.Title, work.Language, save.Slot, save.Revision, save.UpdatedAt))
             .Take(take).ToListAsync(ct);
 
     public async IAsyncEnumerable<SaveExportItem> ExportAsync(string subject, Guid? workId,

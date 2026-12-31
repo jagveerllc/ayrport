@@ -45,8 +45,8 @@ echo "ok    the web app's index"
 expect_status "a 15 KB invalid bearer token is refused by authentication" 401 \
   -H "Authorization: Bearer $(head -c 15000 /dev/zero | tr '\0' 'a')" "$base/api/workspaces"
 
-# Neither a launch's host nor the shared libraries' may fall back to the web app or serve its API.
-for host in "g-l$(printf '%032d' 0)" shared; do
+# None of the hosts of works may fall back to the web app or serve its API.
+for host in "g-l$(printf '%032d' 0)" start shared; do
   for path in api/config health/ready _shared/missing.wasm; do
     expect_status "$host.games.ayrport.localhost has no /$path" 404 "http://$host.games.ayrport.localhost:$port/$path"
   done

@@ -1,6 +1,16 @@
-import { Component, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { wordFor } from '@/core/work/words';
+import { takeFreeFocus } from '@/shared/utils/free-focus';
 import { NameForWorks } from './name-for-works';
 import type { WorkView } from './work-view';
 
@@ -17,7 +27,7 @@ export type StartQuestionKind = 'missing' | 'members' | 'room' | 'name';
   template: `
     @switch (kind()) {
       @case ('missing') {
-        <h2 class="section-title" i18n>This can't start here</h2>
+        <h2 class="section-title" tabindex="-1" i18n>This can't start here</h2>
         <p class="mt-2 text-fg-2" i18n>It needs what this browser or this page doesn't have:</p>
         <ul class="mt-2 list-disc pl-5">
           @for (name of missing(); track name) {
@@ -26,7 +36,7 @@ export type StartQuestionKind = 'missing' | 'members' | 'room' | 'name';
         </ul>
       }
       @case ('members') {
-        <h2 class="section-title" i18n>Sign in to play this together</h2>
+        <h2 class="section-title" tabindex="-1" i18n>Sign in to play this together</h2>
         <p class="mt-2 text-fg-2" i18n>
           It needs rooms for several players, and those need accounts.
         </p>
@@ -35,7 +45,7 @@ export type StartQuestionKind = 'missing' | 'members' | 'room' | 'name';
         </div>
       }
       @case ('room') {
-        <h2 class="section-title" i18n>You're invited to play together</h2>
+        <h2 class="section-title" tabindex="-1" i18n>You're invited to play together</h2>
         <p class="mt-2 text-fg-2" i18n>Sign in to join your friend's room.</p>
         <div class="mt-5 flex flex-wrap gap-3">
           <button type="button" class="btn btn-primary" (click)="auth.login()" i18n>Sign in</button>
@@ -45,11 +55,11 @@ export type StartQuestionKind = 'missing' | 'members' | 'room' | 'name';
         </div>
       }
       @case ('name') {
-        <h2 class="section-title" i18n>May it have your name?</h2>
+        <h2 class="section-title" tabindex="-1" i18n>May it have your name?</h2>
         <p class="mt-2 text-fg-2" i18n>
-          <bdi>{{ work().title }}</bdi> can call you by the name on your profile, which then also
-          stands beside your scores. It gets nothing else about you, and you can change this on its
-          page.
+          <bdi [attr.lang]="work().language">{{ work().title }}</bdi> can call you by the name on
+          your profile, which then also stands beside your scores. It gets nothing else about you,
+          and you can change this on its page.
         </p>
         <div class="mt-5 flex flex-wrap gap-3">
           <button
@@ -79,12 +89,21 @@ export class StartQuestion {
   protected readonly auth = inject(AuthService);
   private readonly names = inject(NameForWorks);
   readonly kind = input.required<StartQuestionKind>();
-  readonly work = input.required<Pick<WorkView, 'id' | 'title'>>();
+  readonly work = input.required<Pick<WorkView, 'id' | 'title' | 'language'>>();
   readonly missing = input<readonly string[]>([]);
   /** The work can start now. */
   readonly answered = output();
   protected readonly word = wordFor;
   protected readonly busy = signal(false);
+
+  constructor() {
+    const { nativeElement: host } = inject<ElementRef<HTMLElement>>(ElementRef);
+    const injector = inject(Injector);
+    effect(() => {
+      this.kind();
+      takeFreeFocus(() => host.querySelector('h2'), injector);
+    });
+  }
 
   protected async show(shown: boolean): Promise<void> {
     this.busy.set(true);

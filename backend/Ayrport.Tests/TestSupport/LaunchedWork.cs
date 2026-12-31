@@ -1,12 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Ayrport.Application.Delivery;
 
 namespace Ayrport.Tests.TestSupport;
 
 /// <summary>A start as the app's player gets it, and what a browser then does at the work's own address.</summary>
-public sealed record LaunchedWork(Guid LaunchId, Guid? ReleaseId, string Address, string Origin, DateTimeOffset ExpiresAt, string Entry,
+public sealed record LaunchedWork(Guid LaunchId, Guid? ReleaseId, string Clean, string Address, string Origin, DateTimeOffset ExpiresAt, string Entry,
     string? Chapter, long Bytes, bool CanSave, LaunchedPreview? Preview, JsonElement Contents)
 {
     public string Ticket => new Uri(Address).Fragment[1..];
@@ -21,18 +22,22 @@ public sealed record LaunchedWork(Guid LaunchId, Guid? ReleaseId, string Address
         Assert.True(response.Headers.CacheControl?.NoStore);
         var launch = (await response.Content.ReadFromJsonAsync<LaunchedWork>())!;
         Assert.Contains($"://g-l{launch.LaunchId:N}.", launch.Origin);
-        Assert.StartsWith(launch.Origin + "/__ayr/open#", launch.Address);
+        AssertAddress(launch.Origin, launch.Address);
         return launch;
     }
 
+    /// <summary>Ayrport's page at the start's own address, in a folder that nobody can guess.</summary>
+    public static void AssertAddress(string origin, string address) =>
+        Assert.Matches("^" + Regex.Escape(origin) + "/__ayr/[A-Za-z0-9_-]{43}/open#[A-Za-z0-9_-]{43}$", address);
+
     /// <summary>Trades the ticket, as the first page does.</summary>
-    public Task<HttpResponseMessage> RedeemAsync(HttpClient frame) => frame.PostAsJsonAsync(Origin + "/__ayr/session", new { Ticket });
+    public Task<HttpResponseMessage> RedeemAsync(HttpClient frame) => frame.PostAsJsonAsync(Origin + "/__ayr/any/session", new { Ticket });
 
     /// <summary>Trades the ticket for the session's cookie.</summary>
     public async Task<string> OpenAsync(HttpClient frame)
     {
         using var response = await RedeemAsync(frame);
-        Assert.True(response.StatusCode == HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
+        Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         return Assert.Single(response.Headers.GetValues("Set-Cookie")).Split(';')[0];
     }
 

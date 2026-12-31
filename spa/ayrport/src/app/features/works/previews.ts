@@ -30,8 +30,8 @@ const SHOWN = 6;
           @for (item of cards(); track item.previewId) {
             <li class="relative">
               <span class="min-w-0 flex-1 wrap-anywhere">
-                <span class="rows-name">{{ item.title }}</span>
-                <span class="rows-text">{{ item.objective }}</span>
+                <span class="rows-name" [attr.lang]="item.language">{{ item.title }}</span>
+                <span class="rows-text" [attr.lang]="item.language">{{ item.objective }}</span>
               </span>
               <span class="shrink-0 text-fg-3 tabular-nums">
                 @if (item.completed && challenge(item)) {
@@ -45,7 +45,9 @@ const SHOWN = 6;
                 [queryParams]="{ work: workId(), preview: item.preview }"
               >
                 <app-icon name="play" [size]="15" />
-                <span class="sr-only" i18n>Open {{ item.title }}</span>
+                <span class="sr-only" i18n
+                  >Open <span [attr.lang]="item.language">{{ item.title }}</span></span
+                >
               </a>
             </li>
           }

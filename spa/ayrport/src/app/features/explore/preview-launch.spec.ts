@@ -5,6 +5,7 @@ import { provideTestInstance } from '@/core/instance.testing';
 import { RIGHTS, SANDBOX } from '@/core/work/launch';
 import { TestWork, testLaunch } from '@/core/work/work.testing';
 import { MAX_AGE, PreviewLaunchService, canStartAhead, mayLoadAhead } from './preview-launch';
+import { LOAD_TIME } from './preview-run';
 
 const card = { workId: 'orbit', preview: 'stars' };
 const launch = {
@@ -77,17 +78,20 @@ describe('the next preview', () => {
     expect(frame.getAttribute('sandbox')).toBe(SANDBOX);
     expect(frame.allow).toBe(RIGHTS);
     request.flush(launch);
-    work.post({ ayrport: 'open' });
-    work.loaded();
-    expect(work.addresses).toEqual([launch.address]);
+    await work.letIn();
+    expect(work.addresses).toEqual([launch.clean, launch.address]);
 
     const run = service.open(card, 'member', mount);
     expect(mount.firstChild).toBe(frame);
     expect(frame.dataset['testid']).toBe('preview-frame');
     http.expectOne(shown).flush(null);
-    expect(work.addresses).toHaveLength(2);
+    expect(work.addresses).toHaveLength(3);
     run.close();
     expect(frame.isConnected).toBe(false);
+    // The browser keeps nothing of it.
+    expect(document.querySelector<HTMLIFrameElement>('iframe[hidden]')!.src).toBe(
+      new URL('close', launch.address).href
+    );
   });
 
   it('runs ahead paused and without sound where there is room for it', async () => {
@@ -109,14 +113,13 @@ describe('the next preview', () => {
     run.close();
   });
 
-  it('counts as seen once its launch is there, when the person was faster', () => {
+  it('counts as seen once its launch is there, when the person was faster', async () => {
     const { service, http, mount, ahead } = setup();
     const { work, request } = ahead();
     const run = service.open(card, 'member', mount);
     http.expectNone(shown);
     request.flush(launch);
-    work.post({ ayrport: 'open' });
-    work.loaded();
+    await work.letIn();
     http.expectOne(shown).flush(null);
     run.close();
   });
@@ -174,5 +177,26 @@ describe('the next preview', () => {
     http.expectNone(path);
     run.close();
     expect(run.again()).toBe(false);
+  });
+
+  it('has failed only when nothing more of it comes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { service, http, mount } = setup();
+    const run = service.open(card, 'member', mount);
+    const work = new TestWork(run.frame);
+    http.expectOne(path).flush(launch);
+    await work.start();
+    await work.say('loading', { progress: 0 });
+    for (const progress of [0.1, 0.2, 0.3]) {
+      vi.advanceTimersByTime(LOAD_TIME - 5000);
+      await work.say('loading', { progress });
+      expect(run.phase()).toBe('loading');
+    }
+    vi.advanceTimersByTime(LOAD_TIME - 5000);
+    await work.say('loading', { progress: 0.3 });
+    vi.advanceTimersByTime(5000);
+    expect([run.phase(), run.progress()]).toEqual(['failed', 0.3]);
+    run.close();
+    vi.useRealTimers();
   });
 });

@@ -20,7 +20,7 @@ public sealed class ReleaseFiles(WorkDeliverySettings delivery, IMediator mediat
 
     public async Task<IResult> SendAsync(string? filePath, HttpContext http, CancellationToken ct)
     {
-        var session = http.Request.Cookies[WorkDeliveryEndpoints.CookieName(delivery)];
+        var session = WorkDeliveryEndpoints.SessionOf(http.Request, delivery);
         var found = await mediator.Send(new FindWorkFileSessionQuery(
             delivery.TryWorkHost(http.Request.Host.Host, out var launchId) ? launchId : null, filePath, session), ct);
         if (found.Outcome == DeliveryOutcome.Unavailable)
@@ -42,17 +42,16 @@ public sealed class ReleaseFiles(WorkDeliverySettings delivery, IMediator mediat
         var file = grant.File;
 
         // A player's session in its last hour gets another two hours (at most twelve from its start): the same
-        // token, its cookie sent again with the new expiry.
+        // token, its cookie sent again with the new expiry. Ayrport's worker keeps the token as it is.
         if (await mediator.Send(new RenewWorkSessionCommand(found.Value), ct) is { } renewed)
             http.Response.Cookies.Append(WorkDeliveryEndpoints.CookieName(delivery), session!,
                 WorkDeliveryEndpoints.SessionCookieOptions(delivery, renewed));
 
         // Only after every normal session, access and inventory check. A redirect sends no release
         // bytes. HEAD, ranges, workers and failed cache fills retain normal private delivery and metering.
-        if (delivery.RedirectSharedLibraries && delivery.SharedLibraries.TryGetValue(file.Sha256, out var pin) &&
-            CanShare(http.Request, file, pin) &&
+        if (SharedAddress(delivery, http.Request, file.Sha256, file.Bytes, file.Type) is { } shared &&
             await services.GetRequiredService<SharedLibraryStore>().EnsureAsync(grant, ct))
-            return Results.Redirect(delivery.SharedOrigin + pin.Path);
+            return SharedCopy(http, shared);
 
         http.Response.Headers.AcceptRanges = "bytes";
         // The release's Brotli copy (ReleaseEncodings), for a whole-file request from a browser that accepts it;
@@ -117,11 +116,21 @@ public sealed class ReleaseFiles(WorkDeliverySettings delivery, IMediator mediat
         return null;
     }
 
-    private static bool CanShare(HttpRequest request, DeliveredFile file, SharedLibraryOptions pin) =>
+    /// <summary>Where every work gets this file, if the operator approved that and the request can follow a redirect.</summary>
+    internal static string? SharedAddress(WorkDeliverySettings delivery, HttpRequest request, string sha256, long bytes, string type) =>
+        delivery.RedirectSharedLibraries && delivery.SharedLibraries.TryGetValue(sha256, out var pin) &&
         HttpMethods.IsGet(request.Method) && !request.Headers.ContainsKey("Range") &&
         request.Headers["Sec-Fetch-Mode"].ToString() is not ("same-origin" or "navigate") &&
         request.Headers["Sec-Fetch-Dest"].ToString() is "" or "empty" or "script" &&
-        file.Bytes is > 0 and <= SharedLibraryStore.MaxBytes && pin.MatchesType(file.Type);
+        bytes is > 0 and <= SharedLibraryStore.MaxBytes && pin.MatchesType(type) ? delivery.SharedOrigin + pin.Path : null;
+
+    /// <summary>Sends the request there. The worker's has a header of ours, with which a browser doesn't follow to another address by itself.</summary>
+    internal static IResult SharedCopy(HttpContext http, string address)
+    {
+        if (!http.Request.Headers.ContainsKey(WorkDeliveryEndpoints.SessionHeader)) return Results.Redirect(address);
+        http.Response.Headers["Ayrport-At"] = address;
+        return Results.NoContent();
+    }
 
     /// <summary>The request's <c>Accept-Encoding</c> lists <c>br</c> with a quality above zero.</summary>
     public static bool AcceptsBrotli(HttpRequest request) =>

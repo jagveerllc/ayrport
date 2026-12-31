@@ -88,19 +88,59 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
         Assert.Equal(refusal, await PolicyAsync("/api/config", HttpStatusCode.NotFound));
         Assert.Equal(refusal, await PolicyAsync("/robots.txt", HttpStatusCode.NotFound));
         Assert.Equal(refusal, await PolicyAsync("/index.html", HttpStatusCode.NotFound, worker: true));
-        Assert.Equal(refusal, await PolicyAsync("/__ayr/open", HttpStatusCode.NotFound, label: "g-x"));
+        Assert.Equal(refusal, await PolicyAsync("/__ayr/any/open", HttpStatusCode.NotFound, label: "g-x"));
         Assert.Equal(refusal, await PolicyAsync("/index.html", HttpStatusCode.InternalServerError,
             cookie: "ayrport-work=" + new string('A', 43)));
         // A private test's host is a work host too.
         foreach (var label in new[] { null, "t-" + Guid.NewGuid().ToString("N") })
         {
-            Assert.Contains("script-src 'nonce-", await PolicyAsync("/__ayr/open", HttpStatusCode.OK, label: label));
+            Assert.Contains("script-src 'sha256-", await PolicyAsync("/__ayr/any/open", HttpStatusCode.OK, label: label));
+            // The one service worker there is Ayrport's. It reaches the start's own files and the engine files.
+            Assert.Equal("default-src 'none'; connect-src 'self'" + (libraries ? $" {Origin}/_shared/" : ""),
+                await PolicyAsync("/__ayr/any/worker.js", HttpStatusCode.OK, worker: true, label: label));
+            Assert.Equal(refusal, await PolicyAsync("/__ayr/any/close", HttpStatusCode.OK, label: label));
+            var origin = $"http://{label ?? "g-l" + Guid.NewGuid().ToString("N")}.games.ayrport.localhost:5084/__ayr/any/";
+            using var worker = await client.GetAsync(origin + "worker.js");
+            Assert.Equal("/", Assert.Single(worker.Headers.GetValues("Service-Worker-Allowed")));
+            // Everything of this start, and no cookies, which are those of the whole domain.
+            using var close = await client.GetAsync(origin + "close");
+            Assert.Equal("\"storage\"", Assert.Single(close.Headers.GetValues("Clear-Site-Data")));
             Assert.Equal(refusal, await PolicyAsync("/index.html", HttpStatusCode.NotFound, label: label));
         }
+
+        foreach (var path in new[] { "open", "worker.js", "close" })
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("http://app.ayrport.localhost:4200/__ayr/any/" + path)).StatusCode);
 
         // The app's own pages and API keep theirs.
         using var app = await client.GetAsync("http://app.ayrport.localhost:4200/api/config");
         Assert.False(app.Headers.Contains("Connection-Allowlist"));
+    }
+
+    /// <summary>
+    /// What comes before every start: a page that browsers keep, on a domain that has nothing else, and only in the app's frame.
+    /// </summary>
+    [Fact]
+    public async Task The_page_before_a_start_is_the_same_for_all_and_has_another_address_when_it_changes()
+    {
+        await using var host = Host();
+        await using var other = Host(enabled: false);
+        using var client = Client(host);
+        var address = host.Services.GetRequiredService<LaunchPages>().CleanAddress;
+        Assert.Matches("^" + Origin.Replace("shared.", "start.") + "/__ayr/clean-[0-9a-f]{12}$", address);
+        Assert.Equal(address, other.Services.GetRequiredService<LaunchPages>().CleanAddress);
+
+        using var page = await client.GetAsync(address);
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Equal("public, max-age=31536000, immutable", page.Headers.CacheControl!.ToString());
+        Assert.False(page.Headers.Contains("Set-Cookie"));
+        var html = await page.Content.ReadAsStringAsync();
+        Assert.Contains("[\"games.ayrport.localhost\"]", html);
+        var hash = Convert.ToBase64String(SHA256.HashData(Encoding.UTF8.GetBytes(html.Split("<script>")[1].Split("</script>")[0])));
+        Assert.StartsWith($"default-src 'none'; script-src 'sha256-{hash}'; frame-ancestors http://app.ayrport.localhost:4200; ",
+            Assert.Single(page.Headers.GetValues("Content-Security-Policy")));
+        foreach (var wrong in new[] { address[..^1] + "x", address.Replace("start.", $"g-l{Guid.NewGuid():N}."),
+                     address.Replace("start.", "shared."), address.Replace("start.games", "app") })
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(wrong)).StatusCode);
     }
 
     [Fact]
@@ -155,6 +195,7 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
             Files[key] = bytes.ToArray();
             if (!key.EndsWith(".br", StringComparison.Ordinal)) Interlocked.Increment(ref EngineWrites);
         }
+        public Task CopyAsync(string bucket, string from, string to, CancellationToken ct) => throw new NotSupportedException();
         public Task<string> SignReadAsync(string bucket, string key, TimeSpan ttl, CancellationToken ct) =>
             throw new NotSupportedException();
         public Task<string> SignWriteAsync(string bucket, string key, TimeSpan ttl, CancellationToken ct) =>
@@ -212,7 +253,7 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
         Assert.Empty(await head.Content.ReadAsByteArrayAsync());
 
         foreach (var url in new[] { EngineUrl + "?alias=1", EngineUrl.Replace(".wasm", ".js"),
-                     EngineUrl.Replace("shared.games", "other.games"), $"{Origin}/api/config", $"{Origin}/__ayr/open" })
+                     EngineUrl.Replace("shared.games", "other.games"), $"{Origin}/api/config", $"{Origin}/__ayr/any/open" })
             Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync(url)).StatusCode);
         var worker = new HttpRequestMessage(HttpMethod.Get, EngineUrl);
         worker.Headers.Add("Service-Worker", "script");
@@ -273,6 +314,14 @@ public sealed class SharedLibraryDeliveryTests : IDisposable
         Assert.Equal(HttpStatusCode.Found, engine.StatusCode);
         Assert.True(engine.Headers.CacheControl?.NoStore);
         Assert.Equal(EngineUrl, engine.Headers.Location!.AbsoluteUri);
+        // A browser follows no redirect to another address with a header of ours, so Ayrport's worker gets to know where it is.
+        using (var asked = new HttpRequestMessage(HttpMethod.Get, Address("engine.wasm")))
+        {
+            asked.Headers.Add("Ayrport-Session", cookie.Split('=')[1]);
+            asked.Headers.Add("Sec-Fetch-Mode", "cors");
+            var told = await client.SendAsync(asked);
+            Assert.Equal((HttpStatusCode.NoContent, EngineUrl), (told.StatusCode, Assert.Single(told.Headers.GetValues("Ayrport-At"))));
+        }
 
         // A broken public copy must not break the original, metered work download.
         var badCopy = Path.Combine(root.FullName, "shared", "sha256", Digest(Script));

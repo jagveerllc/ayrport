@@ -25,9 +25,10 @@ export async function serveWorks(target: Page | BrowserContext, origins: string,
     const { pathname } = new URL(route.request().url());
     if (pathname === '/ayrport.js') return route.fulfill({ contentType: 'text/javascript', body: sdk });
     if (pathname === '/index.html') return route.fulfill({ contentType: 'text/html', body: html });
-    if (pathname === '/__ayr/open') return route.fulfill({
+    const own = /^\/__ayr\/(clean|open)$/.exec(pathname)?.[1];
+    if (own) return route.fulfill({
       contentType: 'text/html',
-      body: `<script>addEventListener('load', () => parent.postMessage({ ayrport: 'open' }, '*'))</script>`,
+      body: `<script>addEventListener('load', () => parent.postMessage({ ayrport: '${own}' }, '*'))</script>`,
     });
     return route.fulfill({ status: 404 });
   });
@@ -43,7 +44,7 @@ interface Contents {
 export function launchOf(origin: string, { canSave = false, contents = {} as Contents, preview = null as null | {
   id: string; mode: string; title: string; seconds: number } } = {}) {
   return {
-    launchId: 'launch-' + (preview?.id ?? 'work'), releaseId: 'release-1', address: origin + '/__ayr/open#ticket=once', origin,
+    launchId: 'launch-' + (preview?.id ?? 'work'), releaseId: 'release-1', clean: origin + '/__ayr/clean', address: origin + '/__ayr/open#ticket=once', origin,
     expiresAt: '2040-01-01T00:00:00Z', entry: 'index.html' + (preview ? '?preview=' + preview.id : ''), chapter: null,
     bytes: 1000, canSave, preview,
     contents: {

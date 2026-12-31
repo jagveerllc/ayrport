@@ -32,9 +32,14 @@ public sealed class SharedLibraryStore(IOptions<StorageOptions> storage, IServic
     private readonly Queue<string> insertionOrder = new();
     private int residentBytes;
 
+    internal static string Key(string sha256) => $"shared/sha256/{sha256}";
+
     public async Task<bool> EnsureAsync(WorkFileGrant source, CancellationToken ct) =>
         source.File.Bytes is > 0 and <= MaxBytes &&
         await GetAsync(source.File.Sha256, source, ct) is { } data && data.Raw.Length == source.File.Bytes;
+
+    /// <summary>Whether it is here already, for a file that may not fill the store: nobody has checked a draft.</summary>
+    public async Task<bool> HasAsync(string sha256, CancellationToken ct) => await GetAsync(sha256, null, ct) is not null;
 
     public async Task<(Stream? Content, bool Encoded)> OpenAsync(string sha256, bool acceptsBrotli,
         CancellationToken ct)
@@ -56,7 +61,7 @@ public sealed class SharedLibraryStore(IOptions<StorageOptions> storage, IServic
         try
         {
             if (ready.TryGetValue(sha256, out data)) return data;
-            var key = $"shared/sha256/{sha256}";
+            var key = Key(sha256);
             var bytes = await ReadAsync(key, ct);
             var publish = bytes is null;
             if (publish)

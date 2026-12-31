@@ -224,6 +224,68 @@ public sealed class WorkDraftsPostgresTests
     }
 
     [PostgresFact]
+    public async Task What_a_version_of_the_title_has_needs_no_sending_and_nobody_learns_what_others_have()
+    {
+        await using var api = await StartAsync(projects: true);
+        var story = await api.CreateWorkAsync(WorkAudience.Team, published: false);
+        var other = await api.CreateWorkAsync(WorkAudience.Public, published: true);
+        byte[] sound = [1, 2, 3], secret = [4, 5, 6];
+        async Task<Guid> Has(Guid work, byte[] file)
+        {
+            var release = (await api.WorkAsync(work)).ActiveReleaseId ?? await api.DbAsync(db =>
+                db.WorkReleases.Where(r => r.WorkId == work).Select(r => r.Id).SingleAsync());
+            await api.DbAsync(db =>
+            {
+                db.ReleaseFiles.Add(TestVersions.File(release, "sounds/a b.mp3", "audio/mpeg", file.Length, Sha(file)));
+                return db.SaveChangesAsync();
+            });
+            var path = Path.Combine(api.Root, "releases", release.ToString("N"), "sounds", "a b.mp3");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllBytesAsync(path, file);
+            return release;
+        }
+        var version = await Has(story, sound);
+        await Has(other, secret);
+        Task<HttpResponseMessage> Take(string subject, params string[] files) =>
+            api.SendAsync(HttpMethod.Post, $"{Draft(api, story)}/files", subject, JsonContent.Create(new { files }));
+        async Task<string[]> Missing(params byte[][] files)
+        {
+            using var response = await Take(Owner, [.. files.Select(Sha)]);
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("missing").Deserialize<string[]>()!;
+        }
+        Task<long> Used() => api.DbAsync(db => RetainedStorage.UsedBytesAsync(db, api.WorkspaceId, default));
+        var before = await Used();
+
+        foreach (var stranger in new[] { Viewer, Stranger })
+            await Refused(await Take(stranger, Sha(sound)), HttpStatusCode.NotFound, "not-found");
+        await Refused(await Take(Owner, "sound.mp3"), HttpStatusCode.BadRequest, "invalid-request");
+        // The answer about a file of another title is the one about a file that nobody has.
+        Assert.Equal([Sha(secret), Sha(Picture)], await Missing(sound, secret, Picture));
+        Assert.Equal(before + sound.Length, await Used());
+        using (await Send(api, story, Picture)) { }
+        Assert.Equal([Sha(secret)], await Missing(sound, secret, Picture, sound));
+        Assert.Equal(before + sound.Length + Picture.Length, await Used());
+
+        // It is the draft's own from then on, whatever happens to the version.
+        await Revision(await Save(api, story, "a", null, files: [Sha(sound)]));
+        await api.DbAsync(db => db.WorkReleases.Where(r => r.Id == version).ExecuteUpdateAsync(set => set.SetProperty(r => r.IsValidated, false)));
+        Directory.Delete(Path.Combine(api.Root, "releases", version.ToString("N")), recursive: true);
+        using (var read = await api.GetAsync($"{Draft(api, story)}/files/{Sha(sound)}", Owner))
+        {
+            Assert.Equal(sound, await read.Content.ReadAsByteArrayAsync());
+            Assert.Equal("no-store, private", read.Headers.CacheControl!.ToString());
+        }
+
+        // A version that is being removed: its files are there no more, or it is no version by now.
+        await api.DbAsync(db => db.WorkDraftFiles.ExecuteDeleteAsync());
+        Assert.Equal([Sha(sound)], await Missing(sound));
+        await api.DbAsync(db => db.WorkReleases.Where(r => r.Id == version).ExecuteUpdateAsync(set => set.SetProperty(r => r.IsValidated, true)));
+        Assert.Equal([Sha(sound)], await Missing(sound));
+        Assert.Equal(1, await api.Services.GetRequiredService<DraftFileCleanup>().SweepAsync(default));
+    }
+
+    [PostgresFact]
     public async Task A_project_drafts_base_version_survives_explicit_removal_and_inactive_expiry()
     {
         await using var api = await StartAsync(projects: true);

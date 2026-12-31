@@ -1,5 +1,5 @@
 // The backend's rate limits are fixed (backend/Ayrport.Api/Startup/RateLimits.cs): per signed-in subject (for a
-// /__ayr/session redemption, the launch's player; for a WebSocket handshake, the ticket's), or per client address for an
+// /__ayr/…/session redemption, the launch's player; for a WebSocket handshake, the ticket's), or per client address for an
 // anonymous caller, and every request from this suite reaches nginx from Docker's gateway address. So the suite paces the
 // limited calls itself: a sliding one-minute log per policy for all users together (stricter than the backend for
 // signed-in calls), kept in a file so it carries over between specs and Playwright runs. Staying under the limit in every
@@ -9,7 +9,7 @@ import { STATE_DIR } from './env.ts';
 
 /** The backend's permits per minute, less a margin for calls the browser makes on its own (a reload, say). */
 const LIMITS = {
-  /** POST /api/works/{id}/launch and POST /__ayr/session share this pacing limit (30 each). */
+  /** POST /api/works/{id}/launch and POST /__ayr/…/session share this pacing limit (30 each). */
   launch: 26,
   /** WebSocket handshakes (30). */
   socket: 26,

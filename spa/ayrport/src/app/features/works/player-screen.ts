@@ -12,7 +12,14 @@ export class PlayerScreen implements OnDestroy {
   readonly filled = computed(() => this.fullscreen() || this.maximized());
   readonly error = signal('');
   private surface?: HTMLElement;
-  private readonly changed = () => this.fullscreen.set(this.isFullscreen());
+  private leaving = false;
+  /** Called when the browser ended the full screen, as it does for the Escape key, and not a button of the page. */
+  escaped?: () => void;
+  private readonly changed = () => {
+    const before = this.fullscreen();
+    this.fullscreen.set(this.isFullscreen());
+    if (before && !this.fullscreen() && !this.leaving) this.escaped?.();
+  };
 
   constructor() {
     this.document.addEventListener('fullscreenchange', this.changed);
@@ -35,10 +42,13 @@ export class PlayerScreen implements OnDestroy {
   async leave(): Promise<void> {
     this.maximize(false);
     if (!this.isFullscreen()) return;
+    this.leaving = true;
     try {
       await this.document.exitFullscreen();
     } catch {
       this.error.set($localize`Press Esc to leave fullscreen.`);
+    } finally {
+      this.leaving = false;
     }
   }
 

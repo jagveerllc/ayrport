@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -23,6 +24,7 @@ namespace Ayrport.Tests.Api;
 public sealed class PrivateTestPostgresTests
 {
     private const string Page = "<h1>Tide</h1>";
+    private static readonly byte[] Engine = Encoding.UTF8.GetBytes(new string('W', 16_384));
     private static readonly byte[] Sound = [.. Enumerable.Range(0, 200_000).Select(i => (byte)(i * 7))];
 
     [PostgresFact]
@@ -68,12 +70,10 @@ public sealed class PrivateTestPostgresTests
             using var response = await work.GetAsync(path, range);
             var headers = response.Headers.Concat(response.Content.Headers).Select(h => $"{h.Key}: {string.Join(", ", h.Value)}").Order();
             var all = $"{(int)response.StatusCode}\n{string.Join('\n', headers)}\n{await response.Content.ReadAsStringAsync()}";
-            // Each page has a number of its own for its script, and each refusal one for the log.
-            var number = Regex.Match(all, "'nonce-([^']+)'|\"traceId\":\"([^\"]+)\"").Groups.Values.Skip(1)
-                .FirstOrDefault(group => group.Success);
-            return number is null ? all : all.Replace(number.Value, "NUMBER");
+            // Each refusal has a number of its own for the log.
+            return Regex.Replace(all, "\"traceId\":\"[^\"]+\"", "NUMBER");
         }
-        foreach (var path in new[] { "/__ayr/open", "/index.html", "/index.html?level=2", "/missing.html", "/ayr.json", "/api/config" })
+        foreach (var path in new[] { "/__ayr/any/open", "/__ayr/any/worker.js", "/__ayr/any/close", "/index.html", "/index.html?level=2", "/missing.html", "/ayr.json", "/api/config" })
             Assert.Equal(await Answer(version, path), await Answer(test, path));
         Assert.Equal(await Answer(version, "/index.html", "bytes=1-2"), await Answer(test, "/index.html", "bytes=1-2"));
         Assert.Equal(version.SetCookie.Split("; expires")[0].Split('=')[0], test.SetCookie.Split('=')[0]);
@@ -94,6 +94,60 @@ public sealed class PrivateTestPostgresTests
         Assert.EndsWith("sandbox " + WorkHeaders.Sandbox, Header("Content-Security-Policy"));
         Assert.Equal(("no-store", "same-origin", "no-referrer", "nosniff"),
             (Header("Cache-Control"), Header("Cross-Origin-Resource-Policy"), Header("Referrer-Policy"), Header("X-Content-Type-Options")));
+    }
+
+    [PostgresFact]
+    public async Task An_approved_engine_comes_from_where_every_work_has_it()
+    {
+        await using var studio = await Studio.OpenAsync();
+        var sha256 = Studio.EngineSha256;
+        async Task<string[]> Missing()
+        {
+            using var response = await studio.Client.PostAsJsonAsync($"{studio.Files}", new { files = new[] { sha256 } });
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("missing").Deserialize<string[]>()!;
+        }
+        var without = (await studio.StartedAsync()).Bytes;
+        // Nobody has played with it here yet, so it has to be sent, and the draft's own copy plays.
+        Assert.Equal([sha256], await Missing());
+        using (var stored = await studio.Client.PutAsync($"{studio.Files}/{sha256}", new ByteArrayContent(Engine)))
+            Assert.Equal(HttpStatusCode.NoContent, stored.StatusCode);
+        await studio.SaveAsync(Studio.List, engine: true);
+        await using (var alone = await studio.BeginAsync())
+        using (var own = await alone.GetAsync("/index.wasm"))
+            Assert.Equal(Engine, await own.Content.ReadAsByteArrayAsync());
+
+        var shared = Path.Combine(studio.Api.Root, "shared", "sha256", sha256);
+        Directory.CreateDirectory(Path.GetDirectoryName(shared)!);
+        await File.WriteAllBytesAsync(shared, Engine);
+        await studio.Api.DbAsync(db => db.WorkDraftFiles.Where(file => file.Sha256 == sha256).ExecuteDeleteAsync());
+        Assert.Empty(await Missing());
+        await studio.SaveAsync(Studio.List, engine: true);
+
+        var start = await studio.StartedAsync();
+        Assert.Equal(without, start.Bytes);
+        await using var test = await studio.EnterAsync(start);
+        var address = test.Origin.Replace($"t-{test.Id:N}", "shared") + $"/_shared/{sha256}/library.wasm";
+        using (var moved = await test.GetAsync("/index.wasm"))
+            Assert.Equal((HttpStatusCode.Redirect, address), (moved.StatusCode, moved.Headers.Location!.ToString()));
+        // Ayrport's worker is told where it is.
+        using (var told = await test.GetAsync("/index.wasm", cookie: "x=y", header: ("Ayrport-Session", test.Cookie.Split('=')[1])))
+            Assert.Equal((HttpStatusCode.NoContent, address), (told.StatusCode, Assert.Single(told.Headers.GetValues("Ayrport-At"))));
+        using (var part = await test.GetAsync("/index.wasm", "bytes=0-9"))
+            Assert.Equal(Engine[..10], await part.Content.ReadAsByteArrayAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await test.GetAsync("/index.wasm", cookie: "x=y")).StatusCode);
+
+        // The editor gets it compressed, and keeps it.
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{studio.Files}/{sha256}");
+        request.Headers.AcceptEncoding.ParseAdd("br");
+        using var read = await studio.Client.SendAsync(request);
+        Assert.Equal(("br", "attachment"),
+            (Assert.Single(read.Content.Headers.ContentEncoding), read.Content.Headers.ContentDisposition!.DispositionType));
+        Assert.Contains("immutable", read.Headers.CacheControl!.ToString());
+        Assert.True(read.Headers.CacheControl.Private);
+        using var plain = new MemoryStream();
+        await using (var brotli = new BrotliStream(await read.Content.ReadAsStreamAsync(), CompressionMode.Decompress))
+            await brotli.CopyToAsync(plain);
+        Assert.Equal(Engine, plain.ToArray());
     }
 
     [PostgresFact]
@@ -249,6 +303,7 @@ public sealed class PrivateTestPostgresTests
               "creators": [{ "name": "Mara Example" }], "entry": "index.html"
             }
             """;
+        public static readonly string EngineSha256 = Convert.ToHexStringLower(SHA256.HashData(Engine));
         private static readonly string SoundSha256 = Convert.ToHexStringLower(SHA256.HashData(Sound));
 
         public WorkMediaApi Api => api;
@@ -256,6 +311,7 @@ public sealed class PrivateTestPostgresTests
         public HttpClient Client { get; private set; } = null!;
         public Draft Saved { get; private set; } = null!;
         public string Builds => $"{Title}/builds";
+        public string Files => $"{Title}/draft/files";
         private string Title => $"/api/workspaces/{api.WorkspaceId}/works/{work}";
 
         public static async Task<Studio> OpenAsync(int files = 1000)
@@ -265,12 +321,14 @@ public sealed class PrivateTestPostgresTests
             var server = api.KeyServer(new()
             {
                 ["Projects:Enabled"] = "true", ["WorkDelivery:Enabled"] = "true", ["WorkDelivery:Scheme"] = "https",
-                ["WorkDelivery:RootDomain"] = "games.example.test", ["WorkDelivery:AppOrigin"] = "https://app.example.test"
+                ["WorkDelivery:RootDomain"] = "games.example.test", ["WorkDelivery:AppOrigin"] = "https://app.example.test",
+                ["WorkDelivery:SharedLibraries:0:Name"] = "Engine", ["WorkDelivery:SharedLibraries:0:Kind"] = "wasm",
+                ["WorkDelivery:SharedLibraries:0:Sha256"] = EngineSha256
             }).WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
                 services.AddSingleton(new SubjectRateLimits(files, 10, TimeSpan.FromHours(1)))));
             var studio = new Studio(api, server, work);
             studio.Client = studio.As(WorkMediaApi.Owner);
-            using (var stored = await studio.Client.PutAsync($"{studio.Title}/draft/files/{SoundSha256}", new ByteArrayContent(Sound)))
+            using (var stored = await studio.Client.PutAsync($"{studio.Files}/{SoundSha256}", new ByteArrayContent(Sound)))
                 Assert.Equal(HttpStatusCode.NoContent, stored.StatusCode);
             await studio.SaveAsync(List);
             return studio;
@@ -278,21 +336,22 @@ public sealed class PrivateTestPostgresTests
 
         public HttpClient As(string subject) => server.WithWebHostBuilder(builder => builder.UseTestSubject(subject)).CreateClient();
 
-        public async Task SaveAsync(string list)
+        public async Task SaveAsync(string list, bool engine = false)
         {
+            string[] files = engine ? [SoundSha256, EngineSha256] : [SoundSha256];
             using var save = new HttpRequestMessage(HttpMethod.Put, Title + "/draft")
             {
                 Content = JsonContent.Create(new
                 {
                     content = new
                     {
-                        files = new object[]
-                        {
+                        files = (object[])
+                        [
                             new { path = "ayr.json", text = list }, new { path = "index.html", text = Page },
-                            new { path = "sound.mp3", sha256 = SoundSha256 }
-                        }
+                            .. files.Select(sha256 => new { path = sha256 == SoundSha256 ? "sound.mp3" : "index.wasm", sha256 })
+                        ]
                     },
-                    revision = Saved?.Revision, files = new[] { SoundSha256 }
+                    revision = Saved?.Revision, files
                 })
             };
             save.Headers.Add("If-Ayrport-Release-Revision", "1");
@@ -327,17 +386,17 @@ public sealed class PrivateTestPostgresTests
 
         public static string Ticket(WorkLaunchDto launch)
         {
-            Assert.StartsWith(launch.Origin + "/__ayr/open#", launch.Address);
+            LaunchedWork.AssertAddress(launch.Origin, launch.Address);
             return launch.Address.Split('#')[1];
         }
 
         public Task<HttpResponseMessage> RedeemAsync(string origin, string ticket) =>
-            Visitor().PostAsJsonAsync(origin + "/__ayr/session", new { ticket });
+            Visitor().PostAsJsonAsync(origin + "/__ayr/any/session", new { ticket });
 
         public async Task<Opened> EnterAsync(WorkLaunchDto launch)
         {
             using var session = await RedeemAsync(launch.Origin, Ticket(launch));
-            Assert.Equal(HttpStatusCode.NoContent, session.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, session.StatusCode);
             return new(Visitor(), launch.LaunchId, launch.Origin, Assert.Single(session.Headers.GetValues("Set-Cookie")));
         }
 

@@ -108,8 +108,8 @@ public sealed class PublicReleaseWorkflowPostgresTests
         var launch = await launched.Content.ReadFromJsonAsync<JsonElement>();
         var origin = launch.GetProperty("origin").GetString()!;
         var ticket = new Uri(launch.GetProperty("address").GetString()!).Fragment[1..];
-        using var session = await client.PostAsJsonAsync(origin + "/__ayr/session", new { ticket });
-        Assert.Equal(HttpStatusCode.NoContent, session.StatusCode);
+        using var session = await client.PostAsJsonAsync(origin + "/__ayr/any/session", new { ticket });
+        Assert.Equal(HttpStatusCode.OK, session.StatusCode);
         return (origin, Assert.Single(session.Headers.GetValues("Set-Cookie")));
     }
 

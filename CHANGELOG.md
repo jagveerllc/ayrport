@@ -15,6 +15,8 @@ title with an editor, an address and rules each.
   says what is still missing, and publishes. Forms write what people read about a title: makers, license, languages, credits, descriptions of pictures and content notes.
   Any version can be opened again, and downloaded as a file. The packer is the one of the format's command, in the browser. With
   [builders](docs/artifacts.md#building-web-and-godot-projects) of the operator's, Studio also builds web projects, and Godot projects with the format's add-on.
+- **A large version opens in Studio in the time that it takes to download.** Studio sends only files that the server doesn't have, and a draft's preview takes an engine from the
+  [shared libraries](docs/configuration.md#shared-libraries), as a published game does.
 - **Studio finds private details in pictures, sounds and films**, such as the place where a photo was taken, and takes them out when you ask for it.
 - **Studio asks whom a title is for** when it becomes public and its file doesn't say.
 - **Previews instead of samples and gamelets.** A version has up to fifty [free previews](docs/gamelets.md): a challenge to win, the beginning of a story, a clip or a
@@ -23,14 +25,21 @@ title with an editor, an address and rules each.
 - **Titles play by the format's rules for players.** The player page and Explore use the format's own library for what a title and its player say to each other, so a title behaves here
   as it does in any other player. [What a title can ask for](docs/game-services.md): saves, settings, scores, achievements, the person's name and, as an addition of
   Ayrport's, rooms. A visitor has them too, in this browser, and takes everything along when they sign in. Nothing of a title runs before its frame is let in to its own address.
+- **A start needs no cookies**, so titles also play in browsers that refuse them in a frame of another site. For production, give games a
+  [domain of their own](docs/self-hosting.md#game-delivery). Every start uses the host `start.<root domain>` too, which the wildcard record has.
 - **A title's page shows what its maker says**: credits, license, languages, how it is played, accessibility and content notes, all from the file and marked as the
   maker's words. Chapters open where they begin. If the browser or the player lacks what a title needs, Ayrport says so before the start.
 - **Addresses name the maker and the title**: `/u/{maker}/{title}`. `/artifacts/{id}` leads there.
 - **After a lost challenge in Explore you can try again.** The next card came by itself before, also after a loss.
+- **Titles open sooner on a slow connection.** The engine that most games share is loaded ahead only when a page is done and nothing else is arriving, and it makes way for a title that
+  doesn't need it. A preview in Explore is given up only when nothing more of it arrives for 90 seconds.
 - **Makers can offer their file for download**, with a switch in Studio that is off at first. Titles for sale can't be downloaded.
 - **A title gets a person's name only with a yes for this title.** Ayrport asks before the start, on its own page. The switch for all titles at once is gone, and Settings has a
   button that takes every yes back.
 - **In Explore, a swipe or key on the preview belongs to the preview.** The buttons, **Page Down** and a swipe on what is below it go on. A win in a preview unlocks no achievement any more.
+- **Titles work with a keyboard and a screen reader.** Shift+Tab leads out of a title, and one that keeps every key can be left through another tab: it pauses, with **Resume** in
+  front. In Explore the buttons come before the preview. Texts from a file say which language they are in, and a title is told whether the person prefers light or dark
+  ([Playing and reading](docs/playing.md#play-games)).
 - **Paid titles** follow the category of the version. The [checks of what stays free](docs/paid-artifacts.md) look at every file that a preview gives away.
 - **Assistants** save any title with `ayrport_save_artifact`, and read and change Studio's projects with tools that need the new permission `ayrport.project`. Connect
   again to give it.

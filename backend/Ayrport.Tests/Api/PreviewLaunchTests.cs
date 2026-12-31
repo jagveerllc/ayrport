@@ -314,8 +314,8 @@ public sealed class PreviewLaunchTests
         Assert.Empty(await Feed(guest, "includeMature=false"));
         Assert.Null((await guest.GetFromJsonAsync<DailyChallenge>("/api/explore/daily"))!.Challenge);
         var asks = Assert.Single(await Feed(guest, "includeMature=true"));
-        Assert.Equal((work, "Test game", "Test game", "", "violence"),
-            (asks.WorkId, asks.WorkTitle, asks.Title, asks.Objective, Assert.Single(asks.Content.Notes)));
+        Assert.Equal((work, "Test game", "Test game", "", "en", "violence"),
+            (asks.WorkId, asks.WorkTitle, asks.Title, asks.Objective, asks.Language, Assert.Single(asks.Content.Notes)));
         Assert.True(asks is { RequiresAcknowledgement: true, Cover: null, WarmupAllowed: false, Creators.Count: 0, Accessibility: null });
         Assert.DoesNotContain("Ride a wave", await guest.GetStringAsync("/api/explore?includeMature=true"));
         // The address of the card asks too.
@@ -329,8 +329,8 @@ public sealed class PreviewLaunchTests
         using var confirmed = await player.PostAsJsonAsync($"/api/works/{work}/acknowledge", new { notes = new[] { "violence" } });
         player.DefaultRequestHeaders.Add("Cookie", Assert.Single(confirmed.Headers.GetValues("Set-Cookie")).Split(';')[0]);
         var shown = Assert.Single(await Feed(player, "includeMature=true"));
-        Assert.Equal(("Tide", "Ride a wave", false, false),
-            (shown.Title, shown.Objective, shown.RequiresAcknowledgement, shown.ForEveryone));
+        Assert.Equal(("Tide", "Ride a wave", "en", false, false),
+            (shown.Title, shown.Objective, shown.Language, shown.RequiresAcknowledgement, shown.ForEveryone));
         Assert.NotNull(shown.Cover);
         Assert.Empty(await Feed(player, ""));
 

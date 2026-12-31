@@ -10,7 +10,7 @@ export type TestInstance = Omit<TestSettings, 'settings'> & {
   titles?: boolean;
   catalog?: Partial<Settings['catalog']>;
   labels?: Settings['catalog']['labels'];
-  workLibraries?: string[];
+  loadAhead?: string;
   projectsEnabled?: boolean;
   artifactStudioEnabled?: boolean;
   remixesEnabled?: boolean;
@@ -48,7 +48,7 @@ export function provideTestInstance(options: TestInstance = {}): Provider {
     projectsEnabled = false,
     artifactStudioEnabled = false,
     remixesEnabled = false,
-    workLibraries = [],
+    loadAhead = null,
     aiModels,
     ...config
   } = options;
@@ -64,7 +64,7 @@ export function provideTestInstance(options: TestInstance = {}): Provider {
     artifactStudioEnabled,
     remixesEnabled,
     studioMediaEnabled,
-    workLibraries,
+    loadAhead,
     ...(aiModels && {
       ai: {
         models: aiModels,

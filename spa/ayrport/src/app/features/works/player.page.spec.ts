@@ -155,7 +155,7 @@ describe('the frame of a work', () => {
 
   it('is named after the work, and so is the page', async () => {
     const { frame, play, el } = setup();
-    await play({ ...work, file: { ...file, language: 'de' } });
+    await play({ ...work, language: 'de' });
     expect(frame.title).toBe('Test game');
     expect(frame.lang).toBe('de');
     expect(el.querySelector('h1')!.lang).toBe('de');
@@ -191,7 +191,9 @@ describe('the frame of a work', () => {
     const player = setup();
     await player.launch();
     await vi.waitFor(() => expect(player.work.addresses).toHaveLength(1));
+    await player.work.cleaned();
     player.work.post({ ayrport: 'refused', code: 'expired' });
+    player.work.loaded();
     (await player.next(launches)).flush(testLaunch);
     await player.work.start();
     expect(player.find('title-unavailable')).toBeNull();
@@ -464,7 +466,7 @@ describe('comments', () => {
     await settle();
     expect(el.querySelector('app-discussion')).toBeNull();
     expect(el.querySelector('iframe')).toBe(frame);
-    expect(running.addresses).toHaveLength(2);
+    expect(running.addresses).toHaveLength(3);
     await vi.waitFor(() => {
       expect(document.activeElement).toBe(frame);
       expect(running.events.map(({ event }) => event)).toEqual(['pause', 'resume']);
@@ -483,6 +485,66 @@ describe('sound', () => {
       expect(frame.events.at(-1)).toEqual({ event: 'sound', with: { on: false } })
     );
     localStorage.clear();
+  });
+});
+
+describe('a person who comes back from another tab', () => {
+  function tabs() {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    return (away: boolean) => {
+      hidden.mockReturnValue(away);
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+  }
+
+  it('finds the work paused, with the focus outside of it', async () => {
+    const { frame, find, play, settle, work: running } = setup();
+    const away = tabs();
+    await play();
+    await vi.waitFor(() => expect(document.activeElement).toBe(frame));
+    away(true);
+    await settle();
+    away(false);
+    await settle();
+    const paused = find('work-paused')!;
+    expect(paused.textContent).toContain('Shift+Tab');
+    expect(document.activeElement).toBe(paused.querySelector('button'));
+    // It can’t take the focus back.
+    expect(frame.inert).toBe(true);
+    await running.ask('nothing.here');
+    expect(running.events.at(-1)!.event).toBe('pause');
+
+    paused.querySelector('button')!.click();
+    await settle();
+    expect(find('work-paused')).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(frame));
+    await running.ask('nothing.here');
+    expect(running.events.at(-1)!.event).toBe('resume');
+  });
+
+  it('still hears what plays on out of sight, and has the focus on a button of the page', async () => {
+    const { frame, find, play, settle } = setup();
+    const away = tabs();
+    await play({ ...work, file: { ...file, uses: ['background-sound'] } });
+    await vi.waitFor(() => expect(document.activeElement).toBe(frame));
+    away(true);
+    away(false);
+    await settle();
+    expect(find('work-paused')).toBeNull();
+    expect(document.activeElement).toBe(find('sound'));
+  });
+
+  it('gets the keys into a work that was still loading', async () => {
+    const { frame, find, launch, settle, work: running } = setup();
+    const away = tabs();
+    await launch();
+    await running.start();
+    away(true);
+    away(false);
+    await running.say('ready');
+    await settle();
+    expect(find('work-paused')).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement).toBe(frame));
   });
 });
 
@@ -530,10 +592,19 @@ describe('player fullscreen', () => {
     fullscreenElement = null;
     document.dispatchEvent(new Event('fullscreenchange'));
     await fixture.whenStable();
+    expect(surface.querySelector('.player-toolbar')).toBeNull();
+    // The work may keep every key for itself: with the keyboard, this was the way out of it.
+    expect(frame.inert).toBe(true);
+    const resume = surface.querySelector<HTMLButtonElement>('app-work-paused button')!;
+    expect(document.activeElement).toBe(resume);
+    resume.click();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(document.activeElement).toBe(frame));
+    expect(frame.inert).toBe(false);
     expect(surface.querySelector('button')).toBeNull();
     expect(surface.querySelector('iframe')).toBe(frame);
     expect(frame.classList.contains('opacity-0')).toBe(false);
-    expect(running.addresses).toHaveLength(2);
+    expect(running.addresses).toHaveLength(3);
   });
 
   it('fills the window instead when the browser rejects fullscreen', async () => {
@@ -550,7 +621,7 @@ describe('player fullscreen', () => {
     expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
     expect(document.activeElement).toBe(frame);
     expect(fixture.nativeElement.querySelector('iframe')).toBe(frame);
-    expect(running.addresses).toHaveLength(2);
+    expect(running.addresses).toHaveLength(3);
 
     const exit = surface.querySelector<HTMLButtonElement>('[aria-label="Exit fullscreen"]')!;
     expect(exit.textContent).toContain('Exit fullscreen');
@@ -618,7 +689,7 @@ describe('the size of the frame', () => {
     await settle();
     expect(section.classList.contains('player-fit')).toBe(true);
     expect(section.querySelector('iframe')).toBe(frame);
-    expect(running.addresses).toHaveLength(2);
+    expect(running.addresses).toHaveLength(3);
     expect(document.activeElement).toBe(frame);
   });
 

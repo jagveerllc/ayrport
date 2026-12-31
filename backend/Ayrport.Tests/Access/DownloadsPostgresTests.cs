@@ -292,6 +292,7 @@ public sealed class DownloadsPostgresTests
 
         public Task UploadAsync(string bucket, string key, Stream content, string contentType, CancellationToken ct) =>
             throw new NotSupportedException();
+        public Task CopyAsync(string bucket, string from, string to, CancellationToken ct) => throw new NotSupportedException();
         public Task<string> SignReadAsync(string bucket, string key, TimeSpan ttl, CancellationToken ct) =>
             throw new NotSupportedException();
         public Task<string> SignWriteAsync(string bucket, string key, TimeSpan ttl, CancellationToken ct) =>

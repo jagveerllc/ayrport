@@ -6,7 +6,7 @@ using MediatR;
 namespace Ayrport.Application.Players;
 
 /// <summary>One of the person's slots, with the title of its work.</summary>
-public sealed record MySaveView(Guid WorkId, string WorkTitle, string Slot, long Revision, DateTimeOffset UpdatedAt);
+public sealed record MySaveView(Guid WorkId, string WorkTitle, string? Language, string Slot, long Revision, DateTimeOffset UpdatedAt);
 
 /// <summary>One saved slot in an export, with its work's title so a file explains itself.</summary>
 public sealed record SaveExportItem(Guid WorkId, string WorkTitle, string Slot, long Revision,

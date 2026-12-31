@@ -21,6 +21,8 @@ public interface IProcessingStorage
     Task UploadAsync(string bucket, string key, Stream content, string contentType, CancellationToken ct);
     Task DownloadAsync(string bucket, string key, Stream destination, CancellationToken ct, long? start = null,
         long? end = null);
+    /// <summary>Copies an object within its bucket, without its bytes coming here.</summary>
+    Task CopyAsync(string bucket, string from, string to, CancellationToken ct);
     Task<string> SignReadAsync(string bucket, string key, TimeSpan ttl, CancellationToken ct);
     Task<string> SignWriteAsync(string bucket, string key, TimeSpan ttl, CancellationToken ct);
     Task DeleteAsync(string bucket, string key, CancellationToken ct);
@@ -82,6 +84,12 @@ public sealed class GcsWorkStorage(IOptions<StorageOptions> options) : IProcessi
         };
         await storage.DownloadObjectAsync(bucket, key, destination, options,
             cancellationToken: ct);
+    }
+
+    public async Task CopyAsync(string bucket, string from, string to, CancellationToken ct)
+    {
+        var (storage, _) = await ClientsAsync(ct);
+        await storage.CopyObjectAsync(bucket, from, bucket, to, cancellationToken: ct);
     }
 
     public async Task<string> SignReadAsync(string bucket, string key, TimeSpan ttl,

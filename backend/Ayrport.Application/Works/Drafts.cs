@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Data;
 using System.Text;
 using System.Text.Json;
@@ -58,6 +59,9 @@ public sealed record NewDraft(Guid WorkId, string Content, int Bytes, Guid? Rele
 /// <summary>An immutable binary file of a project.</summary>
 public sealed record DraftFile(Guid Id, long Bytes);
 
+/// <summary>Where a file is already: in a version of the title, or, without one, among the operator's shared libraries.</summary>
+public sealed record StoredFile(string Sha256, long Bytes, Guid? ReleaseId = null, string? Path = null);
+
 public interface IDraftStore
 {
     Task<DraftSnapshot?> FindAsync(Guid workId, CancellationToken ct = default);
@@ -89,17 +93,21 @@ public interface IDraftStore
 
     Task<DraftFile?> FileAsync(Guid workId, string sha256, DateTimeOffset now, CancellationToken ct = default);
 
-    /// <summary>Whether the file is here already. One that no draft names is kept until <paramref name="until"/>.</summary>
-    Task<bool> RenewFileAsync(Guid workId, string sha256, DateTimeOffset now, DateTimeOffset until, CancellationToken ct = default);
+    /// <summary>Which of these files are here already. Those that no draft names are kept until <paramref name="until"/>.</summary>
+    Task<IReadOnlySet<string>> RenewFilesAsync(Guid workId, IReadOnlyCollection<string> files, DateTimeOffset now, DateTimeOffset until,
+        CancellationToken ct = default);
 
-    /// <summary>A file that is on its way. It counts as storage at once.</summary>
-    Task AddFileAsync(Guid workId, string sha256, DraftFile file, DateTimeOffset until, CancellationToken ct = default);
+    /// <summary>Which of these files a version of the title has.</summary>
+    Task<IReadOnlyList<StoredFile>> VersionFilesAsync(Guid workId, IReadOnlyCollection<string> files, CancellationToken ct = default);
 
-    /// <summary>The file is stored. False when it was given up in the meantime.</summary>
-    Task<bool> StoredAsync(Guid id, CancellationToken ct = default);
+    /// <summary>Files that are on their way, by their SHA-256. They count as storage at once.</summary>
+    Task AddFilesAsync(Guid workId, IReadOnlyDictionary<string, DraftFile> files, DateTimeOffset until, CancellationToken ct = default);
 
-    /// <summary>A file that nobody needs from then on.</summary>
-    Task ExpireFileAsync(Guid id, DateTimeOffset at, CancellationToken ct = default);
+    /// <summary>The files are stored. False when they were given up in the meantime.</summary>
+    Task<bool> StoredAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default);
+
+    /// <summary>Files that nobody needs from then on.</summary>
+    Task ExpireFilesAsync(IReadOnlyCollection<Guid> ids, DateTimeOffset at, CancellationToken ct = default);
 }
 
 public enum DraftFileSave { Saved, TooLarge, Different }
@@ -114,6 +122,12 @@ public interface IDraftFiles
 
     /// <summary>The whole file, or the part from <paramref name="start"/> to <paramref name="end"/>, both included.</summary>
     Task CopyAsync(Guid id, Stream destination, CancellationToken ct = default, long? start = null, long? end = null);
+
+    /// <summary>The size of the operator's shared library with this digest. Null when there is none, or nobody has played with it yet.</summary>
+    Task<long?> SharedAsync(string sha256, CancellationToken ct = default);
+
+    /// <summary>Makes a file of a draft from one that is here. False when that is gone.</summary>
+    Task<bool> TakeAsync(Guid id, StoredFile from, CancellationToken ct = default);
 
     Task DeleteAsync(Guid id, CancellationToken ct = default);
 }
@@ -271,7 +285,8 @@ public sealed class SaveDraftFileCommandHandler(DraftAccess access, IDraftStore 
             if (!await access.LockForEditAsync(request.WorkspaceId, request.WorkId, request.Subject, cancellationToken))
                 return DraftOutcome.NotFound;
             var now = clock.GetUtcNow();
-            if (await drafts.RenewFileAsync(request.WorkId, request.Sha256, now, now + WorkDrafts.FileGrace, cancellationToken))
+            var here = await drafts.RenewFilesAsync(request.WorkId, [request.Sha256], now, now + WorkDrafts.FileGrace, cancellationToken);
+            if (here.Count > 0)
             {
                 await transaction.CommitAsync(SaveConflict.None, cancellationToken);
                 return DraftOutcome.Ok;
@@ -279,14 +294,15 @@ public sealed class SaveDraftFileCommandHandler(DraftAccess access, IDraftStore 
             var limits = await entitlements.GetAsync(request.WorkspaceId, cancellationToken);
             if (!await quota.FitsAsync(request.WorkspaceId, file.Bytes, limits?.Limit("retained_bytes_mb"), cancellationToken))
                 return DraftOutcome.StorageFull;
-            await drafts.AddFileAsync(request.WorkId, request.Sha256, file, now + WorkDrafts.FileGrace, cancellationToken);
+            await drafts.AddFilesAsync(request.WorkId, new Dictionary<string, DraftFile> { [request.Sha256] = file },
+                now + WorkDrafts.FileGrace, cancellationToken);
             await transaction.CommitAsync(SaveConflict.None, cancellationToken);
         }
         var saved = false;
         try
         {
             var outcome = await files.SaveAsync(file.Id, request.Content, file.Bytes, request.Sha256, cancellationToken);
-            saved = outcome == DraftFileSave.Saved && await drafts.StoredAsync(file.Id, CancellationToken.None);
+            saved = outcome == DraftFileSave.Saved && await drafts.StoredAsync([file.Id], CancellationToken.None);
             return outcome switch
             {
                 DraftFileSave.Saved => saved ? DraftOutcome.Ok : DraftOutcome.NotFound,
@@ -297,8 +313,82 @@ public sealed class SaveDraftFileCommandHandler(DraftAccess access, IDraftStore 
         finally
         {
             // Also when the browser went away: what arrived of it is removed with its row.
-            if (!saved) await drafts.ExpireFileAsync(file.Id, clock.GetUtcNow(), CancellationToken.None);
+            if (!saved) await drafts.ExpireFilesAsync([file.Id], clock.GetUtcNow(), CancellationToken.None);
         }
+    }
+}
+
+/// <summary>
+/// <c>POST /api/workspaces/{workspaceId}/works/{workId}/draft/files</c>: takes the files that needn't be sent, because the draft
+/// or a version of the title has them, or because they are shared libraries, which everybody can have. Answers the others. That
+/// another title has a file is nobody's business.
+/// </summary>
+public sealed record TakeDraftFilesCommand(string? Subject, string WorkspaceId, Guid WorkId, IReadOnlyList<string> Files)
+    : IRequest<DraftResult<IReadOnlyList<string>>>;
+
+public sealed class TakeDraftFilesCommandValidator : AbstractValidator<TakeDraftFilesCommand>
+{
+    public TakeDraftFilesCommandValidator() =>
+        RuleFor(x => x.Files).Must(files => files is { Count: <= WorkDrafts.MaxFiles } && files.All(WorkDrafts.IsSha256))
+            .WithMessage($"Name up to {WorkDrafts.MaxFiles} files by their SHA-256.");
+}
+
+public sealed class TakeDraftFilesCommandHandler(DraftAccess access, IDraftStore drafts, IDraftFiles files,
+    IProjectQuota quota, IWorkspaceEntitlements entitlements, IUnitOfWork unitOfWork, TimeProvider clock)
+    : IRequestHandler<TakeDraftFilesCommand, DraftResult<IReadOnlyList<string>>>
+{
+    public async Task<DraftResult<IReadOnlyList<string>>> Handle(TakeDraftFilesCommand request, CancellationToken cancellationToken)
+    {
+        if (await access.OpenAsync(request.WorkspaceId, request.WorkId, request.Subject, cancellationToken)
+            is not { }) return DraftOutcome.NotFound;
+        if (!files.Enabled) return DraftOutcome.Unavailable;
+        var missing = request.Files.ToHashSet(StringComparer.Ordinal);
+        var known = new List<StoredFile>();
+        foreach (var sha256 in missing)
+            if (await files.SharedAsync(sha256, cancellationToken) is { } bytes) known.Add(new(sha256, bytes));
+        Dictionary<string, (DraftFile File, StoredFile From)> taking;
+        await using (var transaction = await unitOfWork.BeginAsync(IsolationLevel.ReadCommitted, cancellationToken))
+        {
+            if (!await access.LockForEditAsync(request.WorkspaceId, request.WorkId, request.Subject, cancellationToken))
+                return DraftOutcome.NotFound;
+            var now = clock.GetUtcNow();
+            missing.ExceptWith(await drafts.RenewFilesAsync(request.WorkId, missing, now, now + WorkDrafts.FileGrace, cancellationToken));
+            known.AddRange(await drafts.VersionFilesAsync(request.WorkId, missing, cancellationToken));
+            taking = known.Where(from => missing.Contains(from.Sha256) && from.Bytes <= WorkDrafts.MaxFileBytes)
+                .DistinctBy(from => from.Sha256)
+                .ToDictionary(from => from.Sha256, from => (new DraftFile(Guid.NewGuid(), from.Bytes), from), StringComparer.Ordinal);
+            if (taking.Count > 0)
+            {
+                var limits = await entitlements.GetAsync(request.WorkspaceId, cancellationToken);
+                if (!await quota.FitsAsync(request.WorkspaceId, taking.Values.Sum(one => one.File.Bytes),
+                        limits?.Limit("retained_bytes_mb"), cancellationToken)) return DraftOutcome.StorageFull;
+                await drafts.AddFilesAsync(request.WorkId, taking.ToDictionary(one => one.Key, one => one.Value.File),
+                    now + WorkDrafts.FileGrace, cancellationToken);
+            }
+            await transaction.CommitAsync(SaveConflict.None, cancellationToken);
+        }
+        if (taking.Count == 0) return new(DraftOutcome.Ok, [.. missing]);
+        var taken = new ConcurrentDictionary<string, Guid>(StringComparer.Ordinal);
+        var saved = false;
+        try
+        {
+            await Parallel.ForEachAsync(taking, new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = cancellationToken },
+                async (one, token) =>
+                {
+                    if (await files.TakeAsync(one.Value.File.Id, one.Value.From, token)) taken[one.Key] = one.Value.File.Id;
+                });
+            saved = await drafts.StoredAsync([.. taken.Values], CancellationToken.None);
+        }
+        finally
+        {
+            // What wasn't copied is removed with its row.
+            if (!saved) taken.Clear();
+            await drafts.ExpireFilesAsync([.. taking.Where(one => !taken.ContainsKey(one.Key)).Select(one => one.Value.File.Id)],
+                clock.GetUtcNow(), CancellationToken.None);
+        }
+        if (!saved) return DraftOutcome.NotFound;
+        missing.ExceptWith(taken.Keys);
+        return new(DraftOutcome.Ok, [.. missing]);
     }
 }
 

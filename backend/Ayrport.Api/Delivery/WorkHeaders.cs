@@ -48,9 +48,15 @@ internal static class WorkHeaders
 
     /// <summary>
     /// A request that no work may make: a page outside of its frame (SEC-20), or a worker that can go on after the work was closed.
+    /// The one service worker is Ayrport's.
     /// </summary>
-    internal static bool IsRefused(HttpRequest request) => request.Headers.ContainsKey("Service-Worker") ||
-        request.Headers["Sec-Fetch-Dest"].ToString() is "document" or "sharedworker" or "serviceworker";
+    internal static bool IsRefused(HttpRequest request)
+    {
+        var purpose = request.Headers["Sec-Fetch-Dest"].ToString();
+        if (purpose is "document" or "sharedworker") return true;
+        var worker = purpose is "serviceworker" || request.Headers.ContainsKey("Service-Worker");
+        return worker && !LaunchPages.IsWorker(request.Path);
+    }
 
     /// <summary>How a file with this type is sent (RUN-5, SEC-11).</summary>
     internal static string Answer(string type)

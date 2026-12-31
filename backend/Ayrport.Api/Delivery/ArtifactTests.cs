@@ -38,7 +38,7 @@ internal static class ArtifactTests
 
     private static async Task<IResult> BeginAsync(string workspaceId, Guid workId, Start body,
         HttpContext http, DraftAccess access, IDraftStore drafts, AyrportDbContext db, ArtifactTestFiles tests,
-        WorkDeliverySettings settings, TimeProvider clock, CancellationToken ct)
+        WorkDeliverySettings settings, LaunchPages pages, TimeProvider clock, CancellationToken ct)
     {
         http.Response.Headers.CacheControl = "private, no-store";
         if (http.User.AgentId() != null || http.User.IsKey() || http.User.Subject() is not { } subject ||
@@ -59,8 +59,9 @@ internal static class ArtifactTests
         db.ArtifactTests.Add(run);
         await db.SaveChangesAsync(ct);
         var origin = Origin(settings, run.Id);
-        return Results.Ok(new WorkLaunchDto(run.Id, null, LaunchPages.Address(origin, ticket), origin, run.ExpiresAt, work.Contents.Entry,
-            null, work.Files.Values.Sum(file => file.Bytes), CanSave: false, null,
+        return Results.Ok(new WorkLaunchDto(run.Id, null, pages.CleanAddress, LaunchPages.Address(origin, ticket), origin, run.ExpiresAt, work.Contents.Entry,
+            null, work.Files.Values.Where(file => !settings.SharedLibraries.ContainsKey(file.Sha256)).Sum(file => file.Bytes),
+            CanSave: false, null,
             WorkContents.Say(LaunchedContents.Of(work.Contents, work.Fingerprint, preview: false))));
     }
 
@@ -103,7 +104,7 @@ internal static class ArtifactTests
         // Before the first question to the database: anyone can send a well-formed token.
         if (!http.RequestServices.GetRequiredService<SubjectRateLimits>().TryRequestFile(RateLimits.Partition(null, http)))
             return Results.StatusCode(StatusCodes.Status429TooManyRequests);
-        var token = http.Request.Cookies[WorkDeliveryEndpoints.CookieName(delivery)];
+        var token = WorkDeliveryEndpoints.SessionOf(http.Request, delivery);
         if (path is null || !LaunchTokens.IsWellFormed(token)) return ApiProblems.NotFound();
         var hash = LaunchTokens.Hash(token!);
         TestWork? work;
@@ -116,6 +117,9 @@ internal static class ArtifactTests
         // It was right when the test began, so this is another draft.
         catch (RuleException) { return ApiProblems.NotFound(); }
         if (work?.Files.GetValueOrDefault(path) is not { } file) return ApiProblems.NotFound();
+        if (ReleaseFiles.SharedAddress(delivery, http.Request, file.Sha256, file.Bytes, file.Type) is { } shared &&
+            await http.RequestServices.GetRequiredService<SharedLibraryStore>().HasAsync(file.Sha256, ct))
+            return ReleaseFiles.SharedCopy(http, shared);
 
         if (!ByteRange.TryRead(http, $"\"{file.Sha256}\"", file.Bytes, out var range))
             return Results.StatusCode(StatusCodes.Status416RangeNotSatisfiable);

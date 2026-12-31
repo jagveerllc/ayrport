@@ -9,7 +9,13 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import {
+  NavigationEnd,
+  NavigationStart,
+  Router,
+  RouterLink,
+  RouterLinkActive,
+} from '@angular/router';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { PLATFORM_CONFIG } from '@jagveerllc/platform/config';
 import { Notifications } from '@jagveerllc/platform/notifications';
@@ -22,7 +28,7 @@ import {
   shownPages,
 } from '@jagveerllc/platform/shell';
 import { Arrival } from '@/core/arrival';
-import { fetchWorkLibraries } from '@/core/work-libraries';
+import { WorkLibraries } from '@/core/work-libraries';
 import { Instance } from '@/core/instance';
 import { PageHistory } from '@/core/page-history';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
@@ -156,11 +162,13 @@ export class MainLayout {
     inject(Arrival);
     const history = inject(PageHistory);
     inject(DestroyRef).onDestroy(() => history.clear());
-    fetchWorkLibraries();
+    const libraries = inject(WorkLibraries);
     const warmup = inject(ExploreWarmup);
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
+      if (event instanceof NavigationStart) libraries.wait();
       if (!(event instanceof NavigationEnd)) return;
       const url = event.urlAfterRedirects;
+      if (url.split(/[?#]/)[0] === '/artifacts') libraries.soon();
       this.managing.set(MANAGING.test(url));
       this.exploring.set(EXPLORE.test(url));
       warmup.navigate(url);

@@ -24,8 +24,10 @@ import { formatDuration } from '@/shared/utils/duration';
         }
         <span class="words">
           <span class="when">{{ label() }}</span>
-          <span class="name">{{ card.title }}</span>
-          <span class="text">{{ card.workTitle }}. {{ card.objective }}</span>
+          <span class="name" [attr.lang]="card.language">{{ card.title }}</span>
+          <span class="text" [attr.lang]="card.language"
+            >{{ card.workTitle }}. {{ card.objective }}</span
+          >
         </span>
         <span class="play"
           ><app-icon name="play" [size]="14" /><ng-container i18n>Play</ng-container></span
