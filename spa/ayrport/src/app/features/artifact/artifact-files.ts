@@ -1,6 +1,8 @@
 import {
   Component,
   DestroyRef,
+  Injector,
+  afterNextRender,
   computed,
   inject,
   input,
@@ -62,10 +64,14 @@ export class ArtifactFiles {
   }
   readonly disabled = input(false);
   private readonly destroy = inject(DestroyRef);
+  private readonly injector = inject(Injector);
   private readonly packer = inject(Packer);
   /** The file that is open. */
   readonly selected = model('index.html');
   private readonly editor = viewChild<ElementRef<HTMLTextAreaElement>>('editor');
+  private readonly path = viewChild<ElementRef<HTMLInputElement>>('path');
+  /** What opened the field for a name, and gets the focus back. */
+  private opener: HTMLElement | undefined;
   protected readonly query = signal('');
   protected readonly assetsOnly = signal(false);
   readonly importing = model(false);
@@ -110,6 +116,7 @@ export class ArtifactFiles {
   protected choose(path: string): void {
     this.selected.set(path);
     this.operation.set(null);
+    this.opener = undefined;
     this.message.set('');
     this.error.set('');
     this.position.set('Ln 1 · Col 1');
@@ -120,10 +127,25 @@ export class ArtifactFiles {
       box.scrollLeft = 0;
     }
   }
-  protected begin(operation: Operation | null): void {
+  /** The dialog that deletes takes care of the focus itself, so it has no `opener`. */
+  protected begin(operation: Operation | null, opener?: HTMLElement): void {
+    const back = this.opener;
     this.error.set('');
     this.message.set('');
     this.operation.set(operation);
+    this.opener = opener;
+    if (operation) this.focus(() => this.path()?.nativeElement);
+    else this.focus(() => back);
+  }
+  private focus(target: () => HTMLElement | undefined): void {
+    afterNextRender(
+      () => {
+        const element = target();
+        element?.focus();
+        if (element instanceof HTMLInputElement) element.select();
+      },
+      { injector: this.injector }
+    );
   }
   private publish(change: Change, path: string): void {
     this.changed.emit(change);
@@ -152,9 +174,11 @@ export class ArtifactFiles {
         op === 'new'
           ? putFile(project, { path, text: '' })
           : renameFile(project, selected?.path ?? '', path);
+      const back = this.opener;
       this.publish({ project: next }, path);
       if (op === 'rename')
         this.message.set('File renamed. A page or a script that names it has to change too.');
+      this.focus(() => (op === 'new' ? this.editor()?.nativeElement : back));
     } catch (error) {
       this.report(error);
     }

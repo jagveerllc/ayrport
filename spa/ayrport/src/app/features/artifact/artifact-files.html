@@ -8,9 +8,10 @@
 >
   <div class="flex flex-wrap items-center gap-2 pb-3">
     <button
+      #fresh
       type="button"
       class="btn btn-sm btn-secondary"
-      (click)="begin('new')"
+      (click)="begin('new', fresh)"
       [disabled]="locked()"
     >
       <app-icon name="plus" [size]="15" />New file
@@ -55,7 +56,6 @@
         >
           <input
             #path
-            autofocus
             class="input min-w-0 flex-1 basis-44"
             aria-label="File path"
             placeholder="e.g. scenes/opening.js"
@@ -170,10 +170,11 @@
             </button>
           }
           <button
+            #rename
             type="button"
             [disabled]="locked()"
             class="btn btn-ghost btn-sm"
-            (click)="begin('rename')"
+            (click)="begin('rename', rename)"
           >
             Rename
           </button>

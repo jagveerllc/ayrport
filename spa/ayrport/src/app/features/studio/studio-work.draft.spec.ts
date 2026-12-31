@@ -211,8 +211,18 @@ describe('The workspace of a title', () => {
     expect(find('#publication')!.hidden).toBe(true);
     type('#listing textarea', 'The sea at night.');
     expect(button('Publish', versionCard)!.disabled).toBe(true);
-    find('[data-testid="ask-audience"] input')!.click();
+    const audience = () => find('[data-testid="ask-audience"]');
+    expect(audience()!.textContent).toContain('once you have said this');
+    const [everyone, mature] = audience()!.querySelectorAll('input');
+    mature.focus();
+    mature.click();
+    await until(() => audience()?.textContent.includes('Before it starts'));
+    // The question stays with the focus in it, so that the answer can be changed.
+    expect(document.activeElement).toBe(mature);
+    everyone.click();
     await until(() => button('Publish', versionCard)?.disabled === false);
+    expect(everyone.checked).toBe(true);
+    button('Publish', versionCard)!.focus();
     button('Publish', versionCard)!.click();
     await until(() => find('[data-testid="live-for"]'));
 
@@ -227,6 +237,7 @@ describe('The workspace of a title', () => {
     expect(sent.params.get('work')).toBe('g-1');
     expect(sent.params.get('draft')).toBe(`r${server.revision}`);
     await until(() => find(versionCard)?.textContent.includes('Your draft is version 1.0.0'));
+    await until(() => document.activeElement === find(versionCard));
     // It waits for the draft to be saved and for the server's check.
   }, 20_000);
 
