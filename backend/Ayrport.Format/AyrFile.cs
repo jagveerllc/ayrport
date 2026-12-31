@@ -26,12 +26,13 @@ public sealed class AyrFile
     private readonly Dictionary<string, AyrEntry> _entries;
     private readonly HashSet<string> _compared = [];
 
-    private AyrFile(Stream file, JsonElement contents, string fingerprint, IEnumerable<AyrEntry> entries)
+    private AyrFile(Stream file, JsonElement contents, string fingerprint, IReadOnlyList<AyrEntry> all)
     {
         _file = file;
+        All = all;
         Contents = contents;
         Fingerprint = fingerprint;
-        _entries = entries.ToDictionary(entry => entry.Name);
+        _entries = all.Skip(2).ToDictionary(entry => entry.Name);
     }
 
     /// <summary>
@@ -42,6 +43,9 @@ public sealed class AyrFile
 
     /// <summary>The SHA-256 of <c>ayr.json</c>. Two files with the same one play the same (ID-5).</summary>
     public string Fingerprint { get; }
+
+    /// <summary>Every entry, in the order of the file.</summary>
+    internal IReadOnlyList<AyrEntry> All { get; }
 
     /// <summary>
     /// Every entry but <c>mimetype</c> and <c>ayr.json</c>. Those that begin with <c>source/</c> or <c>META-INF/</c> are
@@ -93,7 +97,7 @@ public sealed class AyrFile
             .Where(entry => !entry.Name.StartsWith("META-INF/", StringComparison.Ordinal)).ToDictionary(entry => entry.Name));
         if (source.Length > 0)
             await CheckSourceAsync(file, contents, source, ct);
-        return new(file, contents, Convert.ToHexStringLower(SHA256.HashData(json)), others);
+        return new(file, contents, Convert.ToHexStringLower(SHA256.HashData(json)), all);
     }
 
     /// <summary>
@@ -118,6 +122,9 @@ public sealed class AyrFile
         await CompareAsync(entry, ct);
         return entry.Open(_file);
     }
+
+    /// <summary>The bytes of <c>ayr.json</c>, which <see cref="Fingerprint"/> is of.</summary>
+    public Task<Stream> OpenContentsAsync() => Task.FromResult(All[1].Open(_file));
 
     private async Task CompareAsync(AyrEntry entry, CancellationToken ct)
     {
