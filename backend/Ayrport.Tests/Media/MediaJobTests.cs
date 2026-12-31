@@ -257,6 +257,7 @@ public sealed partial class MediaJobTests
             bool clips = false)
         {
             var test = new Scenario(api, await api.CreateWorkAsync(WorkAudience.Team, published: false));
+            test.version = await test.BytesAsync();
             const string prefix = "StudioMedia:Jobs:";
             var config = new Dictionary<string, string?>
             {
@@ -327,7 +328,10 @@ public sealed partial class MediaJobTests
 
         public async Task<string> StateAsync(Guid id) =>
             (await Client.GetFromJsonAsync<JobStatus>($"{Url}/{id}"))!.State;
-        public Task<long> BytesAsync() => api.DbAsync(db => RetainedStorage.UsedBytesAsync(db, api.WorkspaceId, default));
+        private long version;
+        /// <summary>What the jobs keep: the title's version isn't counted.</summary>
+        public async Task<long> BytesAsync() =>
+            await api.DbAsync(db => RetainedStorage.UsedBytesAsync(db, api.WorkspaceId, default)) - version;
         public Task ExpireLeaseAsync(Guid id) => api.DbAsync(db => db.Set<MediaJob>().Where(j => j.Id == id)
             .ExecuteUpdateAsync(s => s.SetProperty(j => j.LeaseUntil, DateTimeOffset.UtcNow.AddMinutes(-1))));
 

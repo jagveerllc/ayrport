@@ -1,5 +1,6 @@
 using Ayrport.Application.Access;
 using Ayrport.Application.Media;
+using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
 using Ayrport.Tests.TestSupport;
 
@@ -14,7 +15,8 @@ public sealed class WorkMediaAccessTests
     [InlineData(WorkAudience.Unlisted, true, false)]
     public void Only_public_artwork_is_cached_publicly_also_before_a_purchase(WorkAudience audience, bool unbought, bool cacheable)
     {
-        var title = new WorkDetails(new WorkSnapshot(Guid.NewGuid(), "ws", audience, true, true, false), "title", "Title", "");
+        var title = new WorkDetails(new WorkSnapshot(Guid.NewGuid(), "ws", audience, true, true, false), "title", "Title", "",
+            ContentRating.Unknown);
         var read = new WorkReadResult(unbought ? null : title, unbought ? AccessDecision.NotFound : AccessDecision.Allowed,
             new PublishingEntitlement("ws", true, null, Permanent: true))
         {

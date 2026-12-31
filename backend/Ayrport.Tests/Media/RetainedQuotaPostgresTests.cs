@@ -31,16 +31,10 @@ public sealed class RetainedQuotaPostgresTests
         var image = await RenditionBytesAsync(api, first);
         Assert.True(image > 0);
 
-        // The workspace holds exactly its limit: one release file and the image's renditions.
-        await api.DbAsync(async db =>
-        {
-            var release = (await db.Works.AsNoTracking().SingleAsync(g => g.Id == work)).ActiveReleaseId!.Value;
-            db.ReleaseFiles.Add(new ReleaseFileRecord
-            {
-                ReleaseId = release, Path = "index.html", Bytes = limit - image, Sha256 = new string('a', 64)
-            });
-            await db.SaveChangesAsync();
-        });
+        // The workspace holds exactly its limit: the file of one version, what was uploaded for it, and the image's renditions.
+        const long source = 1000;
+        await api.DbAsync(db => db.ReleaseFiles.ExecuteUpdateAsync(set => set.SetProperty(f => f.Bytes, limit - image - source)));
+        await api.DbAsync(db => db.WorkReleases.ExecuteUpdateAsync(set => set.SetProperty(r => r.SourceBytes, source)));
         api.Accounts.Publish(api.WorkspaceId, limits: new() { ["retained_bytes_mb"] = limitMiB });
         Assert.Equal(limit, await UsageAsync(api));
         // A package commit sees the image bytes: not one byte more fits.

@@ -16,6 +16,7 @@ public sealed class PackagePathTests
     [InlineData("secret-door.png")]
     [InlineData("credits.json")]
     [InlineData("forest.map")]
+    [InlineData(".hidden/a.js")]
     public void Accepts_letters_of_every_language_and_ordinary_punctuation(string path) =>
         Assert.Null(PackagePath.Refusal(path));
 
@@ -25,8 +26,6 @@ public sealed class PackagePathTests
     [InlineData("a//b.js")]
     [InlineData("a\\b.js")]
     [InlineData("c:/b.js")]
-    [InlineData(".hidden/a.js")]
-    [InlineData("a/.hidden")]
     [InlineData("a./b.js")]
     [InlineData(" a.js")]
     [InlineData("a.js ")]
@@ -45,11 +44,11 @@ public sealed class PackagePathTests
     [InlineData("a\u2028b.js")]
     [InlineData("a\ue000b.js")]
     public void Refuses_what_addresses_and_file_systems_read_differently_and_what_nobody_sees(string path) =>
-        Assert.Equal(PackageRejections.UnsafePath, PackagePath.Refusal(path));
+        Assert.Equal(PackageRejections.Refused, PackagePath.Refusal(path));
 
     [Fact]
     public void Refuses_half_a_character() =>
-        Assert.Equal(PackageRejections.UnsafePath, PackagePath.Refusal("a" + '\ud83c' + ".js"));
+        Assert.Equal(PackageRejections.Refused, PackagePath.Refusal("a" + '\ud83c' + ".js"));
 
     [Theory]
     [InlineData("js/index.js.map")]

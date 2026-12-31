@@ -21,7 +21,6 @@
     <EmbeddedResource Include="../scripts/reconcile-media-charge.sql" LogicalName="MediaReconciliation.sql" />
     <None Update="Api/Fixtures/administration*manifest.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../test/fixtures/*-files.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../../test/fixtures/package-validation.json" Link="package-validation.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

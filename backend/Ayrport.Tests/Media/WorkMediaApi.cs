@@ -102,31 +102,14 @@ public sealed class WorkMediaApi : IAsyncDisposable
 
     public Task DbAsync(Func<AyrportDbContext, Task> action) => DbAsync(async db => { await action(db); return 0; });
 
-    /// <summary>A work with a validated active release.</summary>
+    /// <summary>A work with an active version. No picture is made of its cover, unless a test adds one.</summary>
     public Task<Guid> CreateWorkAsync(WorkAudience audience, bool published, bool hidden = false) => DbAsync(async db =>
     {
-        var now = DateTimeOffset.UtcNow;
-        var workId = Guid.NewGuid();
-        var releaseId = Guid.NewGuid();
-        var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(releaseId.ToByteArray()));
-        db.Works.Add(new WorkRecord
-        {
-            Id = workId, WorkspaceId = WorkspaceId, Slug = "media-" + workId.ToString("N"), Title = "Media game",
-            Description = "A test game", LiveTitle = "Media game", LiveDescription = "A test game",
-            Audience = audience, IsPublished = published,
-            HiddenAt = hidden ? now : null, CreatedAt = now, UpdatedAt = now
-        });
-        await db.SaveChangesAsync();
-        db.WorkReleases.Add(new WorkReleaseRecord
-        {
-            Id = releaseId, WorkId = workId, Sha256 = sha, StorageKey = "releases/test", IsValidated = true,
-            ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
-            CreatedAt = now, ValidatedAt = now
-        });
-        await db.SaveChangesAsync();
-        await db.Works.Where(g => g.Id == workId)
-            .ExecuteUpdateAsync(set => set.SetProperty(g => g.ActiveReleaseId, releaseId));
-        return workId;
+        var id = await PlayableWorks.SeedAsync(db, WorkspaceId, audience, published, "Media game");
+        if (hidden)
+            await db.Works.Where(w => w.Id == id)
+                .ExecuteUpdateAsync(set => set.SetProperty(w => w.HiddenAt, DateTimeOffset.UtcNow));
+        return id;
     });
 
     public Task<WorkRecord> WorkAsync(Guid workId) =>

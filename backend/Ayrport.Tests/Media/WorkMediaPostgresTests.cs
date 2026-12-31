@@ -11,6 +11,7 @@ using Ayrport.Tests.TestSupport;
 using Jagveer.Platform.Contracts;
 using Jagveer.Platform.Runtime.Keys;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using SkiaSharp;
 using static Ayrport.Tests.Media.WorkMediaApi;
 
@@ -178,37 +179,90 @@ public sealed class WorkMediaPostgresTests
         Assert.False(Directory.Exists(Path.Combine(api.Root, "media", first.ToString("N"))));
     }
 
+    /// <summary>It is the first picture after the logo, and only another version of the file changes it.</summary>
     [PostgresFact]
-    public async Task A_known_image_id_outside_the_live_gallery_requires_an_editor_preview_or_Studio()
+    public async Task The_cover_comes_with_the_version_and_no_request_changes_it()
     {
         await using var api = await StartAsync();
-        var work = await api.CreateWorkAsync(WorkAudience.Public, published: true);
-        var cover = await api.ReadyImageAsync(work);
-        var staged = await api.ReadyImageAsync(work);
-        // A ready rendition can remain in storage without belonging to the current public gallery.
-        await api.DbAsync(db => db.WorkMedia.Where(m => m.Id == staged)
-            .ExecuteUpdateAsync(set => set.SetProperty(m => m.IsLive, false)));
-        Assert.Equal(cover, Assert.Single(await GalleryAsync(api, work)).Id);
+        var workId = await api.CreateWorkAsync(WorkAudience.Public, published: true);
+        var logo = await api.ReadyImageAsync(workId, "logo", TestImages.Png(256, 256));
+        var shot = await api.ReadyImageAsync(workId);
+        var work = await api.WorkAsync(workId);
+        var cover = await CoverAsync(api, workId, work.CoverSha256!);
 
-        var publicUrl = WorkMediaViews.PlayerUrl(work, staged, "thumb", false);
-        var previewUrl = WorkMediaViews.PlayerUrl(work, staged, "thumb", true);
-        using var published = await api.GetAsync(WorkMediaViews.PlayerUrl(work, cover, "thumb", false), null);
-        Assert.Equal(HttpStatusCode.OK, published.StatusCode);
-        foreach (var method in new[] { HttpMethod.Get, HttpMethod.Head })
+        // Who is about to publish the version has seen it.
+        Assert.Equal(work.MetadataRevision, (await api.WorkAsync(workId)).MetadataRevision);
+        var items = (await ListAsync(api, workId)).Items;
+        Assert.Equal([(logo, "logo"), (cover, "cover"), (shot, "screenshot")], items.Select(item => (item.Id, item.Kind)));
+        Assert.Equal([(cover, "A boat"), (shot, "A starship over a moon")],
+            (await GalleryAsync(api, workId)).Select(image => (image.Id, image.AltText)));
+        Assert.Equal(cover, Assert.Single((await CatalogAsync(api)).Single(card => card.Id == workId).Media.Gallery).Id);
+
+        var path = api.StudioBase(workId);
+        using (var upload = await api.UploadAsync(workId, TestImages.Png(1200, 675), "cover"))
+            await AssertProblemAsync(upload, HttpStatusCode.BadRequest, "invalid-request");
+        using (var edit = await api.SendAsync(HttpMethod.Patch, $"{path}/{cover}", Owner, JsonContent.Create(new { altText = "Another" })))
+            await AssertProblemAsync(edit, HttpStatusCode.NotFound, "not-found");
+        using (var delete = await api.SendAsync(HttpMethod.Delete, $"{path}/{cover}", Owner))
+            await AssertProblemAsync(delete, HttpStatusCode.NotFound, "not-found");
+        using (var order = await api.SendAsync(HttpMethod.Put, $"{path}/order", Owner,
+                   JsonContent.Create(new { mediaIds = new[] { shot, cover } })))
+            await AssertProblemAsync(order, HttpStatusCode.BadRequest, "invalid-request");
+        Assert.Equal(items.Select(item => item.Id), (await ListAsync(api, workId)).Items.Select(item => item.Id));
+    }
+
+    /// <summary>A title keeps the covers of all its versions. A cover that isn't shown would tell what is about to come.</summary>
+    [PostgresFact]
+    public async Task Only_the_cover_of_the_version_that_people_get_can_be_reached()
+    {
+        await using var api = await StartAsync();
+        var workId = await api.CreateWorkAsync(WorkAudience.Public, published: true);
+        var shown = await CoverAsync(api, workId, (await api.WorkAsync(workId)).CoverSha256!);
+        var next = TestVersions.Release(workId, TestVersions.Says(version: "2.0.0"));
+        next.CoverSha256 = new string('e', 64);
+        await api.DbAsync(async db =>
         {
-            using var denied = await api.SendAsync(method, publicUrl, null);
-            Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
-            Assert.True(denied.Headers.CacheControl!.NoStore);
-            Assert.Null(denied.Headers.ETag);
-        }
-        using var stranger = await api.GetAsync(previewUrl, Stranger);
-        Assert.Equal(HttpStatusCode.NotFound, stranger.StatusCode);
-        foreach (var path in new[] { previewUrl, $"{api.StudioBase(work)}/{staged}/thumb" })
+            db.WorkReleases.Add(next);
+            await db.SaveChangesAsync();
+        });
+        var staged = await CoverAsync(api, workId, next.CoverSha256);
+        var dropped = await CoverAsync(api, workId, new string('f', 64));
+
+        async Task AssertReachedAsync(Guid only, params Guid[] others)
         {
-            using var editor = await api.GetAsync(path, Owner);
-            Assert.Equal(HttpStatusCode.OK, editor.StatusCode);
-            Assert.True(editor.Headers.CacheControl!.NoStore);
+            Assert.Equal(only, Assert.Single(await GalleryAsync(api, workId)).Id);
+            Assert.Equal(only, Assert.Single((await ListAsync(api, workId)).Items).Id);
+            using var published = await api.GetAsync(WorkMediaViews.PlayerUrl(workId, only, "thumb", false), null);
+            Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+            foreach (var (path, subject) in others.SelectMany(id => new[]
+                     {
+                         (WorkMediaViews.PlayerUrl(workId, id, "thumb", false), null),
+                         (WorkMediaViews.PlayerUrl(workId, id, "thumb", true), Stranger),
+                         (WorkMediaViews.PlayerUrl(workId, id, "thumb", true), Owner),
+                         ($"{api.StudioBase(workId)}/{id}/thumb", Owner)
+                     }))
+                foreach (var method in new[] { HttpMethod.Get, HttpMethod.Head })
+                {
+                    using var denied = await api.SendAsync(method, path, subject);
+                    Assert.True(HttpStatusCode.NotFound == denied.StatusCode, $"{method} {path} as {subject ?? "anonymous"}");
+                    Assert.True(denied.Headers.CacheControl!.NoStore);
+                    Assert.Null(denied.Headers.ETag);
+                }
         }
+        await AssertReachedAsync(shown, staged, dropped);
+
+        // What no version has goes after an hour, with its files.
+        Assert.Equal(0, await api.SweepAsync());
+        var before = DateTimeOffset.UtcNow.AddHours(-2);
+        await api.DbAsync(db => db.WorkMedia.ExecuteUpdateAsync(set => set.SetProperty(m => m.CreatedAt, before)));
+        Assert.Equal(1, await api.SweepAsync());
+        Assert.False(Directory.Exists(Path.Combine(api.Root, "media", dropped.ToString("N"))));
+        Assert.Equal(new[] { shown, staged }.Order(), (await api.DbAsync(db => db.WorkMedia.Select(m => m.Id).ToListAsync())).Order());
+
+        using (var chosen = await api.SendAsync(HttpMethod.Put, $"/api/workspaces/{api.WorkspaceId}/works/{workId}/active-release", Owner,
+                   JsonContent.Create(new { releaseId = next.Id })))
+            Assert.Equal(HttpStatusCode.OK, chosen.StatusCode);
+        await AssertReachedAsync(staged, shown);
     }
 
     [PostgresFact]
@@ -340,8 +394,7 @@ public sealed class WorkMediaPostgresTests
         // The processor commits the ready image and the listing revision together.
         await api.ProcessAllAsync();
         var after = await api.WorkAsync(workId);
-        Assert.Equal((work.MetadataRevision + 1, true, work.MetadataRevision + 1),
-            (after.MetadataRevision, after.IsPublished, after.LiveMetadataRevision));
+        Assert.Equal((work.MetadataRevision + 1, true), (after.MetadataRevision, after.IsPublished));
         var image = (await ListAsync(api, workId)).Items.Single().Id;
         Assert.Equal(image, Assert.Single(await GalleryAsync(api, workId)).Id);
         using (var preview = await api.GetAsync(WorkMediaViews.PlayerUrl(workId, image, "thumb", true), Owner))
@@ -538,10 +591,11 @@ public sealed class WorkMediaPostgresTests
     }
 
     [PostgresFact]
-    public async Task The_gallery_holds_eight_images_and_failed_ones_do_not_count()
+    public async Task The_gallery_holds_eight_images_and_the_cover_and_failed_ones_do_not_count()
     {
         await using var api = await StartAsync();
         var workId = await api.CreateWorkAsync(WorkAudience.Private, published: false);
+        await CoverAsync(api, workId, (await api.WorkAsync(workId)).CoverSha256!);
         for (var i = 0; i < WorkMediaLimits.MaxGalleryImages; i++)
             using (var upload = await api.UploadAsync(workId, TestImages.Png(640, 360)))
                 Assert.Equal(HttpStatusCode.Accepted, upload.StatusCode);
@@ -552,7 +606,7 @@ public sealed class WorkMediaPostgresTests
         using (var logo = await api.UploadAsync(workId, TestImages.Png(300, 300), "logo", "The logo"))
             Assert.Equal(HttpStatusCode.Accepted, logo.StatusCode);
 
-        var first = (await ListAsync(api, workId)).Items.First(i => i.Kind != "logo");
+        var first = (await ListAsync(api, workId)).Items.First(i => i.Kind == "screenshot");
         await api.DbAsync(db => db.WorkMedia.Where(m => m.Id == first.Id).ExecuteUpdateAsync(set => set
             .SetProperty(m => m.Status, WorkMediaStatus.Failed).SetProperty(m => m.ErrorCode, "invalid-image")));
         using (var replacement = await api.UploadAsync(workId, TestImages.Png(640, 360)))
@@ -749,6 +803,27 @@ public sealed class WorkMediaPostgresTests
         var media = (await details.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("media");
         Assert.Equal(JsonValueKind.Null, media.GetProperty("logo").ValueKind);
         Assert.Empty(media.GetProperty("gallery").EnumerateArray());
+    }
+
+    /// <summary>A cover as the commit of a version adds it, made ready.</summary>
+    private static async Task<Guid> CoverAsync(WorkMediaApi api, Guid workId, string sha256)
+    {
+        var cover = new WorkMediaRecord
+        {
+            Id = Guid.NewGuid(), WorkId = workId, Kind = WorkMediaKind.Cover, AltText = "", Status = WorkMediaStatus.Pending,
+            SourceFormat = ImageFormat.Png, SourceWidth = 1200, SourceHeight = 675, SourceSha256 = sha256, CreatedBySubject = Owner,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        await api.Services.GetRequiredService<IWorkMediaStorage>().SaveSourceAsync(cover.Id, TestImages.Png(1200, 675));
+        await api.DbAsync(async db =>
+        {
+            db.WorkMedia.Add(cover);
+            await db.SaveChangesAsync();
+        });
+        Assert.Equal(1, await api.ProcessAllAsync());
+        Assert.Equal(WorkMediaStatus.Ready,
+            await api.DbAsync(db => db.WorkMedia.Where(m => m.Id == cover.Id).Select(m => m.Status).SingleAsync()));
+        return cover.Id;
     }
 
     private static async Task<(int, bool)> RevisionAsync(WorkMediaApi api, Guid workId)

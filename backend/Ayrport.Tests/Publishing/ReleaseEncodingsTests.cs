@@ -12,31 +12,31 @@ namespace Ayrport.Tests.Publishing;
 public sealed class ReleaseEncodingsTests
 {
     [Theory]
-    [InlineData("index.wasm", 40_000_000, true)]
-    [InlineData("index.pck", 2048, true)]
-    [InlineData("game/levels.json", 1024, true)]
-    [InlineData("index.html", 1023, false)]
-    [InlineData("art/cover.PNG", 500_000, false)]
-    [InlineData("music/theme.ogg", 3_000_000, false)]
-    [InlineData("fonts/body.woff2", 90_000, false)]
-    [InlineData("assets.zip", 90_000, false)]
-    public void Only_files_that_could_shrink_are_candidates(string path, long bytes, bool candidate) =>
-        Assert.Equal(candidate, ReleaseEncodings.IsCandidate(path, bytes));
+    [InlineData("application/wasm", 40_000_000, true)]
+    [InlineData("application/octet-stream", 2048, true)]
+    [InlineData("application/json", 1024, true)]
+    [InlineData("text/html", 1023, false)]
+    [InlineData("image/png", 500_000, false)]
+    [InlineData("audio/ogg", 3_000_000, false)]
+    [InlineData("font/woff2", 90_000, false)]
+    [InlineData("application/zip", 90_000, false)]
+    public void Only_files_that_could_shrink_are_candidates(string type, long bytes, bool candidate) =>
+        Assert.Equal(candidate, ReleaseEncodings.IsCandidate(new ReleaseFile("a", bytes, Sha('a'), type)));
 
     [Fact]
     public void Small_files_get_the_best_quality_until_the_release_has_spent_its_budget_on_it()
     {
-        var files = new List<ProcessedFile>
+        var files = new List<ReleaseFile>
         {
-            new("index.wasm", 30_000_000, Sha('a')),
-            new("index.js", 300_000, Sha('b')),
-            new("tiny.txt", 10, Sha('c')),
-            new("cover.webp", 200_000, Sha('d'))
+            new("index.wasm", 30_000_000, Sha('a'), "application/wasm"),
+            new("index.js", 300_000, Sha('b'), "text/javascript"),
+            new("tiny.txt", 10, Sha('c'), "text/plain"),
+            new("cover.webp", 200_000, Sha('d'), "image/webp")
         };
         // After index.js, seven 1 MiB scripts still fit the best-quality budget; the last two get the fast one.
         for (var i = 0; i < 9; i++)
-            files.Add(new($"chunk-{i}.js", ReleaseEncodings.SmallFileBytes, Sha('e')));
-        files.Add(new("last.js", 100, Sha('f')));
+            files.Add(new($"chunk-{i}.js", ReleaseEncodings.SmallFileBytes, Sha('e'), "text/javascript"));
+        files.Add(new("last.js", 100, Sha('f'), "text/javascript"));
 
         var plan = ReleaseEncodings.Plan(files).ToDictionary(p => p.File.Path, p => p.Quality);
 
@@ -96,9 +96,9 @@ public sealed class ReleaseEncodingsTests
             await File.WriteAllBytesAsync(Path.Combine(root, "cover.png"), text);
             var files = new[]
             {
-                new ProcessedFile("index.js", text.Length, Sha('a')),
-                new ProcessedFile("data/noise.bin", noise.Length, Sha('b')),
-                new ProcessedFile("cover.png", text.Length, Sha('c'))
+                new ReleaseFile("index.js", text.Length, Sha('a'), "text/javascript"),
+                new ReleaseFile("data/noise.bin", noise.Length, Sha('b'), "application/octet-stream"),
+                new ReleaseFile("cover.png", text.Length, Sha('c'), "image/png")
             };
             var kept = new Dictionary<string, byte[]>();
 
