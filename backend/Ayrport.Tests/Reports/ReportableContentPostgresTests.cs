@@ -85,6 +85,33 @@ public sealed class ReportableContentPostgresTests
     }
 
     [PostgresFact]
+    public async Task A_reported_title_comes_with_the_first_pictures_of_its_page()
+    {
+        await using var api = await StartAsync();
+        var (game, _, _, _) = await SeedAsync(api);
+        for (var place = 0; place < 6; place++)
+        {
+            var image = await api.ImageAsync(game);
+            await File.WriteAllBytesAsync(Path.Combine(api.Root, "media", image.ToString("N"), "preview.webp"), [(byte)place]);
+            await api.DbAsync(async db =>
+            {
+                db.GameMediaRenditions.Add(new GameMediaRenditionRecord
+                {
+                    MediaId = image, Name = "preview", Width = 64, Height = 36, Bytes = 1, Sha256 = new string('e', 64)
+                });
+                await db.SaveChangesAsync();
+                // The first one is a draft that its page doesn't show yet.
+                await db.GameMedia.Where(m => m.Id == image).ExecuteUpdateAsync(set => set.SetProperty(m => m.Position, place)
+                    .SetProperty(m => m.IsLive, place > 0).SetProperty(m => m.LiveKind, m => m.Kind)
+                    .SetProperty(m => m.LivePosition, place).SetProperty(m => m.LiveAltText, m => m.AltText));
+            });
+        }
+
+        var report = (await CopyAsync(api, "title", game))!;
+        Assert.Equal([1, 2, 3, 4], report.Images.Select(picture => Assert.Single(picture.Data)));
+    }
+
+    [PostgresFact]
     public async Task A_release_without_an_artifact_cannot_supply_report_evidence_or_a_public_card()
     {
         await using var api = await StartAsync(new() { ["Features:discovery"] = "true", ["Features:delivery"] = "true" });
