@@ -17,7 +17,7 @@ internal static class WorkHeaders
     /// <summary>What no page at a work's address may use, whatever a work asks the browser for.</summary>
     private static readonly string Closed = string.Join(", ", new[]
     {
-        "camera", "microphone", "geolocation", "display-capture", "midi", "usb", "serial", "hid", "bluetooth", "payment",
+        "camera", "microphone", "geolocation", "display-capture", "midi", "usb", "serial", "hid", "payment",
         "publickey-credentials-get", "publickey-credentials-create", "clipboard-read", "picture-in-picture",
         // Not for safety: in some browsers such a request never reaches a player that is a web page (RUN-24).
         "sync-xhr"

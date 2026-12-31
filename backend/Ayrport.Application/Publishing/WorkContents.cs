@@ -76,14 +76,14 @@ public sealed record WorkContents
     /// </summary>
     public string? CommercialType()
     {
-        var types = (Categories ?? []).Select(category => category.ToLowerInvariant() switch
+        var types = (Categories ?? []).Select(category => category switch
         {
-            "game" or "games" => CommercialTypes.Game,
-            "story" or "stories" or "book" or "fiction" => CommercialTypes.Story,
-            "poem" or "poetry" => CommercialTypes.Poem,
-            "music" or "track" or "audio" or "song" => CommercialTypes.Track,
-            "graphic" or "graphics" or "gallery" or "image" or "illustration" => CommercialTypes.Image,
-            "video" or "film" or "movie" or "animation" => "",
+            "game" => CommercialTypes.Game,
+            "story" => CommercialTypes.Story,
+            "poem" => CommercialTypes.Poem,
+            "music" or "audio" => CommercialTypes.Track,
+            "picture" => CommercialTypes.Image,
+            "film" or "animation" => "",
             _ => null
         }).Where(type => type is not null).Distinct().ToArray();
         if (types is not [{ Length: > 0 } type]) return null;

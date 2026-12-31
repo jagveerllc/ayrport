@@ -47,8 +47,8 @@ public static class SalePolicy
             foreach (var version in await db.WorkReleases.AsNoTracking().Where(r => unread.Contains(r.Id)).ToListAsync(ct))
             {
                 if (version.Contents is not { } contents) continue;
-                if ((contents.CommercialType() is null ? ITitleBindings.ClassificationIssue
-                        : OfferingIssue(contents, [.. files[version.Id]], delivery.EngineFiles)) is { } issue)
+                if ((contents.CommercialType() is not { } type ? ITitleBindings.ClassificationIssue
+                        : OfferingIssue(contents, type, [.. files[version.Id]], delivery.EngineFiles)) is { } issue)
                 {
                     issues[version.Id] = issue;
                     continue;
@@ -64,16 +64,10 @@ public static class SalePolicy
     }
 
     /// <summary>What to change in the file before it can be sold. A person still has to look at what the previews show.</summary>
+    /// <param name="type">What it is sold as: one of <see cref="CommercialTypes"/>.</param>
     /// <param name="engines">The digests of the operator's shared engine files, which are nobody's work to sell.</param>
-    public static string? OfferingIssue(WorkContents work, IReadOnlyList<ReleaseFile> files, IReadOnlyCollection<string> engines)
+    public static string? OfferingIssue(WorkContents work, string type, IReadOnlyList<ReleaseFile> files, IReadOnlyCollection<string> engines)
     {
-        bool Is(params string[] names) => (work.Categories ?? []).Any(category => names.Contains(category.ToLowerInvariant()));
-        var poem = Is("poem", "poetry");
-        var story = Is("story", "stories", "book", "fiction") || work.Action == "read" && !poem;
-        var music = Is("music", "track", "audio", "song") || work.Action == "listen";
-        var film = Is("video", "film", "movie") || work.Action == "watch";
-        var graphics = Is("graphic", "graphics", "gallery", "image", "illustration") || work.Action == "view";
-
         // What anybody gets: the pages of the previews with what they load.
         var byPath = files.ToDictionary(f => f.Path, StringComparer.Ordinal);
         if (work.Previews.Any(p => p.Files is null))
@@ -93,20 +87,19 @@ public static class SalePolicy
         var sold = files.Where(f => !folders.Contains(Folder(f.Path))).ToArray();
 
         var excerpts = work.Previews.Where(p => p is { Mode: WorkPreview.Excerpt, ContinueAt: not null }).ToArray();
-        if (story && excerpts.Length == 0) return "Add an excerpt that says in “continueAt” with which chapter the story goes on.";
+        if (type == CommercialTypes.Story && excerpts.Length == 0) return "Add an excerpt that says in “continueAt” with which chapter the story goes on.";
         if (excerpts.Length > 0 && !work.Chapters.Select(c => c.Id).Except(excerpts.Select(p => p.ContinueAt)).Any())
             return "Keep at least one chapter that no excerpt leads to.";
 
         // A cut of its own, not a place in the whole recording. A person has to check how long it really is.
-        bool Cut(string type) => sold.Any(f => Of(f, type)) && work.Previews.Any(p =>
-            p is { Mode: WorkPreview.Excerpt, Seconds: >= 5 and <= 30 } && free[p.Id].Any(f => Of(f, type)));
-        if (music && !Cut("audio/")) return "Add an excerpt of 5 to 30 seconds with an audio file of its own, beside the whole recording.";
-        if (film && !Cut("video/")) return "Add an excerpt of 5 to 30 seconds with a video file of its own, beside the whole film.";
+        if (type == CommercialTypes.Track && !(sold.Any(f => Of(f, "audio/")) && work.Previews.Any(p =>
+                p is { Mode: WorkPreview.Excerpt, Seconds: >= 5 and <= 30 } && free[p.Id].Any(f => Of(f, "audio/")))))
+            return "Add an excerpt of 5 to 30 seconds with an audio file of its own, beside the whole recording.";
 
         // Copies under another name are found by their content.
         var given = free.Values.SelectMany(own => own).Select(f => f.Sha256).ToHashSet(StringComparer.Ordinal);
         var copies = sold.Where(f => given.Contains(f.Sha256) && !Shared(f)).DistinctBy(f => f.Sha256).ToArray();
-        if (graphics)
+        if (type == CommercialTypes.Image)
         {
             if (!work.Previews.Any(p => p.Mode == WorkPreview.Excerpt && free[p.Id].Any(f => Of(f, "image/"))) ||
                 !sold.Any(f => Of(f, "image/") && !given.Contains(f.Sha256) && f.Sha256 != cover))

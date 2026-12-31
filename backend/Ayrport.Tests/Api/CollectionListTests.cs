@@ -90,7 +90,7 @@ public sealed class CollectionListTests
         Assert.Equal(("#1b3a8c", 3, false), (card.GetProperty("color").GetString(), card.GetProperty("works").GetInt32(),
             card.GetProperty("mine").GetBoolean()));
         // Nobody chose a cover, so it is the first work that has a picture, with that work's color. The peeks are others, small.
-        Assert.Equal(($"/api/works/{waves}/media/{picture}/w640", "A boat", false, "#123456"), (card.GetProperty("cover").GetProperty("url").GetString(),
+        Assert.Equal(($"/api/works/{waves}/media/{picture}/preview", "A boat", false, "#123456"), (card.GetProperty("cover").GetProperty("url").GetString(),
             card.GetProperty("cover").GetProperty("alt").GetString(), card.GetProperty("cover").GetProperty("uploaded").GetBoolean(),
             card.GetProperty("cover").GetProperty("color").GetString()));
         Assert.Equal([maze], card.GetProperty("peek").EnumerateArray().Select(p => p.GetProperty("id").GetGuid()));

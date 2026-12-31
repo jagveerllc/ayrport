@@ -33,7 +33,7 @@ public sealed class SalePolicyTests
         TestVersions.Says() with { Action = action, Categories = [category], Previews = previews };
 
     private static string? Issue(WorkContents work, params ReleaseFile[] files) =>
-        SalePolicy.OfferingIssue(work, [.. Pages, .. files], [new string(Engine, 64)]);
+        SalePolicy.OfferingIssue(work, work.CommercialType()!, [.. Pages, .. files], [new string(Engine, 64)]);
 
     [Fact]
     public void A_game_or_a_poem_can_be_sold_without_a_preview()
@@ -103,8 +103,6 @@ public sealed class SalePolicyTests
         Assert.Contains("with which chapter the story goes on", Issue(Story()));
         Assert.Contains("with which chapter the story goes on", Issue(Story(start with { ContinueAt = null })));
         Assert.Contains("with which chapter the story goes on", Issue(Story(Challenge)));
-        // Reading makes it a story, unless it is a poem.
-        Assert.NotNull(Issue(Story() with { Categories = ["essay"] }));
         Assert.Null(Issue(Story() with { Categories = ["poem"] }));
 
         var rest = start with { Id = "rest", Entry = "free/rest.html", Files = ["free/rest.html"], ContinueAt = "two" };
@@ -113,11 +111,10 @@ public sealed class SalePolicyTests
             File("text.js", 'd'), File("free/part.js", 'd')));
     }
 
-    [Theory]
-    [InlineData("listen", "music", "mp3")]
-    [InlineData("watch", "video", "webm")]
-    public void A_recording_has_a_short_cut_of_its_own(string action, string category, string type)
+    [Fact]
+    public void A_recording_has_a_short_cut_of_its_own()
     {
+        const string action = "listen", category = "music", type = "mp3";
         var (whole, part) = (File($"whole.{type}", 'd'), File($"free/part.{type}", 'e'));
         var cut = Preview(WorkPreview.Excerpt, part.Path);
         Assert.Null(Issue(Work(action, category, cut), whole, part));
@@ -140,37 +137,17 @@ public sealed class SalePolicyTests
     {
         ReleaseFile[] pictures = [File("one.png", 'd'), File("two.png", 'e'), File("three.png", 'f')];
         var shown = Preview(WorkPreview.Excerpt, "free/one.png");
-        Assert.Null(Issue(Work("view", "image", shown), [.. pictures, File("free/one.png", 'd')]));
-        Assert.Null(Issue(Work("view", "image", shown), [.. pictures, File("free/one.png", '1')]));
+        Assert.Null(Issue(Work("view", "picture", shown), [.. pictures, File("free/one.png", 'd')]));
+        Assert.Null(Issue(Work("view", "picture", shown), [.. pictures, File("free/one.png", '1')]));
 
         const string message = "Show one of the pictures in an excerpt";
-        Assert.Contains(message, Issue(Work("view", "image"), pictures));
-        Assert.Contains(message, Issue(Work("view", "image", Preview(WorkPreview.Excerpt)), pictures));
-        Assert.Contains(message, Issue(Work("view", "image", shown), pictures[0], File("free/one.png", 'd')));
+        Assert.Contains(message, Issue(Work("view", "picture"), pictures));
+        Assert.Contains(message, Issue(Work("view", "picture", Preview(WorkPreview.Excerpt)), pictures));
+        Assert.Contains(message, Issue(Work("view", "picture", shown), pictures[0], File("free/one.png", 'd')));
         // Everybody sees the cover already, so it isn't what is left for buyers.
-        Assert.Contains(message, Issue(Work("view", "image", shown), File("free/one.png", 'd')));
-        Assert.Contains("A preview has all of", Issue(Work("view", "image", Preview(WorkPreview.Excerpt, "free/one.png", "free/two.png")),
+        Assert.Contains(message, Issue(Work("view", "picture", shown), File("free/one.png", 'd')));
+        Assert.Contains("A preview has all of", Issue(Work("view", "picture", Preview(WorkPreview.Excerpt, "free/one.png", "free/two.png")),
             [.. pictures, File("free/one.png", 'd'), File("free/two.png", 'e')]));
-    }
-
-    [Fact]
-    public void A_work_of_several_kinds_needs_what_each_of_them_needs()
-    {
-        var mixed = Work("watch", "music",
-            Preview(WorkPreview.Excerpt, "free/part.mp3", "free/part.webm", "free/one.png") with { ContinueAt = "one" }) with
-        {
-            Categories = ["music", "gallery", "story"],
-            Chapters = [new("one", "One", "index.html#one"), new("two", "Two", "index.html#two")]
-        };
-        ReleaseFile[] files =
-        [
-            File("film.webm", '1'), File("song.mp3", '2'), File("one.png", '3'), File("two.png", '4'),
-            File("free/part.mp3", '5'), File("free/part.webm", '6'), File("free/one.png", '3')
-        ];
-        Assert.Null(Issue(mixed, files));
-        foreach (var missing in files.Where(file => file.Path != "one.png"))
-            Assert.NotNull(Issue(mixed, [.. files.Except([missing])]));
-        Assert.NotNull(Issue(mixed with { Chapters = [new("one", "One", "index.html#one")] }, files));
     }
 
     private sealed class Storage : IWorkDeliveryConfig

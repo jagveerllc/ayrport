@@ -13,7 +13,7 @@ public sealed partial class CreatorMarketPostgresTests
     [PostgresTheory]
     [InlineData("play", "game")]
     [InlineData("read", "poem")]
-    [InlineData("view", "graphics")]
+    [InlineData("view", "picture")]
     [InlineData("listen", "music")]
     public async Task Access_follows_the_title_and_the_current_rights_whatever_the_work_is_for(string action, string category)
     {

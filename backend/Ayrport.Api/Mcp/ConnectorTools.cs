@@ -196,9 +196,9 @@ internal sealed partial class ConnectorTools(ISender sender, IHttpContextAccesso
     [McpMeta("securitySchemes", JsonValue = Read), McpMeta("ui", JsonValue = Ui), McpMeta("openai/outputTemplate", WorksResource.Uri)]
     [Description("Search public multimedia artifacts. Sort by popular, top, new or updated. Filter by labels from ayrport_context as type:value, such as genre:puzzle or multiplayer:true. Use nextCursor for the next page.")]
     public Task<CallToolResult> Catalog(string? query = null, string[]? labels = null, string? sort = null,
-        bool mobile = false, string? cursor = null, CancellationToken ct = default) => Execute(async grant =>
+        bool touch = false, string? cursor = null, CancellationToken ct = default) => Execute(async grant =>
     {
-        var page = await sender.Send(new ListCatalogQuery(grant.Subject, cursor, query, labels, sort, mobile ? "true" : null), ct)
+        var page = await sender.Send(new ListCatalogQuery(grant.Subject, cursor, query, labels, sort, touch ? "true" : null), ct)
             ?? throw new McpException("The catalog is temporarily unavailable.");
         return Result(new
         {

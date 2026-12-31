@@ -74,6 +74,8 @@ public sealed class NewWorkStore(AyrportDbContext db, CatalogOptions catalog, Ti
                 await db.Works.CountAsync(g => g.WorkspaceId == draft.WorkspaceId && g.RetiredAt == null,
                     cancellationToken) >= maximum)
                 return new(DraftCreationDecision.QuotaExceeded);
+            if (await db.Works.AnyAsync(g => g.WorkspaceId == draft.WorkspaceId && g.Slug == draft.Slug, cancellationToken))
+                return new(DraftCreationDecision.SlugConflict);
             db.Works.Add(added = new WorkRecord
             {
                 Id = draft.Id,

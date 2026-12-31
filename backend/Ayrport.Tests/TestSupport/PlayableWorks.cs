@@ -55,7 +55,7 @@ public static class PlayableWorks
         });
         db.WorkMediaRenditions.Add(new WorkMediaRenditionRecord
         {
-            MediaId = id, Name = "w640", Width = 640, Height = 360, Bytes = 100, Sha256 = new string('d', 64)
+            MediaId = id, Name = "preview", Width = 960, Height = 540, Bytes = 100, Sha256 = new string('d', 64)
         });
         await db.SaveChangesAsync();
         return id;

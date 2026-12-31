@@ -3,11 +3,10 @@ using Microsoft.EntityFrameworkCore;
 namespace Ayrport.Infrastructure.Database;
 
 /// <summary>
-/// What a workspace's <c>retained_bytes_mb</c> limit counts, everywhere it is checked or shown: every byte Ayrport
-/// stores for the workspace's works, including release files, WebP renditions,
-/// drafts with their files and private workspace assets. A release or image being deleted keeps counting until the cleanup workers have removed its files (and with them its
-/// file or rendition rows), so the count always matches what storage holds. Uploads and processor outputs are
-/// transient and don't count.
+/// What a workspace's <c>retained_bytes_mb</c> limit counts, everywhere it is checked or shown: the files of its versions, uploaded
+/// files that are kept for their source part, renditions of pictures, drafts with their files and private workspace assets. What is
+/// being deleted keeps counting until the cleanup workers have removed its files. Uploads and processor outputs are transient and
+/// don't count, and neither do the smaller copies that Ayrport makes to send a version: the packed file and compressed files.
 /// </summary>
 public static class RetainedStorage
 {

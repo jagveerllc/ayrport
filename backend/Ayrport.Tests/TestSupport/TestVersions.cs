@@ -24,10 +24,10 @@ public static class TestVersions
 
     /// <summary>A challenge that loads its own folder only, as a title for sale needs.</summary>
     public static WorkPreview Challenge(string id = "five", string title = "Five", int seconds = 10) =>
-        new(id, WorkPreview.Challenge, title, seconds, $"{id}/index.html", "Tap five stars", Files: [$"{id}/*"]);
+        new(id, WorkPreview.Challenge, title, seconds, $"{id}/index.html", "Tap five stars", Files: [$"{id}/index.html"]);
 
     public static WorkPreview Excerpt(string id = "sample", string title = "Sample", int seconds = 15) =>
-        new(id, WorkPreview.Excerpt, title, seconds, $"{id}/index.html", Files: [$"{id}/*"]);
+        new(id, WorkPreview.Excerpt, title, seconds, $"{id}/index.html", Files: [$"{id}/index.html"]);
 
     public static string Json(WorkContents says) => JsonSerializer.Serialize(says, WorkContents.Json);
 
