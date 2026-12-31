@@ -41,6 +41,8 @@ public interface ITitleBindings
     Task<TitleOffering?> OfferingAsync(Guid id, Guid release, CancellationToken ct);
     /// <param name="opening">The title becomes public with the change that this check is for.</param>
     Task<string?> SampleIssueAsync(Guid id, Guid release, bool live, CancellationToken ct, bool opening = false);
+    /// <summary>Which of these titles for sale have a live version that can be sold, in one question for all of them.</summary>
+    Task<IReadOnlySet<Guid>> SellableAsync(IEnumerable<TitleBinding> titles, CancellationToken ct);
 }
 
 /// <param name="Type">One of <see cref="CommercialTypes"/>.</param>
@@ -163,11 +165,7 @@ public sealed class CreatorMarket(ITitleBindings bindings, AppInstance app, Acco
         bool maySell, CancellationToken ct)
     {
         // Recheck publication of the exact samples before consulting the price cache.
-        // Resolve local policy serially on the scoped DbContext. Only Accounts requests run concurrently.
-        var available = new HashSet<Guid>();
-        if (maySell && SalesAvailable)
-            foreach (var title in titles)
-                if (!title.Pending && await IsSampleEligibleAsync(title, ct)) available.Add(title.Id);
+        var available = maySell && SalesAvailable ? await bindings.SellableAsync(titles.Where(t => !t.Pending), ct) : new HashSet<Guid>();
         var prices = await Task.WhenAll(titles.Select(async t =>
             (t.Id, Price: await ListedAsync(t, subject, available.Contains(t.Id), ct))));
         return prices.Where(p => p.Price != null).ToDictionary(p => p.Id, p => p.Price!);

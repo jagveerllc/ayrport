@@ -1,3 +1,4 @@
+using Ayrport.Application.Access;
 using Ayrport.Application.Delivery;
 using Ayrport.Application.Publishing;
 using Ayrport.Domain.Access;
@@ -14,34 +15,52 @@ public static class SalePolicy
 {
     private const string Missing = "The files of this version aren't there. Upload it again.";
 
+    /// <param name="versions">Titles, each with the version that is asked about. A whole page takes as many questions as one title.</param>
     /// <param name="passed">
     /// Keeps for a while which versions passed, for lists that ask about many titles on every read: what is in a version never
     /// changes. What can change is asked each time: whether its files are there, and whether it is live.
     /// </param>
     /// <param name="opening">The title becomes public with the change that this check is for, so it needn't be public yet.</param>
-    public static async Task<string?> IssueAsync(AyrportDbContext db, IWorkDeliveryConfig delivery, Guid workId,
-        Guid releaseId, bool live, CancellationToken ct, IMemoryCache? passed = null, bool opening = false)
+    /// <returns>What is wrong with each version; null for one that can be sold.</returns>
+    public static async Task<IReadOnlyDictionary<Guid, string?>> IssuesAsync(AyrportDbContext db, IWorkDeliveryConfig delivery,
+        IReadOnlyCollection<(Guid Work, Guid Release)> versions, bool live, CancellationToken ct, IMemoryCache? passed = null,
+        bool opening = false)
     {
+        var issues = versions.ToDictionary(v => v.Release, _ => (string?)Missing);
+        if (issues.Count == 0 || !delivery.Enabled || !delivery.CanServeFiles) return issues;
+        Guid[] asked = [.. issues.Keys];
         var there = await (from r in db.WorkReleases
             join g in db.Works on r.WorkId equals g.Id
-            where r.WorkId == workId && r.Id == releaseId && r.IsValidated && g.HiddenAt == null &&
-                g.RetiredAt == null && (!live || g.ActiveReleaseId == releaseId && g.IsPublished &&
+            where asked.Contains(r.Id) && r.IsValidated && g.HiddenAt == null &&
+                g.RetiredAt == null && (!live || g.ActiveReleaseId == r.Id && g.IsPublished &&
                     (g.Audience == WorkAudience.Public || opening))
-            select r.Id).AnyAsync(ct);
-        if (!there || !delivery.Enabled || !delivery.CanServeFiles) return Missing;
+            select new { r.WorkId, r.Id }).ToListAsync(ct);
 
-        var key = (typeof(SalePolicy), releaseId);
-        if (passed?.Get<string[]>(key) is not { } paths)
+        static object Key(Guid release) => (typeof(SalePolicy), release);
+        var paths = there.Where(r => versions.Contains((r.WorkId, r.Id))).ToDictionary(r => r.Id, r => passed?.Get<string[]>(Key(r.Id)));
+        Guid[] unread = [.. paths.Where(p => p.Value is null).Select(p => p.Key)];
+        if (unread.Length > 0)
         {
-            var version = await db.WorkReleases.AsNoTracking().SingleAsync(r => r.Id == releaseId, ct);
-            var files = await db.ReleaseFiles.AsNoTracking().Where(f => f.ReleaseId == releaseId)
-                .Select(f => new ReleaseFile(f.Path, f.Bytes, f.Sha256, f.Type, f.IsOpen)).ToArrayAsync(ct);
-            if (version.Contents is not { } contents) return Missing;
-            if (OfferingIssue(contents, files, delivery.EngineFiles) is { } issue) return issue;
-            paths = [.. files.Select(f => f.Path)];
-            passed?.Set(key, paths, TimeSpan.FromMinutes(10));
+            var files = (await db.ReleaseFiles.AsNoTracking().Where(f => unread.Contains(f.ReleaseId))
+                .Select(f => new { f.ReleaseId, File = new ReleaseFile(f.Path, f.Bytes, f.Sha256, f.Type, f.IsOpen) }).ToListAsync(ct))
+                .ToLookup(f => f.ReleaseId, f => f.File);
+            foreach (var version in await db.WorkReleases.AsNoTracking().Where(r => unread.Contains(r.Id)).ToListAsync(ct))
+            {
+                if (version.Contents is not { } contents) continue;
+                if ((contents.CommercialType() is null ? ITitleBindings.ClassificationIssue
+                        : OfferingIssue(contents, [.. files[version.Id]], delivery.EngineFiles)) is { } issue)
+                {
+                    issues[version.Id] = issue;
+                    continue;
+                }
+                string[] all = [.. files[version.Id].Select(f => f.Path)];
+                paths[version.Id] = all;
+                passed?.Set(Key(version.Id), all, TimeSpan.FromMinutes(10));
+            }
         }
-        return paths.All(path => delivery.HasFile(releaseId, path)) ? null : Missing;
+        foreach (var (release, names) in paths)
+            if (names is not null) issues[release] = names.All(name => delivery.HasFile(release, name)) ? null : Missing;
+        return issues;
     }
 
     /// <summary>What to change in the file before it can be sold. A person still has to look at what the previews show.</summary>
