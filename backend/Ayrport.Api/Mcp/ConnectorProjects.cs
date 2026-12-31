@@ -60,21 +60,27 @@ public sealed partial class ConnectorTools
 
     [McpServerTool(Name = "ayrport_save_project", Title = "Update a private Studio project", ReadOnly = false, Destructive = true, OpenWorld = false)]
     [McpMeta("securitySchemes", JsonValue = ProjectScope)]
-    [Description("Replace the complete artifact-v1 private source after review. Preserve other files and binary references. Send both revisions from ayrport_read_project. Omit revision only when creating the first draft. Leave managed dist/ outputs out. Never publishes.")]
+    [Description("Replace the complete artifact-v1 private source after review. Preserve other files and binary references. Send both revisions from ayrport_read_project. When savedAgainst differs from releaseRevision compare changes with the creator before supplying acknowledgeSavedAgainst. Omit revision only when creating the first draft. Leave managed dist/ outputs out. Never publishes.")]
     public Task<CallToolResult> SaveProject(Guid titleId, string releaseRevision, ProjectInput project, Guid? revision = null,
-        CancellationToken ct = default) => Execute(async grant =>
+        [Description("Only after the creator approves reconciling a stale release base. Supply the exact previous savedAgainst value.")]
+        string? acknowledgeSavedAgainst = null, CancellationToken ct = default) => Execute(async grant =>
     {
         var snapshot = await ProjectAsync(grant, titleId, ct);
-        if (snapshot.Draft?.Revision != revision || snapshot.ReleaseRevision.ToString(CultureInfo.InvariantCulture) != releaseRevision ||
-            snapshot.Draft != null && snapshot.Draft.ReleaseRevision != releaseRevision)
+        if (snapshot.Draft?.Revision != revision || snapshot.ReleaseRevision.ToString(CultureInfo.InvariantCulture) != releaseRevision)
             throw new McpException(DraftChanged);
+        var stale = snapshot.Draft != null && snapshot.Draft.ReleaseRevision != releaseRevision;
+        if (stale && (acknowledgeSavedAgainst is null || acknowledgeSavedAgainst != snapshot.Draft!.ReleaseRevision))
+            throw new McpException("release-base-changed: compare the releases and project with the creator. " +
+                "After approval send the prior savedAgainst as acknowledgeSavedAgainst, or open " + StudioUrl(grant, titleId) + "/edit");
+        if (!stale && acknowledgeSavedAgainst != null) throw new McpException(DraftChanged);
         var content = Source(project);
         var pinned = project.Files.Select(file => file.Sha256).OfType<string>().Distinct().ToArray();
         if (pinned.Except(snapshot.Draft?.Files ?? []).Any())
             throw new McpException("Attach new assets in Studio before using them.");
         Count(grant);
         var result = await sender.Send(new SaveDraftCommand(grant.Subject, grant.WorkspaceId, titleId, content,
-            snapshot.Draft?.ReleaseId, revision, pinned, snapshot.ReleaseRevision), ct);
+            // A reconciled project is self-contained. Retention may already have removed the old base.
+            stale ? null : snapshot.Draft?.ReleaseId, revision, pinned, snapshot.ReleaseRevision), ct);
         if (result is not { Outcome: DraftOutcome.Ok, Value: { } saved })
             throw new McpException(result.Outcome == DraftOutcome.Conflict ? DraftChanged : $"Project save refused ({result.Outcome}).");
         return Result(new { titleId, saved.Revision, releaseRevision, saved.UpdatedAt });

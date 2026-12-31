@@ -8,51 +8,39 @@ SET LOCAL search_path = pg_catalog, public;
 
 -- Stable fingerprints compare snapshots across migrations or restores.
 WITH fingerprints(part, row_hash) AS (
-  SELECT 'title access', sha256(convert_to(json_build_array(
-    "Id", "WorkspaceId", "Audience", "HiddenAt", "RetiredAt", "IsPublished", "MetadataRevision",
-    "LiveMetadataRevision", "Suitability", "LiveSuitability",
-    "ActiveReleaseId", "CreatorProduct", "CreatorPrice", "CreatorSale", "CreatorTips")::text, 'UTF8'))
-  FROM "Games"
+  -- Hash the complete row before aggregation so a restored digest field cannot
+  -- conceal altered source, ownership, retention or preview metadata. No row leaves the server.
+  SELECT 'title access', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "Games" r
   UNION ALL
-  SELECT 'release', sha256(convert_to(json_build_array(
-    "Id", "GameId", "Sha256", "IsValidated", "ArtifactJson")::text, 'UTF8')) FROM "GameReleases"
+  SELECT 'release', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "GameReleases" r
   UNION ALL
-  SELECT 'release file', sha256(convert_to(json_build_array(
-    "ReleaseId", "Path", "Bytes", "Sha256")::text, 'UTF8')) FROM "ReleaseFiles"
+  SELECT 'release revision', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "ReleaseRevisions" r
   UNION ALL
-  SELECT 'project', sha256(convert_to(json_build_array(
-    "Id", "GameId", "InputSha256", "OutputSha256", "Compiler", "ReleaseId", "BaseReleaseId",
-    "Revision", "ReleaseRevision", "Content", "Bytes", "ExpiresAt")::text, 'UTF8')) FROM "ProjectSources"
+  SELECT 'release file', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "ReleaseFiles" r
   UNION ALL
-  SELECT 'project file link', sha256(convert_to(json_build_array(
-    "SourceId", "FileId")::text, 'UTF8')) FROM "ProjectSourceFiles"
+  SELECT 'project', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "ProjectSources" r
   UNION ALL
-  SELECT 'draft', sha256(convert_to(json_build_array(
-    "GameId", "Revision", "ReleaseId", "ReleaseRevision", "Content", "Bytes")::text, 'UTF8')) FROM "WorkDrafts"
+  SELECT 'project file link', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "ProjectSourceFiles" r
   UNION ALL
-  SELECT 'preview', sha256(convert_to(json_build_array(
-    "Id", "GameId", "Slug", "RetiredAt", "ActiveRevisionId")::text, 'UTF8')) FROM "Gamelets"
+  SELECT 'draft', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "WorkDrafts" r
   UNION ALL
-  SELECT 'draft file', sha256(convert_to(json_build_array(
-    "Id", "GameId", "Sha256", "Stored", "Bytes", "ExpiresAt")::text, 'UTF8')) FROM "WorkDraftFiles"
+  SELECT 'draft file', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "WorkDraftFiles" r
   UNION ALL
-  SELECT 'preview revision', sha256(convert_to(json_build_array(
-    "Id", "GameletId", "ReleaseId", "Sha256", "DurationSeconds", "AchievementId")::text, 'UTF8')) FROM "GameletRevisions"
+  SELECT 'preview', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "Gamelets" r
   UNION ALL
-  SELECT 'media ledger', sha256(convert_to(json_build_array(
-    "Id", "Request", "CostMicros", "Unconfirmed", "Until")::text, 'UTF8')) FROM "MediaCharges"
+  SELECT 'preview declaration', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "ReleaseGamelets" r
   UNION ALL
-  SELECT 'media job', sha256(convert_to(json_build_array(
-    "Id", "State", "Operation", "Dispatched", "LeaseUntil", "CandidateSha256", "AcceptedAt")::text, 'UTF8')) FROM "MediaJobs"
+  SELECT 'preview revision', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "GameletRevisions" r
   UNION ALL
-  SELECT 'provider ledger', sha256(convert_to(json_build_array(
-    "Receipt", "Tokens", "CostMicros", "Unconfirmed", "Lease")::text, 'UTF8')) FROM "ProviderReservations"
+  SELECT 'media ledger', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "MediaCharges" r
   UNION ALL
-  SELECT 'account erasure', sha256(convert_to(json_build_array(
-    "EventId", "Subject", "DeletedAt", "ErasedAt")::text, 'UTF8')) FROM "DeletedAccounts"
+  SELECT 'media job', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "MediaJobs" r
   UNION ALL
-  SELECT 'play grant', sha256(convert_to(json_build_array(
-    "Id", "GameId", "Subject", "Email", "ExpiresAt")::text, 'UTF8')) FROM "GamePlayGrants"
+  SELECT 'provider ledger', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "ProviderReservations" r
+  UNION ALL
+  SELECT 'account erasure', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "DeletedAccounts" r
+  UNION ALL
+  SELECT 'play grant', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "GamePlayGrants" r
   UNION ALL
   SELECT 'schema', sha256(convert_to("MigrationId", 'UTF8')) FROM "__EFMigrationsHistory"
 )
@@ -63,7 +51,9 @@ FROM fingerprints GROUP BY part ORDER BY part;
 WITH issues AS (
   SELECT 'unsupported title' AS problem FROM "Games" WHERE "Kind" <> 'game'
   UNION ALL
-  SELECT 'unsupported release' FROM "GameReleases" WHERE
+  -- Retention clears the manifest on tombstones. Their full rows still participate
+  -- in the fingerprint and an active pointer to a tombstone is always invalid.
+  SELECT 'unsupported release' FROM "GameReleases" WHERE "IsValidated" AND
     ("ArtifactJson"::jsonb ->> 'schemaVersion') IS DISTINCT FROM '3'
   UNION ALL
   SELECT 'unsupported draft' FROM "WorkDrafts" WHERE
@@ -83,7 +73,7 @@ WITH issues AS (
           AND f."Path" IN ('index.html', 'ayrport-game.json') AND f."Bytes" > 0)
   UNION ALL
   SELECT 'wrong project output' FROM "ProjectSources" p JOIN "GameReleases" r ON r."Id" = p."ReleaseId"
-    WHERE p."GameId" <> r."GameId" OR p."OutputSha256" <> r."Sha256"
+    WHERE p."GameId" <> r."GameId" OR p."OutputSha256" IS DISTINCT FROM r."Sha256"
   UNION ALL
   SELECT 'unbound preview' FROM "Gamelets" s WHERE s."ActiveRevisionId" IS NOT NULL AND NOT EXISTS (
     SELECT FROM "GameletRevisions" v JOIN "GameReleases" r ON r."Id" = v."ReleaseId"

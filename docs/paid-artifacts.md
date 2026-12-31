@@ -54,6 +54,44 @@ Use distinct content for each preview. The server checks required modes, matchin
 
 The server cannot infer the contents of arbitrary JavaScript, decode every user-defined format, detect all re-encodings or prove ownership. A passing inventory check does not replace review. Keep the sale closed when the review cannot establish these conditions. The same access and moderation checks apply to paid and free previews.
 
+### Review an inactive replacement
+
+A listing link opens the currently active public page. It may still serve the previous version.
+For a replacement, use only the exact pending listing from Accounts. Do not ask to join a
+creator's workspace. Do not use a draft or a link supplied separately by a seller.
+
+1. With authorized read-only access, record the product, title resource, workspace and pending
+   version from the operator queue. The resource is `title-` plus the title UUID with no hyphens.
+   The version is the release UUID, including hyphens. Check the intended seller and audience.
+2. On an isolated review machine, create a fresh restricted directory on encrypted storage.
+   Use the following query on the correct installation. It fails when there is no single
+   matching validated release. Record the archive SHA-256 and storage prefix it prints to stderr.
+
+   ```sh
+   umask 077
+   psql -X -q 'service=ayrport_review' -v product="$PRODUCT" -v resource="$RESOURCE" \
+     -v workspace="$WORKSPACE" -v version="$RELEASE_ID" \
+     -f tools/artifacts/review-release.sql > "$REVIEW_DIR/inventory.csv"
+   ```
+
+3. Copy only the release files in that inventory from verified storage into an empty
+   `objects` directory under the reported prefix. Exclude source, other versions and credentials.
+   Cross-check the archive digest with the immutable build record. If the original ZIP is available,
+   hash it directly. Verify every unpacked file before opening it.
+
+   ```sh
+   python3 -I tools/artifacts/verify-storage.py "$REVIEW_DIR/objects" < "$REVIEW_DIR/inventory.csv"
+   ```
+
+4. Inspect the reviewed copy without credentials, in a disposable sandbox isolated from other
+   sites, host files and the network. Serve each preview with just its own folder as root.
+   Test the full entry separately. Never run arbitrary project scripts on the operator machine.
+   Check the permissions, disclosures and sample rules above. Destroy the review copy when
+   finished in accordance with local evidence retention policy.
+5. Immediately before approval recheck the exact pending version, seller, resource, product,
+   workspace and archive digest. Record the decision against that version. If anything has changed,
+   verification fails, or a safe review environment is unavailable, keep the replacement unapproved.
+
 ## Configuration and activation
 
 For an operator sale, configure the product's `Marketplace:DeliveryChecks` entry
