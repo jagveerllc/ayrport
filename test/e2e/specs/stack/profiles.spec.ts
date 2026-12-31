@@ -83,11 +83,17 @@ test('people follow a maker, comment under their handle, and show their name on 
   expect((await fan.service(work.id, 'scores.submit', { board: 'rockets', score: 7 })).status).toBe(200);
   await page.reload();
   await expect(page.getByTestId('work-boards')).toContainText('Anonymous (you)');
-  await page.goto(`${APP}/me/data`);
-  await page.getByRole('switch', { name: 'Show my name' }).click();
-  await expect(page.getByTestId('player-name')).toContainText(`Players see @${fan.username}.`);
+  // The name goes to this work alone.
+  await page.getByTestId('name-for-work').check();
+  await page.reload();
+  await expect(page.getByTestId('name-for-work')).toBeChecked();
   const seen = await visitor(browser, `/artifacts/${work.id}`);
   await expect(seen.page.getByTestId('work-boards').getByRole('link')).toHaveAttribute('href', `/u/${fan.username}`);
+  await page.goto(`${APP}/me/data`);
+  await page.getByRole('button', { name: 'Take my name back everywhere' }).click();
+  await expect(page.getByText('No game shows your name now.')).toBeVisible();
+  await seen.page.reload();
+  await expect(seen.page.getByTestId('work-boards')).toContainText('Anonymous');
   await seen.context.close();
   await context.close();
 });

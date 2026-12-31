@@ -49,8 +49,9 @@ Public games can be played without signing in. Signing in adds:
 - the games people and teams shared with you.
 
 Your **handle** is your name here and in every app of the same account: next to your comments, and on your page at `/u/name`.
-You choose it when you sign up. A title gets it only when you agree: Ayrport asks before the first start of one that has a use for it, and a yes also
-puts your handle beside your scores there. Change your mind on the title's page, or take back every yes at once under **Settings**, **Your data**.
+You choose it when you sign up. A title gets it only when you agree: Ayrport asks before the first start of one that has a use for it. A yes also
+puts your handle beside your scores there. On the page of every title with scoreboards or a use for your name, **It may show my name** gives it or
+takes it back. **Settings**, **Your data** takes back every yes at once.
 
 If a game misbehaves, sign in and use **Report this game** on its details page to tell the moderators. If it copies your
 work, the same button lets you send a copyright notice by email without an account.

@@ -16,11 +16,13 @@ export class NameForWorks {
   }
 }
 
-/** Whether a work asks for the person's name. */
-export const usesName = ({ file }: Pick<WorkView, 'file'>): boolean =>
-  [file?.requires, file?.uses].some((names) => names?.includes('person'));
+const has = ({ file }: Pick<WorkView, 'file'>, service: string): boolean =>
+  [file?.requires, file?.uses].some((names) => names?.includes(service));
 
-/** The answer on the work's page, where the person can change it. Nothing for a work that never asks. */
+/** Whether a work asks for the person's name. */
+export const usesName = (work: Pick<WorkView, 'file'>): boolean => has(work, 'person');
+
+/** The answer on the work's page, where the person can change it. Only for a work that asks for the name or has a scoreboard. */
 @Component({
   selector: 'app-name-for-work',
   host: { class: 'block' },
@@ -44,7 +46,7 @@ export class NameForWork {
   protected readonly auth = inject(AuthService);
   private readonly names = inject(NameForWorks);
   readonly work = input.required<WorkView>();
-  protected readonly asks = () => usesName(this.work());
+  protected readonly asks = () => usesName(this.work()) || has(this.work(), 'scores');
   protected readonly shown = signal(false);
   protected readonly busy = signal(false);
 
