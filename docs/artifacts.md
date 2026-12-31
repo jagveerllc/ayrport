@@ -28,7 +28,7 @@ Run `python3 -I tools/artifacts/artifact.py pack examples/artifacts/the-last-fer
 Send the ZIP as `application/zip` with the `Ayrport-Release-Schema: 3` header on the existing uploads endpoint. For multipart uploads, send this header on completion. Missing or unsupported schema information can cause rejection at intake or verification.
 Check the manifest and the request header before retrying.
 
-Include any SDK scripts you need in the build itself. The processor adds no script to a version 3 package.
+Include any SDK scripts you need in the build itself. The processor adds nothing to a ZIP.
 
 A Ready result means the verified files are stored. The publisher must explicitly select the version, then publish the title for the intended audience. Replacing a version never silently changes that audience.
 

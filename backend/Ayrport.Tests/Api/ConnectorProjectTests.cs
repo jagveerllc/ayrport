@@ -45,6 +45,34 @@ public sealed class ConnectorProjectTests : ConnectorWorkshop
     }
 
     [PostgresFact]
+    public async Task A_project_that_is_too_long_for_an_answer_is_read_in_parts_and_cannot_be_saved_from_them()
+    {
+        api.Scopes = "ayrport.read ayrport.write ayrport.project";
+        var sea = new string('~', 120_000);
+        object Files(string text) => new
+        {
+            kit = "artifact-v1", recipe = "static-v1",
+            files = new[] { new { path = "index.html", text = "<p>Low tide</p>" }, new { path = "sea.txt", text } }
+        };
+        var titleId = (await Call("ayrport_create_project", new { title = "Ferry", requestId = Guid.NewGuid(), project = Files(sea) }))
+            .GetProperty("titleId").GetGuid();
+
+        var listed = await Call("ayrport_read_project", new { titleId });
+        Assert.Equal(["index.html", "sea.txt"], listed.GetProperty("files").EnumerateArray().Select(file => file.GetProperty("path").GetString()));
+        Assert.Contains("in Studio", listed.GetProperty("next").GetString());
+        var part = await Call("ayrport_read_project", new { titleId, paths = new[] { "index.html", "sea.txt" } });
+        var contents = part.GetProperty("contents");
+        Assert.Equal("<p>Low tide</p>", contents[0].GetProperty("text").GetString());
+        var rest = await Call("ayrport_read_project",
+            new { titleId, paths = new[] { "sea.txt" }, offset = contents[1].GetProperty("nextOffset").GetInt32() });
+        Assert.Equal(sea, contents[1].GetProperty("text").GetString() + rest.GetProperty("contents")[0].GetProperty("text").GetString());
+        Assert.Contains("no text file tide.txt", await RefusalAsync(mcp, "ayrport_read_project", new { titleId, paths = new[] { "tide.txt" } }));
+
+        // A save replaces everything, so an answer that isn't everything has no revision to save with.
+        Assert.All([listed, part, rest], answer => Assert.DoesNotContain("evision", answer.GetRawText()));
+    }
+
+    [PostgresFact]
     public async Task Project_scope_is_explicit_and_preview_and_update_are_bound_to_the_saved_revision()
     {
         var context = (await Call("ayrport_context", new { })).GetProperty("artifact");

@@ -33,6 +33,8 @@ internal static class GameFiles
             throw new McpException("Include a non-empty index.html at the root.");
         if (!paths.Contains(GamePackageManifest.FileName))
             files = [.. files, new(GamePackageManifest.FileName, ArtifactOutput.DefaultManifest)];
+        foreach (var path in files.Where(file => file.Path.EndsWith(".html", StringComparison.OrdinalIgnoreCase)).SelectMany(GameSdk.PathsIn).ToArray())
+            if (paths.Add(path)) files = [.. files, new(path, GameSdk.Script)];
         var result = new MemoryStream();
         using (var archive = new ZipArchive(result, ZipArchiveMode.Create, leaveOpen: true))
         {

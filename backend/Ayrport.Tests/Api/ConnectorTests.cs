@@ -65,10 +65,6 @@ public sealed class ConnectorTests
         Assert.Equal(("ayrport", "Ayrport"), (client.ServerInfo?.Name, client.ServerInfo?.Title));
         // Claude shows only an icon that comes with the answer.
         Assert.StartsWith("data:image/jpeg;base64,", client.ServerInfo?.Icons?.First().Source);
-        // The directories of ChatGPT and Claude refuse a tool that leaves out one of these.
-        Assert.All(await client.ListToolsAsync(), tool => Assert.All(
-            [tool.ProtocolTool.Annotations?.ReadOnlyHint, tool.ProtocolTool.Annotations?.DestructiveHint, tool.ProtocolTool.Annotations?.OpenWorldHint],
-            hint => Assert.NotNull(hint)));
         foreach (var path in new[] { "/api/workspaces", $"/api/workspaces/{Team}/games", $"/api/workspaces/{Team}/api-keys", "/api/me/data", "/api/collections" })
             await TeamPeople.AssertProblemAsync(await http.GetAsync(path), HttpStatusCode.Forbidden, "insufficient-scope");
 
@@ -81,12 +77,42 @@ public sealed class ConnectorTests
     }
 
     [Fact]
+    public async Task Every_tool_says_what_it_does_and_there_are_at_most_twenty()
+    {
+        var scratch = Directory.CreateTempSubdirectory("ayrport-connector-");
+        try
+        {
+            // The tools of private projects are there too: with storage, and with the permission.
+            api.Scopes = "ayrport.read ayrport.write ayrport.project ayrport.publish";
+            using var app = api.Server(storage: scratch.FullName);
+            using var http = app.CreateClient();
+            await using var client = await ConnectAsync(http);
+            var tools = await client.ListToolsAsync();
+            Assert.Contains(tools, tool => tool.Name == "ayrport_save_project");
+            // More of them, and assistants choose worse and some clients leave tools out.
+            Assert.Equal(20, tools.Count);
+            Assert.All(tools, tool =>
+            {
+                Assert.StartsWith("ayrport_", tool.Name);
+                Assert.False(string.IsNullOrWhiteSpace(tool.ProtocolTool.Title));
+                Assert.False(string.IsNullOrWhiteSpace(tool.ProtocolTool.Description));
+                Assert.NotNull(tool.ProtocolTool.Meta?["securitySchemes"]);
+                // The directories of ChatGPT and Claude refuse a tool that leaves out one of these.
+                Assert.NotNull(tool.ProtocolTool.Annotations?.ReadOnlyHint);
+                Assert.NotNull(tool.ProtocolTool.Annotations?.DestructiveHint);
+                Assert.NotNull(tool.ProtocolTool.Annotations?.OpenWorldHint);
+                Assert.Empty(ToolSchema.FindUnchecked(tool.JsonSchema));
+            });
+        }
+        finally { scratch.Delete(recursive: true); }
+    }
+
+    [Fact]
     public async Task What_a_tool_does_not_take_is_named()
     {
         using var app = api.Server();
         using var http = app.CreateClient();
         await using var client = await ConnectAsync(http);
-        Assert.All(await client.ListToolsAsync(), tool => Assert.Empty(ToolSchema.FindUnchecked(tool.JsonSchema)));
         Assert.Contains("titleId", await RefusalAsync(client, "ayrport_title", new { }));
         Assert.Contains("input.titleId", await RefusalAsync(client, "ayrport_title", new { titleId = "pebble-path" }));
         Assert.Contains("input.days", await RefusalAsync(client, "ayrport_stats", new { titleId = Guid.NewGuid(), days = "a week" }));
@@ -103,16 +129,6 @@ public sealed class ConnectorTests
         Assert.Equal(16, tools.Count);
         Assert.DoesNotContain(tools, tool => tool.Name == "ayrport_read_project");
         Assert.Contains("unavailable", await RefusalAsync(client, "ayrport_read_project", new { titleId = Guid.NewGuid() }));
-        Assert.All(tools, tool =>
-        {
-            Assert.StartsWith("ayrport_", tool.Name);
-            Assert.NotNull(tool.ProtocolTool.Title);
-            Assert.NotNull(tool.ProtocolTool.Meta?["securitySchemes"]);
-            // Gemini and the directories want all three said.
-            Assert.NotNull(tool.ProtocolTool.Annotations?.ReadOnlyHint);
-            Assert.NotNull(tool.ProtocolTool.Annotations?.DestructiveHint);
-            Assert.NotNull(tool.ProtocolTool.Annotations?.OpenWorldHint);
-        });
         foreach (var name in new[] { "ayrport_publish", "ayrport_unpublish" })
         {
             var publish = tools.Single(t => t.Name == name).ProtocolTool;
@@ -311,7 +327,12 @@ public sealed class ConnectorTests
             stateToken = await Version();
             await CallAsync(mcp, "ayrport_edit_release", new { titleId, stateToken, releaseId, notes = "First build" });
             Assert.Contains("private", await RefusalAsync(mcp, "ayrport_publish", new { titleId, stateToken = await Version(), releaseId }));
-            await RefusalAsync(mcp, "ayrport_publish", new { titleId, stateToken = await Version(), releaseId = Guid.NewGuid(), audience = "Public" });
+            Assert.Contains("no such version", await RefusalAsync(mcp, "ayrport_publish",
+                new { titleId, stateToken = await Version(), releaseId = Guid.NewGuid(), audience = "Public" }));
+            Assert.Contains("several versions", await RefusalAsync(mcp, "ayrport_publish",
+                new { titleId, stateToken = await Version(), audience = "Public" }));
+            // A refusal changes nothing, also not who the title is for.
+            Assert.Equal("Private", (await Read()).GetProperty("audience").GetString());
             await RefusalAsync(mcp, "ayrport_publish", new { titleId, stateToken = await Version(), releaseId, audience = "Everyone" });
             stateToken = await Version();
             var published = await CallAsync(mcp, "ayrport_publish", new { titleId, stateToken, releaseId, audience = "Public" });

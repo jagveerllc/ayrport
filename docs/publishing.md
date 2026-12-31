@@ -280,8 +280,8 @@ To go back, choose an older version and publish it the same way.
 unused versions are kept: check the date in the studio. **Download** makes a ZIP of the accepted
 game files, so the archive can differ from your upload.
 
-To update the SDK, replace the bundled script or Godot add-on, rebuild your game and upload a new version. A build without the
-script gets Ayrport's current one. Existing versions keep the code they came with.
+To update the SDK, replace the bundled script or Godot add-on, rebuild your game and upload a new version. Existing versions
+keep the code they came with.
 
 Each version can have a number and a text on **what's new**, plain text of up to 2,000 characters. Set
 the number when you upload, and change either under **Versions** with **Edit number and notes**.
