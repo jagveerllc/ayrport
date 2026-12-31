@@ -40,12 +40,13 @@ import { PlayerShare } from './player-share';
 import { RoomInvitation } from './room-invitation';
 import { SaveBadge } from './save-badge';
 import { StartQuestion, type StartQuestionKind } from './start-question';
+import { WorkPaused, wayOut } from './work-paused';
 import { usesName } from './name-for-works';
 import { Preferences } from '@jagveerllc/platform/preferences';
 import { PageTitle } from '@jagveerllc/platform/shell';
 import { ContentNoticeComponent, FlashingConsent } from './content-notice';
 import { WorkPages } from './work-pages';
-import { type WorkView, needsNotice, workPath } from './work-view';
+import { type WorkView, needsNotice, uses, workPath } from './work-view';
 
 @Component({
   selector: 'app-play',
@@ -65,10 +66,12 @@ import { type WorkView, needsNotice, workPath } from './work-view';
     RoomInvitation,
     SaveBadge,
     StartQuestion,
+    WorkPaused,
   ],
   host: {
     '(window:beforeunload)': 'beforeUnload($event)',
     '(document:keydown.escape)': 'onEscape()',
+    '(document:visibilitychange)': 'seenAgain()',
     '(animate.leave)': 'session.finished.then($event.animationComplete)',
   },
   template: `
@@ -76,6 +79,7 @@ import { type WorkView, needsNotice, workPath } from './work-view';
       <button
         type="button"
         class="btn btn-ghost btn-lg"
+        data-own-control
         aria-label="Exit fullscreen"
         i18n-aria-label
         (click)="exitFullscreen()"
@@ -127,7 +131,7 @@ import { type WorkView, needsNotice, workPath } from './work-view';
           <span class="player-label">{{ backLabel() }}</span>
         </a>
         <div class="player-title flex flex-wrap items-center gap-x-4">
-          <h1 class="player-name said-by-file heavy min-w-0" [attr.lang]="work()?.file?.language">
+          <h1 class="player-name said-by-file heavy min-w-0" [attr.lang]="work()?.language">
             <bdi>{{ headline() }}</bdi>
           </h1>
           @if (work()?.remixCredit; as credit) {
@@ -189,6 +193,7 @@ import { type WorkView, needsNotice, workPath } from './work-view';
               type="button"
               class="btn btn-ghost min-h-11"
               data-testid="sound"
+              data-own-control
               aria-label="Sound"
               i18n-aria-label
               [attr.aria-pressed]="sound()"
@@ -281,6 +286,7 @@ import { type WorkView, needsNotice, workPath } from './work-view';
           <button
             type="button"
             class="player-tab"
+            data-own-control
             [class.tab-left]="tabLeft()"
             [attr.aria-label]="saves.used() ? controlsLabel + ', ' + status.label : controlsLabel"
             aria-haspopup="dialog"
@@ -346,7 +352,9 @@ import { type WorkView, needsNotice, workPath } from './work-view';
           <div
             class="player-toolbar flex shrink-0 items-center justify-between gap-3 bg-surface px-2"
           >
-            <span class="truncate pl-2 font-bold">{{ work()?.title }}</span>
+            <span class="truncate pl-2 font-bold" [attr.lang]="work()?.language">{{
+              work()?.title
+            }}</span>
             @if (saves.used()) {
               <app-save-badge [saves]="saves" (startFresh)="confirmFresh.set(true)" />
             }
@@ -360,6 +368,9 @@ import { type WorkView, needsNotice, workPath } from './work-view';
           [progress]="progress()"
           (uncovered)="isReady()"
         />
+        @if (paused()) {
+          <app-work-paused class="player-paused z-10" (resumed)="resume()" />
+        }
         @if (commentsOpen() && work(); as item) {
           <app-dialog
             heading="Comments on {{ item.title }}"
@@ -407,17 +418,24 @@ import { type WorkView, needsNotice, workPath } from './work-view';
           #workFrame
           data-testid="work-frame"
           [title]="headline()"
-          class="absolute inset-0 block h-full w-full border-0 bg-canvas scheme-dark"
-          [attr.lang]="work()?.file?.language"
+          class="work-frame absolute inset-0 block h-full w-full border-0"
+          [attr.lang]="work()?.language"
           [class.opacity-0]="waiting()"
           [attr.tabindex]="waiting() ? -1 : null"
           [class.pointer-events-none]="waiting()"
+          [inert]="paused()"
+          [attr.aria-describedby]="immersive() ? null : 'way-out'"
           sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock"
           allow="autoplay *; fullscreen *; gamepad *; picture-in-picture 'none'"
           referrerpolicy="no-referrer"
         ></iframe>
-        <app-achievement-notice />
+        <app-achievement-notice [language]="work()?.language" />
       </div>
+      @if (ready() && !immersive()) {
+        <p id="way-out" class="player-note mt-4 text-sm text-fg-3 pointer-coarse:sr-only">
+          {{ wayOut }}
+        </p>
+      }
       @if (ready() && session.keeps() && !auth.isAuthenticated() && !immersive()) {
         <p class="player-note player-guest mt-4 text-sm text-fg-3" i18n>
           Your progress stays in this browser, which may delete it some day. Sign in to keep it in
@@ -505,15 +523,7 @@ export class PlayPage implements OnInit, OnDestroy {
 
   /** Shows the link into a room, unless the player has something else open. A preview has rooms of its own. */
   private invite(room: string): boolean {
-    if (
-      !this.ready() ||
-      this.inviting() ||
-      this.commentsOpen() ||
-      this.toolsOpen() ||
-      this.confirmFresh() ||
-      this.session.leaveDecision()
-    )
-      return false;
+    if (!this.ready() || this.paused() || this.dialogOpen()) return false;
     const work = this.work()!;
     const query = new URLSearchParams({
       ...(this.preview && { preview: 'true' }),
@@ -588,6 +598,9 @@ export class PlayPage implements OnInit, OnDestroy {
   protected readonly progress = signal<number | null>(null);
   /** The person can use the work. */
   protected readonly ready = signal(false);
+  /** The work waits for the person, who was elsewhere. */
+  protected readonly paused = signal(false);
+  protected readonly wayOut = wayOut();
   /** Why there is nothing to play: the failed request, or words of the page's own. */
   protected readonly failure = signal<unknown>(null);
   protected readonly screen = inject(PlayerScreen);
@@ -619,14 +632,17 @@ export class PlayPage implements OnInit, OnDestroy {
     }
   });
 
-  /** Whatever lies over the work stops it. */
-  private readonly coverWork = effect(() => {
-    const covered =
+  private readonly dialogOpen = computed(
+    () =>
       this.toolsOpen() ||
       this.commentsOpen() ||
       this.confirmFresh() ||
       !!this.inviting() ||
-      !!this.session.leaveDecision();
+      !!this.session.leaveDecision()
+  );
+  /** Whatever lies over the work stops it. */
+  private readonly coverWork = effect(() => {
+    const covered = this.paused() || this.dialogOpen();
     untracked(() => this.session.cover(covered));
   });
   private readonly passSound = effect(() => this.session.sound(this.sound()));
@@ -650,6 +666,7 @@ export class PlayPage implements OnInit, OnDestroy {
     this.launchOwner.set(undefined);
     this.session.close(this.frame?.nativeElement);
     this.ready.set(false);
+    this.paused.set(false);
     this.waiting.set(true);
     this.progress.set(null);
   }
@@ -663,7 +680,39 @@ export class PlayPage implements OnInit, OnDestroy {
     return this.session.canLeave(this.ready);
   }
 
+  /**
+   * A work can keep every key for itself. Who goes to another tab and comes back, or presses Escape in the full screen,
+   * finds the work paused and the focus on a button of the page (the format's rule ACC-7).
+   */
+  protected seenAgain(): void {
+    if (this.document.hidden) {
+      // Music for a locked screen, say, plays on out of sight.
+      if (!uses(this.work()?.file, 'background-sound')) this.pause();
+    } else if (!this.paused() && this.document.activeElement === this.frame?.nativeElement)
+      this.takeFocus();
+  }
+
+  private pause(): void {
+    if (this.ready() && !this.waiting() && !this.dialogOpen()) this.paused.set(true);
+  }
+
+  private takeFocus(): void {
+    // While it loads, nothing of the page's takes the focus for good: the work gets it once it is ready.
+    if (this.waiting()) return this.frame?.nativeElement.blur();
+    const own = '[data-own-control]';
+    const surface = this.playerSurface?.nativeElement;
+    const control = surface?.querySelector<HTMLElement>(own) ?? this.document.querySelector(own);
+    (control as HTMLElement | null)?.focus({ preventScroll: true });
+  }
+
+  protected resume(): void {
+    this.paused.set(false);
+    // Firefox notices a moment later that the frame isn't inert any more.
+    afterNextRender(() => setTimeout(() => this.focusWork()), { injector: this.injector });
+  }
+
   ngOnInit(): void {
+    this.screen.escaped = () => this.pause();
     this.phoneQuery?.addEventListener('change', this.onPhoneChange);
     void this.launch();
   }
@@ -692,7 +741,8 @@ export class PlayPage implements OnInit, OnDestroy {
    */
   private focusWork(force = true): void {
     const frame = this.frame?.nativeElement;
-    if (!frame || !this.ready() || this.commentsOpen() || this.inviting() || this.destroyed) return;
+    if (!frame || !this.ready() || this.paused() || this.commentsOpen() || this.inviting()) return;
+    if (this.destroyed) return;
     const active = this.document.activeElement;
     // Re-focusing an already active frame can clear the engine's inner keyboard target.
     if (active === frame || (!force && active && !active.matches('body, main'))) return;

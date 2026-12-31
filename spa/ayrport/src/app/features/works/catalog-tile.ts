@@ -14,13 +14,14 @@ import { type WorkView, needsNotice, workPath } from './work-view';
     <app-title-tile
       [link]="path()"
       [name]="work().title"
+      [language]="work().language"
       [line]="line()"
       [purchase]="work().purchase"
     >
       <app-cover [card]="work()" />
       <ng-container tileExtra>
         @if (notes(); as notes) {
-          <p class="tile-line">{{ notes }}</p>
+          <p class="tile-line" [attr.lang]="work().language">{{ notes }}</p>
         }
         <ng-content />
       </ng-container>

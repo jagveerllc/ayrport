@@ -28,7 +28,7 @@ function render({ canEdit = true, inExplore = true, release = 'r-1' } = {}) {
     ],
   });
   const fixture = TestBed.createComponent(StudioPreviewsComponent);
-  const given = { base, workId: 'w-1', release, canEdit, inExplore };
+  const given = { base, workId: 'w-1', workTitle: 'Moon base', release, canEdit, inExplore };
   for (const [name, value] of Object.entries(given)) fixture.componentRef.setInput(name, value);
   fixture.detectChanges();
   const element = fixture.nativeElement as HTMLElement;

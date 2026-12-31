@@ -167,9 +167,15 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
             [appMediaSrc]="picture.url"
             [mediaPublic]="cover.public"
             [alt]="cover.altText"
+            [attr.lang]="item.language"
           />
         } @else {
-          <app-work-logo class="title-logo" [logo]="item.media?.logo" [title]="item.title" />
+          <app-work-logo
+            class="title-logo"
+            [logo]="item.media?.logo"
+            [title]="item.title"
+            [language]="item.language"
+          />
         }
       </header>
       <div class="title-body wrap-anywhere">
@@ -209,6 +215,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
             class="mt-8"
             [images]="item.media?.gallery?.slice(1) ?? []"
             [title]="item.title"
+            [language]="item.language"
           />
           @if (opens(item)) {
             <div class="mt-8 flex flex-wrap gap-2">
@@ -252,7 +259,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
               <p
                 class="mt-4 whitespace-pre-line text-fg-2"
                 dir="auto"
-                [attr.lang]="item.file?.language"
+                [attr.lang]="item.language"
                 data-testid="work-controls"
               >
                 {{ howTo }}
@@ -266,7 +273,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
                 @for (one of item.file!.chapters; track one.id) {
                   <li>
                     <a class="chip" [routerLink]="play(item)" [queryParams]="{ chapter: one.id }"
-                      ><bdi [attr.lang]="item.file!.language">{{ one.title }}</bdi></a
+                      ><bdi [attr.lang]="item.language">{{ one.title }}</bdi></a
                     >
                   </li>
                 }
@@ -281,7 +288,7 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
               <p
                 class="mt-4 whitespace-pre-line text-fg-2"
                 dir="auto"
-                [attr.lang]="item.file!.language"
+                [attr.lang]="item.language"
                 data-testid="work-release-notes"
               >
                 {{ changes }}
@@ -297,8 +304,8 @@ import { RegionDatePipe } from '@jagveerllc/platform/i18n';
             <app-previews [workId]="item.id" />
           }
           @if (opens(item)) {
-            <app-work-boards [workId]="item.id" />
-            <app-work-achievements [workId]="item.id" />
+            <app-work-boards [workId]="item.id" [language]="item.language" />
+            <app-work-achievements [workId]="item.id" [language]="item.language" />
           }
           @if (item.releasedAt || item.plays) {
             <dl class="title-facts" data-testid="work-facts">

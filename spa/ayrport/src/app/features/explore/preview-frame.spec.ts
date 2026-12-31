@@ -33,7 +33,15 @@ function setup(inputs: Record<string, unknown> = {}, auth = new StubAuthProvider
     for (const [name, value] of Object.entries(values)) fixture.componentRef.setInput(name, value);
     fixture.detectChanges();
   };
-  set({ workId: 'game', preview: 'moon', title: 'Moon', muted: false, ...inputs });
+  set({
+    workId: 'game',
+    workTitle: 'Moon base',
+    language: 'de',
+    preview: 'moon',
+    title: 'Moon',
+    muted: false,
+    ...inputs,
+  });
   const el = fixture.nativeElement as HTMLElement;
   const finished = vi.fn();
   fixture.componentInstance.finished.subscribe(finished);
@@ -70,12 +78,15 @@ describe('PreviewFrameComponent', () => {
     const { work, request, el } = preview;
     expect(request.request.body).toEqual({ preview: 'moon' });
     expect(work.frame.className).toContain('opacity-0');
-    expect(el.querySelector('[role="status"]')?.textContent).toContain('Starting');
+    expect(el.textContent).toContain('Starting');
+    // How far it is is only there to see. A screen reader says it once.
+    expect(el.querySelector('[role="status"]')!.textContent).toBe('Loading Moon');
     await preview.play(work);
     expect(work.welcome).toMatchObject({ preview: 'moon', services: [], sound: true });
     expect(await work.ask('saves.list')).toEqual({ error: 'unavailable' });
     expect(work.frame.className).not.toContain('opacity-0');
-    expect(work.frame.title).toBe('Moon');
+    expect(work.frame.title).toBe('Moon base');
+    expect(work.frame.lang).toBe('de');
     expect(el.querySelector('[role="status"]')).toBeNull();
   });
 
@@ -94,6 +105,36 @@ describe('PreviewFrameComponent', () => {
     await vi.waitFor(() =>
       expect(work.events.slice(-3).map(({ event }) => event)).toEqual(['pause', 'resume', 'sound'])
     );
+  });
+
+  it('says when the person leaves for another tab, and can’t have the focus while it is paused', async () => {
+    const preview = setup();
+    const { work, set, hidden, fixture } = preview;
+    const left = vi.fn();
+    fixture.componentInstance.left.subscribe(left);
+    const away = (value: boolean) => {
+      hidden.mockReturnValue(value);
+      document.dispatchEvent(new Event('visibilitychange'));
+      fixture.detectChanges();
+    };
+    away(true);
+    away(false);
+    expect(left).not.toHaveBeenCalled();
+    // Engines focus their own canvas while they start.
+    set({ paused: true });
+    expect(work.frame.inert).toBeFalsy();
+    set({ paused: false });
+    await preview.play(work);
+    away(true);
+    expect(left).toHaveBeenCalledOnce();
+    set({ paused: true });
+    away(false);
+    expect(work.frame.inert).toBe(true);
+    away(true);
+    expect(left).toHaveBeenCalledOnce();
+    away(false);
+    set({ paused: false });
+    expect(work.frame.inert).toBe(false);
   });
 
   it('records one win, even when the person goes on at once', async () => {

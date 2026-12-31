@@ -38,7 +38,7 @@ const webAddress = (address: string | undefined): string | null =>
           }
           @if (one.role) {
             &ngsp;<span class="font-normal text-fg-2"
-              >· <bdi>{{ one.role }}</bdi></span
+              >· <bdi [attr.lang]="said.language">{{ one.role }}</bdi></span
             >
           }
         </span>
@@ -120,7 +120,7 @@ const webAddress = (address: string | undefined): string | null =>
             }
             @if (said.accessibility.summary; as summary) {
               <span class="block font-normal whitespace-pre-line text-fg-2"
-                ><bdi>{{ summary }}</bdi></span
+                ><bdi [attr.lang]="said.language">{{ summary }}</bdi></span
               >
             }
           </dd>

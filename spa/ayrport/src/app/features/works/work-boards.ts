@@ -47,7 +47,7 @@ export interface WorkBoard extends BoardDisplay {
         <ul class="board-list">
           @for (board of boards(); track board.board) {
             <li>
-              <h3 class="rows-name">{{ board.title }}</h3>
+              <h3 class="rows-name" [attr.lang]="language()">{{ board.title }}</h3>
               <p class="heavy mt-3 text-4xl tabular-nums">
                 {{ score(board, board.topScore) }}
               </p>
@@ -100,6 +100,8 @@ export interface WorkBoard extends BoardDisplay {
 export class WorkBoardsComponent {
   private readonly http = inject(HttpClient);
   readonly workId = input.required<string>();
+  /** Of the titles, which are from the file. */
+  readonly language = input<string | null>();
   protected readonly boards = signal<WorkBoard[]>([]);
   protected readonly anonymous = $localize`Anonymous`;
 

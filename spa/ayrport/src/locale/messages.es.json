@@ -319,9 +319,7 @@
     "7427448405053823778": "Obra completa",
     "1161299114153631702": "Completado",
     "5017878146218747282": "No se pudo cargar esta vista previa.",
-    "2526858233020463205": "Cargando la vista previa",
     "3741605829844535332": "Iniciando…",
-    "5985092838911628140": "Cargando {$INTERPOLATION}",
     "4387768216996932306": "No se pudo guardar esta victoria. Vuelve a jugar para intentarlo de nuevo.",
     "3062133757063675698": "Retar a alguien",
     "4515513161371717834": "Jugar otra vez",
@@ -594,7 +592,6 @@
     "7770497572807611572": "Vistas previas gratuitas",
     "9129650529643468543": "{$INTERPOLATION} / {$INTERPOLATION_1} dominados",
     "8641565803131360758": "Dominado",
-    "3845078135101348106": "Abrir {$INTERPOLATION}",
     "1202186525959301630": "Mostrar menos vistas previas",
     "8998377940643780868": "Mostrar las {$INTERPOLATION} vistas previas",
     "3331280808802941569": "Invitar a alguien",
@@ -783,6 +780,12 @@
     "6735123439974850897": "Inicia sesión para comprar",
     "468195705058371640": "Quitar el marcador de {$title}",
     "5024449380253122111": "Guardar {$title}",
-    "3874137787806029269": "Ver todo"
+    "3874137787806029269": "Ver todo",
+    "4441953931642875184": "Cargando {$START_TAG_SPAN}{$INTERPOLATION}{$CLOSE_TAG_SPAN}",
+    "500815067530233634": "Abrir {$START_TAG_SPAN}{$INTERPOLATION}{$CLOSE_TAG_SPAN}",
+    "6279148942991232477": "Con el teclado, Mayús+Tab lleva fuera. Si la obra se queda con esa tecla, ve a otra pestaña y vuelve.",
+    "840264455199725883": "En pausa",
+    "3612066005984854913": "Se muestra 1 obra",
+    "6048723923299175259": "Se muestran {$count} obras"
   }
 }

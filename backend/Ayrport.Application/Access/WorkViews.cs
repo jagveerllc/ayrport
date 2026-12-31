@@ -27,6 +27,8 @@ public sealed record WorkView(Guid Id, string Slug, string Title, string Descrip
 {
     public const int MaxCreators = 3;
 
+    /// <summary>The language of its texts, also of what a notice says of it.</summary>
+    public string? Language { get; init; }
     public bool RequiresAcknowledgement { get; init; }
     public PartForSale? Purchase { get; init; }
     public PartForSale? Tip { get; init; }
@@ -61,13 +63,13 @@ public sealed record WorkView(Guid Id, string Slug, string Title, string Descrip
 
     /// <summary>What a title with mature themes shows until someone chooses to see it: its name and its notes.</summary>
     public static WorkView Notice(WorkDetails work) => new(work.Access.Id, work.Slug, work.Title, "", WorkMediaView.Empty, [], work.Action,
-        [], [], work.Content, work.Layout, [], null, work.Maker, null, 0, 0) { RequiresAcknowledgement = true };
+        [], [], work.Content, work.Layout, [], null, work.Maker, null, 0, 0) { Language = work.Language, RequiresAcknowledgement = true };
 
     public static WorkView Card(WorkDetails work, WorkMediaView media, WorkCounts? counts = null) => new(work.Access.Id, work.Slug,
         work.Title, work.Description, media, work.Labels, work.Action, work.Categories, [.. work.Creators.Take(MaxCreators)], work.Content,
         work.Layout, work.Inputs, work.Color, work.Maker, work.ReleasedAt, (counts ?? WorkCounts.None).Plays, (counts ?? WorkCounts.None).Likes)
     {
-        Purchase = work.Purchase, Tip = work.Tip, RemixCredit = work.RemixCredit
+        Language = work.Language, Purchase = work.Purchase, Tip = work.Tip, RemixCredit = work.RemixCredit
     };
 }
 

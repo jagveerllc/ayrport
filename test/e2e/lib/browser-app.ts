@@ -61,3 +61,9 @@ export function goBack<T>(page: Page, look: () => T): Promise<T[]> {
     history.back();
   }), look.toString());
 }
+
+/** Playwright's pages are always in sight. This says that the person went to another tab, or came back. */
+export const anotherTab = (page: Page, away: boolean) => page.evaluate((hidden) => {
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+  document.dispatchEvent(new Event('visibilitychange'));
+}, away);

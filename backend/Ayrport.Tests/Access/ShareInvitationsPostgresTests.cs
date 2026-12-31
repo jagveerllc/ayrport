@@ -115,8 +115,8 @@ public sealed class ShareInvitationsPostgresTests
 
         // The recipient sees it; nobody else does.
         var listed = Assert.Single(await ada.GetFromJsonAsync<JsonElement[]>("/api/share-invitations") ?? []);
-        Assert.Equal((work.ToString(), "Rocket Run", "Olive Owner"), (listed.GetProperty("workId").GetString(),
-            listed.GetProperty("workTitle").GetString(), listed.GetProperty("invitedBy").GetString()));
+        Assert.Equal((work.ToString(), "Rocket Run", "en", "Olive Owner"), (listed.GetProperty("workId").GetString(),
+            Text(listed, "workTitle"), Text(listed, "language"), listed.GetProperty("invitedBy").GetString()));
         Assert.Empty(await stranger.GetFromJsonAsync<JsonElement[]>("/api/share-invitations") ?? []);
         Assert.Empty(await unverified.GetFromJsonAsync<JsonElement[]>("/api/share-invitations") ?? []);
 
@@ -144,8 +144,8 @@ public sealed class ShareInvitationsPostgresTests
 
         // It stays listed for the person it was shared with, and for nobody else, while the work is online.
         var mine = Assert.Single(await ada.GetFromJsonAsync<JsonElement[]>("/api/me/shares") ?? []);
-        Assert.Equal((work.ToString(), "Rocket Run", "Olive Owner"), (mine.GetProperty("workId").GetString(),
-            mine.GetProperty("workTitle").GetString(), mine.GetProperty("sharedBy").GetString()));
+        Assert.Equal((work.ToString(), "Rocket Run", "en", "Olive Owner"), (mine.GetProperty("workId").GetString(),
+            Text(mine, "workTitle"), Text(mine, "language"), mine.GetProperty("sharedBy").GetString()));
         Assert.Equal(until, mine.GetProperty("expiresAt").GetDateTimeOffset(), TimeSpan.FromSeconds(1));
         Assert.Empty(await stranger.GetFromJsonAsync<JsonElement[]>("/api/me/shares") ?? []);
         await using (var db = people.Db())

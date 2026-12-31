@@ -59,7 +59,8 @@
   </nav>
   @if (candidate(); as card) {
     <p class="mb-6 text-lg font-semibold" i18n>
-      Choose a collection for <strong>{{ card.title }}</strong> or start a new one.
+      Choose a collection for <strong [attr.lang]="card.language">{{ card.title }}</strong> or start
+      a new one.
     </p>
   }
   <div class="listed">

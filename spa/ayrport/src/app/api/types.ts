@@ -19,6 +19,8 @@ export type InvitationStatus = 'Pending' | 'Accepted' | 'Declined' | 'Revoked' |
 export interface MySave {
   workId: string;
   workTitle: string;
+  /** Of the title. */
+  language?: string | null;
   slot: string;
   revision: number;
   updatedAt: string;
@@ -64,6 +66,8 @@ export interface ReceivedShareInvitation {
   id: string;
   workId: string;
   workTitle: string;
+  /** Of the title. */
+  language?: string | null;
   email: string;
   status: InvitationStatus;
   invitedBy: string | null;
@@ -77,6 +81,8 @@ export interface ReceivedShareInvitation {
 export interface SharedTitle {
   workId: string;
   workTitle: string;
+  /** Of the title. */
+  language?: string | null;
   sharedBy: string | null;
   expiresAt: string | null;
 }

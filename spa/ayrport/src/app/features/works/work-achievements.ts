@@ -57,9 +57,9 @@ const PLAYERS_FOR_RATES = 10;
           @for (achievement of data.achievements; track achievement.id) {
             <li>
               <div class="min-w-0 flex-1 wrap-anywhere">
-                <h3 class="rows-name">{{ achievement.title }}</h3>
+                <h3 class="rows-name" [attr.lang]="language()">{{ achievement.title }}</h3>
                 @if (achievement.description) {
-                  <p>{{ achievement.description }}</p>
+                  <p [attr.lang]="language()">{{ achievement.description }}</p>
                 }
                 @let facts = factsOf(achievement);
                 @if (facts) {
@@ -84,6 +84,8 @@ const PLAYERS_FOR_RATES = 10;
 export class WorkAchievementsComponent {
   private readonly http = inject(HttpClient);
   readonly workId = input.required<string>();
+  /** Of the titles and descriptions, which are from the file. */
+  readonly language = input<string | null>();
   protected readonly achievements = signal<WorkAchievements | null>(null);
   protected readonly ratesNote = computed(() => {
     const data = this.achievements();

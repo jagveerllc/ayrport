@@ -319,7 +319,7 @@ Only a person who may edit the title can ask, in the app. An API key gets 403 `i
 | `GET .../people`, `DELETE .../people/{shareId}` | Named-person play grants, listed and revoked by an opaque id |
 | `GET\|POST .../people/invitations`, `DELETE .../people/invitations/{invitationId}`, `POST .../{invitationId}/renew` | Invitations to play, for an email address (emails the link and answers it, once); withdraw; make an expired one work again |
 | `GET /api/share-invitations`, `POST /api/share-invitations/{invitationId}/accept`, `.../decline`, `.../ask` | Share invitations to the caller's verified email; accept with the link's token (play access), decline, or ask for a new one after it expired |
-| `GET /api/me/shares` | The titles shared with the caller, by title: `{workId, workTitle, sharedBy, expiresAt}` each. Only published ones |
+| `GET /api/me/shares` | The titles shared with the caller, by title: `{workId, workTitle, language, sharedBy, expiresAt}` each. Only published ones |
 | `POST /api/reports` | Routes a `title`, `comment` or `collection` report to Administration when configured for that kind, otherwise to Accounts. The request contains `{kind, id, category, reason?}`. `category` is `spam`, `harassment`, `unsafe`, `illegal`, `copyright`, `impersonation`, `malware` or `other`, and `other` needs a reason, which has up to 1,000 characters. 204; 404 for what the person can't see. See [moderation](workspaces.md#moderation) |
 | `GET /api/works` | Public catalog, 24 a page: `{items, nextCursor}`. Send `nextCursor` back as `cursor` for the next page, with the same filters; it is null on the last one. `sort` is one of the [catalog's orders](#catalog-order-plays-and-likes), `q` [searches](#catalog-search) in up to 100 characters, `label` keeps those with a [label](labels.md#filter-by-labels), `touch=true` those that take touch, and `controller=true` those played with a gamepad. `category` keeps one category, and `following=true` the titles of people and Teams that the person follows. `featured=true` keeps those [chosen for the first page](#the-first-page) |
 | `GET /api/works/{workId}`, `GET /api/makers/{handle}/works/{slug}` | [The page of a title](#the-page-of-a-title), by its ID or by its address. Use `?preview=true` for an editor preview |
@@ -392,9 +392,10 @@ which the page sends when it opens. `POST /api/notifications/read` with `{ids}` 
 
 `GET /api/works/{workId}` answers what a card has, and more. Everything but the title's address, labels and numbers is what the active version says about itself.
 
-- **On cards too** (`GET /api/works`, `GET /api/me/recent-works` and the other lists): `id`, `slug`, `title`, `description`, `media`, `labels`, `action`,
-  `categories`, `creators` (up to three names), `content` (`{audience, notes}`), `layout`, `inputs`, `color` (null for none), `maker` (a [profile](#people)),
-  `releasedAt` (when the active version was made), `plays`, `likes` and, where it applies, `purchase`, `tip` and `remixCredit`.
+- **On cards too** (`GET /api/works`, `GET /api/me/recent-works` and the other lists): `id`, `slug`, `title`, `description`, `language` (what these two are
+  written in), `media`, `labels`, `action`, `categories`, `creators` (up to three names), `content` (`{audience, notes}`), `layout`, `inputs`, `color` (null for
+  none), `maker` (a [profile](#people)), `releasedAt` (when the active version was made), `plays`, `likes` and, where it applies, `purchase`, `tip` and
+  `remixCredit`.
 - **Only on the page:** `tags`, `liked`, `public`, `download` (this person can [keep the file](#downloads)), `showsName` ([names](#names-in-a-title)), `supportUrl`
   (null for none), `playReturnsAt`, `featured` and `file`.
 - **`file`** has the members of `ayr.json` as they are, and only those that the file has: `id`, `version`, `language`, `translations`, `creators`, `copyright`, `license`, `cover`
@@ -981,4 +982,4 @@ title goes offline or a new one comes before it. It never has mature themes.
 | `POST /api/works/{workId}/launches/{launchId}/won` | `{ previewId, completed, firstWin }`. Records the signed-in person's win of a challenge |
 
 `preview` is the ID in the file, and `previewId` the one for "seen" and "won". A card has `mode` (`challenge` or `excerpt`), `title`, `objective`, `seconds`, `continueAt`, and from
-the title `creators`, `content`, `accessibility` and `requires`. A win is what the player's browser says.
+the title `language` (of all these texts), `creators`, `content`, `accessibility` and `requires`. A win is what the player's browser says.

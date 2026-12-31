@@ -319,9 +319,7 @@
     "7427448405053823778": "Vollständiges Werk",
     "1161299114153631702": "Geschafft",
     "5017878146218747282": "Diese Vorschau konnte nicht geladen werden.",
-    "2526858233020463205": "Vorschau wird geladen",
     "3741605829844535332": "Wird gestartet…",
-    "5985092838911628140": "{$INTERPOLATION} wird geladen",
     "4387768216996932306": "Dieser Sieg konnte nicht gespeichert werden. Spielen Sie nochmal, um es erneut zu versuchen.",
     "3062133757063675698": "Jemanden herausfordern",
     "4515513161371717834": "Nochmal spielen",
@@ -594,7 +592,6 @@
     "7770497572807611572": "Kostenlose Vorschauen",
     "9129650529643468543": "{$INTERPOLATION} / {$INTERPOLATION_1} gemeistert",
     "8641565803131360758": "Gemeistert",
-    "3845078135101348106": "{$INTERPOLATION} öffnen",
     "1202186525959301630": "Weniger Vorschauen anzeigen",
     "8998377940643780868": "Alle {$INTERPOLATION} Vorschauen anzeigen",
     "3331280808802941569": "Jemanden einladen",
@@ -783,6 +780,12 @@
     "6735123439974850897": "Zum Kaufen anmelden",
     "468195705058371640": "Lesezeichen für {$title} entfernen",
     "5024449380253122111": "{$title} speichern",
-    "3874137787806029269": "Alle ansehen"
+    "3874137787806029269": "Alle ansehen",
+    "4441953931642875184": "{$START_TAG_SPAN}{$INTERPOLATION}{$CLOSE_TAG_SPAN} wird geladen",
+    "500815067530233634": "{$START_TAG_SPAN}{$INTERPOLATION}{$CLOSE_TAG_SPAN} öffnen",
+    "6279148942991232477": "Mit der Tastatur führt Umschalt+Tab hinaus. Behält das Werk diese Taste für sich, wechseln Sie in einen anderen Tab und kommen Sie zurück.",
+    "840264455199725883": "Pausiert",
+    "3612066005984854913": "1 Werk wird angezeigt",
+    "6048723923299175259": "{$count} Werke werden angezeigt"
   }
 }

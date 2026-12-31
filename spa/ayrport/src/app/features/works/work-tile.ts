@@ -14,6 +14,7 @@ import type { Card } from './works';
     <app-title-tile
       [link]="path()"
       [name]="card().title"
+      [language]="card().language"
       [line]="summary()"
       [purchase]="card().purchase"
     >

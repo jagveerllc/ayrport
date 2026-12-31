@@ -29,6 +29,9 @@ import { formatDuration } from '@/shared/utils/duration';
     <div class="grid justify-items-center gap-4 text-center">
       <div role="status">
         <p class="heavy text-5xl">{{ heading() }}</p>
+        @if (!won() && card().objective; as objective) {
+          <p class="mt-1" [attr.lang]="card().language">{{ objective }}</p>
+        }
         @for (line of lines(); track line) {
           <p class="mt-1">{{ line }}</p>
         }
@@ -79,8 +82,8 @@ export class RoundResult {
     return $localize`Round lost`;
   });
   protected readonly lines = computed(() => {
-    const { beat, daily, objective } = this.card();
-    const lines: string[] = this.won() || !objective ? [] : [objective];
+    const { beat, daily } = this.card();
+    const lines: string[] = [];
     if (beat) {
       const time = formatDuration(beat, 'second');
       lines.push(

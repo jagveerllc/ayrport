@@ -420,6 +420,7 @@ export class StudioPartDirective {
               <app-studio-previews
                 [base]="base"
                 [workId]="item.id"
+                [workTitle]="item.title"
                 [release]="version.id"
                 [canEdit]="canChange()"
                 [inExplore]="
