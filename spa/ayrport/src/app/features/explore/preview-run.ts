@@ -3,7 +3,7 @@ import { signal } from '@angular/core';
 import { type Finished, Host } from '@jagveerllc/ayrport-player/messages';
 import { Observable, map, switchMap, timeout } from 'rxjs';
 import {
-  ALLOW,
+  RIGHTS,
   type Launch,
   type LaunchRequest,
   SANDBOX,
@@ -170,7 +170,7 @@ export class PreviewRun {
     const frame = this.page.document.createElement('iframe');
     frame.className = 'absolute inset-0 block h-full w-full border-0 scheme-dark opacity-0';
     frame.setAttribute('sandbox', SANDBOX);
-    frame.allow = ALLOW;
+    frame.allow = RIGHTS;
     frame.referrerPolicy = 'no-referrer';
     frame.tabIndex = -1;
     mount.append(frame);

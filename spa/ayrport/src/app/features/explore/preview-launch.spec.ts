@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideTestInstance } from '@/core/instance.testing';
-import { ALLOW, SANDBOX } from '@/core/work/launch';
+import { RIGHTS, SANDBOX } from '@/core/work/launch';
 import { TestWork, testLaunch } from '@/core/work/work.testing';
 import { MAX_AGE, PreviewLaunchService, canStartAhead, mayLoadAhead } from './preview-launch';
 
@@ -75,7 +75,7 @@ describe('the next preview', () => {
     const { frame, work, request } = ahead();
     expect(request.request.body).toEqual({ preview: 'stars', ahead: true });
     expect(frame.getAttribute('sandbox')).toBe(SANDBOX);
-    expect(frame.allow).toBe(ALLOW);
+    expect(frame.allow).toBe(RIGHTS);
     request.flush(launch);
     work.post({ ayrport: 'open' });
     work.loaded();

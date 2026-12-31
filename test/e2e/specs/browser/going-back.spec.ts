@@ -85,6 +85,8 @@ test('the link out of a story goes back, so that Back doesn’t open the story a
   await page.goto('/u/ada/book/open');
   await page.getByRole('link', { name: 'Artifact details' }).click();
   await expect(page.getByRole('heading', { name: 'Crossings' })).toBeVisible();
+  await expect(page.locator('app-play')).toHaveCount(0);
+  await expect(page).toHaveURL('/u/ada/book');
   await page.goBack();
   await expect(page).toHaveURL('/artifacts');
 });

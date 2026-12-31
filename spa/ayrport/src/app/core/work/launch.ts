@@ -22,7 +22,14 @@ import { inlineErrors } from '@jagveerllc/platform/http';
  * What the frame of every work may do, as `SANDBOX` and `ALLOW` of the format's player say it. Angular wants these two written
  * into a template, so a test compares them.
  */
-export { ALLOW, SANDBOX } from '@jagveerllc/ayrport-player/serving';
+export { SANDBOX } from '@jagveerllc/ayrport-player/serving';
+/**
+ * A right that names nobody is for the address in `src`. These frames have none, because a new `src` would be a step in the
+ * person's history, so each right names everybody. Firefox forgets the name of a single address without `src`.
+ */
+export const RIGHTS = ALLOW.split('; ')
+  .map((right) => (right.includes(' ') ? right : `${right} *`))
+  .join('; ');
 
 /** What to open: nothing for the whole work, a chapter or a preview by its id in the file, and a maker's own test. */
 export interface LaunchRequest {
@@ -129,15 +136,6 @@ export class LaunchRefused extends Error {
   }
 }
 
-/**
- * What the frame hands on, by the name of this work's address. Without a name a browser means the address in `src`, which
- * these frames don't have: a new `src` would be a step in the person's history.
- */
-const handedTo = (origin: string): string =>
-  ALLOW.split('; ')
-    .map((right) => (right.includes(' ') ? right : `${right} ${origin}`))
-    .join('; ');
-
 /** How long the page that lets the frame in may take, and how long it may stay silent once it is there. */
 const PATIENCE = 30_000;
 const SILENCE = 5_000;
@@ -178,7 +176,6 @@ export function admit(frame: HTMLIFrameElement, launch: Launch): Observable<void
       admitted,
       silent,
       defer(() => {
-        frame.allow = handedTo(launch.origin);
         child.location.replace(launch.address);
         return EMPTY;
       })

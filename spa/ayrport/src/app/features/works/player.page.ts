@@ -398,7 +398,7 @@ import { type WorkView, needsNotice, workPath } from './work-view';
         <!-- Let engines focus their own canvas during startup. An inert iframe blocks that
              initialization, leaving keyboard input on the work's body even after ready. A hidden
              one belongs to a process in the background, which phones give next to no time.
-             Its rights are those of the format's player (SANDBOX and ALLOW in core/work/launch.ts). -->
+             Its rights are those of the format's player (SANDBOX and RIGHTS in core/work/launch.ts). -->
         <iframe
           #workFrame
           data-testid="work-frame"
@@ -409,7 +409,7 @@ import { type WorkView, needsNotice, workPath } from './work-view';
           [attr.tabindex]="waiting() ? -1 : null"
           [class.pointer-events-none]="waiting()"
           sandbox="allow-scripts allow-same-origin allow-forms allow-pointer-lock"
-          allow="autoplay; fullscreen; gamepad; picture-in-picture 'none'"
+          allow="autoplay *; fullscreen *; gamepad *; picture-in-picture 'none'"
           referrerpolicy="no-referrer"
         ></iframe>
         <app-achievement-notice />

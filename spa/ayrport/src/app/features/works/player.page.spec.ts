@@ -9,7 +9,7 @@ import { AuthService } from '@jagveerllc/platform/auth';
 import { LinkSharing } from '@jagveerllc/platform/ui';
 import { provideTestInstance } from '@/core/instance.testing';
 import { DeviceProgressStore } from '@/core/work/device-progress';
-import { ALLOW, type Launch, SANDBOX } from '@/core/work/launch';
+import { RIGHTS, type Launch, SANDBOX } from '@/core/work/launch';
 import { ROOMS } from '@/core/work/rooms';
 import { TestWork, testLaunch } from '@/core/work/work.testing';
 import type { WorkFile, WorkView } from './work-view';
@@ -144,7 +144,7 @@ describe('the frame of a work', () => {
   it('has the rights that the format gives it, and no more', async () => {
     const { frame, launch, work } = setup();
     expect(frame.getAttribute('sandbox')).toBe(SANDBOX);
-    expect(frame.getAttribute('allow')).toBe(ALLOW);
+    expect(frame.getAttribute('allow')).toBe(RIGHTS);
     expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer');
     // An explicit blank src followed by the work's would take the first Back of the browser.
     expect(frame.hasAttribute('src')).toBe(false);

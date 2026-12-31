@@ -30,7 +30,7 @@ const round = workPage(`
     play: paused ? 'paused' : 'playing', audio: !sound ? 'muted' : audible ? 'playing' : 'paused',
   }));
   player.follow(({ audible }) => console.log(audible && navigator.userActivation.hasBeenActive ? 'sounds' : 'silent'));
-  document.body.dataset.delegated = document.featurePolicy.allowsFeature('autoplay');
+  document.body.dataset.delegated = document.featurePolicy?.allowsFeature('autoplay');
   for (const button of document.querySelectorAll('button')) button.onclick = () => player.finished(button.value);
   player.ready();`, `<style>
     body { display: flex; align-items: center; justify-content: center; touch-action: none }
@@ -156,8 +156,7 @@ test('a guest autoplays, comments, advances on a win and swipes from the control
   await expect(body).toHaveAttribute('data-play', 'playing');
   await expect(frame).toHaveAttribute('title', 'Firefly');
   await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-pointer-lock');
-  const origin = originOf('round-0');
-  await expect(frame).toHaveAttribute('allow', `autoplay ${origin}; fullscreen ${origin}; gamepad ${origin}; picture-in-picture 'none'`);
+  await expect(frame).toHaveAttribute('allow', "autoplay *; fullscreen *; gamepad *; picture-in-picture 'none'");
   await expect(page.getByTestId('full-title')).toHaveAttribute('href', '/u/ada/orbit/open');
   await expect(page.getByTestId('explore-like')).toContainText('12');
   expect(pages).toEqual(['round-0']);
@@ -184,6 +183,7 @@ test('a guest autoplays, comments, advances on a win and swipes from the control
   // A win counts only for somebody who is signed in.
   expect(reported.filter((url) => url.endsWith('/won'))).toEqual([]);
 
+  await waitForWorkInput(page);
   const rail = (await page.getByTestId('explore-like').boundingBox())!;
   await page.mouse.move(rail.x + 20, rail.y + 20);
   await page.mouse.down();
