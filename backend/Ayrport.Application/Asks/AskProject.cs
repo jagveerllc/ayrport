@@ -10,7 +10,7 @@ namespace Ayrport.Application.Asks;
 /// <summary>A text file before and after somebody asked for a change. Null: there was none, or there is none any more.</summary>
 public sealed record FileChange(string Path, string? Before, string? After);
 
-/// <summary>What the model wants to have instead of a part of a file. With an empty <paramref name="Find"/> it is a new file.</summary>
+/// <summary>Lines that the model wants to have instead of others. With an empty <paramref name="Find"/> it is a new file.</summary>
 public sealed record AskEdit(string Path, string Find, string Replace);
 
 /// <summary>What the model wants doesn't fit the project. The message is for the model, which gets one more try.</summary>
@@ -87,23 +87,27 @@ public sealed class AskProject
             if (!next.texts.TryGetValue(edit.Path, out var text))
             {
                 if (edit.Find.Length > 0) throw new MisfitException($"There is no file {edit.Path}. For a new file, \"find\" is empty.");
-                next.Write(edit.Path, edit.Replace);
+                next.Write(edit.Path, Whole(edit.Replace));
                 continue;
             }
             if (edit.Find.Length == 0)
             {
                 if (text.Length > 0) throw new MisfitException($"{edit.Path} is there already. Say in \"find\" which part of it changes.");
-                next.Write(edit.Path, edit.Replace);
+                next.Write(edit.Path, Whole(edit.Replace));
                 continue;
             }
             var at = text.IndexOf(edit.Find, StringComparison.Ordinal);
             if (at < 0) throw new MisfitException($"This \"find\" isn't in {edit.Path}: {Start(edit.Find)}");
             if (text.IndexOf(edit.Find, at + 1, StringComparison.Ordinal) >= 0)
                 throw new MisfitException($"This \"find\" is in {edit.Path} more than once, so take more of the text around it: {Start(edit.Find)}");
-            next.Write(edit.Path, string.Concat(text.AsSpan(0, at), edit.Replace, text.AsSpan(at + edit.Find.Length)));
+            var end = at + edit.Find.Length;
+            // A line that goes takes its end along.
+            if (edit.Replace.Length == 0 && end < text.Length && text[end] == '\n' && (at == 0 || text[at - 1] == '\n')) end++;
+            next.Write(edit.Path, string.Concat(text.AsSpan(0, at), edit.Replace, text.AsSpan(end)));
         }
         return next.Settled(this);
 
+        static string Whole(string text) => text.Length == 0 || text[^1] == '\n' ? text : text + "\n";
         static string Start(string text) => JsonSerializer.Serialize(text.Length > 120 ? text[..120] + "…" : text, AskContents.Readable);
     }
 

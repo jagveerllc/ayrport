@@ -75,6 +75,9 @@ public interface IAskStore
 
     Task<AskDetails?> FindAsync(Guid workId, Guid id, CancellationToken ct = default);
 
+    /// <summary>How many the model works on for this person, in all their titles.</summary>
+    Task<int> RunningAsync(string subject, CancellationToken ct = default);
+
     /// <summary>False while the model still works on another one for this title.</summary>
     Task<bool> StartAsync(NewAsk ask, CancellationToken ct = default);
 

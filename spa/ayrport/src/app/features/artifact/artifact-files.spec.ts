@@ -22,7 +22,7 @@ function editProject() {
   const edits: ArtifactProject[] = [];
   fixture.componentRef.setInput('project', project);
   fixture.componentRef.setInput('read', async () => new Blob());
-  fixture.componentRef.setInput('assistant', true);
+  fixture.componentRef.setInput('asks', true);
   fixture.componentInstance.changed.subscribe(({ project: next }) => {
     edits.push(next);
     fixture.componentRef.setInput('project', next);
@@ -100,17 +100,16 @@ describe('Artifact files', () => {
     ]);
     expect(root.querySelector('[role="status"]')?.textContent).toContain('One file was replaced');
   });
-  it('offers the visible selection for review without sending the file contents', () => {
+  it('asks about the lines that are selected, or about the whole file', () => {
     const { fixture, root, click } = editProject();
-    const choices: unknown[] = [];
-    fixture.componentInstance.ask.subscribe((scope) => choices.push(scope));
+    const asked: unknown[] = [];
+    fixture.componentInstance.ask.subscribe((open) => asked.push(open));
     const box = root.querySelector('textarea')!;
     box.setSelectionRange(6, 10);
-    click('Ask the Assistant');
-    expect(choices).toEqual([{ path: 'index.html', start: 6, end: 10 }]);
+    click('Ask about this');
     box.setSelectionRange(0, 0);
-    click('Ask the Assistant');
-    expect(choices.at(-1)).toEqual({ path: 'index.html' });
+    click('Ask about this');
+    expect(asked).toEqual([{ path: 'index.html', from: 1, to: 1 }, { path: 'index.html' }]);
   });
   it('searches and edits source as plain text', () => {
     const { fixture, click, root, edits } = editProject();

@@ -21,7 +21,11 @@ export interface Settings {
   remixesEnabled?: boolean;
   studioMediaEnabled?: boolean;
   /** Null: the installation has no AI model. The shared list of models reads it. */
-  ai?: { models: readonly AiModel[] } | null;
+  ai?: {
+    models: readonly AiModel[];
+    /** What the plan of a new idea costs with each model, in US dollars. */
+    plan?: readonly { model: string; about: number; most: number }[];
+  } | null;
 }
 
 export const APP_CONFIG = platformConfigToken<Settings>();
@@ -52,6 +56,8 @@ export class Instance {
   /** Titles can be made in Studio. Without it, people write or upload what they made elsewhere. */
   readonly authoring = this.has('authoring');
   readonly workLibraries = this.config.settings.workLibraries;
+  /** What the plan of a new idea costs with each AI model. Empty: there is none. */
+  readonly planPrices = this.config.settings.ai?.plan ?? [];
   readonly canRemix =
     this.remixesEnabled && this.lists && this.opens && this.publishes && this.projectsEnabled;
 

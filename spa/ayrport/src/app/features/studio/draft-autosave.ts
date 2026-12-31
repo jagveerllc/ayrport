@@ -36,7 +36,6 @@ export interface DraftSnapshot {
   readonly revision: string;
   readonly releaseRevision: string;
   readonly releaseId: string | null;
-  readonly selection: string;
   readonly fingerprint: string;
 }
 
@@ -204,8 +203,8 @@ export class DraftAutosave {
     return (this.last = this.last.then(() => this.save(generation)));
   }
 
-  /** Only report success for the exact selection and bytes we started saving. */
-  async flushAndSnapshot(selection = ''): Promise<DraftSnapshot | null> {
+  /** Only report success for the exact bytes we started saving. */
+  async flushAndSnapshot(): Promise<DraftSnapshot | null> {
     const draft = this.read();
     if (!draft || !this.active() || !this.author) return null;
     const fingerprint = this.text(draft);
@@ -218,13 +217,12 @@ export class DraftAutosave {
       revision: this.revision,
       releaseRevision: this.releaseRevision,
       releaseId: draft.releaseId,
-      selection,
       fingerprint,
     };
-    return this.isCurrent(snapshot, selection) ? snapshot : null;
+    return this.isCurrent(snapshot) ? snapshot : null;
   }
 
-  isCurrent(snapshot: DraftSnapshot, selection = ''): boolean {
+  isCurrent(snapshot: DraftSnapshot): boolean {
     return (
       this.active() &&
       this.state() === 'saved' &&
@@ -232,7 +230,6 @@ export class DraftAutosave {
       snapshot.base === this.base() &&
       snapshot.revision === this.revision &&
       snapshot.releaseRevision === this.releaseRevision &&
-      snapshot.selection === selection &&
       snapshot.fingerprint === this.kept &&
       snapshot.fingerprint === this.text(this.read())
     );
@@ -243,50 +240,6 @@ export class DraftAutosave {
     if (!this.isCurrent(snapshot)) return;
     this.stopTimer();
     this.state.set('conflict');
-  }
-
-  /** Serialize a reviewed replacement with autosave. Do not put the suggestion into the editor
-   * until the server accepts both conditions. Never replay an uncertain acceptance. */
-  async accept(
-    snapshot: DraftSnapshot,
-    selection: () => string,
-    replace: (original: Draft) => Draft,
-    install: () => void
-  ): Promise<boolean> {
-    let accepted = false;
-    const generation = this.generation;
-    const save = async () => {
-      if (!this.active(generation) || !this.isCurrent(snapshot, selection())) return;
-      const next = replace(this.read()!);
-      this.state.set('saving');
-      try {
-        await this.put(next, generation);
-      } catch (error) {
-        if (this.active(generation)) {
-          this.stopTimer();
-          this.problem.set(errorMessage(error));
-          this.state.set(problemCode(error) === 'draft-conflict' ? 'conflict' : 'failed');
-        }
-        return;
-      }
-      if (!this.active(generation)) return;
-      this.kept = this.text(next);
-      if (
-        this.text(this.read()) !== snapshot.fingerprint ||
-        this.releaseRevision !== snapshot.releaseRevision ||
-        selection() !== snapshot.selection
-      ) {
-        // The shared draft changed but the person kept typing. Preserve both for comparison.
-        this.stopTimer();
-        this.state.set('conflict');
-        return;
-      }
-      install();
-      this.state.set('saved');
-      accepted = true;
-    };
-    await (this.last = this.last.then(save));
-    return accepted;
   }
 
   leave(): Promise<void> {

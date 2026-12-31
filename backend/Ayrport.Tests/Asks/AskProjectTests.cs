@@ -35,7 +35,8 @@ public sealed class AskProjectTests
     {
         var after = Shore.With([new("index.html", "<p>Two</p>", "<p>Too</p>"), new("index.html", "Too", "Three"), new("style.css", "", "p { color: teal; }")]);
         Assert.Equal("<p>One</p>\n<p>Three</p>\n", after.Texts["index.html"]);
-        Assert.Equal("p { color: teal; }", after.Texts["style.css"]);
+        Assert.Equal("p { color: teal; }\n", after.Texts["style.css"]);
+        Assert.Equal("<p>Two</p>\n", Shore.With([new("index.html", "<p>One</p>", "")]).Texts["index.html"]);
         Assert.Equal("<p>One</p>\n<p>Two</p>\n", Shore.Texts["index.html"]);
         Assert.Equal(["ayr.json", "index.html", "style.css"], AskProject.Between(Shore, after).Select(change => change.Path));
     }

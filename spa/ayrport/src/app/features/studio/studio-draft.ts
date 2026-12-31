@@ -3,6 +3,7 @@ import {
   Component,
   ElementRef,
   OnDestroy,
+  computed,
   effect,
   inject,
   input,
@@ -14,11 +15,13 @@ import { Router } from '@angular/router';
 import { AuthService } from '@jagveerllc/platform/auth';
 import { inlineErrors } from '@jagveerllc/platform/http';
 import { MyProfile } from '@jagveerllc/platform/profiles';
+import { AiModelChoice, ModelSelect } from '@jagveerllc/platform/shell';
 import { ToastService } from '@jagveerllc/platform/ui';
 import { firstValueFrom } from 'rxjs';
 import type { Workspace } from '@/api/types';
 import { Instance } from '@/core/instance';
-import { textIn, parseList } from '../artifact/contents';
+import { about, money } from '../artifact/asks';
+import { newContents, parseList, printList, textIn } from '../artifact/contents';
 import { Packer } from '../artifact/packer';
 import type { NamedFile, Opened } from '../artifact/packing';
 import { reasonOf } from '../artifact/reason';
@@ -31,6 +34,7 @@ import { studioPath, type StudioTitle } from './studio-work';
 import type { WorkUpload } from './uploads';
 
 const MODES = [
+  { mode: 'idea', label: 'From an idea' },
   { mode: 'template', label: 'From a template' },
   { mode: 'open', label: 'From files' },
   { mode: 'upload', label: 'Upload a finished file' },
@@ -38,12 +42,12 @@ const MODES = [
 type Mode = (typeof MODES)[number]['mode'];
 
 /**
- * Starts a title: from a template, from files that somebody has already, or with a finished `.ayr` file. Only then does it use a
+ * Starts a title: from an idea that the AI model plans, from a template, from files that somebody has already, or with a finished `.ayr` file. Only then does it use a
  * title slot.
  */
 @Component({
   selector: 'app-studio-draft',
-  imports: [FormsModule, StudioBuildUploadComponent],
+  imports: [FormsModule, ModelSelect, StudioBuildUploadComponent],
   templateUrl: './studio-draft.html',
 })
 export class StudioDraftComponent implements OnDestroy {
@@ -57,18 +61,28 @@ export class StudioDraftComponent implements OnDestroy {
   private readonly instance = inject(Instance);
   private readonly author = this.auth.userId();
   private readonly card = viewChild.required<ElementRef<HTMLElement>>('card');
-  private readonly titleField = viewChild<ElementRef<HTMLInputElement>>('draftTitle');
+  private readonly titleField = viewChild<ElementRef<HTMLElement>>('draftTitle');
   private readonly upload = viewChild(StudioBuildUploadComponent);
   protected readonly authoring = this.instance.artifactStudioEnabled;
   protected readonly templates = TEMPLATES.filter(
     ({ built }) => !built || this.instance.managedBuilds
   );
-  protected readonly modes = MODES;
+  private readonly models = inject(AiModelChoice);
+  protected readonly modes = MODES.filter(
+    ({ mode }) => mode !== 'idea' || this.models.models.length > 0
+  );
+  /** What a plan costs with the chosen model. */
+  protected readonly price = computed(
+    () => this.instance.planPrices.find(({ model }) => model === this.models.selected()) ?? null
+  );
+  protected readonly about = about;
+  protected readonly money = money;
   protected readonly saving = signal('');
   protected readonly error = signal('');
-  protected readonly mode = signal<Mode>(this.authoring ? 'template' : 'upload');
+  protected readonly mode = signal<Mode>(this.authoring ? this.modes[0].mode : 'upload');
   protected readonly template = signal(TEMPLATES[0]);
   protected title = '';
+  protected idea = '';
   private created = false;
   private destroyed = false;
   /** What was sent, so that a second try after an error makes no second title. */
@@ -78,6 +92,7 @@ export class StudioDraftComponent implements OnDestroy {
     effect(() => {
       if (this.auth.userId() !== this.author) {
         this.title = '';
+        this.idea = '';
         this.attempt = undefined;
       }
     });
@@ -88,7 +103,7 @@ export class StudioDraftComponent implements OnDestroy {
   }
 
   hasEdits(): boolean {
-    return !this.created && !!(this.title || this.upload()?.hasEdits());
+    return !this.created && !!(this.title || this.idea || this.upload()?.hasEdits());
   }
 
   focus(): void {
@@ -101,15 +116,35 @@ export class StudioDraftComponent implements OnDestroy {
     this.error.set('');
   }
 
-  private about(title: string) {
+  private naming(title: string) {
     return { title, maker: makerOf(this.workspace(), this.me.profile()) };
+  }
+
+  /** The title has a name of its own once it is planned. */
+  protected plan(): void {
+    const idea = this.idea.trim();
+    if (!idea) return;
+    const words = idea.split(/\s+/);
+    const name = words.slice(0, 6).join(' ').slice(0, 60) + (words.length > 6 ? '…' : '');
+    const { maker } = this.naming(name);
+    void this.make(
+      'Starting',
+      () =>
+        Promise.resolve({
+          project: { files: [{ path: CONTENTS, text: printList(newContents(name, maker)) }] },
+          attachments: new Map(),
+          leftOut: [],
+        }),
+      JSON.stringify([idea, maker]),
+      idea
+    );
   }
 
   protected create(): void {
     const title = this.title.trim();
     const template = this.template();
     if (!title) return;
-    const about = this.about(title);
+    const about = this.naming(title);
     void this.make(
       'Creating',
       async () =>
@@ -130,11 +165,16 @@ export class StudioDraftComponent implements OnDestroy {
     const chosen: File | NamedFile[] = folder ? inFolder(files) : files[0];
     const name = folder ? files[0].webkitRelativePath.split('/')[0] : '';
     field.value = '';
-    void this.make('Opening', () => openFrom(this.packer, chosen, this.about(name || 'Untitled')));
+    void this.make('Opening', () => openFrom(this.packer, chosen, this.naming(name || 'Untitled')));
   }
 
   /** Makes the title with the texts of what it starts from. Its page brings the pictures and sounds. */
-  private async make(doing: string, open: () => Promise<Opened>, from = ''): Promise<void> {
+  private async make(
+    doing: string,
+    open: () => Promise<Opened>,
+    from = '',
+    idea = ''
+  ): Promise<void> {
     if (this.saving() || this.auth.userId() !== this.author) return;
     const workspace = this.workspace();
     this.saving.set(doing);
@@ -160,7 +200,7 @@ export class StudioDraftComponent implements OnDestroy {
       this.created = true;
       if (opened.leftOut.length) this.toast.info(leftOutText(opened.leftOut));
       await this.router.navigate(studioPath(workspace.slug, item), {
-        info: new OpenedWork(item.id, opened),
+        info: new OpenedWork(item.id, opened, idea),
       });
     } catch (error) {
       this.error.set(reasonOf(error));

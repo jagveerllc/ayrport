@@ -12,6 +12,8 @@ import { provideTestWorkspaces, testWorkspace } from '@/core/workspaces/workspac
 import { parseList, printList } from '../artifact/contents';
 import { Packer } from '../artifact/packer';
 import type { Checked } from '../artifact/packing';
+import type { Ask } from '../artifact/asks';
+import { readyAsk, testAsk, testPrices } from '../artifact/asks.testing';
 import { type ArtifactProject, CONTENTS, putFile, textOf } from '../artifact/project';
 import { blankProject } from '../artifact/starter';
 import type { WorkRelease } from './studio-work';
@@ -58,6 +60,7 @@ async function open(given: {
   work?: Partial<typeof work>;
   draft?: ArtifactProject | null;
   releases?: WorkRelease[];
+  ai?: boolean;
   answers?: Record<string, (request: HttpRequest<unknown>) => Answer>;
 }) {
   const server = {
@@ -105,7 +108,12 @@ async function open(given: {
     providers: [
       provideRouter([]),
       provideTestApi({ workspaces: () => TestBed.inject(WorkspaceService) }),
-      provideTestInstance({ artifactStudioEnabled: true }),
+      provideTestInstance({
+        artifactStudioEnabled: true,
+        aiModels: given.ai
+          ? [{ id: 'plain', name: 'Plain', usageMultiplier: 1, default: true }]
+          : undefined,
+      }),
       provideStubAuth(new StubAuthProvider().signIn()),
       provideTestWorkspaces([testWorkspace({ id: 'ws_1', role: 'Admin' })]),
       { provide: UPLOAD_HTTP, useExisting: HttpClient },
@@ -293,6 +301,55 @@ describe('The workspace of a title', () => {
     // It stays the same title: the ID is that of its versions.
     expect(list(server.saved[0])['id']).toBe('a0e5f4c2-0000-4000-8000-000000000001');
     await until(() => find('h1')?.textContent === 'Tides');
+  });
+
+  it('goes from a plan to a first version that plays, and out of it again', async () => {
+    const contents = blankProject('Waves', 'Ada').files.filter(({ path }) => path === CONTENTS);
+    const plan = { path: 'source/plan.md', text: 'Waves that one can count.\n' };
+    const change = { path: 'index.html', before: null, after: '<p>Waves</p>\n' };
+    let asks: Ask[] = [];
+    const one = () => ({ ask: asks[0], costUsd: 0.09, changes: [change] });
+    const { server, asked, until, find, button } = await open({
+      ai: true,
+      draft: { files: [...contents, plan] },
+      answers: {
+        [`GET ${base}/draft/asks`]: () => ({
+          enabled: true,
+          plays: true,
+          plan: testPrices(0.001),
+          make: testPrices(0.08),
+          change: testPrices(0.02),
+          asks: asks.map((ask) => ({ ask, costUsd: 0.09 })),
+        }),
+        [`POST ${base}/draft/asks`]: () => {
+          const made = { id: 'a1', kind: 'Make' as const, brief: '' };
+          asks = [readyAsk({ ...made, files: [{ path: 'index.html', added: 1, removed: 0 }] })];
+          return testAsk(made);
+        },
+        [`GET ${base}/draft/asks/a1`]: one,
+        [`PUT ${base}/draft/asks/a1/outcome`]: ({ body }) => {
+          asks = [{ ...asks[0], outcome: (body as { outcome: 'Kept' }).outcome }];
+          return null;
+        },
+      },
+    });
+    // There is nothing to play yet, so its place has the plan.
+    await until(() => button('Make it, about 8¢'));
+    expect(find('[data-testid="draft-preview"]')).toBeNull();
+    button('Make it, about 8¢')!.click();
+    await until(() => find('[data-testid="ask-step"]'));
+    await until(() => button('Undo: the first version'));
+    expect(textOf(server.draft!, 'index.html')).toBe(change.after);
+    expect(find('[data-testid="draft-preview"]')).not.toBeNull();
+    // The server heard that it is in the draft only once it was saved there.
+    const order = asked.map(({ method, url }) => `${method} ${url}`);
+    expect(order.indexOf(`PUT ${base}/draft`)).toBeLessThan(
+      order.indexOf(`PUT ${base}/draft/asks/a1/outcome`)
+    );
+    button('Undo: the first version')!.click();
+    await until(() => button('Bring it back: the first version'));
+    expect(server.draft!.files.map(({ path }) => path)).toEqual([CONTENTS, plan.path]);
+    await until(() => find('[data-testid="plan"]'));
   });
 
   it('keeps both when somebody else saved a newer draft', async () => {

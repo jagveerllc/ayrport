@@ -224,7 +224,7 @@ export class StudioPartDirective {
                 [work]="item"
                 [versions]="releaseList.releases()"
                 [visible]="tab() === 'make'"
-                (show)="show($event)"
+                (go)="show($event)"
               />
             }
           </div>
@@ -666,9 +666,9 @@ export class StudioWorkPage implements OnInit, OnDestroy, DraftPage {
       this.display(work);
       const session = this.project();
       const { handed } = this;
-      const opened =
-        handed instanceof OpenedWork && handed.work === work.id ? handed.opened : undefined;
-      await session?.run('Opening', () => session.open(work, opened));
+      const made = handed instanceof OpenedWork && handed.work === work.id ? handed : null;
+      const there = await session?.run('Opening', () => session.open(work, made?.opened));
+      if (there && made?.idea) void session?.asks.begin(made.idea);
       // A finished file that was just uploaded has its version.
       this.open(this.linkedRelease || !session || !session.project() ? 'publish' : 'make');
       // The router scrolled before the work was here.

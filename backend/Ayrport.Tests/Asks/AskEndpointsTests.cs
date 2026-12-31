@@ -29,7 +29,7 @@ public sealed class AskEndpointsTests
     };
 
     private static AiAnswer Change(string note, params AskEdit[] edits) =>
-        new(JsonSerializer.SerializeToElement(new { edits, note }, JsonSerializerOptions.Web), new AiUsage(300, 0, 100));
+        new(JsonSerializer.SerializeToElement(AskRunTests.Answer(note, edits), JsonSerializerOptions.Web), new AiUsage(300, 0, 100));
 
     /// <summary>Somebody who writes a title in Studio, with a model that answers as the test says.</summary>
     private sealed class Studio : IAsyncDisposable
@@ -153,6 +153,15 @@ public sealed class AskEndpointsTests
         await RefusedAsync(HttpStatusCode.Conflict, "draft-conflict", studio.AskAsync(draft: Guid.NewGuid()));
         await RefusedAsync(HttpStatusCode.Conflict, "draft-conflict", studio.AskAsync(release: "2"));
         await RefusedAsync(HttpStatusCode.BadRequest, null, studio.AskAsync(model: "secret-model"));
+        // Three at once for one person, in all their titles.
+        for (var title = 0; title < StartAskCommandHandler.AtOnce; title++)
+        {
+            var (id, now) = (await studio.Api.CreateWorkAsync(WorkAudience.Team, published: false), DateTimeOffset.UtcNow);
+            await studio.Api.DbAsync(db => new Ayrport.Infrastructure.Works.AskStore(db, TimeProvider.System)
+                .StartAsync(new(Guid.NewGuid(), id, Owner, AskKind.Change, "Something", "plain", now, now.AddMinutes(7))));
+        }
+        await RefusedAsync(HttpStatusCode.Conflict, "ask-running", studio.AskAsync());
+        await studio.Api.DbAsync(db => db.WorkAsks.ExecuteDeleteAsync());
         // Without a model there is nothing to ask.
         using (var off = await studio.Api.GetAsync(studio.Url, Owner))
             Assert.False((await off.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("enabled").GetBoolean());
@@ -203,6 +212,7 @@ public sealed class AskEndpointsTests
         // Of two at once, one begins.
         var next = Enumerable.Range(0, 4).Select(_ => New(now, now.AddMinutes(7))).ToArray();
         Assert.Single(await Task.WhenAll(next.Select(ask => Asks(asks => asks.StartAsync(ask)))), begun => begun);
+        Assert.Equal((1, 0), (await Asks(asks => asks.RunningAsync(Owner)), await Asks(asks => asks.RunningAsync("somebody-else"))));
         Assert.False(await Asks(asks => asks.StepAsync(lost.Id, AskStep.Playing, 5, now.AddMinutes(7))));
         Assert.Equal(5, (await Asks(asks => asks.FindAsync(work, lost.Id)))!.Ask.Units);
 

@@ -158,15 +158,15 @@
           <strong class="mr-auto truncate font-mono text-xs" [title]="file.path">{{
             file.path
           }}</strong>
-          @if (assistant() && shareable(file)) {
+          @if (asks() && code()) {
             <button
               type="button"
               [disabled]="locked()"
               class="btn btn-ghost btn-sm"
-              (click)="askEditor()"
-              title="Review the selection or whole file before sharing"
+              title="Ask about the selected lines, or the whole file"
+              (click)="askAbout(file)"
             >
-              Ask the Assistant
+              Ask about this
             </button>
           }
           <button

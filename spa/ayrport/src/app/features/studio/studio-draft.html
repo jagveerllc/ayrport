@@ -19,6 +19,43 @@
     </div>
   }
   @switch (mode()) {
+    @case ('idea') {
+      <form class="mt-4" (ngSubmit)="plan()">
+        <label class="block text-sm font-medium text-fg" for="work-idea"
+          >What do you want to make?</label
+        >
+        <textarea
+          #draftTitle
+          id="work-idea"
+          name="idea"
+          class="input mt-2 w-full"
+          rows="4"
+          required
+          maxlength="4000"
+          autocomplete="off"
+          placeholder="A short game about a lighthouse that has to keep its light on in a storm."
+          [disabled]="!!saving()"
+          [(ngModel)]="idea"
+        ></textarea>
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="submit"
+            class="btn btn-primary min-h-11"
+            [disabled]="!!saving() || !idea.trim()"
+          >
+            {{ saving() ? saving() + '…' : 'Plan it' + about(price()) }}
+          </button>
+          <app-model-select [disabled]="!!saving()" />
+        </div>
+        <p class="mt-3 text-xs text-fg-3">
+          First you get a plan that you can change, with the price of making it.
+          @if (money(price()?.most ?? 0); as most) {
+            The plan never costs more than {{ most }}.
+          }
+          Your idea goes to an AI model: leave out passwords and personal data.
+        </p>
+      </form>
+    }
     @case ('template') {
       <form class="mt-4" (ngSubmit)="create()">
         <label class="block text-sm font-medium text-fg" for="work-title">Title</label>

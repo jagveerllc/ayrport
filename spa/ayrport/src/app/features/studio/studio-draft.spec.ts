@@ -6,7 +6,7 @@ import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { MyProfile, type ProfileSummary } from '@jagveerllc/platform/profiles';
 import { provideStubAuth, StubAuthProvider } from '@jagveerllc/platform/testing';
-import { provideTestInstance, withoutAuthoring } from '@/core/instance.testing';
+import { type TestInstance, provideTestInstance, withoutAuthoring } from '@/core/instance.testing';
 import type { Workspace } from '@/api/types';
 import { testWorkspace } from '@/core/workspaces/workspace.testing';
 import { StudioDraftComponent } from './studio-draft';
@@ -26,7 +26,8 @@ const packer = {
 function render(
   authoring = true,
   workspace: Partial<Omit<Workspace, 'entitlements'>> = {},
-  me: Partial<ProfileSummary> | null = { handle: 'ada', name: 'Ada L.' }
+  me: Partial<ProfileSummary> | null = { handle: 'ada', name: 'Ada L.' },
+  aiModels?: TestInstance['aiModels']
 ) {
   TestBed.configureTestingModule({
     providers: [
@@ -42,6 +43,7 @@ function render(
       provideTestInstance({
         artifactStudioEnabled: authoring,
         customization: authoring ? {} : withoutAuthoring,
+        aiModels,
       }),
     ],
   });
@@ -116,6 +118,25 @@ describe('Studio creation', () => {
     const [path, extras] = navigate.mock.calls[0];
     expect(path).toEqual(['/w', 'arcade', 'works', 'new']);
     expect(extras!.info).toBeInstanceOf(OpenedWork);
+  });
+
+  it('starts with an idea where there is an AI model, and says what the plan costs', async () => {
+    const { click, element, fill, request, settle, navigate } = render(true, {}, undefined, [
+      { id: 'plain', name: 'Plain', usageMultiplier: 1, default: true },
+    ]);
+    expect(element.querySelector('#work-title')).toBeNull();
+    expect(element.textContent).toContain('The plan never costs more than 6¢.');
+    const idea = 'A quiz about the birds in my garden, with a picture of each.';
+    await fill('#work-idea', ` ${idea} `);
+    await click('Plan it, about 2¢');
+    const post = request();
+    // The plan gives it a name of its own.
+    expect(post.request.body.title).toBe('A quiz about the birds in…');
+    const { files } = post.request.body.initialDraft as ArtifactProject;
+    expect(files.map(({ path }) => path)).toEqual(['ayr.json']);
+    post.flush({ id: 'new' });
+    await settle();
+    expect(navigate.mock.calls[0][1]!.info).toMatchObject({ idea });
   });
 
   it('names its maker in the file: the Team, or whom everybody sees in a Personal workspace', async () => {

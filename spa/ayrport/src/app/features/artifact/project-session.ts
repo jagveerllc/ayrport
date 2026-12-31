@@ -12,6 +12,7 @@ import { DraftAutosave, type DraftSnapshot } from '../studio/draft-autosave';
 import type { StudioWork, WorkRelease } from '../studio/studio-work';
 import { MAX_UPLOAD, WorkUploads } from '../studio/uploads';
 import { type List, parseList, printList, textIn, withMembers } from './contents';
+import { Asks } from './asks';
 import { DraftPreview } from './draft-preview';
 import { Packer } from './packer';
 import type { Checked, NamedFile, Opened, Packing } from './packing';
@@ -40,7 +41,9 @@ type Comparison = Awaited<ReturnType<DraftAutosave['compare']>>;
 export class OpenedWork {
   constructor(
     readonly work: string,
-    readonly opened: Opened
+    readonly opened: Opened,
+    /** What it was made of: the AI model plans it first. */
+    readonly idea = ''
   ) {}
 }
 
@@ -114,6 +117,8 @@ export class ProjectSession {
     }
   );
   readonly preview = new DraftPreview(this.draft);
+  /** What people ask the AI model for. */
+  readonly asks = new Asks(this);
 
   readonly build = computed(() => buildOf(this.project()));
   /** The source isn't what the last build was made of. */
@@ -262,22 +267,6 @@ export class ProjectSession {
     );
     this.project.set(project);
     this.comparison.set(null);
-  }
-
-  /** Puts what an assistant proposed in the place of the draft that it read. */
-  async apply(snapshot: DraftSnapshot, project: ArtifactProject) {
-    this.ensure();
-    if (!isProject(project)) return false;
-    return this.draft.accept(
-      snapshot,
-      () => '',
-      (original) => ({
-        content: project,
-        releaseId: original.releaseId,
-        retained: new Set(projectHashes(project)),
-      }),
-      () => this.install({ project })
-    );
   }
 
   async compare() {

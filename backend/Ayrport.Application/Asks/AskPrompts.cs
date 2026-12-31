@@ -13,7 +13,7 @@ namespace Ayrport.Application.Asks;
 internal static class AskPrompts
 {
     /// <summary>The most tokens that an answer may take, thinking included.</summary>
-    internal const int PlanOutput = 6_000, MakeOutput = 32_000, ChangeOutput = 16_000, PickOutput = 4_000;
+    internal const int PlanOutput = 6_000, MakeOutput = 32_000, ChangeOutput = 16_000, RepairOutput = 10_000, PickOutput = 4_000;
 
     /// <summary>Characters of the files that the model reads whole. In a larger project it first picks those that it needs.</summary>
     internal const int ReadsAll = 60_000, ReadsPicked = 120_000;
@@ -122,9 +122,10 @@ internal static class AskPrompts
         You plan a small work with somebody who has an idea and may not know how to program: a game, a story, a poem, a picture that moves,
         music, a lesson, a tool. It will be made as a web page from plain files, without pictures, sounds or fonts from elsewhere: everything
         is drawn and played by code, on a computer and on a phone. Plan only what fits into about 600 lines, and what is good at that size.
-        "plan" is what they read before anything is made, in the language of the request: 80 to 200 words in Markdown, with a short
-        paragraph on what it is and then a list with what one does, how it looks and sounds, and how it ends. Keep every wish of theirs and
-        decide the rest yourself. Say plainly when a wish can't be kept, and what comes instead.
+        "plan" is what they read before anything is made, in the language of the request and in 80 to 200 words: "about" is a short
+        paragraph on what it is, and "parts" are what one does, how it looks and sounds, how it ends, and what else matters for this one,
+        each with a "name" of a few words. Keep every wish of theirs and decide the rest yourself. Say plainly when a wish can't be kept,
+        and what comes instead.
         "question" is the one thing that would change the work the most and that only they can say, with two or three short "answers" that
         are all good. Leave both empty when their request or the plan has settled it.
         "title" and "description" (one or two sentences) are for people who choose a work. "language" is that of the work, such as en or de.
@@ -134,7 +135,8 @@ internal static class AskPrompts
     private const string Making = """
         You make a work from a plan. Write it whole, so that it is finished and good as it is: index.html, style.css, main.js, and more
         files where that makes it clearer, about 300 to 700 lines in all. Draw with SVG, CSS or canvas, and give it a look of its own that
-        fits the idea, with a few colors that go together. Write real content, never placeholders. In the list, "howTo" says in one or two
+        fits the idea, with a few colors that go together. Write real content, never placeholders. "lines" are the lines of a file, laid out
+        for people who read and change them: one statement on a line, indented by two spaces. In the list, "howTo" says in one or two
         sentences how it is played, "color" is its main color as #rrggbb, and "layout" is any, wide or tall. "route" is the text of
         source/route.json, or empty when it needs none.
         Before you answer, go through your code once as the browser would: every name that is used is there, every file that is imported is
@@ -143,8 +145,9 @@ internal static class AskPrompts
 
     private const string Changing = """
         You change a work for the person who makes it. Answer with the smallest "edits" that do what the request says: each has a path,
-        "find" (a text that is exactly once in that file, copied with its spaces and line breaks) and "replace" (what is there instead).
-        Edits of one file are done one after the other. For a new file, "find" is empty. Change nothing that the request doesn't ask
+        "find" (lines that follow each other exactly once in that file, copied with their spaces) and "replace" (the lines that are there
+        instead, none to take them away). One item is one line. Edits of one file are done one after the other. For a new file, "find" is
+        empty. Change nothing that the request doesn't ask
         for, but everything that has to fit with it: numbers, texts, titles and descriptions in other files, both screens, previews, the way
         to the end. Text that people see stays in the language of the work.
         A question is answered in "note", without edits. When the request can mean two things, do the one that is more likely and say so.
@@ -170,8 +173,9 @@ internal static class AskPrompts
 
     private static readonly JsonElement PlanSchema = Root(Obj(
         Req("title", Str()), Req("description", Str()), Req("language", Str()), Req("action", OneOf(Actions)),
-        Req("categories", List(OneOf(Categories), maxItems: 3, minItems: 1)), Req("plan", Str()), Req("question", Str()),
-        Req("answers", List(Str(), maxItems: 3)), Req("note", Str())));
+        Req("categories", List(OneOf(Categories), maxItems: 3, minItems: 1)),
+        Req("plan", Obj(Req("about", Str()), Req("parts", List(Obj(Req("name", Str()), Req("text", Str())), maxItems: 8)))),
+        Req("question", Str()), Req("answers", List(Str(), maxItems: 3)), Req("note", Str())));
 
     private static readonly JsonElement MakeSchema = Root(Obj(
         Req("list", Obj(
@@ -181,10 +185,10 @@ internal static class AskPrompts
             Req("boards", List(Obj(Req("id", Str()), Req("title", Str()), Req("order", OneOf(["highest", "lowest"])), Req("format", OneOf(["number", "time"]))))),
             Req("previews", List(Obj(Req("id", Str()), Req("mode", OneOf(["challenge", "excerpt"])), Req("title", Str()), Req("objective", Str()),
                 Req("seconds", Int(1, 120)), Req("entry", Str())))))),
-        Req("files", List(Obj(Req("path", Str()), Req("text", Str())))), Req("route", Str()), Req("note", Str())));
+        Req("files", List(Obj(Req("path", Str()), Req("lines", List(Str()))))), Req("route", Str()), Req("note", Str())));
 
     private static readonly JsonElement ChangeSchema = Root(Obj(
-        Req("edits", List(Obj(Req("path", Str()), Req("find", Str()), Req("replace", Str())))), Req("note", Str())));
+        Req("edits", List(Obj(Req("path", Str()), Req("find", List(Str())), Req("replace", List(Str()))))), Req("note", Str())));
 
     private static readonly JsonElement PickSchema = Root(Obj(Req("paths", List(Str()))));
 
@@ -199,7 +203,7 @@ internal static class AskPrompts
     };
 
     internal static AiRequest Change(AiModel model, Parts parts, bool repair) => new(
-        repair ? Text(Changing, Repairing, Works, Material) : Text(Changing, Works, Material), parts.ToString(), "work_edits", ChangeSchema, ChangeOutput)
+        repair ? Text(Changing, Repairing, Works, Material) : Text(Changing, Works, Material), parts.ToString(), "work_edits", ChangeSchema, repair ? RepairOutput : ChangeOutput)
     {
         Model = model, Patience = TimeSpan.FromMinutes(3)
     };
@@ -250,19 +254,19 @@ internal static class AskPrompts
 
     internal static PlanAnswer? ReadPlan(JsonElement answer) => Read(answer, () =>
     {
-        var plan = Said(answer, "plan", 6000);
+        var plan = Written(answer.GetProperty("plan"));
         if (plan.Length == 0) return null;
         var question = Said(answer, "question", 300);
         var answers = Texts(answer, "answers").Select(text => Short(text, 160)).Where(text => text.Length > 0).Distinct().Take(3).ToArray();
         var words = Words(answer);
-        return new PlanAnswer(plan + "\n", question.Length > 0 && answers.Length > 1 ? new(question, answers) : null, Said(answer, "note", 1000), words);
+        return new PlanAnswer(plan, question.Length > 0 && answers.Length > 1 ? new(question, answers) : null, Said(answer, "note", 1000), words);
     });
 
     internal static MakeAnswer? ReadMake(JsonElement answer) => Read(answer, () =>
     {
         var files = answer.GetProperty("files").EnumerateArray()
             // The list has its own place in the answer.
-            .Select(file => KeyValuePair.Create(file.GetProperty("path").GetString()!, file.GetProperty("text").GetString()!))
+            .Select(file => KeyValuePair.Create(file.GetProperty("path").GetString()!, Lines(file, "lines").TrimEnd('\n') + "\n"))
             .Where(file => file.Key is not (WorkProject.Contents or FormatSdk.Name)).ToList();
         var note = Said(answer, "note", 1000);
         if (files.Count == 0) return note.Length > 0 ? new MakeAnswer([], note, _ => { }) : null;
@@ -296,8 +300,8 @@ internal static class AskPrompts
 
     internal static ChangeAnswer? ReadChange(JsonElement answer) => Read(answer, () =>
     {
-        var edits = answer.GetProperty("edits").EnumerateArray().Select(edit => new AskEdit(edit.GetProperty("path").GetString()!,
-            edit.GetProperty("find").GetString()!, edit.GetProperty("replace").GetString()!)).Where(edit => edit.Find != edit.Replace).ToArray();
+        var edits = answer.GetProperty("edits").EnumerateArray().Select(edit => 
+            new AskEdit(edit.GetProperty("path").GetString()!, Lines(edit, "find"), Lines(edit, "replace"))).Where(edit => edit.Find != edit.Replace).ToArray();
         var note = Said(answer, "note", 2000);
         return edits.Length > 0 || note.Length > 0 ? new ChangeAnswer(edits, note) : null;
     });
@@ -328,6 +332,20 @@ internal static class AskPrompts
     }
 
     private static IEnumerable<string> Texts(JsonElement answer, string name) => answer.GetProperty(name).EnumerateArray().Select(text => text.GetString()!);
+
+    /// <summary>Asked for line by line, because a model writes a file that is one text without any line breaks now and then.</summary>
+    private static string Lines(JsonElement answer, string name) => string.Join('\n', Texts(answer, name));
+
+    /// <summary>A plan as the text that it is in <c>source/plan.md</c>.</summary>
+    private static string Written(JsonElement plan)
+    {
+        var text = new StringBuilder();
+        if (Said(plan, "about", 2000) is { Length: > 0 } about) text.Append(about).Append("\n\n");
+        foreach (var part in plan.GetProperty("parts").EnumerateArray().Take(8))
+            if (Short(part.GetProperty("text").GetString()!, 1000) is { Length: > 0 } words)
+                text.Append(CultureInfo.InvariantCulture, $"- **{Short(part.GetProperty("name").GetString()!, 80).TrimEnd(':')}:** {words}\n");
+        return text.Length == 0 ? "" : text.ToString().TrimEnd() + "\n";
+    }
 
     private static string Said(JsonElement answer, string name, int most)
     {

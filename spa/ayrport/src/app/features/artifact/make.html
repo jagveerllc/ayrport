@@ -2,35 +2,40 @@
 @if (project(); as files) {
   <div class="mb-4 flex flex-wrap items-center gap-2">
     <div class="segmented" [class.lg:hidden]="!hasAi" role="group" aria-label="Show">
-      <button
-        type="button"
-        class="segment"
-        [class.segment-active]="view() === 'files' || (wide() && view() === 'preview')"
-        [attr.aria-pressed]="view() === 'files' || (wide() && view() === 'preview')"
-        (click)="view.set('files')"
-      >
-        Files
-      </button>
       @if (hasAi) {
         <button
           type="button"
           class="segment"
-          [class.segment-active]="view() === 'assistant'"
-          [attr.aria-pressed]="view() === 'assistant'"
-          (click)="ask()"
+          [class.segment-active]="view() === 'ask' || (wide() && left() === 'ask')"
+          [attr.aria-pressed]="view() === 'ask' || (wide() && left() === 'ask')"
+          (click)="show('ask')"
         >
-          Assistant
+          Ask
+          @if (asks().running()) {
+            <span class="font-normal">· working</span>
+          }
         </button>
       }
       <button
         type="button"
-        class="segment lg:hidden"
-        [class.segment-active]="view() === 'preview'"
-        [attr.aria-pressed]="view() === 'preview'"
-        (click)="view.set('preview')"
+        class="segment"
+        [class.segment-active]="view() === 'files' || (wide() && left() === 'files')"
+        [attr.aria-pressed]="view() === 'files' || (wide() && left() === 'files')"
+        (click)="show('files')"
       >
-        Preview
+        Files
       </button>
+      @if (!idea()) {
+        <button
+          type="button"
+          class="segment lg:hidden"
+          [class.segment-active]="view() === 'preview'"
+          [attr.aria-pressed]="view() === 'preview'"
+          (click)="show('preview')"
+        >
+          Preview
+        </button>
+      }
     </div>
     <input #file hidden type="file" accept=".ayr" (change)="choose(file, false)" />
     <input #folder hidden type="file" webkitdirectory (change)="choose(folder, true)" />
@@ -98,7 +103,7 @@
         [hidden]="left() !== 'files'"
         [project]="files"
         [read]="state.read"
-        [assistant]="hasAi"
+        [asks]="hasAi && asks().enabled()"
         [(selected)]="state.file"
         [(importing)]="importing"
         [disabled]="locked()"
@@ -106,14 +111,16 @@
         (ask)="ask($event)"
       />
       @if (hasAi) {
-        <div [hidden]="left() !== 'assistant'">
-          <app-artifact-assistant
+        <div [hidden]="left() !== 'ask'">
+          @if (!wide() && planned()) {
+            <ng-container [ngTemplateOutlet]="plan" />
+          }
+          <app-ask-panel
             [session]="state"
-            [disabled]="state.locked() || !!pending() || importing()"
-            (back)="view.set('files')"
-            (applying)="applying.set($event)"
+            [disabled]="!!pending() || importing()"
+            (play)="show('preview')"
           />
-          @if (hasMedia && left() === 'assistant') {
+          @if (hasMedia && left() === 'ask') {
             <ayrport-media-jobs [session]="state" [disabled]="locked() || importing()" />
           }
         </div>
@@ -121,67 +128,98 @@
         <ayrport-media-jobs [session]="state" [disabled]="locked() || importing()" />
       }
     </div>
-    <section
-      class="min-w-0"
-      [hidden]="!wide() && view() !== 'preview'"
-      aria-label="Preview"
-      data-testid="draft-preview"
-    >
-      <div class="mb-3 flex flex-wrap items-center gap-2">
-        <div class="segmented max-sm:hidden" role="group" aria-label="Width of the preview">
-          <button
-            type="button"
-            class="segment"
-            [class.segment-active]="!phone()"
-            [attr.aria-pressed]="!phone()"
-            (click)="phone.set(false)"
-          >
-            Wide
-          </button>
-          <button
-            type="button"
-            class="segment"
-            [class.segment-active]="phone()"
-            [attr.aria-pressed]="phone()"
-            (click)="phone.set(true)"
-          >
-            Phone
-          </button>
-        </div>
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm"
-          [disabled]="locked() || unbuilt() || preview().starting()"
-          (click)="restart()"
-        >
-          <app-icon name="again" [size]="16" />Restart
-        </button>
-      </div>
-      @if (preview().test(); as test) {
-        <app-draft-test-frame
-          class="mx-auto"
-          [style.max-width]="phone() ? '24.375rem' : null"
-          [test]="test"
-        />
-        <p class="mt-3 text-sm text-fg-3">
-          Only you see this. Nothing is saved in it. It stops at
-          {{ test.expiresAt | date: 'shortTime' }}: restart it then.
-        </p>
-      } @else {
-        <div class="box grid min-h-80 place-content-center gap-3 p-6 text-center text-fg-2">
-          @if (preview().problem(); as problem) {
-            <p class="wrap-anywhere" role="alert">{{ problem }}</p>
-            <button type="button" class="link mx-auto" (click)="show.emit('check')">
-              See what is missing
-            </button>
-          } @else if (unbuilt()) {
-            <p>It plays here once it is built.</p>
-          } @else {
-            <p role="status">{{ locked() ? 'It plays here in a moment.' : 'Starting…' }}</p>
-          }
-        </div>
+    <ng-template #plan>
+      <app-plan-card
+        class="mb-4 block"
+        [session]="state"
+        [disabled]="!!pending() || importing()"
+        (write)="write($event)"
+      />
+    </ng-template>
+    @if (idea()) {
+      @if (wide()) {
+        @if (planned()) {
+          <ng-container [ngTemplateOutlet]="plan" />
+        } @else {
+          <p class="box grid min-h-80 place-content-center p-6 text-center text-fg-2">
+            {{ asks().running() ? 'The plan comes here in a moment.' : 'The plan comes here.' }}
+          </p>
+        }
       }
-    </section>
+    } @else {
+      <section
+        class="min-w-0"
+        [hidden]="!wide() && view() !== 'preview'"
+        aria-label="Preview"
+        data-testid="draft-preview"
+      >
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+          <div class="segmented max-sm:hidden" role="group" aria-label="Width of the preview">
+            <button
+              type="button"
+              class="segment"
+              [class.segment-active]="!phone()"
+              [attr.aria-pressed]="!phone()"
+              (click)="phone.set(false)"
+            >
+              Wide
+            </button>
+            <button
+              type="button"
+              class="segment"
+              [class.segment-active]="phone()"
+              [attr.aria-pressed]="phone()"
+              (click)="phone.set(true)"
+            >
+              Phone
+            </button>
+          </div>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            [disabled]="locked() || unbuilt() || preview().starting()"
+            (click)="restart()"
+          >
+            <app-icon name="again" [size]="16" />Restart
+          </button>
+        </div>
+        @if (preview().test(); as test) {
+          <app-draft-test-frame
+            class="mx-auto"
+            [style.max-width]="phone() ? '24.375rem' : null"
+            [test]="test"
+            (failed)="broken.set($event)"
+          />
+          @if (broken() && hasAi && asks().enabled()) {
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm mt-3"
+              [disabled]="locked() || asks().busy()"
+              (click)="repair(broken())"
+            >
+              Repair it{{ about(asks().price('Change')) }}
+            </button>
+          }
+          <p class="mt-3 text-sm text-fg-3">
+            Only you see this. Nothing is saved in it. It stops at
+            {{ test.expiresAt | date: 'shortTime' }}: restart it then.
+          </p>
+        } @else {
+          <div class="box grid min-h-80 place-content-center gap-3 p-6 text-center text-fg-2">
+            @if (preview().problem(); as problem) {
+              <p class="wrap-anywhere" role="alert">{{ problem }}</p>
+              <button type="button" class="link mx-auto" (click)="go.emit('check')">
+                See what is missing
+              </button>
+            } @else if (unbuilt()) {
+              <p>It plays here once it is built.</p>
+            } @else {
+              <p role="status">{{ locked() ? 'It plays here in a moment.' : 'Starting…' }}</p>
+            }
+          </div>
+        }
+      </section>
+    }
   </div>
 } @else if (state.activity()) {
   <p role="status" class="text-fg-2">{{ state.activity() }}…</p>

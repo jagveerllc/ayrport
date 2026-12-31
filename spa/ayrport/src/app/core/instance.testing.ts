@@ -65,7 +65,12 @@ export function provideTestInstance(options: TestInstance = {}): Provider {
     remixesEnabled,
     studioMediaEnabled,
     workLibraries,
-    ...(aiModels && { ai: { models: aiModels } }),
+    ...(aiModels && {
+      ai: {
+        models: aiModels,
+        plan: aiModels.map(({ id }) => ({ model: id, about: 0.02, most: 0.06 })),
+      },
+    }),
   };
   return {
     provide: APP_CONFIG,

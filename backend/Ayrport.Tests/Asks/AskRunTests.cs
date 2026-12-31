@@ -39,7 +39,13 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
     public AskRunTests() => _ai = new(request => _answers.Dequeue()(request));
 
     private void Answers(object answer) => _answers.Enqueue(_ => new(JsonSerializer.SerializeToElement(answer, JsonSerializerOptions.Web), Used));
-    private void Edits(string note, params AskEdit[] edits) => Answers(new { edits, note });
+    private void Edits(string note, params AskEdit[] edits) => Answers(Answer(note, edits));
+
+    /// <summary>As the model writes it.</summary>
+    internal static object Answer(string note, params AskEdit[] edits) =>
+        new { edits = edits.Select(edit => new { edit.Path, find = Lines(edit.Find), replace = Lines(edit.Replace) }), note };
+
+    private static string[] Lines(string text) => text.Length == 0 ? [] : text.Split('\n');
 
     private static IReadOnlyList<PlayedScreen> Screens(string? end = "completed", params string[] errors) =>
         [new("wide", true, end, errors, ["start: A shore"]), new("phone", true, end, errors, ["start: A shore"])];
@@ -64,11 +70,11 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
     [Fact]
     public async Task An_idea_becomes_a_plan_with_a_question()
     {
-        Answers(new { title = "Moon tap", description = "Tap ten moons.", language = "en", action = "play", categories = new[] { "game" }, plan = "Ten moons rise.",
+        Answers(new { title = "Moon tap", description = "Tap ten moons.", language = "en", action = "play", categories = new[] { "game" }, plan = new { about = "Ten moons rise.", parts = new[] { new { name = "It ends:", text = "when all\nare up." } } },
             question = "Is it calm or fast?", answers = new[] { "Calm", "Fast" }, note = "A game about moons." });
         await RunAsync(AskKind.Plan, "Something with moons");
         Assert.Equal(("A game about moons.", "Is it calm or fast?"), (_result!.Note, _result.Question!.Text));
-        Assert.Equal("Ten moons rise.\n", _result.Changes.Single(change => change.Path == "source/plan.md").After);
+        Assert.Equal("Ten moons rise.\n\n- **It ends:** when all are up.\n", _result.Changes.Single(change => change.Path == "source/plan.md").After);
         Assert.Contains("\"title\": \"Moon tap\"", _result.Changes.Single(change => change.Path == "ayr.json").After);
         Assert.Null(_result.Test);
         Assert.Equal(Cost, _units);
@@ -77,7 +83,7 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
     [Fact]
     public async Task A_first_version_is_played_and_repaired_before_anybody_sees_it()
     {
-        Answers(new { list = List, files = new[] { new { path = "index.html", text = "<button>Moon</button>" }, new { path = "main.js", text = "import './ayrport.js';" } },
+        Answers(new { list = List, files = new[] { new { path = "index.html", lines = new[] { "<button>Moon</button>" } }, new { path = "main.js", lines = new[] { "import './ayrport.js';", "let moons = 1;" } } },
             route = "[{\"tap\":\"Moon\"}]", note = "Your game is there." });
         _played.Enqueue(Screens(null, "main.js failed"));
         Edits("Repaired it.", new AskEdit("main.js", "import './ayrport.js';", "import { connect } from './ayrport.js';"));
@@ -88,6 +94,7 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
         Assert.Equal("Your game is there.", _result!.Note);
         Assert.Equal((1, 0, "completed"), (_result.Test!.Repairs, _result.Test.Errors.Count, _result.Test.Screens[0].End));
         Assert.Equal(["ayr.json", "ayrport.js", "index.html", "main.js", "source/route.json", "source/source.json"], _result.Changes.Select(change => change.Path));
+        Assert.Equal("import { connect } from './ayrport.js';\nlet moons = 1;\n", _result.Changes.Single(change => change.Path == "main.js").After);
         Assert.Contains("Ten moons rise.", _ai.Requests[0].Prompt);
         Assert.Contains("main.js failed", _ai.Requests[1].Prompt);
         Assert.Contains("didn't get to the end", _ai.Requests[1].Prompt);
@@ -180,7 +187,7 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
         _answers.Enqueue(_ =>
         {
             _nothingLeft = new UsageLimitException("No usage left.", new Dictionary<string, string>());
-            return new(JsonSerializer.SerializeToElement(new { edits = new[] { new AskEdit("main.js", "1", "2") }, note = "Two moons." }, JsonSerializerOptions.Web), Used);
+            return new(JsonSerializer.SerializeToElement(Answer("Two moons.", new AskEdit("main.js", "1", "2")), JsonSerializerOptions.Web), Used);
         });
         _played.Enqueue(Screens("completed", "one"));
         _played.Enqueue(Screens());
@@ -196,7 +203,7 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
         _answers.Enqueue(_ =>
         {
             _stopped = true;
-            return new(JsonSerializer.SerializeToElement(new { edits = new[] { new AskEdit("main.js", "1", "2") }, note = "Two moons." }, JsonSerializerOptions.Web), Used);
+            return new(JsonSerializer.SerializeToElement(Answer("Two moons.", new AskEdit("main.js", "1", "2")), JsonSerializerOptions.Web), Used);
         });
         await RunAsync(AskKind.Change, "Two moons");
         Assert.Null(_result);
@@ -305,6 +312,7 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
 
     Task<IReadOnlyList<Ask>> IAskStore.ListAsync(Guid workId, CancellationToken ct) => throw new NotSupportedException();
     Task<AskDetails?> IAskStore.FindAsync(Guid workId, Guid id, CancellationToken ct) => throw new NotSupportedException();
+    Task<int> IAskStore.RunningAsync(string subject, CancellationToken ct) => throw new NotSupportedException();
     Task<bool> IAskStore.StartAsync(NewAsk ask, CancellationToken ct) => throw new NotSupportedException();
     Task<bool> IAskStore.DecideAsync(Guid workId, Guid id, AskOutcome outcome, CancellationToken ct) => throw new NotSupportedException();
 

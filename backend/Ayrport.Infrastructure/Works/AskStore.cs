@@ -28,6 +28,12 @@ public sealed class AskStore(AyrportDbContext db, TimeProvider clock) : IAskStor
         await db.WorkAsks.AsNoTracking().SingleOrDefaultAsync(ask => ask.Id == id && ask.WorkId == workId, ct) is { } found
             ? new(Read(found), Read<FileChange[]>(found.Changes) ?? []) : null;
 
+    public Task<int> RunningAsync(string subject, CancellationToken ct = default)
+    {
+        var now = clock.GetUtcNow();
+        return db.WorkAsks.CountAsync(ask => ask.State == AskState.Working && ask.Subject == subject && ask.AliveUntil >= now, ct);
+    }
+
     public async Task<bool> StartAsync(NewAsk ask, CancellationToken ct = default)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);

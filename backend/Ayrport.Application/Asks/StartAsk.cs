@@ -41,6 +41,9 @@ public sealed class StartAskCommandValidator : AbstractValidator<StartAskCommand
 public sealed class StartAskCommandHandler(DraftAccess access, IDraftStore drafts, IAskStore asks, IAskQueue queue, AiModels models,
     IWorkspacePlans plans, FoundingCatalogOptions founding, TimeProvider clock) : IRequestHandler<StartAskCommand, DraftResult<Ask>>
 {
+    /// <summary>For one person, in all their titles.</summary>
+    public const int AtOnce = 3;
+
     public async Task<DraftResult<Ask>> Handle(StartAskCommand request, CancellationToken cancellationToken)
     {
         if (await access.OpenAsync(request.WorkspaceId, request.WorkId, request.Subject, cancellationToken) is not { } title ||
@@ -56,17 +59,19 @@ public sealed class StartAskCommandHandler(DraftAccess access, IDraftStore draft
         if (!WorkProject.Valid(draft.Content)) return DraftOutcome.Invalid;
 
         var earlier = await asks.ListAsync(request.WorkId, cancellationToken);
+        // So that nobody keeps the workers that play the results for themselves.
+        if (await asks.RunningAsync(request.Subject!, cancellationToken) >= AtOnce)
+            throw new AskRunningException("The AI model is working on other titles of yours. Wait until one of them is done.");
         var now = clock.GetUtcNow();
         var ask = new NewAsk(Guid.NewGuid(), request.WorkId, request.Subject!, request.Kind, request.Brief.Trim(), model.Id, now, now + AskRun.StepTime);
-        if (!await asks.StartAsync(ask, cancellationToken)) throw new AskRunningException();
+        if (!await asks.StartAsync(ask, cancellationToken)) throw new AskRunningException("The AI model is still working on the last request for this title. Wait for it, or stop it.");
         queue.Add(new(ask.Id, ask.Subject, request.WorkspaceId, request.WorkId, ask.Kind, ask.Brief, model, draft.Content, request.Point, request.Open, earlier));
         return new(DraftOutcome.Ok, new Ask(ask.Id, ask.Kind, AskState.Working, AskStep.Writing, ask.Brief, ask.Model, null, null, null, [], null, 0, null, now, null));
     }
 }
 
-/// <summary>409 <c>ask-running</c>: the model works on one thing at a time for a title.</summary>
-public sealed class AskRunningException() : ProblemException("ask-running", 409, "Still working",
-    "The AI model is still working on the last request for this title. Wait for it, or stop it.");
+/// <summary>409 <c>ask-running</c>: the model works on one thing at a time for a title, and on a few for a person.</summary>
+public sealed class AskRunningException(string message) : ProblemException("ask-running", 409, "Still working", message);
 
 public static class AskRules
 {

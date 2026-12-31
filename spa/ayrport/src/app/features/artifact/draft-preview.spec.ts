@@ -28,7 +28,6 @@ describe('The draft as it plays', () => {
     revision: 'r',
     releaseRevision: '2',
     releaseId: null,
-    selection: '',
     fingerprint: 'one',
   };
   beforeEach(() => {

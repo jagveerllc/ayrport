@@ -11,7 +11,7 @@ import {
   type ElementRef,
 } from '@angular/core';
 import { ConfirmDialogComponent } from '@jagveerllc/platform/ui';
-import { selection, shareable, type Scope } from './assistant-scope';
+import type { OpenFile } from './change';
 import { videoSnippet } from './video';
 import { Icon } from '@/shared/components/icon';
 import { KeptMedia, mediaKind } from './kept-media';
@@ -49,17 +49,9 @@ export class ArtifactFiles {
   readonly project = input.required<ArtifactProject>();
   readonly read = input.required<(hash: string) => Promise<Blob>>();
   readonly changed = output<Change>();
-  /** The assistant can be asked about a file. */
-  readonly assistant = input(false);
-  readonly ask = output<Scope>();
-  protected readonly shareable = shareable;
-  protected askEditor() {
-    const file = this.code();
-    const editor = this.editor()?.nativeElement;
-    const scope = file && editor && selection(file, editor);
-    if (scope) this.ask.emit(scope);
-    else this.error.set('Check the selected text and try again.');
-  }
+  /** The AI model can be asked about a file. */
+  readonly asks = input(false);
+  readonly ask = output<OpenFile>();
   readonly disabled = input(false);
   private readonly destroy = inject(DestroyRef);
   private readonly packer = inject(Packer);
@@ -164,6 +156,14 @@ export class ArtifactFiles {
     this.position.set(
       'Ln ' + before.split('\n').length + ' · Col ' + (before.length - before.lastIndexOf('\n'))
     );
+  }
+  /** Asks about the file, or about the lines that are selected in it. */
+  protected askAbout({ path }: ArtifactFile): void {
+    const box = this.editor()?.nativeElement;
+    if (!box || box.selectionStart === box.selectionEnd) return this.ask.emit({ path });
+    const line = (index: number) => box.value.slice(0, index).split('\n').length;
+    // A selection that ends with a line break ends in that line.
+    this.ask.emit({ path, from: line(box.selectionStart), to: line(box.selectionEnd - 1) });
   }
   protected edit(box: HTMLTextAreaElement): void {
     const file = this.code();

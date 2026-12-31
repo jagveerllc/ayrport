@@ -5,6 +5,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   viewChild,
 } from '@angular/core';
@@ -38,6 +39,8 @@ import type { DraftTest } from './draft-preview';
 })
 export class DraftTestFrame {
   readonly test = input.required<DraftTest>();
+  /** The first mistake of its code that nobody caught. Empty: it starts anew. */
+  readonly failed = output<string>();
   private readonly document = inject(DOCUMENT);
   private readonly app = inject(APP_CONFIG).app;
   private readonly frame = viewChild.required<ElementRef<HTMLIFrameElement>>('frame');
@@ -51,6 +54,7 @@ export class DraftTestFrame {
       let host: Host | undefined;
       this.ready.set(false);
       this.problem.set('');
+      this.failed.emit('');
       const admission = admit(frame, test).subscribe({
         next: () => {
           host = new Host({
@@ -61,10 +65,12 @@ export class DraftTestFrame {
             lists: test.contents,
             on: {
               ready: () => this.ready.set(true),
-              error: ({ kind, file, line }) =>
+              error: ({ kind, file, line }) => {
+                if (!this.problem()) this.failed.emit(`${kind} in ${file}, line ${line}.`);
                 this.problem.set(
                   `${kind} in ${file}, line ${line}. The browser’s console says more.`
-                ),
+                );
+              },
             },
           });
           enter(frame, test);

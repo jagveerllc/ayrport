@@ -1,0 +1,195 @@
+@let all = asks();
+@if (!all.loaded()) {
+  @if (all.problem(); as problem) {
+    <p class="wrap-anywhere text-danger-fg" role="alert">{{ problem }}</p>
+    <button type="button" class="btn btn-secondary btn-sm mt-3" (click)="all.load()">
+      Try again
+    </button>
+  } @else {
+    <p class="text-fg-2" role="status">Loading…</p>
+  }
+} @else if (!all.enabled()) {
+  <p class="text-fg-2">The AI model doesn’t help with this title. Its files are under Files.</p>
+} @else {
+  <form class="card min-w-0" (submit)="send($event)">
+    <label for="ask-brief" class="section-title">{{ words().label }}</label>
+    <textarea
+      #box
+      id="ask-brief"
+      class="input mt-3 w-full"
+      rows="3"
+      maxlength="4000"
+      autocomplete="off"
+      [placeholder]="words().example"
+      [disabled]="all.moving()"
+      [value]="all.brief()"
+      (input)="all.brief.set(box.value)"
+      (keydown.control.enter)="send($event)"
+      (keydown.meta.enter)="send($event)"
+    ></textarea>
+    @if (all.open(); as file) {
+      <p class="mt-2 flex items-center gap-1 text-sm text-fg-2">
+        <span class="min-w-0 wrap-anywhere"
+          >About <span class="font-mono text-xs">{{ file.path }}</span>{{ lines(file) }}</span
+        >
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          aria-label="Ask about the whole work"
+          (click)="all.open.set(null)"
+        >
+          <app-icon name="close" [size]="14" />
+        </button>
+      </p>
+    }
+    <div class="mt-3 flex flex-wrap items-center gap-2">
+      <button
+        type="submit"
+        class="btn btn-primary min-h-11"
+        [disabled]="locked() || !all.brief().trim()"
+      >
+        {{ words().send }}{{ about(price()) }}
+      </button>
+      <app-model-select [disabled]="locked()" />
+    </div>
+    <p class="mt-3 text-xs text-fg-3">
+      @if (money(price()?.most ?? 0); as most) {
+        It never costs more than {{ most }}.
+      }
+      {{ model() }} gets your request and the texts of this work. Leave out passwords and personal
+      data.
+    </p>
+    @if (all.problem(); as problem) {
+      <p class="mt-3 text-sm wrap-anywhere text-danger-fg" role="alert">{{ problem }}</p>
+    }
+  </form>
+  @if (all.clash(); as clash) {
+    <div class="notice notice-info mt-4 flex-col" role="alert" data-testid="ask-clash">
+      <p class="wrap-anywhere">
+        @if (clash.outcome === 'Undone') {
+          The same lines of {{ clash.files.join(', ') }} have changed again since. To undo this,
+          {{ clash.files.length === 1 ? 'the file goes' : 'the files go' }} back to how
+          {{ clash.files.length === 1 ? 'it was' : 'they were' }} before, without what came later.
+        } @else {
+          You have changed the same lines of {{ clash.files.join(', ') }}. Only one of the two can
+          stay.
+        }
+      </p>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn btn-primary btn-sm" (click)="all.decide(true)">
+          {{ clash.outcome === 'Undone' ? 'Undo it all the same' : 'Take the change' }}
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" (click)="all.decide(false)">
+          {{ clash.outcome === 'Undone' ? 'Leave it' : 'Keep what I wrote' }}
+        </button>
+      </div>
+    </div>
+  }
+  <ol class="mt-6 grid gap-5" aria-label="Requests, the newest first" data-testid="asks">
+    @for (one of newest(); track one.ask.id; let first = $first) {
+      @let ask = one.ask;
+      <li class="min-w-0 border-t border-line pt-5">
+        <p class="line-clamp-6 font-medium whitespace-pre-line wrap-anywhere text-fg">
+          {{ ask.brief || 'Make it from the plan.' }}
+        </p>
+        @if (ask.state === 'Working') {
+          <div class="mt-3 flex flex-wrap items-center gap-3">
+            <p class="text-fg-2" data-testid="ask-step">{{ all.doing(ask) }}</p>
+            <button type="button" class="btn btn-secondary btn-sm" (click)="all.stop()">
+              Stop
+            </button>
+          </div>
+          <p class="mt-2 text-sm text-fg-3">You can go on writing meanwhile, or come back later.</p>
+        } @else {
+          @if (ask.note) {
+            <p
+              class="mt-2 whitespace-pre-line wrap-anywhere"
+              [class]="ask.state === 'Failed' ? 'text-danger-fg' : 'text-fg-2'"
+            >
+              {{ ask.note }}
+            </p>
+          }
+          @if (ask.code === 'usage-limit' && usage(); as href) {
+            <a class="link mt-2 inline-block" [href]="href">See your usage</a>
+          }
+          @if (tested(ask); as text) {
+            <p class="mt-2 text-sm text-fg-2" data-testid="ask-test">{{ text }}</p>
+          }
+          @if (ask.test?.errors; as errors) {
+            @if (errors.length) {
+              <p class="mt-2 text-sm text-warning-fg">
+                {{ errors.length === 1 ? 'This is' : 'These are' }} still wrong:
+              </p>
+              <ul class="mt-1 list-disc pl-5 text-sm wrap-anywhere text-fg-2">
+                @for (error of errors; track $index) {
+                  <li>{{ error }}</li>
+                }
+              </ul>
+              @if (first && ask.outcome === 'Kept') {
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm mt-3"
+                  [disabled]="locked()"
+                  (click)="repair(ask)"
+                >
+                  Repair it{{ about(all.price('Change')) }}
+                </button>
+              }
+            }
+          }
+          @if (ask.files.length) {
+            <app-changed-lines class="mt-3 block" [asks]="all" [ask]="ask" />
+          }
+          <div class="mt-3 flex flex-wrap items-center gap-3 text-sm text-fg-3">
+            @if (ask.files.length) {
+              @if (ask.outcome === 'Kept') {
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  [disabled]="locked()"
+                  (click)="all.undo(ask)"
+                >
+                  Undo<span class="sr-only">: {{ ask.brief || 'the first version' }}</span>
+                </button>
+                @if (first && ask.kind !== 'Plan') {
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-sm lg:hidden"
+                    (click)="play.emit()"
+                  >
+                    Play it
+                  </button>
+                }
+              } @else {
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  [disabled]="locked()"
+                  (click)="all.bringBack(ask)"
+                >
+                  Bring it back<span class="sr-only">: {{ ask.brief || 'the first version' }}</span>
+                </button>
+                <span>{{ ask.outcome ? 'Undone' : 'Not in the files' }}</span>
+              }
+            }
+            <span class="ml-auto">
+              @if (money(one.costUsd); as cost) {
+                {{ cost }}
+                @if (seconds(ask); as time) {
+                  · {{ time }}
+                }
+              } @else if (ask.state === 'Failed') {
+                It cost nothing.
+              }
+            </span>
+          </div>
+        }
+      </li>
+    }
+  </ol>
+  @if (hidden(); as count) {
+    <button type="button" class="link mt-5" (click)="more.set(true)">
+      Show {{ count }} earlier {{ count === 1 ? 'request' : 'requests' }}
+    </button>
+  }
+}

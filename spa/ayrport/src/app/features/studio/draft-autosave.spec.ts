@@ -202,7 +202,7 @@ describe('DraftAutosave', () => {
     });
     await opening;
     write(text('mine', { releaseId: 'v1' }));
-    const saving = draft.flushAndSnapshot('scene-1');
+    const saving = draft.flushAndSnapshot();
     await wait();
     const put = http.expectOne({ method: 'PUT', url });
     expect(put.request.headers.get('If-Ayrport-Release-Revision')).toBe('9007199254740993');
@@ -212,12 +212,10 @@ describe('DraftAutosave', () => {
       revision: 'one',
       releaseId: 'v1',
       releaseRevision: '9007199254740993',
-      selection: 'scene-1',
     });
-    expect(draft.isCurrent(snapshot, 'scene-1')).toBe(true);
-    expect(draft.isCurrent(snapshot, 'scene-2')).toBe(false);
+    expect(draft.isCurrent(snapshot)).toBe(true);
     now = text('changed without notifying autosave');
-    expect(draft.isCurrent(snapshot, 'scene-1')).toBe(false);
+    expect(draft.isCurrent(snapshot)).toBe(false);
     const adopt = vi.fn();
     draft.acceptOwnRelease(adopt);
     expect(adopt).toHaveBeenCalledTimes(1);
@@ -226,36 +224,6 @@ describe('DraftAutosave', () => {
     const remove = http.expectOne({ method: 'DELETE', url: url + '?revision=one' });
     expect(remove.request.headers.get('If-Ayrport-Release-Revision')).toBe('9007199254740994');
     remove.flush(null);
-  });
-
-  it('snapshots identical delayed notifications and preserves typing during an acceptance', async () => {
-    const opening = draft.open();
-    http.expectOne(url).flush(null, { headers: { 'X-Ayrport-Release-Revision': '3' } });
-    await opening;
-    write(text('original'));
-    const saving = draft.flushAndSnapshot('selection');
-    await wait();
-    draft.changed();
-    await answer({ revision: 'one' });
-    const snapshot = (await saving)!;
-    expect(snapshot.revision).toBe('one');
-    const install = vi.fn();
-    const accepted = draft.accept(
-      snapshot,
-      () => 'selection',
-      () => text('proposal'),
-      install
-    );
-    await wait();
-    write(text('still typing'));
-    const request = await answer({ revision: 'two' });
-    expect(request.content).toEqual({ words: 'proposal' });
-    expect(await accepted).toBe(false);
-    expect(install).not.toHaveBeenCalled();
-    expect(now?.content).toEqual({ words: 'still typing' });
-    expect(draft.state()).toBe('conflict');
-    await wait(60_000);
-    http.expectNone(url);
   });
 
   it('cannot snapshot a failed save, changed text during a save, or a conflict', async () => {
