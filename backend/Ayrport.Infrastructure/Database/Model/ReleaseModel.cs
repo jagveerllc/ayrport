@@ -1,3 +1,4 @@
+using Ayrport.Application.Asks;
 using Ayrport.Application.Publishing;
 using Microsoft.EntityFrameworkCore;
 
@@ -77,6 +78,25 @@ internal static class ReleaseModel
             b.Property(x => x.WorkId).ValueGeneratedNever();
             b.Property(x => x.Content).IsRequired();
             b.HasOne<WorkRecord>().WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.Cascade);
+        });
+        model.Entity<WorkAskRecord>(b =>
+        {
+            b.ToTable("WorkAsks");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Subject).HasMaxLength(256).IsRequired();
+            b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16).IsRequired();
+            b.Property(x => x.State).HasConversion<string>().HasMaxLength(16).IsRequired();
+            b.Property(x => x.Step).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Outcome).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Brief).HasMaxLength(StartAskCommandValidator.MaxBrief).IsRequired();
+            b.Property(x => x.Model).HasMaxLength(200).IsRequired();
+            b.Property(x => x.Code).HasMaxLength(64);
+            b.HasOne<WorkRecord>().WithMany().HasForeignKey(x => x.WorkId).OnDelete(DeleteBehavior.Cascade);
+            b.HasIndex(x => new { x.WorkId, x.CreatedAt });
+            b.HasIndex(x => x.Subject);
+            // The model works on one at a time.
+            b.HasIndex(x => x.WorkId).IsUnique().HasFilter($"\"State\" = '{nameof(AskState.Working)}'").HasDatabaseName("IX_WorkAsks_Working");
         });
         model.Entity<WorkDraftFileRecord>(b =>
         {

@@ -41,6 +41,7 @@ public sealed class AyrportDbContext(DbContextOptions<AyrportDbContext> options)
     public DbSet<WorkspaceBlob> WorkspaceBlobs => Set<WorkspaceBlob>();
     public DbSet<WorkDraftRecord> WorkDrafts => Set<WorkDraftRecord>();
     public DbSet<WorkDraftFileRecord> WorkDraftFiles => Set<WorkDraftFileRecord>();
+    public DbSet<WorkAskRecord> WorkAsks => Set<WorkAskRecord>();
     public DbSet<WorkMediaRecord> WorkMedia => Set<WorkMediaRecord>();
     public DbSet<WorkMediaRenditionRecord> WorkMediaRenditions => Set<WorkMediaRenditionRecord>();
     public DbSet<WorkPlayDayRecord> WorkPlayDays => Set<WorkPlayDayRecord>();

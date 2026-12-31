@@ -1,6 +1,7 @@
 using Ayrport.Api.Delivery;
 using Ayrport.Api.Remixes;
 using Ayrport.Api.Storage;
+using Ayrport.Application.Asks;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Works;
 using Jagveer.Platform.Contracts;
@@ -40,13 +41,14 @@ public sealed record WebSettings(CatalogAccess Catalog, IReadOnlyList<string> Wo
             instance.Enabled("publishing") && instance.Enabled("discovery") && instance.Enabled("delivery"),
             services.GetRequiredService<ProjectOptions>().Enabled && instance.Enabled("authoring") &&
             instance.Enabled("publishing") && uploads && readable,
-            instance.Enabled("authoring") && ManagedBuild.Enabled(services.GetRequiredService<IConfiguration>()),
+            instance.Enabled("authoring") && services.GetRequiredService<BuildGateway>().Enabled,
             services.GetRequiredService<ProjectOptions>().Enabled && services.GetRequiredService<AiModels>() is { Enabled: true } models
-                ? new(models.Offered) : null);
+                ? new(models.Offered, services.GetRequiredService<AskPrices>().Of(AskKind.Plan)) : null);
     }
 }
 
 /// <summary>What the shared list of AI models reads.</summary>
-public sealed record AiSettings(IReadOnlyList<AiModel> Models);
+/// <param name="Plan">What the first request about a new idea costs with each model, for the button that sends it.</param>
+public sealed record AiSettings(IReadOnlyList<AiModel> Models, IReadOnlyList<AskPrice> Plan);
 
 public sealed record CatalogAccess(bool Readable, bool Discoverable, bool Publishable, IReadOnlyList<LabelType> Labels);

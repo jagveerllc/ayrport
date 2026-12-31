@@ -28,11 +28,9 @@ internal static class WorkFiles
 {
     private const int MaxFiles = 96;
     private const int MaxBytes = 1024 * 1024;
-    private const string Sdk = "ayrport.js";
     private static readonly JsonSerializerOptions Readable = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = true };
     // A member that is there twice would otherwise come out only when something asks for it.
     private static readonly JsonDocumentOptions Strict = new() { AllowDuplicateProperties = false };
-    private static readonly byte[] SdkFile = ReadSdk();
 
     internal static void Check(WorkFile[] files)
     {
@@ -63,13 +61,10 @@ internal static class WorkFiles
         var list = Read(files.FirstOrDefault(file => file.Path == WorkProject.Contents)?.Content);
         list["id"] ??= title.Id.ToString("D");
         Describe(list, title);
-        if (files.All(file => file.Path != Sdk) && files.Any(file => file.Content.Contains(Sdk, StringComparison.Ordinal)))
+        if (files.All(file => file.Path != FormatSdk.Name) && files.Any(file => file.Content.Contains(FormatSdk.Name, StringComparison.Ordinal)))
         {
-            parts.Add(AyrPart.Of(Sdk, SdkFile));
-            var about = list["files"] as JsonArray ?? [];
-            if (about.All(one => (one as JsonObject)?["path"]?.ToString() != Sdk))
-                about.Add(new JsonObject { ["path"] = Sdk, ["license"] = new JsonObject { ["spdx"] = "Apache-2.0" } });
-            list["files"] = about.Parent is null ? about : about.DeepClone();
+            parts.Add(AyrPart.Of(FormatSdk.Name, Encoding.UTF8.GetBytes(FormatSdk.Text)));
+            FormatSdk.Describe(list);
         }
         var named = list["cover"] as JsonObject;
         if (cover is not null && !(cover.Kept && named?["file"]?.ToString() is { } sent && files.Any(file => file.Path == sent)))
@@ -129,12 +124,4 @@ internal static class WorkFiles
         picture is [0xFF, 0xD8, 0xFF, ..] ? ".jpg" :
         picture.Length > 12 && picture[..4].SequenceEqual("RIFF"u8) && picture[8..12].SequenceEqual("WEBP"u8) ? ".webp"
             : throw new McpException("A cover is a PNG, JPEG or WebP picture.");
-
-    private static byte[] ReadSdk()
-    {
-        using var file = typeof(WorkFiles).Assembly.GetManifestResourceStream(Sdk)!;
-        using var content = new MemoryStream();
-        file.CopyTo(content);
-        return content.ToArray();
-    }
 }

@@ -903,6 +903,92 @@ namespace Ayrport.Infrastructure.Migrations
                     b.ToTable("WorkAchievementUnlocks");
                 });
 
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkAskRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AliveUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Brief")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<string>("Changes")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Files")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Outcome")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Question")
+                        .HasColumnType("text");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Step")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Test")
+                        .HasColumnType("text");
+
+                    b.Property<long>("Units")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("WorkId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Subject");
+
+                    b.HasIndex("WorkId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_WorkAsks_Working")
+                        .HasFilter("\"State\" = 'Working'");
+
+                    b.HasIndex("WorkId", "CreatedAt");
+
+                    b.ToTable("WorkAsks", (string)null);
+                });
+
             modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkComment", b =>
                 {
                     b.Property<Guid>("WorkId")
@@ -2598,6 +2684,15 @@ namespace Ayrport.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkAchievementUnlockRecord", b =>
+                {
+                    b.HasOne("Ayrport.Infrastructure.Database.WorkRecord", null)
+                        .WithMany()
+                        .HasForeignKey("WorkId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Ayrport.Infrastructure.Database.WorkAskRecord", b =>
                 {
                     b.HasOne("Ayrport.Infrastructure.Database.WorkRecord", null)
                         .WithMany()

@@ -37,7 +37,7 @@ public sealed class AiRequestsTests : IWorkspacePlans, IAiCallCounter, IUsageMet
 
     private AiModels Models => new(Options.Create(_options));
 
-    private Task<string> AskAsync(AiModel? model = null, Func<JsonElement, string?>? read = null, CancellationToken ct = default) =>
+    private Task<(string Answer, long Units)> AskAsync(AiModel? model = null, Func<JsonElement, string?>? read = null, CancellationToken ct = default) =>
         new AiRequests(this, this, this, _ai, Models, Options.Create(new AiLimits { MaxModelCallsPerWorkspacePerDay = 2 }),
                 new FixedClock(new(2026, 12, 31, 23, 59, 0, TimeSpan.Zero)), NullLogger<AiRequests>.Instance)
             .AskAsync(Person, Workspace, new AiRequest("Do it", "{}", "draft", default, 1000) { Model = model }, 500,
@@ -46,8 +46,8 @@ public sealed class AiRequestsTests : IWorkspacePlans, IAiCallCounter, IUsageMet
     [Fact]
     public async Task An_answer_costs_what_the_model_used_with_the_weights_of_that_model()
     {
-        Assert.Equal("a harbor", await AskAsync());
-        Assert.Equal("a harbor", await AskAsync(Models.Choose("large")));
+        Assert.Equal(("a harbor", 130), await AskAsync());
+        Assert.Equal(("a harbor", 80 * 3 + 20 * 1 + 30 * 5), await AskAsync(Models.Choose("large")));
 
         Assert.Equal([(Workspace, Person, "ai_tokens", 1500m), (Workspace, Person, "ai_tokens", 500 * 3 + 1000 * 5)], _held);
         Assert.Equal([130m, 80 * 3 + 20 * 1 + 30 * 5], _charged);
@@ -123,6 +123,18 @@ public sealed class AiRequestsTests : IWorkspacePlans, IAiCallCounter, IUsageMet
         var error = await Assert.ThrowsAsync<RuleException>(() => AskAsync(read: _ => null));
         Assert.Equal((422, true), (error.Status, error.Message.Contains("weren't charged")));
         Assert.Equal((0, 1), (_charged.Count, _givenBack));
+    }
+
+    [Theory]
+    [InlineData(AiProvider.None, null, true)]
+    [InlineData(AiProvider.OpenAI, null, false)] // Studio says a price before the click.
+    [InlineData(AiProvider.OpenAI, -1, false)]
+    [InlineData(AiProvider.OpenAI, 0, true)]
+    [InlineData(AiProvider.OpenAI, 2, true)]
+    public void A_model_needs_a_price(AiProvider provider, int? price, bool right)
+    {
+        _options.Provider = provider;
+        Assert.Equal(right, new AiLimitsValidator(Options.Create(_options)).Validate(null, new() { TokenPricePerMillionUsd = price }).Succeeded);
     }
 
     [Fact]

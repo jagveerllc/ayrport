@@ -28,27 +28,55 @@ public static class ProjectParts
     /// Lets somebody play what has no title, no cover and no maker yet, or a license that is half written. A version needs all of it,
     /// as the packer says.
     /// </summary>
-    public static void LeaveOutWords(List<AyrPart> parts, string contents, Guid id)
+    public static void LeaveOutWords(List<AyrPart> parts, string contents, Guid id) => Change(parts, contents, list =>
+    {
+        foreach (var name in list.Select(member => member.Key).Where(name => !Plays.Contains(name) && !name.Contains(':')).ToList())
+            list.Remove(name);
+        foreach (var file in (list["files"] as JsonArray ?? []).OfType<JsonObject>())
+            foreach (var name in file.Select(member => member.Key).Where(name => name is not ("path" or "type")).ToList())
+                file.Remove(name);
+        Complete(list, parts, id);
+    });
+
+    /// <summary>What only the maker says, and may not have finished.</summary>
+    private static readonly string[] Makers = ["copyright", "license", "date", "changes", "homepage", "basedOn"];
+    private static readonly string[] MakersOfFile = ["creators", "copyright", "license", "origin"];
+
+    /// <summary>For the check of what somebody else wrote into a project: only what the maker hasn't said yet is left out or filled in.</summary>
+    public static void LeaveOutMakers(List<AyrPart> parts, string contents, Guid id) => Change(parts, contents, list =>
+    {
+        foreach (var name in Makers) list.Remove(name);
+        foreach (var file in (list["files"] as JsonArray ?? []).OfType<JsonObject>())
+            foreach (var name in MakersOfFile) file.Remove(name);
+        var said = new[] { "title", "description", "language", "cover" }.Where(name => list[name] is { } value && !Blank(value))
+            .ToDictionary(name => name, name => list[name]!.DeepClone());
+        Complete(list, parts, id);
+        foreach (var (name, value) in said) list[name] = value;
+
+        static bool Blank(JsonNode value) => value is JsonValue text && text.TryGetValue<string>(out var words) && string.IsNullOrWhiteSpace(words);
+    });
+
+    private static void Complete(JsonObject list, List<AyrPart> parts, Guid id)
+    {
+        list["id"] = id.ToString("D");
+        list["version"] = "0.0.0";
+        list["title"] = "A test";
+        list["description"] = "A test";
+        list["language"] = "zxx";
+        list["creators"] = new JsonArray(new JsonObject { ["name"] = "A test" });
+        var cover = PlainCover.Name;
+        while (parts.Any(part => part.Name.Equals(cover, StringComparison.OrdinalIgnoreCase))) cover = "a-" + cover;
+        list["cover"] = new JsonObject { ["file"] = cover, ["alt"] = "A plain color." };
+        parts.Add(AyrPart.Of(cover, PlainCover.Draw(null)));
+    }
+
+    private static void Change(List<AyrPart> parts, string contents, Action<JsonObject> change)
     {
         try
         {
             // What is wrong with it, the check says.
             if (JsonNode.Parse(contents) is not JsonObject list) return;
-            foreach (var name in list.Select(member => member.Key).Where(name => !Plays.Contains(name) && !name.Contains(':')).ToList())
-                list.Remove(name);
-            foreach (var file in (list["files"] as JsonArray ?? []).OfType<JsonObject>())
-                foreach (var name in file.Select(member => member.Key).Where(name => name is not ("path" or "type")).ToList())
-                    file.Remove(name);
-            list["id"] = id.ToString("D");
-            list["version"] = "0.0.0";
-            list["title"] = "A test";
-            list["description"] = "A test";
-            list["language"] = "zxx";
-            list["creators"] = new JsonArray(new JsonObject { ["name"] = "A test" });
-            var cover = PlainCover.Name;
-            while (parts.Any(part => part.Name.Equals(cover, StringComparison.OrdinalIgnoreCase))) cover = "a-" + cover;
-            list["cover"] = new JsonObject { ["file"] = cover, ["alt"] = "A plain color." };
-            parts.Add(AyrPart.Of(cover, PlainCover.Draw(null)));
+            change(list);
             parts[parts.FindIndex(part => part.Name == WorkProject.Contents)] =
                 AyrPart.Of(WorkProject.Contents, Encoding.UTF8.GetBytes(list.ToJsonString()));
         }

@@ -1,4 +1,5 @@
 using Ayrport.Application.Access;
+using Ayrport.Application.Asks;
 using Ayrport.Application.Discussion;
 using Ayrport.Application.Previews;
 using Ayrport.Application.WorkServices;
@@ -44,7 +45,7 @@ internal sealed class FoundingCatalogBehavior<TRequest, TResponse>(FoundingCatal
             UpdateWorkMediaCommand x => Publishes(x.Subject, x.WorkspaceId),
             ReorderWorkMediaCommand x => Publishes(x.Subject, x.WorkspaceId),
             StartVersionCommand x => Publishes(x.Subject, x.WorkspaceId),
-            SuggestDraftEditsCommand x => Publishes(x.Subject, x.WorkspaceId),
+            StartAskCommand x => Publishes(x.Subject, x.WorkspaceId),
             ShowPreviewCommand { Shown: true } x => Publishes(x.Subject, x.WorkspaceId),
             CreateShareInvitationCommand x => Publishes(x.Caller.Subject, x.WorkspaceId),
             RenewShareInvitationCommand x => Publishes(x.Caller, x.WorkspaceId),

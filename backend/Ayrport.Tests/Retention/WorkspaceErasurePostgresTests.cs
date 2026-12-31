@@ -1,3 +1,4 @@
+using Ayrport.Application.Asks;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Publishing;
 using Ayrport.Application.Sharing;
@@ -310,6 +311,7 @@ public sealed class WorkspaceErasurePostgresTests
         ["Exhibitions"] = "1",
         ["PendingVersions"] = "0",
         ["WorkDrafts"] = "0",
+        ["WorkAsks"] = "0",
         // The cleanup deletes the file, and then this row.
         ["WorkDraftFiles"] = "expired=True",
         // A tombstoned title retains its monotonic version counter until the row is removed.
@@ -382,6 +384,7 @@ public sealed class WorkspaceErasurePostgresTests
         ["ReleaseRevisions"] = (db, _, work) => Count(db.ReleaseRevisions.Where(s => s.WorkId == work)),
         ["RemixGrants"] = (db, workspace, _) => Count(db.RemixGrants.Where(g => g.WorkspaceId == workspace)),
         ["RemixCopies"] = (db, workspace, _) => Count(db.RemixCopies.Where(c => c.WorkspaceId == workspace)),
+        ["WorkAsks"] = (db, _, work) => Count(db.WorkAsks.Where(ask => ask.WorkId == work)),
         ["MediaJobs"] = (db, workspace, _) => Count(db.Set<MediaJob>().Where(j => j.WorkspaceId == workspace)),
         ["MediaCharges"] = (db, workspace, _) => Count(db.Set<MediaCharge>().Where(c => c.Workspace == MediaCharge.Hash(workspace))),
         ["AiCallDays"] = (db, workspace, _) => Count(db.AiCallDays.Where(d => d.WorkspaceId == workspace)),
@@ -611,6 +614,11 @@ public sealed class WorkspaceErasurePostgresTests
         {
             Id = Guid.NewGuid(), WorkId = work, WorkspaceId = workspaceId, Subject = Owner,
             Operation = "image", Model = "test", Notice = "test", Prompt = words, CreatedAt = Start, ExpiresAt = Start.AddDays(1)
+        });
+        db.WorkAsks.Add(new WorkAskRecord
+        {
+            Id = Guid.NewGuid(), WorkId = work, Subject = Owner, Kind = AskKind.Change, State = AskState.Ready, Brief = words, Model = "test", Note = words, Changes = words,
+            CreatedAt = Start
         });
         db.Set<MediaCharge>().Add(new MediaCharge
         {

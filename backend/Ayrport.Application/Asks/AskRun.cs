@@ -1,0 +1,282 @@
+using System.Text;
+using System.Text.Json;
+using Ayrport.Application.Ai;
+using Ayrport.Application.Works;
+using Jagveer.Platform.Contracts.Problems;
+using Jagveer.Platform.Runtime.Ai;
+using Microsoft.Extensions.Logging;
+
+namespace Ayrport.Application.Asks;
+
+/// <summary>
+/// One ask from its first question to its end: the model writes, the result is checked and played, and the model repairs its own mistakes, at
+/// most twice. Each question is held, charged or given back by itself (<see cref="AiRequests"/>). The draft isn't touched: the person's
+/// page takes the change over.
+/// </summary>
+public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, TimeProvider clock, ILogger<AskRun> log)
+{
+    public const int MostRepairs = 2;
+
+    /// <summary>Longer than any single step takes.</summary>
+    public static readonly TimeSpan StepTime = TimeSpan.FromMinutes(7);
+
+    private sealed class EndedException : Exception;
+
+    /// <summary>What was charged and isn't written down yet.</summary>
+    private long units;
+
+    public async Task RunAsync(AskOrder order, CancellationToken ct)
+    {
+        try
+        {
+            var before = new AskProject(order.Project);
+            var result = order.Kind switch
+            {
+                AskKind.Plan => await PlanAsync(order, before, ct),
+                AskKind.Make => await MakeAsync(order, before, ct),
+                _ => await ChangeAsync(order, before, ct)
+            };
+            await asks.ReadyAsync(order.Id, result, units, CancellationToken.None);
+        }
+        catch (EndedException)
+        {
+            // Nobody waits for it any more. What was charged is on the workspace's usage either way.
+        }
+        catch (ProblemException problem) { await FailAsync(problem.Code, problem.Message); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { await FailAsync("interrupted", Interrupted); }
+        catch (Exception error)
+        {
+            log.LogError(error, "Ask {Ask} ended without a result", order.Id);
+            await FailAsync("failed", "Something went wrong here, and nothing was changed. Try again.");
+        }
+
+        Task FailAsync(string code, string reason) => asks.FailAsync(order.Id, code, reason, units, CancellationToken.None);
+    }
+
+    public const string Interrupted = "This was interrupted, and nothing was changed. Try again.";
+
+    private async Task<AskResult> PlanAsync(AskOrder order, AskProject before, CancellationToken ct)
+    {
+        var answer = await AskAsync(order, AskStep.Writing, _ => AskPrompts.Plan(order.Model, new AskPrompts.Parts()
+            .Add("request", order.Brief).Add("plan", before.Texts.GetValueOrDefault(AskProject.Plan)).Add("earlier requests", Earlier(order))),
+            answer => AskPrompts.ReadPlan(answer), ct);
+        var after = before.WithFiles([KeyValuePair.Create(AskProject.Plan, answer.Plan)], answer.Describe);
+        return new(answer.Note, answer.Question, AskProject.Between(before, after), null);
+    }
+
+    private async Task<AskResult> MakeAsync(AskOrder order, AskProject before, CancellationToken ct)
+    {
+        AskProject? after = null;
+        var plan = before.Texts.GetValueOrDefault(AskProject.Plan);
+        var answer = await AskAsync(order, AskStep.Writing, misfit => AskPrompts.Make(order.Model, new AskPrompts.Parts()
+            .Add("request", order.Brief.Length > 0 ? order.Brief : "Make the work of the plan.").Add("plan", plan)
+            .Files(Readable(before).Where(file => file.Key != AskProject.Plan && !Blank(file.Value))).Add("mistake in your last answer", misfit)),
+            answer =>
+            {
+                var read = AskPrompts.ReadMake(answer);
+                after = read is { Files.Count: > 0 } ? before.WithFiles(read.Files, read.Describe) : null;
+                return read;
+            }, ct);
+        if (after is null) return new(answer.Note, null, [], null);
+        var (project, test) = await RepairAsync(order, before, after, answer.Note, plan, null, ct);
+        return new(answer.Note, null, AskProject.Between(before, project), test);
+    }
+
+    private async Task<AskResult> ChangeAsync(AskOrder order, AskProject before, CancellationToken ct)
+    {
+        var read = await PickAsync(order, before, ct);
+        AskProject? after = null;
+        var answer = await AskAsync(order, AskStep.Writing, misfit => AskPrompts.Change(order.Model, Parts(order, before, read)
+            .Add("mistake in your last answer", misfit), repair: false),
+            answer =>
+            {
+                var change = AskPrompts.ReadChange(answer);
+                after = change is { Edits.Count: > 0 } ? before.With(change.Edits) : null;
+                return change;
+            }, ct);
+        if (after is null) return new(answer.Note, null, [], null);
+        var (project, test) = await RepairAsync(order, before, after, answer.Note, null, read, ct);
+        return new(answer.Note.Length > 0 ? answer.Note : "Done.", null, AskProject.Between(before, project), test);
+    }
+
+    /// <summary>The files that the model reads whole. In a large project it says itself which ones it needs.</summary>
+    private async Task<IReadOnlySet<string>?> PickAsync(AskOrder order, AskProject project, CancellationToken ct)
+    {
+        var files = Readable(project).ToDictionary(file => file.Key, file => file.Value.Length, StringComparer.Ordinal);
+        if (files.Values.Sum() <= AskPrompts.ReadsAll) return null;
+        var list = string.Join('\n', Readable(project).Select(file => $"{file.Key} ({file.Value.Length} characters): {FirstWords(file.Value)}"));
+        var wanted = await AskAsync(order, AskStep.Writing, _ => AskPrompts.Pick(order.Model, Asked(new AskPrompts.Parts(), order).Add("files", list)),
+            AskPrompts.ReadPaths, ct);
+        var (read, left) = (new HashSet<string>(StringComparer.Ordinal), AskPrompts.ReadsPicked);
+        foreach (var path in new[] { WorkProject.Contents, order.Open?.Path }.Concat(wanted).OfType<string>())
+            if (files.TryGetValue(path, out var length) && length <= left && read.Add(path)) left -= length;
+        return read;
+
+        static string FirstWords(string text)
+        {
+            var words = string.Join(' ', text.AsSpan(0, Math.Min(text.Length, 400)).ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            return words.Length > 160 ? words[..160] : words;
+        }
+    }
+
+    private static AskPrompts.Parts Asked(AskPrompts.Parts parts, AskOrder order) => parts.Add("request", order.Brief)
+        .Add("where the person points", order.Point is { } point
+            ? $"{Math.Round(point.X)}% from the left and {Math.Round(point.Y)}% from the top of the screen of a {(point.Screen == "phone" ? "phone" : "computer")}" : null)
+        .Add("the file that the person has open", order.Open is not { } open ? null
+            : open.Path + (open is { From: { } from, To: { } to } ? from == to ? $", line {from}" : $", lines {from} to {to}" : ""))
+        .Add("earlier requests", Earlier(order));
+
+    private static AskPrompts.Parts Parts(AskOrder order, AskProject project, IReadOnlySet<string>? read)
+    {
+        var given = Readable(project).Where(file => read?.Contains(file.Key) ?? true).ToArray();
+        var names = given.Select(file => file.Key).ToHashSet(StringComparer.Ordinal);
+        return Asked(new AskPrompts.Parts(), order).Files(given)
+            .Add("other files of the work, which you can't read or change here", string.Join('\n', project.Texts.Keys.Concat(project.Others)
+                .Where(path => !names.Contains(path) && path != WorkProject.SourceList)), most: 4000);
+    }
+
+    /// <summary>A file that looks as if it had a key or a password in it stays here.</summary>
+    private static IEnumerable<KeyValuePair<string, string>> Readable(AskProject project) =>
+        project.Open.Where(file => !ProviderInputs.Sensitive(file.Value));
+
+    private static bool Blank(string text) => string.IsNullOrWhiteSpace(text);
+
+    private static string? Earlier(AskOrder order)
+    {
+        var text = new StringBuilder();
+        foreach (var ask in order.Earlier.Where(ask => ask is { State: AskState.Ready, Kind: not AskKind.Make }).TakeLast(6))
+            text.Append("- The person: ").Append(AskPrompts.Cut(ask.Brief, 300)).Append("\n  You: ").Append(AskPrompts.Cut(ask.Note ?? "", 300))
+                .Append(ask.Outcome == AskOutcome.Undone ? " (The person has undone this.)\n" : "\n");
+        return text.Length > 0 ? text.ToString() : null;
+    }
+
+    /// <summary>
+    /// Tests a result, and lets the model repair what the test found. The best one that there was is what the person gets, also when a repair
+    /// can't be paid for or fails.
+    /// </summary>
+    private async Task<(AskProject Project, AskTest? Test)> RepairAsync(AskOrder order, AskProject before, AskProject first, string note, string? plan,
+        IReadOnlySet<string>? read, CancellationToken ct)
+    {
+        if (before.PlaysLike(first) || first.Built) return (first, null);
+        Before? was = null;
+        var best = (Project: first, Test: await TestAsync(first));
+        var repairs = 0;
+        while (best.Test.Errors.Count > 0 && repairs < MostRepairs)
+        {
+            AskProject? next = null;
+            var current = best;
+            try
+            {
+                await AskAsync(order, AskStep.Repairing, misfit => AskPrompts.Change(order.Model, Parts(order, current.Project, Reads(current.Project))
+                    .Add("plan", plan).Add("what you said about your change", note).Add("test", Report(current.Test), most: 6000).Add("mistake in your last answer", misfit), repair: true),
+                    answer =>
+                    {
+                        var change = AskPrompts.ReadChange(answer);
+                        next = change is { Edits.Count: > 0 } ? current.Project.With(change.Edits) : null;
+                        return change;
+                    }, ct);
+            }
+            catch (ProblemException problem)
+            {
+                log.LogInformation("Ask {Ask} ends without its repair ({Code})", order.Id, problem.Code);
+                break;
+            }
+            repairs++;
+            if (next is null) break;
+            var test = await TestAsync(next);
+            if (Weight(test) < Weight(best.Test)) best = (next, test);
+        }
+        return (best.Project, best.Test with { Repairs = repairs });
+
+        // What it wrote itself it has to read again, also in a project that is too large to be read whole.
+        IReadOnlySet<string>? Reads(AskProject project) => read is null ? null
+            : read.Concat(AskProject.Between(before, project).Select(file => file.Path)).ToHashSet(StringComparer.Ordinal);
+
+        async Task<AskTest> TestAsync(AskProject project)
+        {
+            await StepAsync(order, AskStep.Playing, ct);
+            var json = project.ToJson();
+            if (await player.RefusalAsync(order.WorkId, json, ct) is { } refusal)
+            {
+                was ??= new(await player.RefusalAsync(order.WorkId, order.Project, ct), null);
+                return new([], order.Kind == AskKind.Change && was.Refusal == refusal ? [] : [refusal], 0);
+            }
+            if (await player.PlayAsync(order.WorkId, json, ct) is not { } screens) return new([], [], 0);
+            var errors = Errors(screens, _ => true);
+            // A first version has to be right. A change has only to leave the work as good as it was.
+            if (order.Kind == AskKind.Change && errors.Count > 0)
+            {
+                was ??= new(null, await player.RefusalAsync(order.WorkId, order.Project, ct) is null
+                    ? await player.PlayAsync(order.WorkId, order.Project, ct) : null);
+                var known = was.Screens?.SelectMany(screen => screen.Errors).ToHashSet(StringComparer.Ordinal) ?? [];
+                errors = [.. Errors(screens, screen => was.Screens?.Any(old => old.Screen == screen.Screen && old.End is not null) ?? false).Where(error => !known.Contains(error.Text))];
+            }
+            return new(screens, [.. errors.GroupBy(error => error.Text).Select(error =>
+                error.Count() == screens.Count ? error.Key : $"{(error.First().Screen == "phone" ? "On a phone" : "On a computer")}: {error.Key}")], 0);
+        }
+    }
+
+    private sealed record Before(string? Refusal, IReadOnlyList<PlayedScreen>? Screens);
+
+    /// <param name="ends">Whether the work has to come to its end on this screen.</param>
+    private static List<(string Screen, string Text)> Errors(IReadOnlyList<PlayedScreen> screens, Func<PlayedScreen, bool> ends) =>
+        [.. screens.SelectMany(screen => screen.Errors.Select(error => (screen.Screen, error))
+            .Concat(screen is { Started: true, End: null } && ends(screen) ? [(screen.Screen, NoEnd)] : []))];
+
+    private const string NoEnd = "The test didn't get to the end of the work.";
+
+    /// <summary>How bad it is. One that doesn't start shows less mistakes, and isn't better for it.</summary>
+    private static int Weight(AskTest test) => test.Errors.Count + (test.Screens.Count == 0 && test.Errors.Count > 0 ? 100 : 0) +
+        test.Screens.Count(screen => !screen.Started) * 20 + test.Screens.Count(screen => screen.End is null) * 3;
+
+    /// <summary>For the model: also what was on the screens, which says how far the test came.</summary>
+    private static string Report(AskTest test)
+    {
+        var text = new StringBuilder();
+        foreach (var error in test.Errors.Take(12)) text.Append("- ").AppendLine(error);
+        foreach (var screen in test.Screens)
+            if (screen.Seen.Count > 0) text.Append("Seen on a ").Append(screen.Screen == "phone" ? "phone" : "computer").Append(": ")
+                .AppendLine(JsonSerializer.Serialize(screen.Seen, AskContents.Readable));
+        return text.ToString();
+    }
+
+    private async Task StepAsync(AskOrder order, AskStep step, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var charged = units;
+        if (!await asks.StepAsync(order.Id, step, charged, clock.GetUtcNow() + StepTime, ct)) throw new EndedException();
+        units -= charged;
+    }
+
+    /// <summary>One question. When the answer doesn't fit the project, which costs nothing, the model hears why and gets one more try.</summary>
+    private async Task<T> AskAsync<T>(AskOrder order, AskStep step, Func<string?, AiRequest> question, Func<JsonElement, T?> read, CancellationToken ct) where T : class
+    {
+        string? misfit = null;
+        for (var again = false; ; again = true)
+        {
+            await StepAsync(order, step, ct);
+            var request = question(misfit);
+            misfit = null;
+            try
+            {
+                var (answer, charged) = await ai.AskAsync(order.Subject, order.WorkspaceId, request, AskPrompts.Input(request), Fits, ct);
+                units += charged;
+                return answer;
+            }
+            catch (RuleException) when (misfit is not null && !again)
+            {
+                log.LogInformation("Ask {Ask} gets another try, because an answer didn't fit", order.Id);
+            }
+        }
+
+        T? Fits(JsonElement answer)
+        {
+            try { return read(answer); }
+            catch (MisfitException reason)
+            {
+                misfit = reason.Message;
+                return null;
+            }
+        }
+    }
+}

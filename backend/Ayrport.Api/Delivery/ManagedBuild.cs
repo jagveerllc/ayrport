@@ -1,8 +1,4 @@
 using System.Globalization;
-using System.IO.Compression;
-using System.Net.Http.Headers;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Ayrport.Api.Auth;
 using Ayrport.Api.Endpoints;
@@ -12,30 +8,20 @@ using Jagveer.Platform.Runtime.SignIn;
 
 namespace Ayrport.Api.Delivery;
 
-/// <summary>The API sends one immutable, authorized input to a configured build gateway.
+/// <summary>The API sends one immutable, authorized input to the build gateway.
 /// It never starts a compiler, accepts a destination from a project or extracts an output archive.</summary>
 internal static class ManagedBuild
 {
-    private const long MaxBytes = 128 * 1024 * 1024;
     private static readonly SemaphoreSlim Slots = new(2, 2);
-    public const string Client = "artifact-builder";
-
-    private static Uri? Gateway(IConfiguration config) =>
-        Uri.TryCreate(config["ArtifactBuilds:Gateway"], UriKind.Absolute, out var destination) &&
-        destination.Scheme == "https" && destination.UserInfo == "" && destination.Query == "" &&
-        destination.Fragment == "" && destination.AbsolutePath.EndsWith('/') &&
-        !string.IsNullOrWhiteSpace(config["ArtifactBuilds:Token"]) ? destination : null;
-
-    public static bool Enabled(IConfiguration config) => Gateway(config) != null;
 
     public static async Task<IResult> CompileAsync(string workspaceId, Guid workId, ArtifactTests.Start body,
-        HttpContext http, DraftAccess access, IDraftStore drafts, IDraftFiles files, IConfiguration config,
-        IHttpClientFactory clients, TimeProvider clock, CancellationToken ct)
+        HttpContext http, DraftAccess access, IDraftStore drafts, BuildGateway gateway,
+        BuildInput source, CancellationToken ct)
     {
         http.Response.Headers.CacheControl = "private, no-store";
         http.Response.Headers.XContentTypeOptions = "nosniff";
         http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
-        if (Gateway(config) is not { } gateway || http.User.AgentId() != null || http.User.IsKey() ||
+        if (!gateway.Enabled || http.User.AgentId() != null || http.User.IsKey() ||
             http.User.Subject() is not { } subject || !ArtifactTests.Allowed(http.RequestServices, workspaceId, subject) ||
             await access.OpenAsync(workspaceId, workId, subject, ct) is not { IsHidden: false })
             return ApiProblems.NotFound();
@@ -55,43 +41,14 @@ internal static class ManagedBuild
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromMinutes(4));
             var token = timeout.Token;
-            await using var input = Scratch();
-            using (var archive = new ZipArchive(input, ZipArchiveMode.Create, true))
-            {
-                foreach (var (name, file) in Input(draft.Content, build))
-                {
-                    await using var entry = archive.CreateEntry(name, CompressionLevel.NoCompression).Open();
-                    if (file.TryGetProperty("text", out var text))
-                        await entry.WriteAsync(Encoding.UTF8.GetBytes(text.GetString()!), token);
-                    else
-                    {
-                        var hash = file.GetProperty("sha256").GetString()!;
-                        if (await drafts.FileAsync(workId, hash, clock.GetUtcNow(), token)
-                            is not { Bytes: > 0 and <= WorkDrafts.MaxFileBytes } asset) return Changed();
-                        var data = new byte[checked((int)asset.Bytes)];
-                        using var buffer = new MemoryStream(data);
-                        await files.CopyAsync(asset.Id, buffer, token);
-                        if (buffer.Position != asset.Bytes || Convert.ToHexStringLower(SHA256.HashData(data)) != hash)
-                            return Changed();
-                        await entry.WriteAsync(data, token);
-                    }
-                    if (input.Length > MaxBytes) return ApiProblems.Invalid("The source archive exceeds 128 MiB.");
-                }
-            }
-            if (input.Length > MaxBytes) return ApiProblems.Invalid("The source archive exceeds 128 MiB.");
-            input.Position = 0;
-            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(gateway, build.Recipe));
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config["ArtifactBuilds:Token"]);
-            request.Content = new StreamContent(input);
-            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
-            using var client = clients.CreateClient(Client);
+            await using var input = BuildGateway.Scratch();
+            if (!await source.WriteAsync(input, workId, Input(draft.Content, build), token)) return Changed();
             if (!await CurrentAsync(token)) return Changed();
-            using var reply = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+            using var reply = await gateway.SendAsync(build.Recipe, input, token);
             if (reply.StatusCode == System.Net.HttpStatusCode.TooManyRequests) return Busy();
             if (reply is { StatusCode: System.Net.HttpStatusCode.UnprocessableEntity, Content.Headers: { ContentType.MediaType: "text/plain", ContentLength: > 0 and <= 8192 } })
                 return Failed(await reply.Content.ReadAsStringAsync(token));
-            if (!reply.IsSuccessStatusCode || reply.Content.Headers.ContentType?.MediaType != "application/zip" ||
-                reply.Content.Headers.ContentLength is not (> 0 and <= MaxBytes)) return Failed();
+            if (!BuildGateway.IsArchive(reply)) return Failed();
             if (!await CurrentAsync(token)) return Changed();
             http.Response.ContentType = "application/zip";
             http.Response.Headers.ContentDisposition = "attachment; filename=build.zip";
@@ -118,16 +75,6 @@ internal static class ManagedBuild
             !build.Made.Contains(file.Path) && !names.Contains(file.Path)));
     }
 
-    private static FileStream Scratch()
-    {
-        var options = new FileStreamOptions
-        {
-            Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Share = FileShare.None, BufferSize = 65536,
-            Options = FileOptions.Asynchronous | FileOptions.DeleteOnClose
-        };
-        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        return new FileStream(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()), options);
-    }
     private static IResult Busy() => ApiProblems.Problem(429, "build-busy", "The builders are busy. Try again shortly.");
     private static IResult Changed() => ApiProblems.Problem(409, "draft-conflict", "The project changed. Test the latest draft.");
 

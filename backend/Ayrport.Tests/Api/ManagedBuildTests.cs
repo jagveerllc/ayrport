@@ -16,9 +16,9 @@ public sealed class ManagedBuildTests
     public void Only_a_fixed_authenticated_gateway_can_receive_sources(string url, bool allowed)
     {
         var config = new ConfigurationManager { ["ArtifactBuilds:Gateway"] = url };
-        Assert.False(ManagedBuild.Enabled(config));
+        Assert.False(BuildGateway.Address(config) is not null);
         config["ArtifactBuilds:Token"] = "test";
-        Assert.Equal(allowed, ManagedBuild.Enabled(config));
+        Assert.Equal(allowed, BuildGateway.Address(config) is not null);
     }
 
     /// <summary>A builder gets what the work is made of, never what the last build made: that would come back as if it were written.</summary>

@@ -28,7 +28,7 @@ public interface IAiCallCounter
 
 /// <summary>
 /// Asks the AI model for something a person wants now: when their plan has AI, within the workspace's limit for the day, paid
-/// from its usage, and free when nothing usable comes back. What is asked and answered is never stored or logged.
+/// from its usage, and free when nothing usable comes back. What is asked and answered is never logged, or stored here.
 /// </summary>
 public sealed class AiRequests(IWorkspacePlans plans, IAiCallCounter calls, IUsageMeter meter, IAiClient ai, AiModels models,
     IOptions<AiLimits> limits, TimeProvider clock, ILogger<AiRequests> log)
@@ -38,8 +38,9 @@ public sealed class AiRequests(IWorkspacePlans plans, IAiCallCounter calls, IUsa
 
     /// <param name="input">The most tokens that the instruction and the prompt can take.</param>
     /// <param name="read">What the answer says, or null when it can't be used.</param>
-    /// <exception cref="ProblemException">Why there is no answer, in words for the person.</exception>
-    public async Task<T> AskAsync<T>(string subject, string workspaceId, AiRequest request, long input, Func<JsonElement, T?> read,
+    /// <returns>The answer, and the units of <see cref="Meter"/> that it was charged.</returns>
+    /// <exception cref="ProblemException">Why there is no answer, in words for the person. Then nothing was charged.</exception>
+    public async Task<(T Answer, long Units)> AskAsync<T>(string subject, string workspaceId, AiRequest request, long input, Func<JsonElement, T?> read,
         CancellationToken ct) where T : class
     {
         if (!models.Enabled) throw new FeatureDisabledException("ai");
@@ -68,7 +69,7 @@ public sealed class AiRequests(IWorkspacePlans plans, IAiCallCounter calls, IUsa
             var used = model.Weigh(answer.Usage) ?? units;
             if (used > units) log.LogWarning("AI request {Request} used {Units} units, more than the {Held} held. The rest isn't charged", id, used, units);
             hold.Use(Math.Min(used, units));
-            return result;
+            return (result, Math.Min(used, units));
         }
         finally
         {

@@ -9,7 +9,8 @@ internal sealed class ScriptedAi(Func<AiRequest, AiAnswer> reply) : IAiClient
     public static readonly IReadOnlyDictionary<string, string?> Settings = new Dictionary<string, string?>
     {
         ["Ai:Provider"] = "openai", ["Ai:BaseUrl"] = "https://ai.example.test/v1", ["Ai:Model"] = "plain",
-        ["Ai:Models:0:Id"] = "large", ["Ai:Models:0:UsageMultiplier"] = "3"
+        ["Ai:Models:0:Id"] = "large", ["Ai:Models:0:UsageMultiplier"] = "3",
+        ["Ai:TokenPricePerMillionUsd"] = "2"
     };
 
     public Func<AiRequest, AiAnswer> Reply { get; set; } = reply;

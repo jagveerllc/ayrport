@@ -7,6 +7,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Ayrport.Tests" />
+    <InternalsVisibleTo Include="Ayrport.Api" />
+    <EmbeddedResource Include="Works/ayrport.js" LogicalName="ayrport.js" />
   </ItemGroup>
 
   <ItemGroup>

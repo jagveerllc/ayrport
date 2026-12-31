@@ -1,0 +1,119 @@
+using System.Text.Json;
+using Ayrport.Application.Ai;
+using Jagveer.Platform.Runtime.Ai;
+
+namespace Ayrport.Application.Asks;
+
+/// <summary>What somebody asks the AI model for in Studio.</summary>
+public enum AskKind
+{
+    /// <summary>From an idea to a few sentences on what the work will be, or another version of them.</summary>
+    Plan,
+
+    /// <summary>From the plan to a first version.</summary>
+    Make,
+
+    /// <summary>A change to what is there, or a question about it.</summary>
+    Change
+}
+
+public enum AskState { Working, Ready, Failed }
+
+public enum AskStep { Writing, Playing, Repairing }
+
+/// <summary>Whether the change of an ask is in the draft. Null in an ask: nobody has taken it over yet.</summary>
+public enum AskOutcome { Kept, Undone }
+
+/// <summary>What only the person can say, with answers to choose from.</summary>
+public sealed record AskQuestion(string Text, IReadOnlyList<string> Answers);
+
+/// <summary>A place that the person points at, in percent of a screen from its top left. <paramref name="Screen"/> is <c>wide</c> or <c>phone</c>.</summary>
+public sealed record AskPoint(string Screen, double X, double Y);
+
+/// <summary>The file that the person has open, and the lines that they selected.</summary>
+public sealed record AskOpenFile(string Path, int? From = null, int? To = null);
+
+/// <summary>How a file changed: lines that came and lines that went.</summary>
+public sealed record AskedFile(string Path, int Added, int Removed);
+
+/// <summary>How the work played on one screen.</summary>
+/// <param name="End"><c>won</c>, <c>lost</c> or <c>completed</c>, or null when it didn't come to its end.</param>
+public sealed record PlayedScreen(string Screen, bool Started, string? End, IReadOnlyList<string> Errors, IReadOnlyList<string> Seen);
+
+/// <summary>What the test of a result says.</summary>
+/// <param name="Screens">Empty: nothing was played.</param>
+/// <param name="Errors">What is wrong and wasn't wrong before, in sentences for the person.</param>
+/// <param name="Repairs">How often the model repaired its own work.</param>
+public sealed record AskTest(IReadOnlyList<PlayedScreen> Screens, IReadOnlyList<string> Errors, int Repairs);
+
+/// <summary>An ask with what came of it.</summary>
+/// <param name="Code">Of a failed one: the stable code of the problem, and <paramref name="Note"/> has the sentence.</param>
+/// <param name="Units">What it was charged, in units of <see cref="AiRequests.Meter"/>.</param>
+public record Ask(Guid Id, AskKind Kind, AskState State, AskStep? Step, string Brief, string Model, string? Note, string? Code,
+    AskQuestion? Question, IReadOnlyList<AskedFile> Files, AskTest? Test, long Units, AskOutcome? Outcome, DateTimeOffset CreatedAt,
+    DateTimeOffset? EndedAt);
+
+/// <param name="Changes">The whole text of each file before and after, so that a change can be shown, taken over and undone.</param>
+public sealed record AskDetails(Ask Ask, IReadOnlyList<FileChange> Changes);
+
+public sealed record NewAsk(Guid Id, Guid WorkId, string Subject, AskKind Kind, string Brief, string Model, DateTimeOffset CreatedAt,
+    DateTimeOffset AliveUntil);
+
+public sealed record AskResult(string Note, AskQuestion? Question, IReadOnlyList<FileChange> Changes, AskTest? Test);
+
+/// <summary>
+/// What people asked the AI model for a title, and what it made of that. It belongs to the draft: its editors read it, and it goes with
+/// the title.
+/// </summary>
+public interface IAskStore
+{
+    /// <summary>So many are kept of a title. The oldest go first.</summary>
+    const int Kept = 50;
+
+    /// <summary>The oldest first.</summary>
+    Task<IReadOnlyList<Ask>> ListAsync(Guid workId, CancellationToken ct = default);
+
+    Task<AskDetails?> FindAsync(Guid workId, Guid id, CancellationToken ct = default);
+
+    /// <summary>False while the model still works on another one for this title.</summary>
+    Task<bool> StartAsync(NewAsk ask, CancellationToken ct = default);
+
+    /// <summary>
+    /// The run goes on with this, and has charged <paramref name="units"/> more. Whoever doesn't hear of it before
+    /// <paramref name="aliveUntil"/> takes it for interrupted. False: somebody stopped it, or it is gone with its title.
+    /// </summary>
+    Task<bool> StepAsync(Guid id, AskStep step, long units, DateTimeOffset aliveUntil, CancellationToken ct = default);
+
+    Task ReadyAsync(Guid id, AskResult result, long units, CancellationToken ct = default);
+
+    /// <summary>Only while it works. What was charged stays.</summary>
+    Task<bool> FailAsync(Guid id, string code, string reason, long units, CancellationToken ct = default);
+
+    /// <summary>False: there is no such change.</summary>
+    Task<bool> DecideAsync(Guid workId, Guid id, AskOutcome outcome, CancellationToken ct = default);
+}
+
+/// <summary>Tries what the model made, before anybody sees it.</summary>
+public interface IWorkPlayer
+{
+    /// <summary>Whether this installation can play a work by itself.</summary>
+    bool Plays { get; }
+
+    /// <summary>What a player would refuse about the project as a file, or null.</summary>
+    Task<string?> RefusalAsync(Guid workId, JsonElement project, CancellationToken ct = default);
+
+    /// <summary>
+    /// Plays the project on a computer's screen and on a phone's. Null: nothing here can play it, or not now.
+    /// </summary>
+    Task<IReadOnlyList<PlayedScreen>?> PlayAsync(Guid workId, JsonElement project, CancellationToken ct = default);
+}
+
+/// <summary>What a run needs. Nothing of it but the brief is stored.</summary>
+public sealed record AskOrder(Guid Id, string Subject, string WorkspaceId, Guid WorkId, AskKind Kind, string Brief, AiModel Model,
+    JsonElement Project, AskPoint? Point, AskOpenFile? Open, IReadOnlyList<Ask> Earlier);
+
+/// <summary>Runs asks outside of the request that began them, so that a closed tab loses nothing.</summary>
+public interface IAskQueue
+{
+    void Add(AskOrder order);
+}

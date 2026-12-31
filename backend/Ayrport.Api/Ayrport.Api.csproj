@@ -11,7 +11,6 @@
     <EmbeddedResource Include="Mcp/Works.html" />
     <EmbeddedResource Include="Mcp/mcp-icon.jpg" LogicalName="mcp-icon.jpg" />
     <EmbeddedResource Include="Delivery/Pages/*.html" />
-    <EmbeddedResource Include="Mcp/ayrport.js" LogicalName="ayrport.js" />
     <PackageReference Include="Google.Cloud.Storage.V1" Version="4.16.0" />
   </ItemGroup>
 

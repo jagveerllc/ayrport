@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Ayrport.Api.Endpoints;
 using Ayrport.Api.MediaJobs;
 using Ayrport.Application.Publishing;
@@ -142,7 +143,7 @@ public sealed class RemixProviderTests
         await using var api = await WorkMediaApi.StartAsync();
         var work = await api.CreateWorkAsync(WorkAudience.Private, published: false);
         var path = $"/api/workspaces/{api.WorkspaceId}/works/{work}";
-        var assistant = path + "/draft/assistant";
+        var assistant = path + "/draft/asks";
         var jobs = path + "/media-jobs";
         const string media = "StudioMedia:Jobs:";
         var settings = new Dictionary<string, string?>(ScriptedAi.Settings)
@@ -162,7 +163,7 @@ public sealed class RemixProviderTests
         await using var host = server.WithWebHostBuilder(b => b.UseTestSubject(WorkMediaApi.Owner));
         using var client = host.CreateClient();
         var image = await client.GetFromJsonAsync<MediaOffers>(jobs);
-        Assert.True((await client.GetFromJsonAsync<AssistantOffer>(assistant))!.Enabled);
+        Assert.True((await client.GetFromJsonAsync<JsonElement>(assistant)).GetProperty("enabled").GetBoolean());
         Assert.True(image!.Capability.Enabled);
         var input = new MediaRequest(Guid.NewGuid(), image.Capability.Notice!, true, "A shore", Rights: true);
         Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsJsonAsync(jobs, input)).StatusCode);
@@ -176,9 +177,9 @@ public sealed class RemixProviderTests
 
         // What the browser still offers, and a job that was queued before.
         await api.DbAsync(db => AcceptedRemix.AddAsync(db, work, api.WorkspaceId));
-        Assert.False((await client.GetFromJsonAsync<AssistantOffer>(assistant))!.Enabled);
+        Assert.False((await client.GetFromJsonAsync<JsonElement>(assistant)).GetProperty("enabled").GetBoolean());
         Assert.False((await client.GetFromJsonAsync<MediaOffers>(jobs))!.Capability.Enabled);
-        var prompt = new AssistantBody(Guid.NewGuid(), "1", "A shore", [new("index.html")]);
+        var prompt = new { kind = "change", brief = "A shore", revision = Guid.NewGuid(), releaseRevision = "1" };
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(assistant, prompt)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(jobs, input)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, await Upload());

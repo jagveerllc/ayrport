@@ -4,12 +4,14 @@ using Jagveer.Platform.Runtime.Handlers;
 using Jagveer.Platform.Runtime.SignIn;
 using MediatR;
 using Microsoft.Extensions.Options;
+using Ayrport.Api.Delivery;
 using Ayrport.Api.Endpoints;
 using Ayrport.Api.WorkServices;
 using Ayrport.Api.Storage;
 using Ayrport.Application.Access;
 using Ayrport.Application.Activity;
 using Ayrport.Application.Ai;
+using Ayrport.Application.Asks;
 using Ayrport.Application.Common;
 using Ayrport.Application.Delivery;
 using Ayrport.Application.WorkServices;
@@ -36,7 +38,7 @@ public static class ApplicationServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddAyrportApplication(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddHttpClient(Ayrport.Api.Delivery.ManagedBuild.Client,
+        services.AddHttpClient(BuildGateway.Client,
             client => client.Timeout = TimeSpan.FromMinutes(4)).ConfigurePrimaryHttpMessageHandler(() =>
                 new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddOptions<FoundingCatalogOptions>().Bind(configuration.GetSection(FoundingCatalogOptions.SectionName)).ValidateOnStart();
@@ -118,6 +120,7 @@ public static class ApplicationServiceCollectionExtensions
         {
             services.AddSingleton<WorkRealtimeRelay>();
             services.AddHostedService(sp => sp.GetRequiredService<WorkRealtimeRelay>());
+            services.AddHostedService(sp => sp.GetRequiredService<AskQueue>());
         }
         services.AddScoped<CatalogService>();
         services.AddScoped<IWorkCatalog, WorkCatalog>();
@@ -137,6 +140,14 @@ public static class ApplicationServiceCollectionExtensions
         services.AddSingleton<IValidateOptions<AiLimits>, AiLimitsValidator>();
         services.AddScoped<IAiCallCounter, AiCallCounter>();
         services.AddScoped<AiRequests>();
+        services.AddSingleton<BuildGateway>();
+        services.AddScoped<BuildInput>();
+        services.AddScoped<IAskStore, AskStore>();
+        services.AddScoped<IWorkPlayer, WorkPlayer>();
+        services.AddScoped<AskRun>();
+        services.AddSingleton<AskPrices>();
+        services.AddSingleton<AskQueue>();
+        services.AddSingleton<IAskQueue>(sp => sp.GetRequiredService<AskQueue>());
         services.AddScoped<VersionFiles>();
         return services;
     }

@@ -1,3 +1,4 @@
+using Ayrport.Application.Asks;
 using Ayrport.Application.Players;
 using Ayrport.Application.Sharing;
 using Ayrport.Application.Workspaces;
@@ -38,7 +39,7 @@ public sealed class PlayerErasureCoveragePostgresTests
         "WorkLikes.Subject", "JamVotes.Subject", "AgentKeys.Subject", "PreviewCompletions.Subject", "SeenCards.Subject",
         "WorkComments.AuthorSubject", "WorkComments.Body", "CommentLikes.Subject", "Exhibitions.Owner", "Bookmarks.Owner",
         "SavedCollections.Owner", "WorkShareInvitations.Email", "WorkShareInvitations.InvitedByName",
-        "NotificationStates.Subject", "NotificationReads.Subject", "PendingVersions.Subject", "MediaJobs.Subject", "MediaJobs.Prompt"
+        "NotificationStates.Subject", "NotificationReads.Subject", "PendingVersions.Subject", "MediaJobs.Subject", "MediaJobs.Prompt", "WorkAsks.Subject"
     ];
 
     /// <summary>Columns that keep a person's subject on purpose (never a name or an address), and why.</summary>
@@ -192,6 +193,10 @@ public sealed class PlayerErasureCoveragePostgresTests
         {
             Id = Guid.NewGuid(), Subject = Person, WorkId = work, WorkspaceId = Team, Prompt = PersonName,
             Model = "test", Notice = "test", Operation = "image", CreatedAt = Now, ExpiresAt = Now.AddMinutes(5)
+        });
+        db.WorkAsks.Add(new WorkAskRecord
+        {
+            Id = Guid.NewGuid(), WorkId = work, Subject = Person, Kind = AskKind.Plan, State = AskState.Ready, Brief = "A shore", Model = "test", CreatedAt = Now
         });
         db.Jams.Add(new JamRecord { Id = work, Title = "Jam", Theme = "Light", Description = "" });
         db.JamEntries.Add(new JamEntryRecord { JamId = work, WorkId = work, WorkspaceId = Team, EnteredAt = Now });
