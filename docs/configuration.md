@@ -5,8 +5,7 @@ description: "Every Ayrport backend setting: what it accepts, its default, and h
 
 [Shared settings](shared-settings.md) has what every app reads the same way: the app's address, Accounts, the name and look,
 links, menus, proxies and request limits. This page has the rest. The web app has no settings of its own: it reads what it
-needs from the server (`GET /api/config`). The server checks every setting when it starts, and stops with a message that
-names the key when one is wrong.
+needs from the server (`GET /api/config`). The server checks every setting when it starts, and may reject startup or withhold an unavailable capability.
 
 [Google Analytics](shared-settings.md#google-analytics) is optional and off by default. Set `Analytics:*` only
 on the API. The [self-hosting guide](self-hosting.md#google-analytics) lists the events.
@@ -20,7 +19,6 @@ on the API. The [self-hosting guide](self-hosting.md#google-analytics) lists the
 - [Database](#database)
 - [Storage and processing](#storage-and-processing)
 - [Retention](#retention)
-- [Stories](#stories)
 - [Game projects](#game-projects)
 - [Game delivery](#game-delivery)
   - [Shared libraries](#shared-libraries)
@@ -66,14 +64,14 @@ setting.
 | Key | Default | Helm | Notes |
 |---|---|---|---|
 | `ASPNETCORE_ENVIRONMENT` | `Production` | `config.environment` | See above. Compose sets `Development`, which also shows detailed error pages |
-| `Catalog:EnabledKinds` | `[game, story]` | `config.catalog.enabledKinds` | The kinds of title creators can make and players can find: `game`, `story`, `poem`, `image` and `track` ([Studio formats](native-studio.md)) |
-| `Catalog:Labels:<kind>` | none | `config.catalog.labels` | What sorts the titles of a kind: its types of label and their values ([Labels](labels.md)). A list, so it belongs in `appsettings.extra.json`, where the chart puts it |
+| `Catalog:EnabledKinds` | `[game]` | `config.catalog.enabledKinds` | Keep `game` as the shared catalog key. The active release carries its action and categories |
+| `Catalog:Labels:game` | none | `config.catalog.labels` | What sorts the titles of a kind: its types of label and their values ([Labels](labels.md)). A list, so it belongs in `appsettings.extra.json`, where the chart puts it |
 | `Features:<name>` | `true` | `config.features.*` | Set one to `false` to turn a part off (below) |
 | `Commerce:CreatorSales` | `false` | `config.commerce.creatorSales` | [Selling titles and taking tips in Studio](creator-marketplace.md) with the creator marketplace in Accounts. Needs the key below |
 | `Commerce:DeliveryCheckKey` | none | `secrets.deliveryCheckKey` | 32 to 256 characters without spaces that Accounts sends to ask whether a title can be delivered before it takes a payment ([operator setup](creator-marketplace.md#operator-setup)). A secret, the same as `Marketplace:DeliveryChecks:<product>:Secret` in Accounts. Needed with `Commerce:CreatorSales` |
 | `Commerce:Resources:<title ID>` | | `config.commerce.resources` | A title that needs a purchase, and the name of its resource in Accounts ([paid titles and passes](customize.md#paid-titles-and-passes)) |
 | `Operator:Subjects` | none | `config.operator.subjects` | [Operators](workspaces.md#operators), by their `sub` in Accounts: they open hidden titles and those for sale, run game jams and choose the titles on the first page |
-| `Administration:Enabled` | `false` | `config.administration.enabled` | Move selection of featured games and stories to [Administration](#delegating-featured-titles) instead of operators in the app |
+| `Administration:Enabled` | `false` | `config.administration.enabled` | Move selection of featured titles to [Administration](#delegating-featured-titles) instead of operators in the app |
 | `Administration:JamsEnabled` | `false` | `config.administration.jamsEnabled` | Move jam management there too, while delegation is enabled and the founding catalog is off |
 | `Administration:Subjects` | none | `config.administration.subjects` | Exact Accounts subject IDs allowed to act through Administration |
 | `FoundingCatalog:Enabled` | `false` | `config.foundingCatalog.enabled` | Restrict serving and publishing for a [curated release](#founding-catalog) |
@@ -90,14 +88,14 @@ setting.
 | `discovery` | No catalog, Home, Explore, search or collections. Titles open by their address |
 | `delivery` | Nothing can be opened or played, nothing is listed, and comments are closed. People can still delete theirs |
 | `publishing` | No new titles, uploads, comments or shared collections, and no changes to what players see. Taking a title offline still works |
-| `processing` | No package, image or music uploads, so only poems can be made |
-| `authoring` | Studio takes what people made elsewhere, and has none of [its own tools to make it](native-studio.md): no starting points, writing tools, game projects, artwork and sound, remixes or suggestions, whatever their own settings say. People still write poems and stories, upload files, save drafts, publish and sell |
+| `processing` | No package processing or Studio tests |
+| `authoring` | Turns off private projects, optional media, assistant suggestions and community remixes. Publishing an external ZIP still requires processing and publishing |
 
 `apiKeys`, `mcp` and `connectors` are in [Shared settings](shared-settings.md#features).
 
-The menu's page names, for `Navigation:LandingPage`, `Order` and `Hidden`, are `games`, `stories`, `explore`, `studio`,
-`poetry`, `graphics`, `music`, `collections`, `works` (Discover), `home` and `notifications` (the bell). The previous `images` key still selects the Graphics
-page in all three menu settings. Use `graphics` in new configurations.
+Use `artifacts` as the public destination. `games` and `works` redirect to the same catalog.
+Other destinations include `explore`, `collections` and `studio`. Do not configure a menu
+per category. Use links such as `/artifacts?category=story` for filtered views.
 
 A workspace's limits come with its plan in
 Accounts, and Ayrport counts what they limit itself ([workspaces](workspaces.md#limits)).
@@ -118,12 +116,12 @@ pin before relying on it. Roll out the provider and the matching Administration 
 together, even if new offers are off. A mismatched pin blocks delegated reads.
 Existing title moderation and appeal actions are unchanged.
 
-The API reconstructs each free game from the immutable project and the pinned kit
-at grant review and acceptance. It compares the complete set of served file names
-and SHA-256 hashes with the processor inventory. It repeats that check when processing
-every new game version of a copy. To check compatibility after changing the kit, run
-`node test/creation/kits/build.mjs` and the `RemixGrantPostgresTests` suite. Both
-must match the same reviewed fixtures.
+Only a general-audience, free public release with eligible, fully public static text
+source can be offered. The API verifies the complete release inventory and source binding.
+Private assets and generated builds are excluded. Acceptance binds the exact release,
+components and credit. The terms allow an editable copy and free publication on this
+installation. They prohibit sale, tips, onward grants, redistribution off site and
+transfer to AI tools. Withdrawal stops new copies. Existing restrictions remain.
 
 For a rights dispute, start from the reported title ID. Find its source and related title
 IDs under **Titles → Remixes**. Title reports retain the public credit and source
@@ -142,13 +140,12 @@ Repeat with the pilot disabled. Keep a record of the outcomes without copying dr
 
 ## Private media
 
-Set `StudioMedia:Enabled` on the API, `STUDIO_MEDIA_ENABLED=true` in Compose or
-`config.studioMedia.enabled: true` in Helm. The default is off. Apply migrations before rolling out
-the API and web bundle. Manual tools use the existing private storage, database and processing.
-Back up the release bucket or local private files and database together. Turning the option off
-blocks new library writes. Retained files are still available to authorized editors through the API
-for retrieval and deletion. Titles already built remain readable. The optional actions `layout` and `notes`
-require both this option and the [suggestion controls](#optional-studio-suggestions).
+Manual project assets use the ordinary private draft store. To enable optional media
+requests, set `StudioMedia:Enabled` and `StudioMedia:Jobs:Enabled` on the API. Use the
+[media profile](../charts/ayrport/examples/authoring/media.yaml) or the development overlay
+`deploy/compose.media.yaml`. Set [shared spending limits](#shared-spending-limits) and
+the narrower per-media limits below. Verify the profile without granting any builder
+access to a media gateway. Back up private files and the database together.
 
 ### Image generation
 
@@ -183,7 +180,7 @@ limits and never bill the creator. Disable jobs on all replicas to suspend new g
 
 The gateway accepts a JSON POST with `id`, `operation` (image or edit), `model`, `maxCostMicros`,
 `prompt` and, for an edit, `image` and `mask` as base64 PNG. Success requires HTTP 200 and
-JSON with the matching `id` and `model`, `safe: true`, actual `costMicros` and base64 `image`.
+JSON with the matching `id` and `model`, `safe: true`, `licensed: true`, actual `costMicros` and base64 `image`.
 Use non-interlaced 8-bit RGB or RGBA PNG, at most 4 MiB, with the same dimensions for edits.
 Return 422 for an uncharged refusal. Never return a URL. Complete within 90 seconds.
 Review results expire within 24 hours. Settled operation records expire after 30 days. The trusted
@@ -194,10 +191,9 @@ survive until reconciliation. Never resubmit the uncertain request.
 
 ### Audio and approved narration
 
-Manual composition, import and recording work without a gateway. Serve `/record.html` over
-HTTPS as a top-level page on the web origin. Preserve its narrow microphone permission and
-the default denial on the application, game and practice hosts, including at the reverse proxy.
-Keep the recording page free of third-party scripts.
+An artifact can always include local audio the creator is entitled to use.
+Generated audio and speech each require their own model, price and consent.
+For voice, use one unchanged line from a saved `.txt` or `.md` file.
 
 Add either or both blocks under `config.studioMedia.jobs` in the preceding example.
 The endpoint, Secret, workspace list and all three budgets are shared. The highest per-job
@@ -225,55 +221,57 @@ instructions in the text and copying protected music. Use the same receipt contr
 `licensed: true` and base64 `audio` instead of image data. Speech adds `voice`, `language` and
 `pace` (0.5–2) to the request and requires the same voice ID in the receipt. Audio must be
 canonical PCM16 WAV, mono or stereo, 16, 22.05, 24, 32, 44.1 or 48 kHz, 0.1–90 seconds and
-at most 4 MiB. A hash of the exact paragraph binds a voice take to its transcript. This hash
-remains with the private job and the accepted take in the editable draft. Review terms and test with a private workspace before admitting real material.
+at most 4 MiB. A hash of the exact line binds a voice job to the saved transcript. Review terms and test with a private workspace before admitting real material.
 
 ## Optional Studio suggestions
 
-Studio assistance is off by default. It spends the operator’s provider budget. It does not
-use a creator’s subscription, change quotas in Accounts or require a model for manual editing.
-Only editors of eligible general-audience titles in explicitly listed workspaces can send
-a request. The server checks permission and the saved version again. Drafts, publishing
-and existing assistant tools work without a provider.
+Manual editing, hosted builds, [external MCP clients](agents.md) and operator-funded requests
+are independent. Do not put provider keys in the browser, build jobs or project source.
+The Studio assistant is off by default. Use the [OpenCode broker](../tools/agent/README.md)
+behind authenticated, private TLS. Restrict network egress to the enforcing proxy. The proxy
+must enforce durable idempotency, expiry, model, token and per-run price limits. Verify
+recipient terms, retention, cancellation and billing with a test workspace before admission.
 
-For Docker Compose see [the optional overlay](../examples/compose.suggestions.yaml).
-Set its variables in your deployment environment. Use a trusted OpenAI-compatible
-endpoint with structured responses, include the API version in the URL and omit
-`/chat/completions`. Set a clear notice naming your provider, what it receives and
-how long it retains content. Review the provider’s terms before enabling any action.
-For Helm, start with this example in private values and replace the example fields.
+### Shared spending limits
+
+Set **all three** daily USD ceilings in millionths of a dollar. These limits cover both
+assistant and media requests. A missing or zero ceiling disables paid requests. Each
+per-request maximum must fit each ceiling. For example, these Helm limits reserve at most
+one dollar per day across the installation and twenty-five cents per person.
 
 ```yaml
 config:
-  suggestions:
-    enabled: true
-    disclosure: "Example Co handles the brief and selected text. See our provider retention notice."
-    workspaces: ["example-workspace-id"]
-    actions: [critique, breaks]
-    ai: { provider: openai, model: "example-model", baseUrl: "https://models.example.org/v1" }
-    existingSecret: studio-provider
-    installation: { requests: 10, tokens: 327680, concurrent: 2 }
-    workspace: { requests: 5, tokens: 163840, concurrent: 1 }
-    person: { requests: 3, tokens: 98304, concurrent: 1 }
+  providerBudget:
+    installationMicros: 1000000
+    workspaceMicros: 500000
+    personMicros: 250000
 ```
 
-The chart sets `Suggestions:Enabled`, `Disclosure`, `Workspaces`, `Actions` and the three limit
-sections, plus `Ai:Provider` and `Ai:Model`, on the API alone. Use the Secret’s `ai-api-key` key
-for Gemini or Anthropic and optionally OpenAI. For Vertex, omit the Secret, use
-`ai.projectId` and `ai.location` and grant inference only to the API identity. Do not
-forward provider credentials through shared environment files or to processors.
-Supported writing actions are `draft`, `rewrite`, `breaks`, `critique`, `excerpt`, `outline`
-and `scene`. With game projects enabled, add `starter` to suggest a kit from a brief or
-`tune` for scoped changes to a game setting. Restrict the list to approved tasks.
+The API paths are `ProviderBudget:InstallationMicros`, `ProviderBudget:WorkspaceMicros`
+and `ProviderBudget:PersonMicros`. Keep the same ceilings on all replicas. Watch the
+80 percent warning and [reconcile receipts](media-reconciliation.md) before returning
+reserved amounts to the budget. A failed request may already have cost money.
 
-Requests and raw token limits reset each UTC day. A single text request needs room
-for 32,768 tokens in each scope. Concurrent limits count live leases across replicas.
-Uncertain usage keeps the full reservation. The operator should also cap spend at the
-provider, monitor usage warnings and exclude request and response bodies from logs.
-The database retains receipts, timing, hashed identifiers and usage for 30 days.
-Switch `config.suggestions.enabled` off and roll all API replicas to stop new requests.
-For Compose, recreate the backend without the overlay. In an emergency revoke provider
-access as well. A request already dispatched may still incur a charge.
+### Text proposals
+
+Use the [Helm example](../charts/ayrport/examples/authoring/assistant.yaml) with the
+manual profile. Local Compose uses `deploy/compose.assistant.yaml`. API settings under
+`Suggestions` map to lower camel case under `config.suggestions` in Helm.
+
+| Setting | Required value when enabled |
+| --- | --- |
+| `Enabled` and `Workspaces` | `true` and a list of admitted workspace IDs |
+| `Endpoint` | Private HTTPS broker endpoint at `/runs` without credentials, query or fragment |
+| `Token` | Dedicated 32–256 printable non-space ASCII characters. Use `existingSecret` with key `assistant-token` in Helm |
+| `Provider`, `Model` and `Disclosure` | Exact operator-approved recipient and model, with the terms and retention shown before consent |
+| `MaxCostMicros` | Same positive per-run cap as the broker and enforcing proxy |
+| `Installation`, `Workspace` and `Person` | Each needs positive `Requests` and `Concurrent` limits and at least 32,768 daily `Tokens` |
+
+Check the [selection protocol](artifact-api.md#private-studio-assistance). Approval applies
+to a single request on an exact draft revision. A successful proposal still needs review.
+To suspend new requests, turn off `Suggestions:Enabled` across all API replicas and disable
+the broker. Independently suspend media jobs if needed. Investigate pending charges before
+reopening either path.
 
 ## Delegating featured titles
 
@@ -388,7 +386,7 @@ processor decodes them and trusted code checks its WebP output
 | `Storage:Root` | | `Storage__Root` | | `local` only, required there: relative to the content root unless absolute. Compose uses `/app/data` on the `game-data` volume |
 | `Storage:UploadBucket` | | `Storage__UploadBucket` | `config.storage.uploadBucket` | `gcs` only, required there. Uploaded ZIPs, and game images before processing (`media/`) |
 | `Storage:ReleaseBucket` | | `Storage__ReleaseBucket` | `config.storage.releaseBucket` | `gcs` only, required there. Validated release files (`releases/`), their Brotli copies (`encoded/`), game image renditions (`media/`) and optional [shared libraries](#shared-libraries) (`shared/`) |
-| `Processing:Mode` | `disabled` | `Processing__Mode` | `config.processing.mode` (`disabled`, `job`) | `disabled`: uploads refused, and only poems can be made. `local`: a child process with an empty environment on the same machine, **Development only**, with local storage. `job`: one restricted Kubernetes Job per upload, with `gcs` storage |
+| `Processing:Mode` | `disabled` | `Processing__Mode` | `config.processing.mode` (`disabled`, `job`) | `disabled`: uploads refused, no new releases. `local`: a child process with an empty environment on the same machine, **Development only**, with local storage. `job`: one restricted Kubernetes Job per upload, with `gcs` storage |
 | `Processing:WorkerEnabled` | `false` | `Processing__WorkerEnabled` | set by the chart (`processingWorker.enabled`) | True only on the trusted processing worker, which creates the Jobs. Needs `Storage:Mode=gcs`, `Processing:Mode=job` and the three settings below. The public API never runs it |
 | `Processing:Namespace` | | `Processing__Namespace` | `processor.serviceAccount.namespace` | The processor Jobs' namespace. Never the app's |
 | `Processing:Image` | | `Processing__Image` | `processor.image` | The processor image, pinned by digest (the chart refuses a tag) |
@@ -427,45 +425,28 @@ anything else stops startup.
 - **Deleted workspaces** wait for no period. Their titles are erased within minutes
   ([a deleted workspace](workspaces.md#a-deleted-workspace)).
 
-## Stories
-
-[Stories](story-publications.md) are off until you turn them on, one part at a time if you like. Running the API
-directly with the Development settings turns all four on. Restart every API replica to change them. An unknown key
-under `Stories` stops startup. The usual plan, role, moderation and storage checks still apply.
-
-| Key | Default | Env var | Helm | Compose | Effect |
-|---|---|---|---|---|---|
-| `Stories:Uploads` | false | `Stories__Uploads` | `config.stories.uploads` | `STORIES_UPLOADS` | Story creation, editing, uploads and publication |
-| `Stories:Reading` | false | `Stories__Reading` | `config.stories.reading` | `STORIES_READING` | Detail pages, media, launches and editor previews |
-| `Stories:Discovery` | false | `Stories__Discovery` | `config.stories.discovery` | `STORIES_DISCOVERY` | Combined Home, story catalog, Continue shelf and story feed visibility |
-| `Stories:Excerpts` | false | `Stories__Excerpts` | `config.stories.excerpts` | `STORIES_EXCERPTS` | Sample management and launches |
-| `Stories:DisableWarmup` | false | `Stories__DisableWarmup` | `config.stories.disableWarmup` | `STORIES_DISABLE_WARMUP` | Stop speculative cover and package downloads of games and stories in new Explore results |
-
-`Discovery` decides only what is listed. A public story still opens by its address while `Reading` is on.
-
 ## Game projects
 
-`Projects:Enabled` is off by default. Set `STUDIO_PROJECTS_ENABLED=true` in Compose or
-`config.projects.enabled: true` in the Helm chart for the game designer. Enable the game
-kind too. To use quick play, enable game delivery and route
-`practice.<GameDelivery:RootDomain>` to the API. The existing wildcard DNS, certificate,
-ingress and frame policy cover it. Keep this domain separate from application sessions,
-preferably on a separate registrable domain. Never use a shared parent-domain cookie.
-Use HTTPS except for development on localhost. The configured app origin is the only
-permitted embedding origin. No additional storage, keys or model account are needed.
+All multimedia titles use the internal catalog key `game`. Set `Projects:Enabled=true` on
+the API for [editable projects](native-studio.md). Helm uses `config.projects.enabled`.
+Local Compose enables `STUDIO_PROJECTS_ENABLED` by default. Keep authoring, publishing,
+processing and delivery enabled. Check `settings.artifactStudioEnabled` in `GET /api/config`
+and try a private draft as an editor. A successful capability check does not grant workspace access.
 
-The practice host offers a single built-in page per kit version and byte digest.
-It rejects other requests, including app routes and service worker registrations.
-The editor checks its own digest before sending project data to the frame. Roll out
-matching backend and frontend images together. During a mismatch, reloading after
-rollout restores practice. Keep older kit bytes unchanged when adding a new kit.
-Turning off projects prevents new practice sessions. Previously built games use
-their own copies of the runtime. See [Design a game](native-studio.md#design-a-game).
+The [manual profile](../charts/ayrport/examples/authoring/manual.yaml) uses the normal database,
+storage, processor and wildcard delivery domain. No model or separate build service is needed.
+Private tests use a fresh `t-…` host and expire after 15 minutes. Isolate every origin from
+application cookies. Permit embedding only by the app. Use HTTPS outside local development.
 
-Remix approval checks the complete playable package against the reviewed runtime and launcher.
-If you tested a prerelease kit before these files were finalized, rebuild from its private source,
-review the new version and publish it before offering it for remix. Existing releases keep their
-original files. See the [kit compatibility checks](../test/creation/kits/README.md).
+To build managed Web and Godot projects, configure `ArtifactBuilds:Gateway` and the dedicated
+`ArtifactBuilds:Token` for a [private build gateway](../deploy/artifact-builds/README.md).
+Helm uses `config.artifactBuilds.enabled`, `gateway` and `existingSecret` with key
+`artifact-build-token`. Follow the [build profile](../charts/ayrport/examples/authoring/builds.yaml).
+Install the isolated workers separately and validate resource limits, network denial,
+credential isolation, expiry and output inspection before connecting the API. For local
+development use the Compose overlay `deploy/compose.builds.yaml`. Keep builder tokens,
+cluster credentials and container sockets out of project jobs. With builders off, creators
+can still download source and upload a finished release.
 
 ## Game delivery
 
@@ -573,7 +554,7 @@ The nginx image serves the SPA with a strict Content-Security-Policy
 | `GAME_DELIVERY_ROOT_DOMAIN` | (not set) | In Compose, nginx forwards `g-l<launch id>.<root>` and `shared.<root>` to `API_UPSTREAM` on the app's public port. In Kubernetes the Ingress or HTTPRoute routes both hosts |
 
 The frontend proxy allows 257 MiB for ZIP uploads under `/api` and `/mcp` and for files sent with an
-[upload link](contracts.md#upload-links), 97 MiB for recordings, 17 MiB for media forms and 4 MiB for MCP messages. An ingress in front needs at least
+[upload link](contracts.md#upload-links), 17 MiB for media forms and 4 MiB for MCP messages. An ingress in front needs at least
 the same (`proxy-body-size: 257m` for ingress-nginx) and WebSocket support for
 the game services.
 

@@ -45,6 +45,8 @@ Your browser opens Accounts, where you sign in as usual.
    whose content may go there.
 3. **Choose the permissions.** Reading is always included. Everything else starts unselected, and you can leave it that way until
    you need it. A permission that is missing here isn't allowed by your role or the workspace's plan.
+   Grant [project access](agents.md#private-studio-projects) only if the provider may read and
+   edit private source. An ordinary release upload needs no project grant.
 4. **Choose how long it lasts.** With **Stay connected for up to 30 days**, the connection ends after 30 days. Without it, it ends
    after ten minutes. It is selected at the start for ChatGPT, Claude and Gemini, but not for a desktop app.
 

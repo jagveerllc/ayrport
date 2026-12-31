@@ -10,31 +10,45 @@
 {{- $root := .root }}
 {{- $v := $root.Values }}
 {{- $worker := eq .role "worker" }}
-{{- if and (not $worker) $v.config.studioMedia.enabled }}
+- name: ArtifactProtocol__Version
+  value: "3"
+{{- if not $worker }}
+{{- $c := $v.config }}
+- name: Projects__Enabled
+  value: {{ $c.projects.enabled | quote }}
 - name: StudioMedia__Enabled
-  value: "true"
-{{- $jobs := $v.config.studioMedia.jobs }}
+  value: {{ $c.studioMedia.enabled | quote }}
+{{- $jobs := $c.studioMedia.jobs }}
 {{- if $jobs.enabled }}
 {{- include "ayrport.setting" (dict "name" "StudioMedia__Jobs" "value" (omit $jobs "existingSecret")) }}
 - name: StudioMedia__Jobs__ApiKey
   {{- include "ayrport.secretKeyRef" (dict "name" $jobs.existingSecret "key" "media-api-key" "optional" false) | nindent 2 }}
+{{- else }}
+- name: StudioMedia__Jobs__Enabled
+  value: "false"
 {{- end }}
-{{- end }}
-{{- if and (not $worker) $v.config.remixes.enabled }}
+{{- if $c.remixes.enabled }}
 - name: Remixes__Enabled
   value: "true"
 {{- end }}
-{{- if and (not $worker) $v.config.projects.enabled }}
-- name: Projects__Enabled
-  value: "true"
+{{- $builds := $c.artifactBuilds }}
+- name: ArtifactBuilds__Gateway
+  value: {{ ternary $builds.gateway "" $builds.enabled | quote }}
+{{- if $builds.enabled }}
+- name: ArtifactBuilds__Token
+  {{- include "ayrport.secretKeyRef" (dict "name" $builds.existingSecret "key" "artifact-build-token" "optional" false) | nindent 2 }}
 {{- end }}
-{{- if and (not $worker) $v.config.suggestions.enabled }}
-{{- $s := $v.config.suggestions }}
-{{- include "ayrport.setting" (dict "name" "Suggestions" "value" (omit $s "existingSecret" "ai")) }}
-{{- include "ayrport.setting" (dict "name" "Ai" "value" $s.ai) }}
-{{- if $s.existingSecret }}
-- name: Ai__ApiKey
-  {{- include "ayrport.secretKeyRef" (dict "name" $s.existingSecret "key" "ai-api-key" "optional" false) | nindent 2 }}
+{{- $s := $c.suggestions }}
+{{- if or $s.enabled $jobs.enabled }}
+{{- include "ayrport.setting" (dict "name" "ProviderBudget" "value" $c.providerBudget) }}
+{{- end }}
+{{- if $s.enabled }}
+{{- include "ayrport.setting" (dict "name" "Suggestions" "value" (omit $s "existingSecret")) }}
+- name: Suggestions__Token
+  {{- include "ayrport.secretKeyRef" (dict "name" $s.existingSecret "key" "assistant-token" "optional" false) | nindent 2 }}
+{{- else }}
+- name: Suggestions__Enabled
+  value: "false"
 {{- end }}
 {{- end }}
 {{- if and (not $worker) $v.config.administration.enabled }}
@@ -43,7 +57,7 @@
   {{- include "ayrport.secretKeyRef" (dict "name" $v.config.administration.existingSecret "key" "administration-signing-key" "optional" false) | nindent 2 }}
 {{- end }}
 {{- /* A retention period that isn't set keeps everything. */}}
-{{- range $section := list "stories" "catalog" "assistants" "operator" "foundingCatalog" "storage" "retention" }}
+{{- range $section := list "catalog" "assistants" "operator" "foundingCatalog" "storage" "retention" }}
 {{- include "ayrport.setting" (dict "name" (title $section) "value" (omit (index $v.config $section) "labels")) }}
 {{- end }}
 - name: Processing__Mode

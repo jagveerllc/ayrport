@@ -107,23 +107,11 @@ config:
   # database TLS and HTTP game origins, which are for a local machine.
   environment: Production
 
-  # What people can publish and find here: game, story, poem, image, track. See examples/catalog.
+  # The internal game key is the one web runtime for every multimedia artifact.
   catalog:
-    enabledKinds: [game, story]
-    # What sorts the titles of each kind (Catalog:Labels, docs/labels.md). Publishers pick from these labels and people
-    # browse by them. None are set at first. The first type with values leads the lists and stands on the cards.
-    #   story:
-    #     - { key: style, name: Style, values: [{ key: illustrated, name: Illustrated }, { key: animated, name: Animated }] }
-    #     - { key: audience-participation, name: Audience participation, boolean: true }
+    enabledKinds: [game]
+    # Optional labels for all multimedia titles. See docs/labels.md.
     labels: {}
-  # Stories have switches of their own, all off at first. They also need story in the list above.
-  stories:
-    uploads: false
-    reading: false
-    discovery: false
-    excerpts: false
-    # Emergency stop for optional Explore package and cover prefetch for both kinds.
-    disableWarmup: false
 
   assistants:
     # Where chatbots keep the files of a chat (Assistants:FileHosts). Empty: ChatGPT's, oaiusercontent.com.
@@ -192,24 +180,37 @@ config:
   remixes:
     enabled: false
 
-  # Native game designer and disposable testing on practice.<gameContent.rootDomain>.
+  # Studio is opt-in. Layer examples/authoring/manual.yaml over publishing.
   projects:
     enabled: false
 
-  # Explicit, API-only pilot. Disabled unless the operator admits workspaces,
-  # names a model and sets all three limits. See docs/configuration.md.
+  # Isolated Web and Godot builders. The API alone gets artifact-build-token.
+  artifactBuilds:
+    enabled: false
+    gateway: "" # HTTPS base URL ending in /
+    existingSecret: ""
+
+  # Per UTC day in millionths of a USD, across suggestions and media jobs.
+  providerBudget:
+    installationMicros: 0
+    workspaceMicros: 0
+    personMicros: 0
+
+  # OpenCode broker for selected text. Only the broker reaches the model proxy.
   suggestions:
     enabled: false
+    endpoint: "" # https://broker.example.org/runs
+    provider: ""
+    model: ""
     disclosure: ""
     workspaces: []
-    actions: [draft, rewrite, breaks, critique, excerpt, outline, scene]
+    maxCostMicros: 0
     installation: { requests: 0, tokens: 0, concurrent: 0 }
     workspace: { requests: 0, tokens: 0, concurrent: 0 }
     person: { requests: 0, tokens: 0, concurrent: 0 }
-    ai: { provider: none, model: "" }
-    existingSecret: ""
+    existingSecret: "" # key assistant-token
 
-  # Delegate featured games and stories to Administration. When enabled, the local
+  # Delegate featured titles to Administration. When enabled, the local
   # feature and jam controls and operator routes disappear. Use a private service
   # connection and a unique key for this instance. See docs/configuration.md.
   administration:

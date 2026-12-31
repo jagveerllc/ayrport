@@ -1,4 +1,7 @@
-# Multimedia releases
+---
+title: Multimedia releases
+description: "Build, test and package one web release with optional interactive previews."
+---
 
 A title has one identity, one workspace and one set of permissions. A version of the title can offer text, sound, video, images and interactive scenes together. The [project and release specifications](../spec/artifacts/README.md) define the files a creator can exchange with Studio.
 
@@ -22,7 +25,10 @@ The web configuration exposes `settings.artifactStudioEnabled` when private proj
 
 Run `python3 -I tools/artifacts/artifact.py pack examples/artifacts/the-last-ferry --out ferry.zip` from the repository root to produce a demonstration release. Run `python3 -I tools/artifacts/artifact.py check ferry.zip` to check a release locally.
 
-Send the ZIP as `application/zip` with the `Ayrport-Release-Schema: 3` header on the existing uploads endpoint. For multipart uploads, send this header on completion. An absent or mismatched schema for a version 3 release fails processing with `package-invalid-manifest`. Unknown header values fail before storage. Include any SDK scripts you need in the build itself. The processor adds no script to a version 3 package.
+Send the ZIP as `application/zip` with the `Ayrport-Release-Schema: 3` header on the existing uploads endpoint. For multipart uploads, send this header on completion. Missing or unsupported schema information can cause rejection at intake or verification.
+Check the manifest and the request header before retrying.
+
+Include any SDK scripts you need in the build itself. The processor adds no script to a version 3 package.
 
 A Ready result means the verified files are stored. The publisher must explicitly select the version, then publish the title for the intended audience. Replacing a version never silently changes that audience.
 

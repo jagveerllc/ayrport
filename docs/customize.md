@@ -22,55 +22,24 @@ setting when one is wrong.
 
 ## Choose what it offers
 
-List the kinds of titles that people can publish and find. Without a list they are games and stories.
+Ayrport has one multimedia catalog. An illustration, film or game uses the same release
+format. Keep the internal catalog key `game` and add [labels](labels.md) to describe your
+community. A creator can assign multiple category slugs to a release. Include the
+appropriate [launch action](artifacts.md#access-and-storage).
 
 ```yaml
 config:
   catalog:
-    enabledKinds: [poem, image, track]
+    enabledKinds: [game]
 ```
 
-| Kind | What it is | Its page | What it needs besides the app, Accounts and the database |
-|---|---|---|---|
-| `game` | A web game, checked and played on an origin of its own | `/games` | [Storage and processing](self-hosting.md#publishing), and a [game domain](self-hosting.md#game-delivery) |
-| `story` | An illustrated or interactive story, which runs like a game | `/stories` | The same as games, and the switches below |
-| `poem` | Text, written in the browser | `/poetry` | Nothing |
-| `image` | A graphics post of up to eight pictures, still or animated | `/graphics` | Storage and processing |
-| `track` | A recording, with an optional cover, lyrics and sample | `/music` | Storage and processing |
+Use `/artifacts` to browse. A community that highlights poetry can link to
+`/artifacts?category=poetry`. A label or category is a discovery filter. Use workspace
+admission and moderation to enforce any editorial policy.
 
-Graphics are `image` here, in the labels and in the API, but `graphics` in the menu.
-
-A kind that isn't listed has no page, no menu entry and no search results, and nobody can publish it. With both games and
-stories, an Ayrport opens on Home. With other kinds it opens on Discover, one list of everything, or on the page of its only kind.
-
-A poetry journal is the
-smallest Ayrport. Turn processing off, and it needs no buckets, no processor and no game domain. It is also the only one that runs
-[without Kubernetes](self-hosting.md#one-file-for-the-whole-installation).
-
-```yaml
-config:
-  catalog:
-    enabledKinds: [poem]
-  features:
-    processing: false
-```
-
-Stories have four switches of their own, all off at first, so that you can turn them on
-[one at a time](configuration.md#stories). This turns all of them on:
-
-```yaml
-config:
-  catalog:
-    enabledKinds: [game, story]
-  stories:
-    uploads: true
-    reading: true
-    discovery: true
-    excerpts: true
-```
-
-The chart has [seven presets](../charts/ayrport/examples/catalog/README.md) to start from: a story library, a poetry journal, a
-visual gallery, a listening room, an arcade, an arts club with every kind, and a private journal.
+All publishing needs storage, isolated processing and delivery. Start with the
+[manual authoring profile](configuration.md#game-projects). You can keep models disabled,
+turn off private projects to accept external packages only or enable managed builds independently.
 
 ## Give it a name and a look
 
@@ -126,8 +95,8 @@ The icon is also what people get on their phone's home screen, so make it an SVG
 ```yaml
 config:
   navigation:
-    landingPage: poetry
-    order: [poetry, collections, explore]
+    landingPage: artifacts
+    order: [artifacts, collections, explore]
     hidden: [studio]
     customLinks:
       - { label: Submissions, url: "https://example.com/submissions" }
@@ -147,14 +116,14 @@ offer the source code to the people who use it: put its address in `links.source
 
 ## Sort the titles
 
-Genres, styles, moods: what sorts the titles of each kind is up to you. There are no labels until you set them. A type of label
+Genres, styles, moods: you choose the labels for the catalog. There are no labels until you set them. A type of label
 has values that publishers choose from, or is a yes or no.
 
 ```yaml
 config:
   catalog:
     labels:
-      poem:
+      game:
         - key: form
           name: Form
           values:
@@ -204,7 +173,7 @@ under the ID of your Ayrport. Read these limits and set your own:
 
 | Limit | What it caps in a workspace |
 |---|---|
-| `games` | Titles of any kind, drafts included |
+| `games` | Multimedia titles, drafts included |
 | `published_games` | Titles that are published at the same time |
 | `upload_bytes_mb` | One upload, in MiB, up to 256 |
 | `retained_bytes_mb` | The files that Ayrport keeps, in MiB |
@@ -229,7 +198,7 @@ step ([publishing rights](workspaces.md#publishing-rights)).
 
 ### Paid titles and passes
 
-A title of any kind can need a purchase before anyone opens it. For owner-managed prices and tips in Studio, see
+Before selling, confirm that the exact release meets the [paid artifact rules](paid-artifacts.md). For owner-managed prices and tips in Studio, see
 [Sell a title or take tips](creator-marketplace.md). Operators can also configure individual offers and passes as follows.
 
 1. In Accounts, set up the marketplace. It takes the payments, keeps your fee and pays the creators through Stripe Connect. It
@@ -270,12 +239,8 @@ Before you sell the first title, know what people see:
   stand in place of **Play** or **Read**. **Buy** leads to the offer in Accounts, and people sign in first. Once they have paid,
   the title opens on every device where they are signed in. With several offers for one resource, the page lists each with its
   label and price. Tax is added to prices at checkout.
-- **The title itself stays closed** until then: a game, a story, the text of a poem, the files of a graphics post
-  and the recording and lyrics of a track. So do its comments, likes, scores and full-game achievements.
-- **What a publisher chose as a taste is open to everyone**: a standalone gamelet or story excerpt, the passage of a poem and
-  the sample of a track. A graphics post shows its pictures small. A gamelet without files of its own opens for buyers only.
-- **In the lists**, a paid title stands between the others with its picture and its price: on Home, in Discover, on profiles and
-  in collections. Previews of a link show it too.
+- **The full title** and its protected files require the grant. Only approved website
+  previews are free. Each uses an independent folder. See [eligibility and free previews](paid-artifacts.md).
 - **Explore** can show those free previews. A gamelet can also be the daily challenge.
 - **A purchase opens nothing else.** A title that is private, offline or hidden by a moderator stays closed, and its workspace
   still needs a plan that lets it publish.
@@ -292,19 +257,16 @@ Without the line, the title is free for everyone. Never give a resource's name t
 
 ## Check the result
 
-1. Open `/api/config` on your Ayrport. `customization` has the name, look, menu and features, and `settings.catalog` the
-   kinds that people can find, open and publish.
-2. Look at Home, a title and the sign-in page while you are signed out, on a computer and on a phone.
-3. In Creator studio, make a draft of each kind, preview it and publish it.
-4. Buy what you sell in Stripe's test mode with a second account, and open it with a third one that hasn't bought it.
+1. Inspect `GET /api/config` and confirm the expected instance, labels, Studio and build settings.
+2. Create a private draft from a manual starter, edit it, test it and save a version.
+3. Check that a guest cannot open the draft. Publish a free version to a test audience
+   and verify the exact public release. If you use previews, test each folder independently.
+4. Check sales separately against a test Accounts installation. Verify that the checkout,
+   preview and full launch each enforce the intended permission.
 
 ## Change it later
 
-Everything but the ID can change at any time. Two changes need care:
-
-- **To add a kind** that has files, turn on [storage and processing](self-hosting.md#publishing) first. Try an upload and its
-  preview in a private draft.
-- **To take a kind away**, first let its publishers download what they want to keep and take their titles offline. Then remove it
-  from `enabledKinds`, and from `landingPage` if it was there. Its titles stay stored but have no page.
-
-[Back up](self-hosting.md#backups) the database and both buckets together before either.
+A category is part of the verified release. Change the source manifest, review a new
+version and reapprove its previews. To change labels, follow [the label guide](labels.md).
+To restrict admission, use the [feature and access controls](configuration.md).
+Review existing access and purchase obligations before retiring a title or resetting content.

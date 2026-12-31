@@ -12,10 +12,10 @@ config:
     runtimeClassName: gvisor
   catalog:
     labels:
-      story:
-        - key: story-type
-          name: Story type
-          names: { de: Art der Geschichte }
+      game:
+        - key: genre
+          name: Genre
+          names: { de: Genre }
           values:
             - { key: historical-fiction, name: Historical fiction, names: { de: Historische Romane } }
             - { key: documentaries, name: Documentaries, aliases: [Nonfiction] }

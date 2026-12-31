@@ -26,9 +26,9 @@ public sealed class FeaturedTitlesPostgresTests
         var workspace = people.Accounts.Team("works", "editor");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public);
-        var story = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, story: Story);
-        await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Not chosen");
+        var game = await CatalogArtifact.SeedAsync(db, workspace, "Evening");
+        var story = await CatalogArtifact.SeedAsync(db, workspace, "Harbour", read: true);
+        await CatalogArtifact.SeedAsync(db, workspace, "Not chosen");
         await PlayableGames.PictureAsync(db, game);
         await PlayableGames.PictureAsync(db, story);
 
@@ -42,18 +42,19 @@ public sealed class FeaturedTitlesPostgresTests
         foreach (var id in new[] { game, story })
             Assert.Equal(HttpStatusCode.NoContent, (await chooser.PutAsync($"/api/games/{id}/featured", null)).StatusCode);
         Assert.True(await FeaturedAsync(chooser, $"/api/games/{game}"));
-        Assert.True(await FeaturedAsync(chooser, $"/api/stories/{story}"));
-        Assert.Equal([game], await ListAsync(guest, "games"));
-        Assert.Equal([story], await ListAsync(guest, "stories"));
+        Assert.True(await FeaturedAsync(chooser, $"/api/games/{story}"));
+        Assert.Equal([game], await ListAsync(guest, "game"));
+        Assert.Equal([story], await ListAsync(guest, "story"));
 
         // A hidden title is in no list, and comes back chosen.
         await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, DateTimeOffset.UtcNow));
-        Assert.Empty(await ListAsync(guest, "games"));
+        Assert.Empty(await ListAsync(guest, "game"));
+        Assert.Equal([story], await ListAsync(guest, "story"));
         await db.Games.Where(g => g.Id == game).ExecuteUpdateAsync(s => s.SetProperty(g => g.HiddenAt, (DateTimeOffset?)null));
-        Assert.Equal([game], await ListAsync(guest, "games"));
+        Assert.Equal([game], await ListAsync(guest, "game"));
 
         Assert.Equal(HttpStatusCode.NoContent, (await chooser.DeleteAsync($"/api/games/{game}/featured")).StatusCode);
-        Assert.Empty(await ListAsync(guest, "games"));
+        Assert.Empty(await ListAsync(guest, "game"));
     }
 
     [PostgresFact]
@@ -83,18 +84,16 @@ public sealed class FeaturedTitlesPostgresTests
         Assert.False(await db.Games.AnyAsync(g => g.IsFeatured));
     }
 
-    private static WorkMetadata Story => new() { Author = "Ada", Language = "en", Minutes = 5 };
-
     private static async Task<bool?> FeaturedAsync(HttpClient client, string path) =>
         (await client.GetFromJsonAsync<GameCardView>(path))!.Featured;
 
-    private static async Task<IEnumerable<Guid>> ListAsync(HttpClient client, string kind) =>
-        (await client.GetFromJsonAsync<ListPage<GameCardView>>($"/api/{kind}?featured=true"))!.Items.Select(card => card.Id);
+    private static async Task<IEnumerable<Guid>> ListAsync(HttpClient client, string category) =>
+        (await client.GetFromJsonAsync<ListPage<GameCardView>>($"/api/games?featured=true&category={category}"))!.Items.Select(card => card.Id);
 
     private static Task<TeamPeople> StartAsync() =>
         TeamPeople.CreateAsync((connection, subject, claims) => new AyrportApiFactory(new()
         {
-            ["ConnectionStrings:Database"] = connection, ["Stories:Reading"] = "true", ["Stories:Discovery"] = "true",
+            ["ConnectionStrings:Database"] = connection,
             ["Operator:Subjects:0"] = Operator
         }, configure: builder => builder.UseTestSubject(subject, claims)));
 }

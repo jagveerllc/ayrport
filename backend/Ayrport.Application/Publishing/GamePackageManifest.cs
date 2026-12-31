@@ -26,6 +26,10 @@ public static class GamePackageManifest
     public const string EntryPoint = "index.html";
     public const int ArtifactSchemaVersion = 3;
 
+    // Operators can pin the same protocol on the API, worker and standalone processor.
+    public static bool Compatible(string? expected) =>
+        expected == null || expected == ArtifactSchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     public static PackageDeclarations Parse(Stream? manifest, IReadOnlyCollection<string> files)
     {
         var names = files.ToHashSet(StringComparer.Ordinal);

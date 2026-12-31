@@ -1,12 +1,8 @@
-# Private Journal. Layer over the common identity, database and routing values.
 # Only signed-in people can browse. Accounts decides who can sign in.
 config:
   instance:
-    name: Private Journal
+    name: Private Studio
   catalog:
-    enabledKinds: [poem]
-  navigation:
-    landingPage: poetry
+    enabledKinds: [game]
   features:
-    processing: false
     publicAccess: false

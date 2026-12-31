@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using Ayrport.Application.Delivery;
 using Ayrport.Application.Gamelets;
 using Ayrport.Application.GameServices;
@@ -16,6 +18,7 @@ namespace Ayrport.Tests.Api;
 public sealed class GameletLaunchTests : IDisposable
 {
     private const string Index = "test index";
+    private const string PreviewIndex = "tide index";
     private readonly string root = Directory.CreateTempSubdirectory().FullName;
 
     public void Dispose() => Directory.Delete(root, recursive: true);
@@ -42,7 +45,7 @@ public sealed class GameletLaunchTests : IDisposable
     }
 
     private sealed record LaunchResult(Guid LaunchId, string EmbedUrl, string ContentOrigin, string BridgeNonce,
-        bool CanSave, string Entry, string Slug, Guid? ReleaseId, long? PackageBytes)
+        bool CanSave, string Entry, string Slug, Guid? ReleaseId, long? PackageBytes, string Mode)
     {
         internal string Ticket => new Uri(EmbedUrl).Fragment["#ticket=".Length..];
         internal string Session => ContentOrigin + "/__gamelet/session";
@@ -63,22 +66,8 @@ public sealed class GameletLaunchTests : IDisposable
             CreatedAt = DateTimeOffset.UtcNow, StateToken = Guid.NewGuid()
         };
         db.Gamelets.Add(card);
-        var release = parent.ActiveReleaseId!.Value;
-        var declaration = ReleaseGameletRecord.From(release, new("tide", "Tide", "Ride a wave", 30, "gold"), 0);
-        var revision = new GameletRevisionRecord
-        {
-            Id = Guid.NewGuid(), GameletId = card.Id, Title = "Tide", Objective = "Ride a wave", DurationSeconds = 30,
-            Sha256 = declaration.Sha256, AchievementId = "gold", CreatedAt = DateTimeOffset.UtcNow
-        };
-        db.GameletRevisions.Add(revision);
-        db.Set<ReleaseGameletRecord>().Add(declaration);
-        db.ReleaseFiles.Add(new ReleaseFileRecord
-        {
-            ReleaseId = release, Path = "index.pck", Bytes = 12, Sha256 = new string('c', 64)
-        });
-        var path = Directory.CreateDirectory(Path.Combine(root, "releases", release.ToString("N")));
-        await File.WriteAllTextAsync(Path.Combine(path.FullName, "index.html"), Index);
-        await File.WriteAllTextAsync(Path.Combine(path.FullName, "index.pck"), "test package");
+        var release = db.GameReleases.Local.Single(r => r.Id == parent.ActiveReleaseId);
+        var revision = await ReviewChallengeAsync(db, release, card.Id);
         await db.SaveChangesAsync();
         if (active)
         {
@@ -86,6 +75,48 @@ public sealed class GameletLaunchTests : IDisposable
             await db.SaveChangesAsync();
         }
         return new(game, card.Id, revision.Id);
+    }
+
+    private async Task<GameletRevisionRecord> ReviewChallengeAsync(AyrportDbContext db, GameReleaseRecord release, Guid slot)
+    {
+        var profile = new ArtifactProfile("play", ["game"], ["achievements"], [],
+            [new("tide", "challenge", "Tide", 30, "Ride a wave")]);
+        release.ArtifactJson = profile.ToJson();
+        var files = new List<ProcessedFile>();
+        foreach (var (name, content) in new[]
+        {
+            ("index.html", Index), ("index.pck", "full package"), ("private.txt", "Full release only"),
+            ("previews/tide/index.html", PreviewIndex), ("previews/tide/index.pck", "test package")
+        })
+        {
+            var path = Path.Combine(root, release.StorageKey, name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var bytes = Encoding.UTF8.GetBytes(content);
+            await File.WriteAllBytesAsync(path, bytes);
+            var digest = Convert.ToHexStringLower(SHA256.HashData(bytes));
+            files.Add(new(name, bytes.Length, digest));
+            // PlayableGames already supplied the parent entry on the first release.
+            if (db.ReleaseFiles.Local.SingleOrDefault(f => f.ReleaseId == release.Id && f.Path == name) is { } existing)
+                existing.Sha256 = digest;
+            else
+                db.ReleaseFiles.Add(new ReleaseFileRecord
+                {
+                    ReleaseId = release.Id, Path = name, Bytes = bytes.Length, Sha256 = digest
+                });
+        }
+        var package = new ProcessedPackage("index.html", release.Sha256, files, files.Sum(f => f.Bytes));
+        var declaration = new PackageDeclarations(profile).Samples.Single();
+        var sample = ReleaseGameletRecord.From(release.Id, declaration, 0, package);
+        db.Set<ReleaseGameletRecord>().Add(sample);
+        // This trusted fixture grants the award on the reviewed revision, never via manifest or client input.
+        var revision = new GameletRevisionRecord
+        {
+            Id = Guid.NewGuid(), ReleaseId = release.Id, GameletId = slot, Title = sample.Title,
+            Objective = sample.Objective, DurationSeconds = sample.DurationSeconds, Sha256 = sample.Sha256,
+            AchievementId = "gold", CreatedAt = DateTimeOffset.UtcNow
+        };
+        db.GameletRevisions.Add(revision);
+        return revision;
     }
 
     private static async Task<LaunchResult> LaunchAsync(HttpClient app, Challenge card, bool preview = false)
@@ -105,8 +136,10 @@ public sealed class GameletLaunchTests : IDisposable
     {
         using var response = await frame.PostAsJsonAsync(play.Session, new { play.Ticket });
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.Equal(play.Slug, Assert.Single(response.Headers.GetValues("X-Ayrport-Gamelet")));
-        Assert.Equal("12", Assert.Single(response.Headers.GetValues("X-Ayrport-Package-Bytes")));
+        Assert.Equal("challenge", play.Mode);
+        Assert.Equal(play.Mode, Assert.Single(response.Headers.GetValues("X-Ayrport-Preview")));
+        Assert.False(response.Headers.Contains("X-Ayrport-Gamelet"));
+        Assert.False(response.Headers.Contains("X-Ayrport-Package-Bytes"));
         var cookie = Assert.Single(response.Headers.GetValues("Set-Cookie"));
         Assert.StartsWith("__Host-ayrport-gamelet=", cookie);
         Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
@@ -142,6 +175,7 @@ public sealed class GameletLaunchTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, bootstrap.StatusCode);
         var script = await bootstrap.Content.ReadAsStringAsync();
         Assert.DoesNotContain(Index, script);
+        Assert.DoesNotContain(PreviewIndex, script);
         Assert.DoesNotContain(play.Ticket, script);
         Assert.Contains("history.replaceState", script);
         Assert.Contains("frame-ancestors https://app.example.test",
@@ -151,9 +185,10 @@ public sealed class GameletLaunchTests : IDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await guest.GetAsync(play.Document)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(guest, "/index.html", cookie)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(guest, other.Document, cookie)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(guest, play.ContentOrigin + "/private.txt", cookie)).StatusCode);
         using var response = await OpenAsync(guest, play.Document, cookie);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(Index, await response.Content.ReadAsStringAsync());
+        Assert.Equal(PreviewIndex, await response.Content.ReadAsStringAsync());
         Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
         var csp = Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
@@ -365,7 +400,7 @@ public sealed class GameletLaunchTests : IDisposable
         var b = await LaunchAsync(player, card);
         Assert.Equal("project", a.Entry);
         Assert.Equal("tide", a.Slug);
-        Assert.Equal(12, a.PackageBytes);
+        Assert.Null(a.PackageBytes);
         Assert.Equal((await db.Games.SingleAsync(g => g.Id == card.GameId)).ActiveReleaseId, a.ReleaseId);
         var cookie = await RedeemAsync(frame, a);
         var pack = a.ContentOrigin + "/index.pck";
@@ -385,7 +420,7 @@ public sealed class GameletLaunchTests : IDisposable
         range.Headers.Range = new(0, 0);
         Assert.Equal(HttpStatusCode.PartialContent, (await frame.SendAsync(range)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await player.PostAsJsonAsync(card.Complete(a), report)).StatusCode);
-        Assert.Equal("test index", await (await OpenAsync(frame, a.Document, cookie)).Content.ReadAsStringAsync());
+        Assert.Equal(PreviewIndex, await (await OpenAsync(frame, a.Document, cookie)).Content.ReadAsStringAsync());
         Assert.Equal(baseline + 23, await db.Downloads.SumAsync(d => d.Bytes));
         Assert.Equal(HttpStatusCode.TooManyRequests, (await OpenAsync(frame, pack, cookie)).StatusCode);
         var win = await player.PostAsJsonAsync(card.Complete(a), report);
@@ -396,6 +431,7 @@ public sealed class GameletLaunchTests : IDisposable
         db.GameReleases.Add(new GameReleaseRecord
         {
             Id = next, GameId = card.GameId, Sha256 = new string('d', 64), StorageKey = "releases/" + next.ToString("N"),
+            ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
             IsValidated = true, CreatedAt = DateTimeOffset.UtcNow, ValidatedAt = DateTimeOffset.UtcNow
         });
         await db.SaveChangesAsync();
@@ -461,7 +497,7 @@ public sealed class GameletLaunchTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await OpenAsync(frame, menu.ContentOrigin + "/index.pck", cookie)).StatusCode);
         Assert.Null((await db.GameLaunches.AsNoTracking().SingleAsync()).ServedAt);
         Assert.Equal(HttpStatusCode.NotFound, (await player.PostAsJsonAsync(post, win)).StatusCode);
-        Assert.Equal("test index", await (await OpenAsync(frame, menu.Document, cookie)).Content.ReadAsStringAsync());
+        Assert.Equal(Index, await (await OpenAsync(frame, menu.Document, cookie)).Content.ReadAsStringAsync());
         Assert.NotNull((await db.GameLaunches.AsNoTracking().SingleAsync()).ServedAt);
         Assert.Equal(HttpStatusCode.Unauthorized, (await frame.PostAsJsonAsync(post, win)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await people.As("other").PostAsJsonAsync(post, win)).StatusCode);
@@ -527,17 +563,18 @@ public sealed class GameletLaunchTests : IDisposable
         await db.Set<ReleaseGameletRecord>().ExecuteUpdateAsync(q => q.SetProperty(d => d.Sha256, new string('f', 64)));
         Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsJsonAsync(post, win)).StatusCode);
 
-        // The next build publishes the very same challenge, but the old session cannot claim it.
+        // Identical preview files still need approval on a new release. Old sessions cannot claim it.
         var next = Guid.NewGuid();
         db.GameReleases.Add(new GameReleaseRecord
         {
             Id = next, GameId = card.GameId, Sha256 = new string('d', 64), StorageKey = "releases/" + next.ToString("N"),
             IsValidated = true, CreatedAt = DateTimeOffset.UtcNow, ValidatedAt = DateTimeOffset.UtcNow
         });
-        db.Set<ReleaseGameletRecord>().Add(
-            ReleaseGameletRecord.From(next, new("tide", "Tide", "Ride a wave", 30, "gold"), 0));
+        var reviewed = await ReviewChallengeAsync(db, db.GameReleases.Local.Single(r => r.Id == next), card.Id);
         await db.SaveChangesAsync();
         await games.ExecuteUpdateAsync(q => q.SetProperty(g => g.ActiveReleaseId, next));
+        Assert.Equal(0, (await owner.GetFromJsonAsync<GameletProgress>(card.Base + "/progress"))!.Total);
+        await cards.ExecuteUpdateAsync(q => q.SetProperty(t => t.ActiveRevisionId, reviewed.Id));
         Assert.Equal(1, (await owner.GetFromJsonAsync<GameletProgress>(card.Base + "/progress"))!.Total);
         Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsJsonAsync(post, win)).StatusCode);
         Assert.False(await db.GameletCompletions.AnyAsync());

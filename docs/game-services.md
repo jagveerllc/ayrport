@@ -3,9 +3,10 @@ title: Game services SDK
 description: "The game SDK's reference: saves, preferences, scores, achievements, player names, rooms, live events, limits and error codes."
 ---
 
-Download [`ayrport.v2.js`](../sdk/javascript/ayrport.v2.js) from Creator studio (`/sdk/ayrport.v2.js` on your
-Ayrport; the Godot add-on includes it), put it in the built game and load it before game code. A build that
-loads it from `index.html` without having the file [gets Ayrport's copy](engines.md#game-services):
+Include [`ayrport.v2.js`](../sdk/javascript/ayrport.v2.js) in the final ZIP and load it before
+your own scripts. A schema 3 release can use the v2 player bridge. No file is injected at
+upload time. Review the requested capabilities in the [manifest](artifacts.md#access-and-storage).
+Use an authorized full launch to exercise live services. Draft tests do not expose them.
 
 ```html
 <script src="ayrport.v2.js"></script>

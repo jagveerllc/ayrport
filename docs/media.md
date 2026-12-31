@@ -1,11 +1,11 @@
 ---
-title: Graphics and audio
-description: "Upload, processing, review and delivery for graphics, logos, galleries, tracks and clips."
+title: Listing artwork and media
+description: "Prepare a logo, screenshots and gallery images for a title and keep them separate from release assets."
 ---
 
-[Publish a graphic](native-studio.md#publishing-api) with one to eight files. Combine still pictures,
-scalable artwork and animated SVGs in one post. Each file has its own alternative text and optional caption.
-See [SVG graphics](#svg-graphics) for an example.
+These settings apply to listing artwork. Add images, video and recordings needed by the
+artifact itself through [Studio](native-studio.md#files-and-assets) or the package ZIP.
+A gallery image and a free [preview](gamelets.md) have different publication controls.
 
 Publishers give each game a logo and up to 8 gallery images (illustrations or gameplay screenshots). The catalog,
 game cards and the game's page show them. These files are uploaded through the API, checked,
@@ -32,9 +32,8 @@ illustration. It counts toward no workspace, because a collection belongs to a p
 
 ## SVG graphics
 
-Graphics (the `image` publication kind) and the galleries of games and stories accept SVG. Logos and
-track covers use the [raster formats](#limits). The API recognizes files by their bytes. On the page of a game or
-story, a moving drawing stands still as the cover, and moves in the gallery only while it is open.
+A listing gallery can use SVG. Use a [raster file](#limits) for the logo. The API checks
+the actual bytes. A moving drawing stands still on the cover and can move inside the gallery.
 
 ```xml
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80">
@@ -70,13 +69,11 @@ Use matching API and processor versions for the `svg` processing profile.
 
 The API verifies the stored SVG's digest on each GET and serves it as `image/svg+xml` with `nosniff` and
 a sandboxed content security policy. Display it through an `<img>` element. Use the preview URL for still
-covers or reduced motion. Reads of [published graphics](native-studio.md#publishing-api) require an active
-edition, follow its audience and count toward workspace delivery. Studio uploads stay private until selected
-in a published edition.
+covers or reduced motion. A file referenced by an artifact must also be in its release package.
 
 ## Limits
 
-These limits apply to raster files on graphics posts and to game media.
+These limits apply to raster files in the listing gallery and logo.
 
 | What | Limit |
 |---|---|
@@ -147,7 +144,7 @@ until their cache entry expires.
 | Route | Access |
 |---|---|
 | Player: `/api/games/{gameId}/media/{mediaId}/{rendition}` | Exactly as `GET /api/games/{gameId}`, with the same optional `?preview=true`: the audience (private, people, team, unlisted, public), publication, whether a moderator hides the game, the publisher's paid-through boundary and the delivery allowance |
-| Graphic at `/api/works/{gameId}/images/{mediaId}/{rendition}` | Requires access to this edition. Only its selected files can be read. Before a [purchase](workspaces.md#paid-titles), a set with its first graphic selected as cover shares that graphic. Older single-image listings and sets with a different cover share only its `preview` and `thumb`. |
+| Preview assets at `previews/{slug}/` | Only the exact approved preview inventory through its isolated launch. [Free material](paid-artifacts.md) must be packaged separately |
 | Cover of a [collection](catalog.md#curate-a-collection) at `/api/collections/{id}/cover/{pictureId}/{rendition}` | Whoever can open the collection. Only the picture that is its cover now |
 | Studio: `/api/workspaces/{workspaceId}/games/{gameId}/media/{mediaId}/{rendition}` | Owners, Admins and Members of the game's workspace, also after its publishing right has lapsed; nobody while a moderator hides the game |
 
@@ -162,8 +159,7 @@ if that comes sooner. A takedown can leave a cached image visible for up to five
 
 Other images, including previews and artwork for unlisted titles, use `private, no-store` with
 `Cross-Origin-Resource-Policy: same-origin`. Anyone with an unlisted game's link can still see its
-artwork. Game media bytes are exempt from game delivery. Graphics posts are
-metered as native works.
+artwork. Game media bytes are exempt from game delivery. Downloads of the web release count toward the normal delivery allowance.
 
 The SPA shows public images with a plain `<img>`. For other images it uses `HttpClient` to include
 credentials when available and displays the result from a blob URL.
@@ -217,7 +213,7 @@ Besides the access problems in [workspaces.md](workspaces.md#problems) (`402` `p
 |---|---|---|
 | 400 | `invalid-request` | Missing or invalid alt text, caption or kind; no file, or not a multipart form; an order that doesn't name every gallery image exactly once |
 | 403 | `cross-site-request` | A browser sent the upload from another site, or from an origin on this site that isn't the app's (a game's) |
-| 409 | `media-limit-reached` | The game gallery has 8 files or the graphic already has 16 uploads |
+| 409 | `media-limit-reached` | The game gallery has 8 files |
 | 409 | `media-upload-pending` | A logo upload is still processing |
 | 409 | `title-hidden` | Changing images on a game that a moderator hides |
 | 409 | `game-conflict` | The game or the image changed concurrently; reload |
@@ -265,52 +261,8 @@ Ready images appear on a published game immediately. Uploading an image never pu
 
 ## Tracks and clips
 
-An instance with `track` in `Catalog:EnabledKinds` can accept raw MP3 (`audio/mpeg`) or PCM WAV
-(`audio/wav`). A track must be at least 100 milliseconds long and at most 15 minutes. The smaller of
-96 MiB and the workspace's `upload_bytes_mb` applies. Check the ingress body limit when enabling uploads.
-
-1. As an editor, send the recording as the request body to
-   `POST /api/workspaces/{workspaceId}/games/{gameId}/audio`. To select a clip at the same time,
-   append `?clipStartSeconds=20&clipDurationSeconds=10`. Both values must be whole seconds. Start at zero
-   or later and choose 5 to 30 seconds that fit entirely inside the recording.
-2. Keep the `id` and optional `clipAudioId` from the 202 response. Poll `GET` on the same path with
-   `/{id}` appended until `status` changes from `Pending` or `Processing` to `Ready` or `Failed`.
-   Malformed audio, an excerpt beyond the end of the song or insufficient retained storage can cause failure.
-3. On success, save an edition with `audioId` set to the recording ID. Include `clipAudioId` to make the clip
-   part of that edition. The clip must belong to the recording. Check the recording and clip in preview
-   before approval.
-4. To choose another part later, send `POST` with `/{id}/clips` appended to that path and
-   `{"startSeconds":45,"durationSeconds":20}`. The 201 response has the new `clipAudioId`, ready to use in an edition.
-   The recording isn't needed again.
-
-Editors can play either with `GET` and `/{id}/stream` appended, also before an edition has it.
-
-The isolated processor converts samples to 44.1 kHz stereo, measures 128 waveform peaks and encodes the
-track and any clip of the upload separately at 128 kb/s MP3. A clip that is cut later is a copy of the stored stream's
-frames, so it needs no processing. The processor discards source metadata and embedded artwork.
-All stored streams count toward `retained_bytes_mb`. The worker removes source files after processing.
-Unattached recordings and clips are eligible for cleanup after 24 hours. A validated edition keeps the recording
-and its clip even if another edition is active.
-
-Use the edition's `audioUrl` and optional `clipUrl` for playback. Each `GET` or `HEAD` checks the exact
-work, release and audience again. A clip has the same access rules as its recording. Responses use
-`private, no-store`. A single HTTP byte range returns 206. Invalid, multiple or unsatisfiable ranges
-return 416. Bytes count as downloaded in blocks of up to 256 KiB before they are sent, so stopping mid-block can
-still count that block. HEAD requests and rejected ranges count nothing.
-
-| HTTP status | Code | Action |
-|---|---|---|
-| 400 or 415 | `invalid-audio` | Send a nonempty MP3 or PCM WAV with its correct media type. |
-| 400 | `invalid-request` | Check both clip parameters or remove both. The clip has to end before the recording does. |
-| 402 | `storage-quota-exceeded` | Remove unused assets or inactive releases, or increase the workspace allowance. |
-| 409 | `audio-in-progress` | Wait for the previous upload of this work to finish. |
-| 413 | `upload-too-large` | Reduce the source file size. |
-| 429 | `download-limit` | The publisher's titles reached their limit of monthly downloads. It ends on the 1st. |
-| 429 | `visitor-download-limit` | This visitor downloaded their share of that limit. It refills over a day. |
-
-FFmpeg with the libmp3lame encoder is in the processor's image and in the one that Compose builds, never in the
-API's own. It is Debian's, which gets security fixes: each build of the images without a cache installs the newest, so
-build and deploy the processor again when Debian fixes one. For local development, install FFmpeg at
-`/usr/bin/ffmpeg` or `/usr/local/bin/ffmpeg` and configure the disposable PostgreSQL database described
-in [testing](testing.md#backend). From `backend`, run
-`dotnet test Ayrport.Tests --filter FullyQualifiedName~AudioPublicationTests`.
+Put a recording, captions and artwork inside the [web release](artifacts.md) and provide
+accessible controls in its page. Encode for your target browsers before uploading.
+A paid music offering needs a distinct free clip with its own files. Review [paid preview
+requirements](paid-artifacts.md#preparing-a-release). Optional generated audio and synthetic
+[narration](configuration.md#audio-and-approved-narration) have separate rights controls.

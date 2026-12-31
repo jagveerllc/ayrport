@@ -1,0 +1,24 @@
+# One approved workspace and one request at a time. Only the broker contacts the proxy.
+services:
+  backend:
+    environment:
+      ProviderBudget__InstallationMicros: "${PROVIDER_INSTALLATION_MICROS:?Set daily installation cap}"
+      ProviderBudget__WorkspaceMicros: "${PROVIDER_WORKSPACE_MICROS:?Set daily workspace cap}"
+      ProviderBudget__PersonMicros: "${PROVIDER_PERSON_MICROS:?Set daily person cap}"
+      Suggestions__Enabled: "true"
+      Suggestions__Endpoint: "${ASSISTANT_ENDPOINT:?Private HTTPS endpoint ending in /runs}"
+      Suggestions__Token: "${ASSISTANT_TOKEN:?Separate broker token required}"
+      Suggestions__Provider: "${ASSISTANT_PROVIDER:?Broker provider}"
+      Suggestions__Model: "${ASSISTANT_MODEL:?Broker model}"
+      Suggestions__Disclosure: "${ASSISTANT_DISCLOSURE:?Approved disclosure}"
+      Suggestions__Workspaces__0: "${ASSISTANT_WORKSPACE:?Authorized workspace ID}"
+      Suggestions__MaxCostMicros: "${ASSISTANT_MAX_COST_MICROS:?Broker price cap}"
+      Suggestions__Installation__Concurrent: "1"
+      Suggestions__Installation__Requests: "1"
+      Suggestions__Installation__Tokens: "32768"
+      Suggestions__Workspace__Concurrent: "1"
+      Suggestions__Workspace__Requests: "1"
+      Suggestions__Workspace__Tokens: "32768"
+      Suggestions__Person__Concurrent: "1"
+      Suggestions__Person__Requests: "1"
+      Suggestions__Person__Tokens: "32768"

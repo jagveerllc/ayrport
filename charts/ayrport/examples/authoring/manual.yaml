@@ -1,0 +1,11 @@
+# Layer over the publishing configuration, with its own wildcard delivery domain.
+config:
+  catalog:
+    enabledKinds: [game]
+  features:
+    authoring: true
+    delivery: true
+    processing: true
+    publishing: true
+  projects:
+    enabled: true

@@ -75,7 +75,7 @@ the box in a chat has an origin of its own. No cookie or token is read.
 
 | Request | Answer |
 |---|---|
-| `GET /api/upload-links` | `{kind, title, artwork, state, problem, endsAt, files: [{kind, role, description, received}]}`. A file's `kind` is `picture`, `recording` or `build`. With `artwork` the files are pictures for the page, and each has a `role`: `logo`, `illustration` or `screenshot`. `state` is `Waiting` for files, `Checking` pictures and recordings, `Uploaded` for a build that the processor has, or `Failed` with a `problem` |
+| `GET /api/upload-links` | `{kind, title, artwork, state, problem, endsAt, files: [{kind, role, description, received}]}`. A file's `kind` is `picture` or `build`. With `artwork` the files are pictures for the page, and each has a `role`: `logo`, `illustration` or `screenshot`. `state` is `Waiting` for files, `Checking` pictures, `Uploaded` for a build that the processor has, or `Failed` with a `problem` |
 | `POST /api/upload-links/files/{index}` | The same, after it took the raw body as the file at that place in `files`, counted from 0. A file that has arrived already is a 409 |
 
 A key that never was one, or has ended, is a 404 `upload-link-ended`. It ends after an hour, when the version is made or the last picture for a page
@@ -86,72 +86,26 @@ came is deleted a day after its link was made.
 
 ## Browser game package and processing
 
-A package is a self-contained ZIP of built web files with `index.html` at its root, or inside a
-single folder that holds everything else (`MyGame/index.html`, also nested: `MyGame/web/index.html`).
-The inspector descends through such folders until it reaches entries side by side, and the release
-holds the files relative to that folder. macOS's `__MACOSX/` metadata folder is ignored wherever it
-is. A manifest is optional: a game or a
-story can be a plain package without one. When present, `ayrport-game.json` sits beside `index.html`.
+All titles use the [multimedia contract](artifact-api.md). Every ZIP needs root-level
+`index.html` and `ayrport-game.json`. A static source project can omit the declaration
+because the packager supplies it before upload. The release needs this minimum.
 
 ```json
-{"schemaVersion":2,"runtime":"web","entrypoint":"index.html"}
+{"schemaVersion":3,"runtime":"web","entrypoint":"index.html"}
 ```
 
-Only `index.html` is mandatory. HTML can contain inline code; JavaScript, CSS,
-images, audio, WebAssembly and nested asset directories are optional. `engine` may
-be a non-empty descriptive string (for example `"phaser"` or `"godot"`); it does not
-change runtime permissions or validation. Unknown schema versions, non-web runtimes,
-custom/remote entrypoints and duplicate manifest properties are rejected.
-
-The processor adds one file, for uploads of every kind: when a `<script src>` in `index.html` names `ayrport.v2.js` in the package (in any
-folder) and nothing is there, the release gets the [SDK](game-services.md) of the processor's version at that path. A package that is
-at its limit of files or size is accepted without it. The page itself never changes.
-
-The optional v2 `gamelets` array declares up to 20 challenges, each running the same
-`index.html` with a stable slug. Each object accepts only `slug`, `title`, `objective`,
-`durationSeconds` and an optional `achievementId`. Duplicate or unknown object keys, repeated
-slugs and invalid values cause `invalid-manifest`. The entire manifest must fit in 32 KiB.
-See [Gamelets](gamelets.md#prepare-a-challenge) for a complete declaration and field limits.
+The [release schema](../spec/artifacts/release.schema.json) defines the optional launch
+`action`, up to twelve category slugs, requested capabilities, named routes and up to
+twenty previews. The manifest is bounded to 32 KiB and eight levels of JSON. Duplicate
+or unknown properties are rejected. Include the SDK and every local asset used by the
+site. The processor injects no scripts. Direct uploads and multipart completion require
+`Ayrport-Release-Schema: 3`.
 
 ### Story packages
 
-Custom HTML, JavaScript and SVG stories can use the same self-contained web package.
-The [official reader](../sdk/stories/README.md) is optional. A story with samples must declare
-its public continuation routes in the v2 manifest. Keep scenes and private reading state out
-of this declaration. The manifest still has one entry point and the same 32 KiB limit.
-
-```json
-{
-  "schemaVersion": 2,
-  "runtime": "web",
-  "entrypoint": "index.html",
-  "engine": "ayrport-stories",
-  "story": {
-    "version": 1,
-    "routes": ["logbook", "postcard"],
-    "excerpts": [
-      {"slug":"blue-window","title":"The blue window","durationSeconds":30,"routeId":"postcard"}
-    ]
-  }
-}
-```
-
-- The `story` extension accepts `version` 1, a required list of 1–256 unique `routes` and
-  optional `excerpts` with up to 20 entries. Each route and excerpt slug uses 1–64 lowercase
-  ASCII letters or digits with single separating hyphens. Excerpt slugs are unique in the release.
-- Each `routeId` names an exact route in this release. Continue opens the same story. No
-  alternate URL, raw save, objective or achievement is accepted. Each sample requires a
-  single-line title of up to 80 characters and a `durationSeconds` integer from 1 to 120.
-- Optional `suitability` is `general` by default. A `mature` excerpt requires a single line of
-  `contentNotes` of up to 500 characters. General excerpts may also supply notes. A mature
-  excerpt can be published only while its story is `mature` too.
-- The processor and trusted verifier reject unknown or repeated story and excerpt fields,
-  invalid targets, and any mixture with `gamelets`. The release worker checks the verified
-  declarations against the parent kind before accepting the upload. Story declarations are
-  exclusive to stories. Gamelets are exclusive to games.
-- Uploading the package stores the verified destinations and sample declarations on that
-  release. A publisher reviews and publishes each excerpt separately. A new release requires
-  renewed approval, including when its declaration is unchanged.
+A [branching story](story-publications.md) uses the same page and manifest as any
+other multimedia work. An excerpt is a separate preview folder with `mode: "continue"`.
+Navigation within a title belongs to the artifact. Unknown route values must be ignored.
 
 ### Web export compatibility
 
@@ -183,9 +137,8 @@ bucket (a release keeps its validated files in the release bucket); a delete tha
 by a sweep every minute, which also removes what uploads processed before this cleanup left behind.
 No package analysis makes game code trusted; it always runs on a separate game origin.
 
-Both processors automatically activate each validated upload if the uploader can still publish
-and the game is neither published nor hidden. The game stays unpublished. Processing a package
-for a published game preserves its active release until an editor explicitly changes it.
+A successful upload produces a verified version. Choose the intended release and publish it
+explicitly. Processing alone never replaces the release of a published title.
 
 ### Upload failure reasons
 
@@ -258,44 +211,19 @@ counts. The titles of a [deleted workspace](workspaces.md#a-deleted-workspace) d
 
 ## Studio media
 
-`settings.studioMediaEnabled` controls the private workspace library and manual editor tools.
-All paths below are relative to `/api/workspaces/{id}`. Only signed-in workspace editors
-can read files. The API checks membership again before storing a version.
+[Manual assets](artifacts.md#editing-and-recovering-a-project) belong to a private project.
+A release serves only its verified package. A [listing gallery](media.md) is separate.
+For generated assets, read [media jobs](artifact-api.md#optional-media) first.
 
-- `GET /assets` lists immutable versions. `assetId` groups a history and `id` pins one
-  version. `dependencies` and `usedBy` name versions. `titleUses` reports staged media,
-  current drafts, release IDs and active placement. Private rights notes stay with editors.
-- `POST /assets` reserves a new version for fifteen minutes. Send `name`, `rights`, `tags`,
-  `kind`, `contentType`, `bytes`, lowercase `sha256` and `dependencies`. To update a project
-  set `previousId` to its current version. Send the exact bytes to `PUT /assets/{id}`.
-  There are at most 2,000 versions per workspace. Identical library content counts once
-  within the workspace. Video, remote URLs and executable sources are unsupported.
-- Originals are `image` or `audio`. Private JSON projects are `graphics` or `sound`.
-  Sources and recordings are limited to 32 MiB. Raster images are limited to 16 MiB,
-  vectors to 512 KiB. Destination validators apply separately.
-- `GET /assets/{id}` downloads the private bytes. Verify the digest before use.
-  `DELETE /assets/{assetId}?revision={id}` deletes the history only when it has no
-  retained references and the head still matches. A stale or pinned history returns 409.
-- A title image upload can add one multipart field `assetVersionIds` with up to 256
-  comma-separated source version IDs. The media file still goes through normal processing.
-  A master audio upload uses the same list in the `X-Ayrport-Asset-Versions` header.
-  Only authenticated workspace editors can link library originals. Other titles and players
-  never obtain access to the private originals.
-- `GET /games/{gameId}/media-jobs` returns the current offer and the requesting person's
-  recent jobs, 50 per page. Use `page=1` (default) and increment while `hasMore` is true.
-  Optionally set `scope=voice`, `scope=audio` or `scope=image` (including edits). Scoped lists
-  put pending jobs, ready results and retained accepted results ahead of history. Voice lists
-  include jobs for other paragraphs so creators can cancel or reject them after edits. Only
-  use a take when `transcriptSha256` matches the current paragraph's exact UTF-8 bytes.
-  A request requires explicit approval of the current notice. Send `requestId`
-  (a fresh UUID), `approved: true`, `notice` and `prompt` by POST. Include both `image` and
-  `mask` for an edit. The `audio` and `voice` offers are optional. Send the corresponding
-  `operation`, `rights: true` and a prompt or single paragraph. For voice, include `voice`,
-  `language` and `pace`. Results are private WAV files until the creator places a mix.
-  See [the gateway contract](configuration.md#image-generation).
-- Under that route, GET `/{id}` for status, GET `/{id}/result` for reviewed bytes and POST
-  `/{id}/accept` or `/{id}/cancel` to decide. Acceptance permits local insertion. No background
-  result edits a project. When `chargePending` is true, ask the operator to reconcile that ID.
+On the workspace title's `/media-jobs` route, GET the current disclosures, offers and
+requests. POST a fresh `requestId`, matching `notice`, `approved: true`, `rights: true`,
+`operation` and `prompt`. Image edits also need `image` and `mask`. Speech requires an
+allowed `voice`, `language` and `pace` and an exact saved line. The gateway must issue a
+[safe licensed receipt](configuration.md#image-generation).
+
+Use GET `/{id}` for status, GET `/{id}/result` for verified bytes and POST
+`/{id}/accept` or `/{id}/cancel` to decide. A job never changes project source on its
+own. If `chargePending` is true, reconcile the reference before trying again.
 
 ### Studio media problems
 
@@ -331,7 +259,7 @@ access when offered and copied.
   retries. A committed copy returns the same title when retried by that editor.
 - The copy retains its private grant record and public `remixCredit`. Human editors may
   restore versions through Studio. Automation cannot export a copy or read a prior version.
-  A copied game requires a native build. License, pricing, tips, support links, new grants
+  A copied title requires its approved Studio source. License, pricing, tips, support links, new grants
   and model requests remain restricted even after withdrawal or disabling new grants.
 - Permanent retirement clears a title’s offers and its own acceptance. A different title’s
   acceptance keeps the IDs of the parties, release, terms, credit, digest, components and
@@ -340,119 +268,45 @@ access when offered and copied.
 
 ## Drafts
 
-What people write in Creator studio is kept in the workspace while they type, before a version has it. A story, a poem, graphics or a
-track has at most one draft, which its editors share. Games can use the same draft when the project pilot is enabled.
-API keys and assistant connections cannot access drafts or source snapshots.
+Each title has at most one editable project. The [multimedia API](artifact-api.md) describes
+capability discovery, optimistic saves, builds, private test leases, submission, activation and
+source recovery. Keep `games` in workspace endpoints. The internal key `game` applies to every
+artifact. A public category is never a permission or a separate data format.
 
-| Route | Answer |
-|---|---|
-| `GET /api/workspaces/{id}/games/{gameId}/draft` | `{content, releaseId, revision, updatedAt, releaseRevision, files}`, or 204 without a draft. `releaseId` is the version it started from |
-| `PUT .../draft` | Keeps `{content, releaseId, revision, files}` and answers `{revision, updatedAt}`. `content` is a JSON object of the editor's, up to 2 MiB. `revision` is the last one the editor read or saved, or null for the first: another one is 409 `draft-conflict` |
-| `DELETE .../draft?revision=` | A version has it now, or somebody gave it up |
-| `PUT .../draft/files/{sha256}` | A story or project asset, up to 32 MiB, before its draft names it. It isn't checked: that happens when a version is made of it |
-| `GET .../draft/files/{sha256}` | The file for the title's editors, always as a download |
+Use the [project schema](../spec/artifacts/project.schema.json). Store each new binary under
+`PUT .../draft/files/{sha256}` before saving a reference. A file can be at most 64 MiB.
+The project metadata and text together must fit 2 MiB. Keep each draft to at most 1,000 files.
+See [editing and recovery](artifacts.md#editing-and-recovering-a-project).
 
-- `GET .../draft` returns the title's current `X-Ayrport-Release-Revision` even on 204. The body's `releaseRevision` is the
-  decimal string saved with the draft and can be absent on older drafts. If they differ, compare versions before continuing.
-  Every release insert, validation change and removal advances the counter, including assistant saves, uploads that finish
-  out of order and automatic retention. A version's upload time cannot tell you which change committed last.
-- To turn a saved working draft into a poem, graphic or track, Studio sends both `If-Ayrport-Draft-Revision` (the draft UUID)
-  and `If-Ayrport-Release-Revision` (the counter) on `POST .../editions`. A mismatch returns 409 `draft-conflict`
-  before committing a version. Clients that only append independent releases may continue omitting both.
-- Send the current value as `If-Ayrport-Release-Revision` on `PUT` and `DELETE` alongside the draft revision. A change to
-  either returns 409 `draft-conflict` without changing the draft or its file references. Reconcile both before retrying.
-  A malformed header returns 400 `invalid-request`. Older clients that omit it still check the draft revision alone.
-- A story's draft names in `files` only what the version it started from doesn't have. While there is such a draft, that version can't be
-  deleted (409 `draft-needs-version`). A draft that names a file or a version that isn't here is refused with 409 `draft-files-missing`, and
-  the editor sends the files again.
-- Drafts and their files count toward `retained_bytes_mb`. A full workspace can still shorten a draft. A file that no draft names is
-  removed after an hour unless a private source snapshot still uses it.
-- Editors keep their drafts when the publishing right ends or a moderator hides the title. Deleting the title deletes them.
+A `draft-conflict` means the base changed. Fetch and compare before saving. Never replace
+a collaborator's draft by silently retrying. Keep unreleased source, pending files and
+one-use test URLs private. The static recipe publishes all files.
+
+| Status | Code | Recovery |
+| --- | --- | --- |
+| 402 | `storage-quota-exceeded` | Reduce retained storage or review workspace limits |
+| 409 | `draft-files-missing` | Check every referenced blob before submitting the draft |
+| 429 | `build-busy` | Wait for builder capacity before trying again |
+| 422 | `build-failed` | Check recipe, dependencies and entry point or build locally |
 
 ### Private game projects
 
-`Projects:Enabled` defaults to false. With games enabled in the catalog, the switch sets
-`settings.projectsEnabled` in `GET /api/config`. Only signed-in workspace editors can use these operations.
-All paths below are relative to `/api/workspaces/{id}/games/{gameId}`.
+The three recipes are `static-v1`, `web-v1` and `godot-v1`. Managed projects need a
+fresh `dist/` tree after any source change. Use the [build gateway](../deploy/artifact-builds/README.md)
+or export locally and upload the finished site.
 
-- Save a game draft with `PUT /draft`, the release counter header and the current draft revision.
-  Its `content` is a `game/project.v1` object with `kit` set to `lantern-v1` or `ember-v1`, simulation 1 and the pinned art digest.
-  Unfinished rooms and courses may be saved. Other schemas remain readable and cannot be overwritten by this client.
-  The 2 MiB draft may name up to 1,000 distinct title-local files in `files`. Upload each by SHA-256 first.
-  `GET /draft` returns the sorted, distinct hashes attached to the current draft. Preserve them on every edit.
-  For games an omitted list keeps the existing attachments and an explicit `[]` removes them.
-  Reopening a saved version can reuse its hashes directly on the same title. Importing to a different title
-  requires uploading each verified file to that title first.
-- Send the built ZIP to `POST /uploads` with `If-Ayrport-Draft-Revision` and `If-Ayrport-Release-Revision`.
-  Include `Ayrport-Project-Mode` to record the compiler profile. The default `full` omits a gamelet,
-  `free` includes one and `standalone` identifies a separately packaged challenge from a game with at least two levels. Both revision headers
-  are required together. Omitting all three headers keeps external ZIP uploads independent of drafts.
-- A stale pair returns 409 `draft-conflict`. A reservation counts the frozen JSON against `retained_bytes_mb`
-  and pins its exact file IDs without duplicating their storage. Insufficient space returns 402
-  `storage-quota-exceeded`. The quota lock is released before streaming. A repeated submission of the same
-  revision pair and mode returns the recorded upload, or 409 `upload-in-progress` while it is arriving.
-  Abandoned reservations expire after an hour. Queued uploads follow normal processing and expiry.
-- Verification binds only the matching upload ID, title and ZIP digest in the release transaction.
-  Failures release the reservation. Later draft edits survive both outcomes. Invalidating a release
-  deletes its snapshot and file pins. Erasing the title also removes pending reservations.
-- `GET /releases/{releaseId}/source` returns a private JSON attachment with `content`, `files`, `revision`,
-  `baseReleaseId`, `compiler`, `mode`, `inputSha256` and `outputSha256`, or 404 without a verified source.
-  The input digest covers the original UTF-8 content text followed by the sorted, distinct file hashes,
-  joined by LF. The output digest covers the uploaded ZIP. Download each file using `GET /draft/files/{sha256}`
-  and verify the hash before reimport. The source records what the editor supplied. Compare a fresh build
-  to the output digest before claiming reproducibility. The playable export remains `GET /releases/{releaseId}/package`.
+### Private Studio assistance
 
-### Private writing and game suggestions
+Only a signed-in eligible editor can request [a bounded text proposal](artifact-api.md#private-studio-assistance).
+There are no publication or execution tools in this interface.
 
-Only a signed-in workspace editor can ask for a suggestion. API keys and assistant connections cannot.
-Both routes are relative to `/api/workspaces/{id}/games/{gameId}`. Responses are private and uncached.
-Assistance is off by default. Manual saves, preview, export and publication use their usual routes and permissions.
-
-- For `notes` on a track, supply a `score` with instrument, bpm, firstBar, lastBar,
-  lockedBars and up to 96 notes from unlocked bars. Select at most eight one-based bars.
-  Each addition has bar, sixteenth step (0–15), length within the bar, pitch and velocity.
-  Review all proposed additions against the same selection before accepting.
-- `GET /draft/suggestions` returns `{enabled,provider,disclosure,actions,notice}`. An editor outside the pilot receives
-  `false`, null provider and disclosure, and an empty list. A hidden or mature title is ineligible. Display the
-  disclosure and the exact words or settings to be sent before requesting a proposal. Return the opaque notice with the
-  request. A different provider, endpoint, model or disclosure requires another review (409 `suggestion-notice`).
-- `POST /draft/suggestions` takes `{requestId,notice,kind,action,brief,revision,releaseId,releaseRevision}` plus the target
-  below. Use a fresh UUID per deliberate request. Supply the draft UUID and its base release UUID, each explicitly
-  null if absent, and the decimal string from the current release counter. The brief permits 2,000 UTF-16 code units.
-  The provider sees the brief and selected words or settings. The server omits IDs, files and other scenes or levels.
-
-| Kind | Action | Target and reply |
-|---|---|---|
-| `poem` | `draft` | Nonblank brief alone. Proposes a full poem |
-| `poem` | `rewrite`, `breaks`, `critique`, `excerpt` | `start` inclusive and `end` exclusive are UTF-16 offsets in the saved poem. Replies give replacement text, whitespace changes, private feedback or a verbatim excerpt up to 1,000 characters |
-| `story` | `outline` | Nonblank brief alone. Three connected scenes with two choices and two endings. The server assigns all IDs |
-| `story` | `scene` | `sceneId` selects one saved scene. Returns prose only |
-| `game` | `starter` | Nonblank brief alone. Chooses the built-in `lantern-v1` (2D) or `ember-v1` (3D) starter |
-| `game` | `tune` | Nonblank brief, saved `levelId` and 1–133 reviewed `settings`. Returns up to 16 changes |
-
-A passage can be up to 16 KiB UTF-8. A poem after replacement must fit 64 KiB.
-Writing returns `{requestId,action,text,scenes,warnings}` with either text or story-format scenes.
-
-Game actions require explicit operator opt-in. Replies contain `{requestId,action,kit,edits}`. A starter has no edits.
-Settings and edits use `{field,value,target?}` with an integer value and a stable object ID only when required.
-The server checks every submitted value against the draft. The provider works with numbered slots and bounds.
-It cannot create objects or select unreviewed fields.
-
-- Lantern supports `jump` (8–16, all rooms) and `timer` (rule ID, 0–60 seconds, zero keeps the door open).
-- Ember supports `grip` and `acceleration` (1–10), `assist`, `thumb` and `steady` (0 off, 1 on),
-  `bend` (point ID, −24 to 24 m), `gate` and `width` (gate ID, centre −36 to 36 dm and full width 8–80 dm).
-  Recheck the combined geometry with the editor validator before practice and acceptance.
-
-The response
-never saves a draft. Recheck the editor, snapshot and selection, show a comparison, then use conditional
-`PUT /draft` after acceptance. Critique has no edit. Undo is another conditional save.
-
-A stale snapshot returns 409 `draft-conflict`. A repeated attempt returns 409 `suggestion-duplicate`.
-At capacity expect 429 `suggestion-limit` and `Retry-After`. Other failures include 422 `suggestion-declined`,
-503 `suggestions-unavailable` and 504 `suggestion-timeout`. Never retry automatically. Cancellation is best effort.
-Ambiguous usage retains the full reservation for that UTC day. The 60-second lease controls concurrency only.
-The operator ledger retains an attempt hash, workspace and person hashes, timing and token counts for 30 days.
-Erasure clears the corresponding identity hash. It stores no prompt, reply or draft content.
+| Code | Recovery |
+| --- | --- |
+| `suggestion-notice` | Reload provider settings and review the new disclosure |
+| `suggestion-duplicate` | This ID has already been attempted. Inspect the result before making a new request |
+| `suggestion-declined` | No usable changes arrived. Narrow the request and check the selection |
+| `suggestion-limit` | Respect the retry delay and check the operator allowance |
+| `suggestion-timeout`, `suggestions-unavailable` | Continue editing manually. Review outstanding charges before resubmitting |
 
 ## API families
 
@@ -461,13 +315,12 @@ Erasure clears the corresponding identity hash. It stores no prompt, reply or dr
 | `GET /api/config` | Anonymous: what the web page needs before it starts. `{app, signIn, account, customization, bugReports, textOnlyBugReports, supportAnswersBugReports, settings}`: the version, where to sign in, the account center's address, the instance's [name, look, links and menus](shared-settings.md), whether somebody takes bug reports, whether to omit screenshots, logs and page details, whether Support answers them, and the features, kinds and limits that are on. Nothing secret |
 | `GET /api/api-keys/current` | The [personal API key](#api-keys)'s workspace ID |
 | `GET /api/workspaces` | The caller's workspaces (`id`, `externalId`, `slug`, `name`, `kind`, `role`, `canPublish`, `paidThrough`, `entitlements`), from Accounts. `externalId` repeats `id`, and `entitlements` is always `included` with no features or limits: the pages every app shares read both |
-| `GET /api/workspaces/{id}/games[?q=&kind=&state=&audience=&page=&cursor=&limit=]` | The workspace's titles for its editors, last changed first: `{items, nextCursor, total}`, 50 to a page or up to 100 with `limit`. `total` counts those on all pages. `page` is the number of a page, from 1, and its answer has no `nextCursor`. To read all titles, follow `cursor` instead: a title that is added meanwhile moves no other to another page. `q` finds words in the title and the slug. `kind` is `game`, `story`, `poem`, `image` or `track`, `state` is `Draft`, `Published`, `Offline` (it [went offline with the plan](workspaces.md#publishing-rights) and can return) or `Hidden` (by a moderator), and `audience` is `Private`, `People`, `Team`, `Unlisted` or `Public` |
-| `POST /api/workspaces/{id}/games` | A new draft from its `title`, with a `kind` other than `game` and a `description` if you like; paid entitlement required. Without a `slug` it gets one made from the title. `work`, `tags` and `contentNotes` are optional too ([below](#game-page-details)). Without `work`, any kind but a game gets the workspace's name as its byline, English and, for a story, five minutes |
+| `GET /api/workspaces/{id}/games[?q=&kind=&state=&audience=&page=&cursor=&limit=]` | The workspace's titles for its editors, last changed first: `{items, nextCursor, total}`, 50 to a page or up to 100 with `limit`. `total` counts those on all pages. `page` is the number of a page, from 1, and its answer has no `nextCursor`. To read all titles, follow `cursor` instead: a title that is added meanwhile moves no other to another page. `q` finds words in the title and the slug. `kind` is `game`, `state` is `Draft`, `Published`, `Offline` (it [went offline with the plan](workspaces.md#publishing-rights) and can return) or `Hidden` (by a moderator), and `audience` is `Private`, `People`, `Team`, `Unlisted` or `Public` |
+| `POST /api/workspaces/{id}/games` | Create a private title with `title` and an optional `description` and `slug`. Omit `kind` or send `game`. Requires publishing access |
 | `GET /api/workspaces/{id}/usage` | Editor-only counts for games, published games, `offlineGames` that went offline with the plan and can return, retained bytes, delivered bytes this UTC month, current limits, paid-through, and `hidden` while a moderator has hidden everything the workspace makes public |
 | `GET\|PUT /api/workspaces/{id}/games/{gameId}` | Studio metadata, audience, [labels](labels.md#label-a-title), the game page's details and its display setting ([below](#game-page-details)) |
 | `POST .../uploads[?version=]`, `GET .../uploads/{uploadId}` | Bounded ZIP upload, with an optional version label for its release, and processing status |
-| `GET\|POST .../media`, `GET\|PATCH\|DELETE .../media/{mediaId}`, `PUT .../media/order` | Logos, galleries and graphics posts support upload (checked and converted by the processor, then polled), alt text and captions, order, removal ([media.md](media.md)) |
-| `GET /api/works/{gameId}/images/{mediaId}/{rendition}` | [Graphics](native-studio.md#publishing-api) keep the `image` kind and existing URLs. Each edition can mix up to eight files. The `preview` and the small `thumb` are still WebPs, and `full` serves WebP or [self-contained SVG](media.md#svg-graphics). |
+| `GET/POST .../media`, `GET/PATCH/DELETE .../media/{mediaId}`, `PUT .../media/order` | [Listing logo and gallery](media.md#api) |
 | `GET /api/games/{gameId}/media/{mediaId}/{rendition}`, `GET .../media/{mediaId}/{rendition}` | WebP bytes (the access of `GET /api/games/{gameId}` for players), or [SVG](media.md#svg-graphics) for the `full` rendition of a drawing. `HEAD` returns the same headers without the bytes. |
 | `GET .../releases`, `PATCH\|DELETE .../releases/{releaseId}`, `PUT .../active-release` | Validated releases (`{id, createdAt, sha256, bytes, version, notes}`), editing the version and notes ([workspaces.md](workspaces.md#release-versions-and-notes)), activation (409 `title-hidden` while a moderator hides the title) and inactive-release cleanup |
 | `GET .../releases/{releaseId}/package`, `GET .../retention` | A release's files as a ZIP for its editors; the retention notice ([above](#retention)) |
@@ -484,9 +337,9 @@ Erasure clears the corresponding identity hash. It stores no prompt, reply or dr
 | `POST /api/reports` | Reports a `title`, `comment` or `collection` to Accounts: `{kind, id, category, reason?}`. `category` is `spam`, `harassment`, `unsafe`, `illegal`, `copyright`, `impersonation`, `malware` or `other`, and `other` needs a reason, which has up to 1,000 characters. 204; 404 for what the person can't see. See [moderation](workspaces.md#moderation) |
 | `GET /api/games` | Public catalog, 24 a page: `{items, nextCursor}`. Send `nextCursor` back as `cursor` for the next page, with the same filters; it is null on the last one. `sort` is one of the [catalog's orders](#catalog-order-plays-and-likes), `q` [searches](#catalog-search) in up to 100 characters, `label` keeps those with a [label](labels.md#filter-by-labels), `mobile=true` the mobile-friendly ones, and `controller=true` those played with a gamepad. `featured=true` keeps those [chosen for the first page](#the-first-page) |
 | `GET /api/games/{gameId}` | Authorized details with the ready `media`, `labels`, [page details](#game-page-details), `plays` and `likes` as players see them ([live details](#live-details)). Use `?preview=true` for an editor preview |
-| `GET /api/workspaces/{workspaceId}/team-works` | Everything published to this Team, for its members, Viewers included: games, stories, poems, graphics and music. The cards, filters, orders and paging of [`GET /api/works`](catalog.md), without `maker` and `following`. Titles with mature themes come with their notice. 404 for anyone else and for an unknown workspace. Never cached |
+| `GET /api/workspaces/{workspaceId}/team-works` | Titles published to the team, including for viewers |
 | `GET /api/games/{gameId}/similar` | "More like this", with the access of `GET /api/games/{gameId}`: up to 6 other catalog games sharing one of its [labels](labels.md) of the first type that it has, popular this week first, as catalog cards (`[]` for a game without labels) |
-| `PUT\|DELETE /api/games/{gameId}/featured` | When selection is local, an operator chooses a game or story [for the first page](#the-first-page), or takes it out (204, both idempotent, 404 for other people, 409 `not-featurable`) |
+| `PUT\|DELETE /api/games/{gameId}/featured` | When selection is local, an operator chooses a title [for the first page](#the-first-page), or takes it out (204, both idempotent, 404 for other people, 409 `not-featurable`) |
 | `PUT\|DELETE /api/games/{gameId}/like` | A signed-in player likes the game or takes the like back (both idempotent), with the access of `GET /api/games/{gameId}` (404 otherwise, 401 `sign-in-required` signed out; 30 a minute): `{liked, likes}` |
 | `GET /api/games/{gameId}/scores` | The game's published scoreboards for its page, with the access of `GET /api/games/{gameId}`: `[{board, title, order, format, decimals, players, topScore, myScore, myRank, top: [{rank, player, score, mine}]}]` by board name, boards with published scores only; `topScore` is the best by the board's order, `top` its ten best with the `player` as a [profile](#people) (null: [anonymous](#player-names); never player ids), with the caller's own best and rank (ties share a rank; null when they have no score or aren't signed in) and `mine` on their own entry; never preview scores ([below](#scoreboards)) |
 | `GET /api/games/{gameId}/achievements` | The game's achievements for its page, with the access of `GET /api/games/{gameId}`: unlock rates among recent players and the caller's own unlocks; hidden ones only once unlocked ([below](#achievements)) |
@@ -572,13 +425,10 @@ The studio's `PUT` also takes, each omitted or null to keep it:
 - `tags`: up to 10 words or phrases of up to 30 characters each that people may search for, such as another name for
   the kind of game. Trimmed, without repeats in any case, in the publisher's order; people see them on the title's
   page. Any kind of title takes them.
-- `work`: who made a story, poem, graphic or track, and how. A game has none. `author` (the byline, up to 160 characters) and
-  `language` (a tag such as `en` or `pt-BR`) are needed. `credits` (up to 2,000 characters), `license` (250), `process`, how it was made
-  (4,000), and `accessibility` (up to 12 features of 60 characters) are optional. A story also has `minutes`, from 1 to 1,440, and `narrated`.
+- The verified release's action and categories describe the work. Omit `work` when creating an artifact.
 - `mobileFriendly`: the publisher says the game works on a phone.
-- `suitability`: `general` (the default) or `mature`, and `contentNotes`: what to know before opening it, plain text up to
-  500 characters. Send the two together. A mature title needs notes. A poem, graphic or track is always `general`, and can
-  have notes.
+- `suitability` is `general` (default) or `mature`. Include `contentNotes` as plain
+  text up to 500 characters. Mature titles require a note.
 - `supportUrl`: the publisher's own page for tips or a shop, a full `https` address of up to 500 characters with a public
   host name and no port, name or password. Empty takes it away. Any kind of title takes it. It is stored in its normal form,
   with the host name in ASCII.
@@ -601,11 +451,11 @@ null when it has neither). Edits to the active release's version or notes appear
 
 ### Mature themes
 
-`GET /api/games` and `GET /api/stories` leave out titles whose `suitability` is `mature`; `includeMature=true` lists them too.
+`GET /api/games` leaves out titles whose `suitability` is `mature`; `includeMature=true` lists them too.
 Until someone chooses to see such a title, its card and its own page hold only its name, kind and `contentNotes`, with
 `requiresAcknowledgement: true`, and a launch answers 404. `POST /api/games/{gameId}/acknowledge` with
 `{"contentNotes":"…"}`, the exact notes, records the choice: 204 and a cookie for this browser session and this person,
-or 404 when the notes are other ones now. This works for stories too. Changed notes ask again, also for a launch that is
+or 404 when the notes are other ones now. Changed notes ask again, also for a launch that is
 already open. The choice gives no access and is no check of someone's age.
 
 [Explore](#the-explore-feed) shows them only with `includeMature=true`. The first page's rows, similar titles, link previews and
@@ -614,8 +464,8 @@ embeds never show a mature title.
 ### The first page
 
 An [operator](workspaces.md#operators) chooses titles with `PUT /api/games/{gameId}/featured` and takes them out with `DELETE`. Only
-a public game or story with a picture, without mature themes and not hidden, can be chosen (409 `not-featurable`).
-`GET /api/games?featured=true` and `GET /api/stories?featured=true` list the chosen ones that the catalog would show
+a public title with a picture, without mature themes and not hidden, can be chosen (409 `not-featurable`).
+`GET /api/games?featured=true` lists the chosen ones that the catalog would show
 anyway. A title's own page has `featured`, `true` or `false`, for operators; it is null for everyone else.
 
 With [delegation enabled](configuration.md#delegating-featured-titles) both write routes disappear and `featured` is
@@ -704,11 +554,11 @@ All of these answer 204 except the reads, `POST` (201) and an operator's `PUT` (
 
 ### Catalog search
 
-`?q=` on `/api/games`, a team's games, `/api/stories` and `/api/works` takes up to five words. A title matches when each
-word appears, in any case, in its description or among its names: the title, who made it (their name and `@handle`) and its author, its [labels](labels.md) and tags,
-what it is ("game", "poem") and on which devices ("controller"). In the popular
-order, the titles most like the words come first. When nothing matches as typed, the first page shows the titles with names
-close to the words instead, for typing mistakes, and is the only one.
+Use `GET /api/games?q=harbor` for a catalog search and
+`GET /api/games?category=illustration` to filter by a release category. A work can
+match multiple categories and appears once per result set. Changing the category or
+ordering requires a new cursor sequence. The response reflects the active release.
+See the [catalog guide](catalog.md#the-same-from-the-api) for related endpoints.
 
 ### Public pages
 
@@ -736,9 +586,9 @@ the site's own head. The limit does not apply to `/robots.txt`.
 
 ### Public title previews
 
-A listed title’s canonical URL stays the same when its name changes. Links of the form
-`/games/foldwright--{id}` redirect to `/games/{id}` with HTTP 308, preserving the query. The same alias
-works for stories, music, graphics and poetry. Only the original address belongs in the public sitemap.
+A listed title's canonical URL stays the same when its name changes.
+Use `/artifacts/{id}` to share or index it. `/artifacts/{id}/open` is the full player.
+Public indexing must never launch the artifact or expose a draft or private test.
 
 The public head includes JSON-LD for the medium. Before the app mounts, nginx can also include
 `GET /api/pages/titles/{id}/preview`. This returns static HTML for a listed title, with a description,
@@ -774,10 +624,14 @@ A saved listing change updates the game's player-visible details and metadata re
 together. This includes title, description, labels, controls, supported devices, mobile
 support, achievements, board titles and [ready media](media.md#live-images).
 The display mode applies immediately without changing the metadata revision.
-[Game previews share saves and preferences](publishing.md#4-try-the-private-preview). Story previews use temporary reading state and excerpts cannot save. A title that a [moderator hides](workspaces.md#moderation)
+[Game previews share saves and preferences](publishing.md#4-try-the-private-preview). Draft tests and public preview folders have no full player session. A title that a [moderator hides](workspaces.md#moderation)
 can't be played or changed until they show it again, and then is as it was.
 
 ### API keys
+
+Connections using [MCP project tools](agents.md#private-studio-projects) need explicit
+`ayrport.project` and `ayrport.write` permissions in addition to `ayrport.read`.
+Neither a write grant by itself nor access to an exported package authorizes source access.
 
 `GET /api/workspaces/{slug}/api-keys` answers `{items}`: the caller's keys for this workspace, newest first, and
 everyone's for its Owners and Admins. Each has `id`, `name`, `prefix`, `scopes`, `createdAt`, `expiresAt`,
@@ -897,9 +751,8 @@ unlocks stay separate from player unlocks.
 
 ## Plays
 
-Ayrport counts a play when the player redeems a launch ticket on the game's origin. A poem, graphic or track has no launch:
-its page says once that it is open (`POST /api/works/{gameId}/opens`, below), and that counts as a play too. Editor
-previews do not count. If recording a play fails, Ayrport logs the error and lets the game
+Ayrport counts a play when a player redeems a full launch ticket on the isolated origin.
+Editor previews do not count. If recording a play fails, Ayrport logs the error and lets the game
 continue. Per game and UTC day Ayrport keeps the plays, the signed-in plays and
 the distinct signed-in players, and for 31 days which players those were, as a SHA-256 of their
 subject (never the subject), so a window's distinct players can be counted; after that only the
@@ -932,9 +785,7 @@ day's numbers remain. Anonymous plays count without a player.
   It counts while the play's session lasts, and only from the person who launched it (a guest's launch from anyone). The
   answer is 204 whether it counted or not. The launch id is the one in the launch's `contentOrigin` (`g-l<launch id>.`).
   Ayrport keeps a row for each play with these facts and without who played, and deletes it after 31 days.
-- `POST /api/works/{gameId}/opens` is what the page of a published poem or graphic says after three seconds, and that of a track
-  when its recording starts. Its body is `{source, device}`, as in a report, both optional. The answer is 204 whether it counted
-  or not. It doesn't count for a paid title that this person hasn't bought. It has no `loadTime`, `playTime` or `errors`.
+
 - `GET /api/me/recent-games` answers the signed-in player's last 12 games, newest first, as
   `[{game: {id, slug, title, description, media, ...}, lastPlayedAt}]` (the catalog's card), keeping
   only games `GET /api/games/{gameId}` would still show them. A game leaves the list 180 days
@@ -1126,14 +977,12 @@ with the same limits and answers. They never reach the API.
 
 ## The Explore feed
 
-`GET /api/explore?limit=8&cursor=…` returns `{items,nextCursor}`, for guests too: public titles of every
-kind that the instance lists, shuffled. The kinds take turns, so one with few titles is seen as well as one with many.
-These choose what is in it and in which order. The web app sends what the person chose in
-[their settings](playing.md#choose-what-explore-shows):
+`GET /api/explore?limit=8&cursor=…` returns `{items,nextCursor}` for approved previews
+of public artifacts on hosts with discovery enabled. Use the current [feed preferences](playing.md#choose-what-explore-shows).
 
 | Parameter | Values |
 |---|---|
-| `kinds` | Some of `game`, `story`, `poem`, `image` and `track`, with commas. One that the instance doesn't list adds nothing. All of them without it |
+| `kinds` | Omit or use the shared catalog key `game` |
 | `sort` | `random` (the default), `trending`, `experimental` or `personalized` |
 | `includeMature` | `true` for [titles with mature themes](#mature-themes) too |
 | `following` | `true` for only the titles of people and Teams that the person follows. Empty for a guest |
@@ -1159,22 +1008,12 @@ is drawn as in `random`.
 `gameId` if that is null. The web app sends it after a second on screen, and only for people who leave out what they've seen.
 It is kept for 180 days. `DELETE /api/explore/seen` forgets all of the person's (204).
 
-What a card shows depends on its `kind`: one [gamelet](#gamelets) of a game, one approved [excerpt](#story-excerpts) of a
-story, or a whole poem, graphics post or track, whose content is in `GET /api/works/{gameId}`. A game or a story comes
-again in a shuffle until all its gamelets or excerpts were shown.
+A card identifies one approved release-specific preview slot. The `gameletId` identifies
+the slot and `revisionId` identifies what was approved. Resolve the launch again on each
+open. Only challenges report progress. Acknowledgement and access rules still apply.
 
-Every card carries `kind`, `gameId`, `revisionId`, `slug`, `title`, `gameTitle`, `gameSlug`, `objective`,
-`durationSeconds`, `cover` (a media image or null), `counts` (plays, likes and comments on the title) and `liked`. Also:
-
-| Kind | Fields |
-|---|---|
-| `game`, `story` | `gameletId`, `entry`, `discussionEnabled` |
-| `game`, `story` with mature themes | `requiresAcknowledgement: true` until the person confirms the notes: the card then has only the title's name and `contentNotes` |
-| `game` | `achievementId`, `completed` |
-| `poem`, `image`, `track` | `author`, and null for `gameletId` and `entry`. `revisionId` is the release |
-
-For direct links, `GET /api/games/{gameId}/gamelets`, `GET /api/stories/{gameId}/excerpts` and
-`GET /api/works/{gameId}/cards` return the cards of one public title as an array. A title that isn't public is a 404.
+`GET /api/games/{gameId}/gamelets` lists direct preview cards for a public title. Use
+the canonical `/artifacts/{id}` for the full title.
 
 `GET /api/explore/daily` returns `{day,challenge}`: the UTC date, and the one gamelet that everybody gets on that day, or
 null while no game has one. It is the first of that day's own random shuffle, so it only changes during the day when its
@@ -1182,7 +1021,7 @@ game goes offline or a new one comes before it. It never has mature themes.
 
 ## Gamelets
 
-A gamelet is a short interactive scene on one game. It has versions of its own and shares the
+A preview uses the gamelet API. A gamelet in the player is a challenge preview. It has versions of its own and shares the
 parent's visibility, plan, download limit, discussion and likes. Publishing a gamelet never
 replaces the full game. Only a published Public parent with a validated active release and serving
 rights can appear in [Explore](#the-explore-feed). Private, Team and People games can stage and preview drafts.
@@ -1202,63 +1041,23 @@ a [personal API key](#api-keys) for that workspace. The caller must be an editor
 | Write and Publish | PUT `/{id}/publication` with `{stateToken,revisionId}` | 200 with the updated item. An explicit null revision disables the gamelet |
 | Interactive Studio only | DELETE `/{id}?stateToken=…` | 204. Retires the gamelet, releases the slot and removes its revisions |
 
-Only a declared challenge can be staged, enabled or previewed. The workspace API takes every
-field from the verified package manifest. It rejects separate HTML and metadata overrides.
-A revision exposes id, entry, available, title, objective, durationSeconds, optional achievementId,
-sha256 and createdAt.
-Its digest is SHA-256 over UTF-8 lines joined by LF, in order `ayrport:project:v1`, slug, title,
-objective, durationSeconds in decimal, and achievementId or the empty string. Use the canonical
-text returned in declarations. Reposting the latest declaration returns the existing revision.
-
-Availability requires the same slug and digest in the active release. An incompatible release
-takes a challenge offline without deleting the selection or progress. An exact match on rollback
-makes it available again. Retired slugs stay reserved.
+Use a declaration from the current verified release. The server derives the slot's
+mode, display metadata and file inventory. The approval digest binds the release ID,
+archive hash, slug, mode, title, objective, duration, destination and ordered preview file
+records. A reused slug or identical archive never transfers approval to a new release.
+Recheck availability before serving, replacing or withdrawing a slot. See
+[paid activation](paid-artifacts.md#configuration-and-activation).
 
 - 409 `gamelet-limit` after 20 gamelets including drafts. 409 `gamelet-conflict` for stale state,
   a changed release, a conflicting slug or enabling without a published Public parent.
 
 ### Story excerpts
 
-A [story](story-publications.md) can offer up to 20 excerpts from its active web release. Use
-`/api/workspaces/{workspaceId}/stories/{gameId}/excerpts` with the same verbs, scopes and review
-steps as the table above. Stage `{"entry":"excerpt","slug":"blue-window","releaseId":"…"}`. For
-a revision, replace the slug with the current state token. The server reads the route, title,
-duration, suitability and content notes from the declaration. An editor can preview a draft
-before the parent goes live. Each new release needs fresh approval, even for an unchanged slug.
-`available` indicates a matching revision. `blockedReason` explains a publication restriction.
-Publish only individually reviewed revisions. For a batch, retain each success, refresh state
-and retry only failed items. Withdrawing an excerpt keeps its slot.
+A story uses a `continue` preview. The permitted route comes from the verified declaration.
+[Hand off to a full title](artifacts.md#explore-and-the-full-title) only after normal access checks.
 
-- 409 `excerpt-limit` when all 20 slots are occupied, including drafts.
-- 409 `excerpt-conflict` for stale state or a changed release, slug, audience or advisory.
-
-Approved excerpts of a public story are in [Explore](#the-explore-feed). One with mature themes needs a story that is
-[`mature`](#mature-themes) too, whose notice comes first. An excerpt has no reward, progress or completion service.
-
-Use `POST /api/stories/{gameId}/excerpts/{gameletId}/launch` with `{revisionId,preview:false}`
-and the same iframe isolation as a gamelet. A workspace editor can use `preview:true`. Only
-launch the visible card. The one-use ticket opens the reviewed package with fragment fields
-`ayrport_excerpt`, `excerpt_origin` and `excerpt_nonce`. Check the source frame, exact origin,
-channel `ayrport.excerpt.v1`, slug and nonce on every message. Use `hello` then `initialize`
-with paused, muted and reduced-motion flags, followed by `ready` and `started`. The host may
-pause, resume, mute, restart or dispose. On `finished`, hold for the reader's next action.
-
-Launch the full reader with `POST /api/stories/{gameId}/launch` and an empty body. Editor previews
-use `?preview=true` and an optional validated `release` ID. Keep preview bookmarks in memory only.
-For Continue, pass both `excerpt={gameletId}` and `revision={revisionId}` as query parameters.
-An editor can combine these with preview for a draft on the active release. The server checks access,
-release and revision at launch and again at ticket redemption. The full reader resolves the
-approved `ayrport_continue={slug}` fragment against its own excerpt declarations. Protect
-the existing bookmark until the reader explicitly adopts the new position. If a sample
-disappears, offer the accessible parent or return to Explore.
-
-The isolated bootstrap normally stores the bridge origin and nonce in session storage.
-When the browser denies that storage, a successfully redeemed story can instead receive
-the two fields `ayrport_origin` and `ayrport_nonce` together in the launch fragment.
-Custom readers should validate both fields, initialize the bridge, clear the fragment with
-`history.replaceState` and check the exact source, origin and nonce on every message.
-Reject extra fields or duplicate keys. Never copy the launch ticket or session cookie
-into a URL. File access always requires the launch session cookie.
+Archived excerpt diagnostics can name `excerpt-limit` or `excerpt-conflict`. Current preview
+slots use `gamelet-limit` and `gamelet-conflict` for capacity and stale state.
 
 ### Playing a gamelet
 
@@ -1272,9 +1071,7 @@ the URL fragment. Append the app origin and bridge nonce as `ayrport_origin` and
 and `referrerpolicy="no-referrer"` on the returned per-launch game origin.
 
 The bootstrap redeems the ticket once within one minute, then opens the document with a separate
-HTTP-only session cookie. An attempt lasts up to 30 minutes. Project gamelets use the validated
-release's ordinary isolated file delivery, with `ayrport_gamelet` set to the authorized slug in
-the fragment. A release change revokes the attempt. No full-game launch, play count, save token
+HTTP-only session cookie. An attempt lasts up to 30 minutes. Each preview origin serves only files inside its authorized `previews/{slug}/` folder. A release change revokes the attempt. No full-game launch, play count, save token
 or game services session is created. Every private response remains uncached.
 
 For eligible connections, the player can request `ayrport_prefetch=1` in the bootstrap fragment.

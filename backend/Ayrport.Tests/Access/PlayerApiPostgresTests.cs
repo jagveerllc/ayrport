@@ -87,6 +87,7 @@ public sealed class PlayerApiPostgresTests
         {
             Id = releaseId, GameId = gameId, Sha256 = archiveSha,
             StorageKey = "releases/" + releaseId.ToString("N"),
+            ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
             IsValidated = true, CreatedAt = now, ValidatedAt = now
         });
         db.ReleaseFiles.Add(new ReleaseFileRecord
@@ -117,7 +118,7 @@ public sealed class PlayerApiPostgresTests
             var startingHtml = await startingPage.Content.ReadAsStringAsync();
             Assert.Contains("<meta name=\"color-scheme\" content=\"dark\">", startingHtml);
             Assert.Contains("background:#000", startingHtml);
-            Assert.Contains("Starting your game…", startingHtml);
+            Assert.Contains("Opening artifact…", startingHtml);
             var startingPolicy = startingPage.Headers.GetValues("Content-Security-Policy").Single();
             var scriptNonce = startingPolicy.Split("script-src 'nonce-", 2)[1].Split('\'')[0];
             Assert.Contains($"style-src 'nonce-{scriptNonce}'", startingPolicy);

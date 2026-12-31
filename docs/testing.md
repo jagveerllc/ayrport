@@ -12,16 +12,20 @@ with its own command. CI runs it too, without the scenario that needs Godot.
 
 ## Creator Studio
 
-Run the [game kit checks](../test/creation/kits/README.md) against the actual editor build,
-including both paid gamelet packages. Run the backend tests below with PostgreSQL for
-draft conflicts, media recovery, provider limits, permission withdrawal and copy creation.
-The browser fixtures cover creation, editing, publication review and mobile remix consent.
-The [compatibility checks](../test/creation/compatibility.md) cover uploads and external
-assistants. Use synthetic work and a test workspace.
+Run these checks in the repository root with synthetic content. Keep live providers disabled.
 
-Keep external providers off during these checks. The [pilot protocol](../test/creation/README.md)
-covers device performance and creator trials separately. Passing a replay on a simulated
-clock does not measure frame delivery on a phone.
+```sh
+test/creation/check.sh
+node --test tools/agent/*.test.mjs
+python3 -I tools/artifacts/artifact.py pack examples/artifacts/the-last-ferry --out ferry.zip
+python3 -I tools/artifacts/artifact.py check ferry.zip
+```
+
+Use the [schema tests](../spec/artifacts/README.md#verification), [broker checks](../tools/agent/README.md)
+and [build recipes](../tools/build/README.md) for deeper validation. Check the captioned video
+with `test/artifacts/check-video.sh` and the Godot export with `test/artifacts/godot/check.sh`.
+Measure frame pacing and input on target devices separately. Browser emulation is insufficient
+for a performance or device certification.
 
 ## Backend
 
@@ -43,8 +47,8 @@ Where to look for a behaviour:
 |---|---|
 | Launches, game files, saves and ETags, access loss | `PlayerApiPostgresTests`, `SaveHandlersTests`, `PlayerDataPostgresTests` |
 | Publishing, replacement releases, moderation | `PublicReleaseWorkflowPostgresTests`, `ReportableContentPostgresTests`, `HiddenTitleDeliveryPostgresTests`, `GamePackageInspectorTests` |
-| Story publishing, advisory controls and isolated launches | `StoryPublicationTests`, `StoryExcerptTests`, `StoryManifestTests` |
-| Explore's feed: every kind takes turns, the orders, what people leave out, and cursors | `ExploreFeedTests`, `ExploreChoiceTests`, `ExploreCursorTests` |
+| Project source and assistant | `ArtifactSourcePostgresTests`, `ConnectorProjectTests`, `SuggestionTests`, `MediaJobTests` |
+| Explore feed, order and cursors | `ExploreFeedTests`, `ExploreChoiceTests`, `ExploreCursorTests` |
 | Processing and verification | `HostedArtifactExtractorTests`, `HostedPackageProcessingPostgresTests` |
 | Brotli copies of release files | `BrotliDeliveryPostgresTests`, `ReleaseEncodingsTests` |
 | Shared library redirects, cache headers and access checks | `SharedLibraryDeliveryTests` |
@@ -64,19 +68,15 @@ check them on your own cluster before accepting uploads ([self-hosting](self-hos
 
 ```sh
 (cd spa/ayrport && npm run lint && npm run typecheck && npm test -- --watch=false && npm run build)
-node --test sdk/javascript/*.test.mjs sdk/upload/*.test.mjs sdk/stories/bridge/*.test.mjs
+node --test sdk/javascript/*.test.mjs sdk/upload/*.test.mjs
 python3 -I -B sdk/upload/test_desktop_upload.py
 python3 -I -B sdk/downloads.py --check
 ```
 
-The [Stories tests](../sdk/stories/README.md#verify) exercise the authoring commands,
-reader bookmarks, isolated excerpt handoffs and accessible alternatives. The bridge tests and declarations always
-run. For the Python checks, run `python3 -m pip install -r sdk/stories/requirements.txt` in a virtual environment
-and keep it active for `./test.sh`. Run `(cd test/e2e && npm ci && npx playwright install chromium)` or set
-`BROWSER_EXECUTABLE` to a Chromium executable to include the reader browser checks. CI requires all of these checks.
-
-Creator studio's downloads (`spa/ayrport/public/sdk`) are copies: after changing the SDK, the Godot add-on, the Story
-tools, the pipeline uploader or the sample game, run `python3 sdk/downloads.py`.
+Creator Studio downloads in `spa/ayrport/public/sdk` are generated. After changing
+the SDK, add-on, pipeline uploader or sample, run `python3 sdk/downloads.py`.
+The stack tests `artifact-workspace.spec.ts`, `artifact-test.spec.ts`, `artifact-preview.spec.ts`
+and `multimedia.spec.ts` exercise editable projects, version review, preview isolation and playback.
 
 The SDK tests cover `ayrport.v2.js` and the CI uploader (against a fake that answers each call in turn). The
 desktop uploader's tests run the downloadable script offline against a simulated issuer and Ayrport server: ZIP

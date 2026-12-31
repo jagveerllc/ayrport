@@ -35,6 +35,25 @@ See [Shared settings](shared-settings.md) and [Configuration](configuration.md) 
 - [Running on one machine](#running-on-one-machine)
 - [External profile images](#external-profile-images)
 
+## Release prerequisites
+
+**This is a coordinated content cutover.** Read the [cutover checks](artifact-api.md#cutover)
+before upgrading. Earlier artifacts have no automatic conversion. Freeze writes, drain old
+workers, back up the database and all file stores at one consistent point, and prove recovery
+on a disposable host. Keep account, entitlement, moderation and financial records. Do not
+point an older processor or uploader at the new installation.
+
+1. Install Accounts, storage, PostgreSQL, wildcard delivery and the matching trusted processor.
+   Use the same release for the app, workers, processor and migrations.
+2. Start with [manual Studio](configuration.md#game-projects). No provider credentials are needed.
+   Test an editable draft, restore it and verify a private and a public launch.
+3. Add [managed builds](../deploy/artifact-builds/README.md) only after proving job isolation.
+   External builds remain available without a builder. Confirm which single-threaded web
+   exports work in the target browsers.
+4. Keep paid publication and [operator-funded requests](configuration.md#optional-studio-suggestions)
+   off until each has its own approved rollout, budgets and verified recipients. For sales
+   configure and test [delivery checks](paid-artifacts.md#configuration-and-activation) in both services.
+
 ## Components
 
 | Component | Image | What it does |
@@ -45,7 +64,7 @@ See [Shared settings](shared-settings.md) and [Configuration](configuration.md) 
 | Processor Jobs | `ayrport-processor` | One per package or media upload, in a namespace of their own. Validate the ZIP or process the image using signed URLs |
 | PostgreSQL | yours | Everything but the game files: games, releases, saves, scores, rooms, usage |
 | Accounts | [its own](https://github.com/jagveerllc/accounts) | Sign-in, workspaces, members, plans, publishing rights, reports and connections to assistants |
-| Object storage | Google Cloud Storage | Uploaded ZIPs and release files, in two private buckets (publishing only) |
+| Object storage | Google Cloud Storage | Upload staging, protected project assets and verified release files in private storage |
 
 Game services (cloud saves, scores, rooms, live events) run in the API. Their
 live events use PostgreSQL `LISTEN`/`NOTIFY`, which costs one database
@@ -62,8 +81,7 @@ under `config` in [Make an Ayrport your own](customize.md) go into the `config` 
 values file of your own, which you give Helm as well.
 
 You still [build the images](#install-with-helm) and set up [game delivery](#game-delivery) and [publishing](#publishing) as below.
-The Compose file that the script also writes runs everything on a single server. Uploaded files are only processed on Kubernetes, so
-without it people can publish poems, but no games, stories, graphics or music.
+The Compose file that the script also writes runs everything on a single server. Production publication requires an isolated package processor. Use local processing only in development.
 
 ## Install with Helm
 
@@ -165,7 +183,7 @@ helm install ayrport "oci://$REGISTRY/charts/ayrport" --version "$AYRPORT_VERSIO
 ```
 
 The chart refuses values it knows can't work and lists what it needs in its
-notes. To host playable games, configure [game delivery](#game-delivery)
+notes. To launch any artifact, configure [game delivery](#game-delivery)
 and [publishing](#publishing).
 
 ## Production checklist
@@ -177,7 +195,7 @@ and [publishing](#publishing).
 - [ ] Secrets in a Secret (or your secret manager), never in values files.
 - [ ] `networkPolicy.ingressFrom` set to your ingress controller or load
       balancer, and `config.forwardedHeaders.knownNetworks` to the same proxies.
-- [ ] A game domain of its own with wildcard DNS and TLS, if you publish games.
+- [ ] A game domain of its own with wildcard DNS and TLS, for every multimedia release.
 - [ ] A processor namespace, private buckets and a digest-pinned processor
       image, if you accept uploads.
 - [ ] Links people need: `config.links.terms`, `privacy`, `support`.
@@ -287,8 +305,8 @@ Check from outside the cluster. Use the ID of a listed, unrestricted game on you
 app=https://ayrport.example.com
 id=00000000-0000-0000-0000-000000000001
 curl -fsS "$app/robots.txt"
-curl -fsS "$app/sitemap.xml" | grep -F "$app/games/$id"
-curl -fsS "$app/games/$id" | grep -F 'application/ld+json'
+curl -fsS "$app/sitemap.xml" | grep -F "$app/artifacts/$id"
+curl -fsS "$app/artifacts/$id" | grep -F 'application/ld+json'
 ```
 
 The sitemap can take ten minutes to reflect a publication. If the game opens in a
@@ -469,10 +487,8 @@ Keep analytics out of game packages and game origins. The app reports the action
 
 | Event | When Ayrport counts it |
 | --- | --- |
-| `game_started` | A game becomes ready to play outside preview mode |
+| `game_started` | A full artifact becomes ready outside preview mode |
 | `gamelet_completed` | A gamelet finishes on its own or inside a game |
-| `story_opened` | The reader opens a story |
-| `music_played` | A music track starts playing |
 | `title_shared` | The app confirms that it copied a share link |
 | `publication_completed` | A publication request returns a published title |
 
@@ -523,8 +539,8 @@ collector, and send log events 7110 and 7112 to whoever is on call. Ayrport send
 | Event 7111 | Requests and errors per action over the last five minutes, for one replica |
 | Event 7112 | More than 1% errors for the same action in two five-minute windows in a row |
 
-If downloads are the problem, `config.stories.disableWarmup=true` stops Explore from downloading games and stories ahead of
-time. Nothing here records who plays, what they read or their saves.
+If a workspace approaches its limit, check release sizes and download volumes.
+Keep private source, provider requests, signed URLs and account identifiers out of logs.
 
 ## Upgrades and migrations
 
@@ -571,7 +587,7 @@ that backup and deploy the version it came from.
   connection is rechecked at most every 5 seconds.
 - Workspace limits are in [workspaces.md](workspaces.md#limits).
 - One processing worker, and at most `processor.quota.activeJobs` processor
-  Jobs at once, one per package upload, image and recording
+  Jobs at once, one per package or listing image upload
   ([media.md](media.md#processing-and-isolation)). Workspaces take turns, whatever they send, so one that sends many
   files at once waits for itself and doesn't hold up the others. What finds no place waits for one. Finished Jobs count too
   until they are deleted: the worker deletes each as soon as its result is

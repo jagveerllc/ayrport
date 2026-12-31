@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking content cutover.** Use [multimedia releases](docs/artifacts.md) and version 3 of
+  `ayrport-game.json` for all new titles. Existing content needs a separate recovery or reset
+  plan. Review the [operator checklist](docs/artifact-api.md#cutover) before switching readers,
+  uploaders, workers or storage.
+- One [Studio](docs/native-studio.md) edits static sites and managed Web and Godot projects.
+  Save a private draft, test its files and approve a version separately. The catalog uses
+  `/artifacts/{id}`. Each public preview has its own files and per-release approval.
+- [External assistants](docs/agents.md) can save multimedia packages. Private source needs
+  the additional `ayrport.project` scope. Optional [Studio assistance](docs/artifact-api.md#private-studio-assistance)
+  and licensed media jobs use shared spending limits. Manual creation needs neither.
+- Resolve the commercial category and free previews of each [paid artifact](docs/paid-artifacts.md)
+  before opening checkout. Follow the coordinated Accounts deployment instructions.
+
+Earlier entries describe their respective releases. Use that release's documentation for retired formats.
+
 ## 0.59.0 (2026-12-30)
 
 - **An operator can turn the new Studio off** with one setting, `Features:authoring` ([what it turns off](docs/configuration.md#what-people-can-do-here); in Helm
@@ -253,7 +270,7 @@ Studio is where titles are made now, not only where they are uploaded ([Creating
 
 ## 0.43.0 (2026-12-27)
 
-- An assistant can do almost everything on a title's page now ([the guide](docs/agents.md#the-page-of-a-game-or-story)):
+- An assistant can do almost everything on a title's page now ([the guide](docs/agents.md#listing-and-artwork)):
   - It adds the logo, cover and screenshots of a game or story. It draws them, takes them from the chat, or gives you a link where you
     drop them. It can also describe them again, put them in order and remove some.
   - It sets up a game's scoreboards and achievements.
@@ -613,7 +630,7 @@ Explore has every kind of title and starts games much faster, and going back no 
 
 - **[Upload SVG files](docs/media.md#svg-graphics) to a graphics post**, still or animated, up to 512 KiB each. Ayrport takes shapes, gradients
   and simple animations, and refuses scripts, CSS and links to other files.
-- Studio [deletes inactive editions and unused files](docs/native-studio.md#free-space-on-a-graphics-post) of a graphics post, to make
+- Studio [deletes inactive editions and unused files](https://github.com/jagveerllc/ayrport/blob/d751d20/docs/native-studio.md#free-space-on-a-graphics-post) of a graphics post, to make
   room for new ones.
 - `GET /api/works` answers `fileCount` and `animated` for a post, and `GET /api/works/{id}` says each file's `mediaType` and whether it is
   `animated`. The kind is still called `image`.
@@ -1056,7 +1073,7 @@ an installation that kept its own workspaces.
   (none, or fewer than 10 players) are left out. "Page not found" keeps the header.
 - An assistant's refusals use the same sentences as Studio's.
 - The guide for assistants and API keys is [docs/agents.md](docs/agents.md) (it was `connectors.md`). The Stories
-  rollout guide and its preflight script are gone: [Configuration](docs/configuration.md#stories) has the settings.
+  rollout guide and its preflight script are gone: [Configuration](https://github.com/jagveerllc/ayrport/blob/d751d20/docs/configuration.md#stories) has the settings.
 - `GET /api/workspaces/{id}/games` lists every kind of title. `?includeNative` is gone.
 - The app runs on Angular 22 and the shared packages 0.1.0-rc.3. A read that fails with a server error is tried twice
   more, and a refusal about the plan links to where it can be changed. The upload bar shows progress again.
@@ -1137,7 +1154,7 @@ workspace's games.
 
 Stories can be published, discovered and read alongside games, behind four operator switches that start off.
 
-- Operators can [enable Stories](docs/configuration.md#stories) alongside games. Readers can browse
+- Operators can [enable Stories](https://github.com/jagveerllc/ayrport/blob/d751d20/docs/configuration.md#stories) alongside games. Readers can browse
   the Stories catalog, try an excerpt in Explore and continue without losing a bookmark.
 - [Publish a story](docs/publishing.md#publish-a-story) using a custom web build or one of six
   editable templates. Studio and the API support private previews and individual excerpt reviews.

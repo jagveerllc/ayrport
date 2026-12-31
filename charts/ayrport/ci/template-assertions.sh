@@ -38,54 +38,60 @@ expect_has "community offers on the API" "$(doc Deployment t-ayrport-backend <<<
 expect_lacks "no authoring options on the processor" "$(doc Deployment t-ayrport-processing-worker <<<"$remixes")" Remixes__
 expect_refused "no unreviewed remix flag override" "config.remixes" --set 'config.extraAppSettings.Remixes:Enabled=true'
 
-echo "# Game projects"
-expect_lacks "manual media defaults off" "$published" StudioMedia__
-manual=$(render "${publishing[@]}" --set config.studioMedia.enabled=true)
-expect_has "the API enables the private library" "$(doc Deployment t-ayrport-backend <<<"$manual")" 'name: StudioMedia__Enabled'
-expect_lacks "manual editing needs no gateway" "$manual" StudioMedia__Jobs
-expect_lacks "no editor secrets on the worker" "$(doc Deployment t-ayrport-processing-worker <<<"$manual")" StudioMedia__
+echo "# Multimedia Studio"
+studio="$chart/examples/authoring"
+for env in Projects__Enabled StudioMedia__Enabled StudioMedia__Jobs__Enabled Suggestions__Enabled; do
+  expect_has "API defaults $env off" "$(grep -A1 "name: $env" <<<"$backend")" 'value: "false"'
+done
+expect_lacks "no paid or build secrets by default" "$published" media-api-key assistant-token artifact-build-token
+for deployment in "$backend" "$worker"; do
+  expect_has "one release protocol" "$(grep -A1 'name: ArtifactProtocol__Version' <<<"$deployment")" 'value: "3"'
+done
+expect_refused "Studio requires publishing" "config.projects.enabled" -f "$studio/manual.yaml"
+manual=("${publishing[@]}" -f "$studio/manual.yaml")
+selection=$(render "${manual[@]}")
+expect_has "the API enables Studio" "$(grep -A1 'name: Projects__Enabled' <<<"$selection")" 'value: "true"'
+expect_lacks "manual editing needs no gateway" "$selection" Suggestions__Token ArtifactBuilds__Token StudioMedia__Jobs__ApiKey ProviderBudget__
+expect_refused "authoring must be available" "config.features.authoring" "${manual[@]}" --set config.features.authoring=false
+expect_refused "cannot shadow projects" "config.projects" --set 'config.extraAppSettings.Projects:Enabled=true'
+builds=("${manual[@]}" -f "$studio/builds.yaml")
+expect_has "isolated build token" "$(setting ArtifactBuilds__Token "${builds[@]}")" 'key: artifact-build-token'
+expect_refused "HTTPS build root" "config.artifactBuilds" "${builds[@]}" --set config.artifactBuilds.gateway=http://build.example.invalid/
+expect_refused "no embedded build credentials" "config.artifactBuilds" "${builds[@]}" --set config.artifactBuilds.gateway=https://user@example.invalid/
+expect_refused "no raw build keys" "config.artifactBuilds" --set 'backend.extraEnv[0].name=ArtifactBuilds__Token,backend.extraEnv[0].value=bad'
+
+echo "# Optional media and selected text"
 expect_refused "gateway requires configured budgets" "config.studioMedia.jobs" --set config.studioMedia.jobs.enabled=true
 expect_refused "gateway key cannot be in app settings" "config.studioMedia" --set 'config.extraAppSettings.StudioMedia:Jobs:ApiKey=invalid'
-media=(--set config.studioMedia.enabled=true --set config.studioMedia.jobs.enabled=true --set config.studioMedia.jobs.model=example
-  --set 'config.studioMedia.jobs.workspaces[0]=demo' --set config.studioMedia.jobs.existingSecret=media
-  --set config.studioMedia.jobs.disclosure=test --set config.studioMedia.jobs.endpoint=https://studio.example.test
-  --set config.studioMedia.jobs.maxCostMicros=10000)
-for scope in installation workspace person; do
-  media+=(--set "config.studioMedia.jobs.$scope.requests=2,config.studioMedia.jobs.$scope.costMicros=20000,config.studioMedia.jobs.$scope.concurrent=1")
-done
-selection=$(render "${publishing[@]}" "${media[@]}")
+media=("${manual[@]}" -f "$studio/media.yaml")
+selection=$(render "${media[@]}")
 expect_has "generation requires distinct credentials" "$(doc Deployment t-ayrport-backend <<<"$selection")" \
   'name: StudioMedia__Jobs__ApiKey' 'key: media-api-key' 'name: StudioMedia__Jobs__Workspaces__0' 'name: StudioMedia__Jobs__Installation__CostMicros'
+expect_refused "media respects shared budget" "config.providerBudget" "${media[@]}" --set config.providerBudget.workspaceMicros=9999
 voice=(--set config.studioMedia.jobs.voice.enabled=true --set config.studioMedia.jobs.voice.model=example
   --set config.studioMedia.jobs.voice.disclosure=test --set config.studioMedia.jobs.voice.maxCostMicros=8500)
 expect_refused "a voice needs an approved list" "approved voices and languages" "${media[@]}" "${voice[@]}"
 voice+=(--set 'config.studioMedia.jobs.voice.voices[0]=studio-1' --set 'config.studioMedia.jobs.voice.languages[0]=en-US')
-expect_has "audio-only deployment" "$(render "${publishing[@]}" "${media[@]}" "${voice[@]}" --set-string config.studioMedia.jobs.model=)" \
+expect_has "audio-only deployment" "$(render "${media[@]}" "${voice[@]}" --set-string config.studioMedia.jobs.model=)" \
   'name: StudioMedia__Jobs__Voice__Voices__0' 'name: StudioMedia__Jobs__Voice__Languages__0'
-expect_refused "the most expensive provider must fit" "spending allowance" "${media[@]}" "${voice[@]}" --set config.studioMedia.jobs.voice.maxCostMicros=30000
-expect_lacks "no gateway on the worker" "$(doc Deployment t-ayrport-processing-worker <<<"$selection")" StudioMedia__ media-api-key
-expect_lacks "game projects default off" "$published" Projects__Enabled
-selection=$(render "${publishing[@]}" --set config.projects.enabled=true)
-expect_has "the API enables Studio" "$(doc Deployment t-ayrport-backend <<<"$selection")" 'name: Projects__Enabled'
-expect_lacks "the processing worker never serves practice" "$(doc Deployment t-ayrport-processing-worker <<<"$selection")" Projects__
-expect_refused "cannot shadow projects" "config.projects" --set 'config.extraAppSettings.Projects:Enabled=true'
+expect_refused "the most expensive provider must fit" "spending allowance" "${media[@]}" "${voice[@]}" --set config.studioMedia.jobs.voice.maxCostMicros=300000
 
-echo "# Operator-funded writing pilot"
-expect_lacks "pilot defaults off" "$published" Suggestions__ Ai__Provider Ai__ApiKey
-pilot=(--set config.suggestions.enabled=true --set 'config.suggestions.workspaces[0]=demo' \
-  --set config.suggestions.disclosure=demo --set config.suggestions.ai.provider=gemini --set config.suggestions.ai.model=demo)
-expect_refused "closed without budget" "needs positive requests" "${pilot[@]}"
-for scope in installation workspace person; do
-  pilot+=(--set "config.suggestions.$scope.requests=2,config.suggestions.$scope.tokens=65536,config.suggestions.$scope.concurrent=1")
-done
-expect_refused "requires separate key" "must name a Secret with ai-api-key" "${pilot[@]}"
-selection=$(render "${publishing[@]}" "${pilot[@]}" --set config.suggestions.existingSecret=model)
-expect_has "only API receives the pilot" "$(doc Deployment t-ayrport-backend <<<"$selection")" \
-  'name: Suggestions__Workspaces__0' 'name: Suggestions__Actions__0' 'name: Suggestions__Person__Tokens' \
-  'name: Ai__Model' 'name: Ai__ApiKey' 'key: ai-api-key'
-expect_lacks "worker cannot infer" "$(doc Deployment t-ayrport-processing-worker <<<"$selection")" Suggestions__ Ai__ ai-api-key
-expect_refused "reject inline provider secrets" "unsupported config.suggestions.ai setting" --set config.suggestions.ai.apiKey=demo
-expect_refused "cannot shadow budget" "set it in config.suggestions" --set 'config.extraAppSettings.Suggestions:Person:Tokens=9000000'
+pilot=("${manual[@]}" -f "$studio/assistant.yaml")
+expect_refused "closed without a token limit" "needs positive requests" "${pilot[@]}" --set config.suggestions.person.tokens=32767
+expect_refused "closed without a spending ceiling" "config.providerBudget" "${pilot[@]}" --set config.providerBudget.installationMicros=0
+expect_refused "requires separate key" "assistant-token" "${pilot[@]}" --set config.suggestions.existingSecret=
+expect_refused "no arbitrary broker path" "assistant-token" "${pilot[@]}" --set config.suggestions.endpoint=https://broker.example.org/chat
+expect_refused "no old suggestion actions" "actions" --set 'config.suggestions.actions={rewrite}'
+expect_refused "no old provider keys" "ai" --set config.suggestions.ai.provider=gemini
+selection=$(render "${pilot[@]}" -f "$studio/builds.yaml" -f "$studio/media.yaml")
+expect_has "only API receives paid grants" "$(doc Deployment t-ayrport-backend <<<"$selection")" \
+  'name: Suggestions__Workspaces__0' 'name: Suggestions__Provider' 'name: Suggestions__Person__Tokens' \
+  'name: Suggestions__Model' 'name: Suggestions__Token' 'key: assistant-token' \
+  'name: ProviderBudget__PersonMicros' 'name: ProviderBudget__WorkspaceMicros' 'name: ProviderBudget__InstallationMicros'
+expect_lacks "worker cannot spend or build" "$(doc Deployment t-ayrport-processing-worker <<<"$selection")" \
+  Projects__ Suggestions__ Ai__ ProviderBudget__ ArtifactBuilds__ StudioMedia__ assistant-token media-api-key artifact-build-token
+expect_lacks "no model key on the API" "$selection" Ai__ ai-api-key
+expect_refused "cannot shadow budget" "config.providerBudget" --set 'config.extraAppSettings.ProviderBudget:PersonMicros=9000000'
 expect_refused "cannot forward key to worker" "set it in config" --set 'processingWorker.extraEnv[0].name=Ai__ApiKey' --set 'processingWorker.extraEnv[0].value=test'
 
 echo "# Founding catalog"
@@ -103,35 +109,26 @@ expect_refused "no override in environment" "set it in config.foundingCatalog" -
 
 echo "# Kinds, labels and what is sold"
 
-expect_has "there are games and stories" "$api" "name: Catalog__EnabledKinds__0" "name: Catalog__EnabledKinds__1"
-for name in Uploads Reading Discovery Excerpts; do
-  expect_has "...with stories' ${name,,} off" "$(setting "Stories__$name")" 'value: "false"'
-done
-expect_has "reading alone never opens discovery" "$(setting Stories__Discovery --set config.stories.reading=true)" 'value: "false"'
+expect_has "one runtime" "$(setting Catalog__EnabledKinds__0)" 'value: "game"'
+expect_lacks "no legacy settings" "$api" Catalog__EnabledKinds__1 Stories__
 catalog="$chart/examples/catalog"
-for preset in story-library mixed arcade; do
-  expect_has "examples/catalog/$preset.yaml renders with games' own origins" "$(rendered "${publishing[@]}" -f "$catalog/$preset.yaml")" "GameDelivery__RootDomain"
-done
-for preset in visual-gallery radio poetry-journal private-community; do
-  expect_has "examples/catalog/$preset.yaml renders" "$(setting Catalog__EnabledKinds__0 -f "$catalog/$preset.yaml")" "value:"
-done
+expect_has "arcade uses isolated origins" "$(rendered "${publishing[@]}" -f "$catalog/arcade.yaml")" "GameDelivery__RootDomain"
 expect_has "a private community has no public pages" "$(setting Features__PublicAccess -f "$catalog/private-community.yaml")" 'value: "false"'
 expect_has "Studio's own tools can be off" "$(setting Features__Authoring --set config.features.authoring=false)" 'value: "false"'
-expect_has "the order of the kinds is kept" "$(setting Catalog__EnabledKinds__4 "${publishing[@]}" -f "$catalog/mixed.yaml")" 'value: "track"'
-for kinds in other poem,poem; do
+for kinds in story other poem,poem; do
   expect_refused "kinds can't be $kinds" "enabledKinds" --set "config.catalog.enabledKinds={$kinds}"
 done
 for name in t-ayrport t-ayrport-migrate; do
   expect_has "labels are in the settings file $name" "$(doc ConfigMap "$name" <<<"$published")" '"key": "historical-fiction"' '"de": "Historische Romane"'
 done
 expect_lacks "...and nowhere else" "$published" Catalog__Labels
-expect_refused "...which is their one place" "set it in config.catalog instead" --set 'config.extraAppSettings.Catalog.Labels.story[0].key=style'
+expect_refused "...which is their one place" "set it in config.catalog instead" --set 'config.extraAppSettings.Catalog.Labels.game[0].key=style'
 expect_refused "labels are of a kind" "invalid propertyName 'book'" --set-json 'config.catalog.labels={"book":[]}'
-expect_refused "...with values or a yes or no" "/config/catalog/labels/story/0" --set-json 'config.catalog.labels={"story":[{"key":"style","name":"Style"}]}'
-expect_refused "...a key that an address can have" "/config/catalog/labels/story/0/key" \
-  --set-json 'config.catalog.labels={"story":[{"key":"Story type","name":"Story type","boolean":true}]}'
+expect_refused "...with values or a yes or no" "/config/catalog/labels/game/0" --set-json 'config.catalog.labels={"game":[{"key":"style","name":"Style"}]}'
+expect_refused "...a key that an address can have" "/config/catalog/labels/game/0/key" \
+  --set-json 'config.catalog.labels={"game":[{"key":"Story type","name":"Story type","boolean":true}]}'
 expect_refused "...and names in the web app's languages" "invalid propertyName 'de-AT'" \
-  --set-json 'config.catalog.labels={"story":[{"key":"calm","name":"Calm","names":{"de-AT":"Ruhig"},"boolean":true}]}'
+  --set-json 'config.catalog.labels={"game":[{"key":"calm","name":"Calm","names":{"de-AT":"Ruhig"},"boolean":true}]}'
 expect_has "Studio marketplace opt-in reaches the API" \
   "$(setting Commerce__CreatorSales --set config.commerce.creatorSales=true,secrets.deliveryCheckKey=example)" 'value: "true"'
 expect_secret delivery-check-key Commerce__DeliveryCheckKey --set config.commerce.creatorSales=true
@@ -149,6 +146,10 @@ expect_has "a chatbot's file host reaches the API" "$(setting Assistants__FileHo
 expect_refused "...as a host, not an address" "/config/assistants/fileHosts/0" --set 'config.assistants.fileHosts={https://files.example.com}'
 
 echo "# Publishing: processor Jobs in a namespace of their own"
+expect_refused "API cannot dispatch Jobs" "dedicated identity" "${publishing[@]}" --set processingWorker.serviceAccount.name=ayrport-api
+expect_refused "migrations cannot dispatch Jobs" "dedicated identity" "${publishing[@]}" --set processingWorker.serviceAccount.name=ayrport-migrate-staging
+expect_refused "processor runs under an unprivileged account" "dedicated unprivileged identity" "${publishing[@]}" --set processor.serviceAccount.name=default
+expect_refused "untrusted uploads stay apart from releases" "separate upload and release buckets" "${publishing[@]}" --set config.storage.releaseBucket=example-uploads
 
 expect_lacks "publishing is off by default" "$default" processing-worker "kind: Role"
 expect_has "the worker starts Jobs there" "$worker" 'name: Processing__Mode' 'value: "job"' 'name: Processing__Namespace' 'value: "ayrport-process"' \

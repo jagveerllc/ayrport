@@ -1,4 +1,7 @@
-# Resolve a pending media charge
+---
+title: Resolve a pending media charge
+description: Settle media and assistant receipts after a timeout without resubmitting the request.
+---
 
 Cancellation discards the candidate immediately. The provider might still be finishing a request.
 Wait for its receipt. When the receipt is lost, Ayrport blocks further paid media requests from the same

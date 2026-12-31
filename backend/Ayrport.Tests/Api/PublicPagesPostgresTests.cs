@@ -9,6 +9,22 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Ayrport.Tests.Api;
 
+/// <summary>Two launch actions on the same catalog kind and release format.</summary>
+internal static class CatalogArtifact
+{
+    public static async Task<Guid> SeedAsync(AyrportDbContext db, string workspace, string title,
+        bool read = false, ContentRating? rating = null)
+    {
+        var id = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: title, rating: rating);
+        var release = db.GameReleases.Local.Single(r => r.GameId == id);
+        release.ArtifactJson = read
+            ? """{"schemaVersion":3,"runtime":"web","entrypoint":"index.html","action":"read","categories":["story"]}"""
+            : """{"schemaVersion":3,"runtime":"web","entrypoint":"index.html","action":"play","categories":["game"]}""";
+        await db.SaveChangesAsync();
+        return id;
+    }
+}
+
 /// <summary>What link previews and search engines read of public pages, and nothing of the others.</summary>
 public sealed class PublicPagesPostgresTests
 {
@@ -22,9 +38,9 @@ public sealed class PublicPagesPostgresTests
         var workspace = people.Accounts.Team("works", "curator");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Waves & <Wind>");
-        var story = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Harbour", story: Story);
-        var mature = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Night", story: Story, rating: Mature);
+        var game = await CatalogArtifact.SeedAsync(db, workspace, "Waves & <Wind>");
+        var story = await CatalogArtifact.SeedAsync(db, workspace, "Harbour", read: true);
+        var mature = await CatalogArtifact.SeedAsync(db, workspace, "Night", read: true, rating: Mature);
         var team = await PlayableGames.SeedAsync(db, workspace, GameAudience.Team, title: "Ours");
         var cover = await PlayableGames.PictureAsync(db, game);
 
@@ -32,7 +48,7 @@ public sealed class PublicPagesPostgresTests
         var head = await answer.Content.ReadAsStringAsync();
         Assert.Equal("text/html", answer.Content.Headers.ContentType?.MediaType);
         Assert.Contains("<title>Waves &amp; &lt;Wind&gt; · Ayrport</title>", head);
-        Assert.Contains($"<link rel=\"canonical\" href=\"{App}/games/{game}\">", head);
+        Assert.Contains($"<link rel=\"canonical\" href=\"{App}/artifacts/{game}\">", head);
         Assert.Contains("<meta property=\"og:description\" content=\"A test game.\">", head);
         Assert.Contains($"<meta property=\"og:image\" content=\"{App}/api/games/{game}/media/{cover}/w640\">", head);
         Assert.Contains("<meta property=\"og:image:alt\" content=\"A boat\">", head);
@@ -45,7 +61,7 @@ public sealed class PublicPagesPostgresTests
 
         await db.Games.Where(g => g.Id == story).ExecuteUpdateAsync(s => s.SetProperty(g => g.FirstPublishedAt, g => g.CreatedAt));
         var written = await guest.GetStringAsync($"/api/pages/titles/{story}");
-        Assert.Contains($"{App}/stories/{story}", written);
+        Assert.Contains($"{App}/artifacts/{story}", written);
         Assert.Contains("<meta property=\"og:type\" content=\"article\">", written);
 
         foreach (var id in new[] { mature, team, Guid.NewGuid() })
@@ -72,9 +88,9 @@ public sealed class PublicPagesPostgresTests
         var workspace = people.Accounts.Team("works", "curator");
         people.Accounts.Publish(workspace);
         await using var db = people.Db();
-        var game = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Waves & <Wind>");
-        var story = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Harbour", story: Story);
-        var mature = await PlayableGames.SeedAsync(db, workspace, GameAudience.Public, title: "Night", story: Story, rating: Mature);
+        var game = await CatalogArtifact.SeedAsync(db, workspace, "Waves & <Wind>");
+        var story = await CatalogArtifact.SeedAsync(db, workspace, "Harbour", read: true);
+        var mature = await CatalogArtifact.SeedAsync(db, workspace, "Night", read: true, rating: Mature);
         var team = await PlayableGames.SeedAsync(db, workspace, GameAudience.Team, title: "Ours");
         var cover = await PlayableGames.PictureAsync(db, game);
 
@@ -83,14 +99,14 @@ public sealed class PublicPagesPostgresTests
         Assert.Equal("text/html", answer.Content.Headers.ContentType?.MediaType);
         Assert.Contains("<h1 dir=\"auto\">Waves &amp; &lt;Wind&gt;</h1>", card);
         Assert.Contains($"<img src=\"/api/games/{game}/media/{cover}/w640\" alt=\"A boat\">", card);
-        Assert.Contains($"<a href=\"{App}/games/{game}\" target=\"_blank\" rel=\"noopener\">Play on Ayrport</a>", card);
+        Assert.Contains($"<a href=\"{App}/artifacts/{game}\" target=\"_blank\" rel=\"noopener\">Play on Ayrport</a>", card);
         var policy = answer.Headers.GetValues("Content-Security-Policy").Single();
         Assert.Contains("default-src 'none'; img-src 'self';", policy);
         Assert.EndsWith("frame-ancestors *", policy);
         Assert.DoesNotContain("script", policy + card);
         Assert.Equal("noindex", answer.Headers.GetValues("X-Robots-Tag").Single());
 
-        Assert.Contains($"{App}/stories/{story}\" target=\"_blank\" rel=\"noopener\">Read on Ayrport",
+        Assert.Contains($"{App}/artifacts/{story}\" target=\"_blank\" rel=\"noopener\">Read on Ayrport",
             await guest.GetStringAsync($"/api/pages/titles/{story}/card"));
         foreach (var id in new[] { mature, team, Guid.NewGuid() })
         {
@@ -181,7 +197,7 @@ public sealed class PublicPagesPostgresTests
         }
 
         var sitemap = await guest.GetStringAsync("/sitemap.xml");
-        Assert.Contains($"<loc>{App}/games/{game}</loc>", sitemap);
+        Assert.Contains($"<loc>{App}/artifacts/{game}</loc>", sitemap);
         Assert.Contains($"<loc>{App}/collections/{shelves["public"]}</loc>", sitemap);
         foreach (var id in new[] { other, secret, mature, shelves["unlisted"], shelves["private"] })
             Assert.DoesNotContain(id.ToString(), sitemap);
@@ -196,6 +212,7 @@ public sealed class PublicPagesPostgresTests
 
         var robots = await guest.GetStringAsync("/robots.txt");
         Assert.Contains("Disallow: /games/*/play\n", robots);
+        Assert.Contains("Disallow: /artifacts/*/open\n", robots);
         Assert.EndsWith($"\nSitemap: {App}/sitemap.xml\n", robots);
     }
 
@@ -219,13 +236,8 @@ public sealed class PublicPagesPostgresTests
         TeamPeople.CreateAsync((connection, subject, claims) => new AyrportApiFactory(
             new(settings ?? [])
             {
-                ["ConnectionStrings:Database"] = connection, ["Stories:Reading"] = "true", ["Stories:Discovery"] = "true"
+                ["ConnectionStrings:Database"] = connection
             }, configure: builder => builder.UseTestSubject(subject, claims)));
-
-    private static WorkMetadata Story => new()
-    {
-        Author = "Ada", Language = "en", Minutes = 5
-    };
 
     private static ContentRating Mature => new(ContentRating.Mature, "Family bereavement");
 }

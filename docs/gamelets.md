@@ -1,101 +1,58 @@
 ---
-title: Gamelets
-description: "Declare short challenges in the full game's package, preview the exact published content and launch it from Explore."
+title: Previews and gamelets
+description: "Publish independent previews of a multimedia title, including playable challenges and reading excerpts."
 ---
 
-A gamelet is a short challenge built into your game. Choose **Explore** in the bar at the top, or at the bottom of a phone,
-to play a shuffled feed of challenges from public games. The full game and all its gamelets share one discussion,
-thread history and game like. Signed-in players can earn progress and optional achievements
-on the full game.
-
-To add one: [declare it in the package](#prepare-a-challenge), [start it when the launch asks for it](#route-the-launch), try it
-in Studio's private preview, then [publish it](#publish). A script can do the same [through the API](#publish-through-the-api).
+A public preview is a separate short website. Every file in its folder should be safe to
+share for free, even when the full title requires a purchase. The full title and all its
+previews share the same audience, moderation, discussion and likes.
 
 ## Prepare a challenge
 
-For a [paid title](creator-marketplace.md#package-a-gamelet-or-story-excerpt), include a self-contained
-`gamelets/<slug>/index.html` and the free challenge's assets in that folder.
-
-For a free title, use the same levels, assets, controls and simulation as the main game. Make the challenge
-selectable by its stable slug from your game's own menu. Explore launches that same
-`index.html` with the selected slug in the URL fragment. Every challenge in the release uses
-the same entrypoint. New submissions cannot supply a separate HTML file, script or URL.
-
-Declare the challenges in `ayrport-game.json` beside `index.html` in the full game's ZIP.
+Put the full page in `index.html` and a playable challenge in
+`previews/five-lights/index.html`. Give the challenge its own relative assets and scripts.
+Declare both in the ZIP's root `ayrport-game.json`.
 
 ```json
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "runtime": "web",
   "entrypoint": "index.html",
-  "gamelets": [
-    {
-      "slug": "five-lights",
-      "title": "Five lights",
-      "objective": "Light five stars in ten seconds",
-      "durationSeconds": 10,
-      "achievementId": "first_challenge"
-    }
-  ]
+  "action": "play",
+  "categories": ["game"],
+  "previews": [{
+    "slug": "five-lights",
+    "mode": "challenge",
+    "title": "Five lights",
+    "objective": "Light five stars in ten seconds",
+    "durationSeconds": 10
+  }]
 }
 ```
 
-Use up to 20 unique lowercase slugs of 1–64 ASCII letters, digits and single separating
-hyphens. Use single-line text with a title of 1–80 characters and an objective of 1–200.
-The duration is an integer of 5–120 seconds. Omit `achievementId` for no award. Otherwise
-define it on the parent game before staging the challenge. Keep the whole manifest within
-32 KiB. The `gamelets` array is optional. Existing games can keep using their ordinary
-package without it.
+The [schema](../spec/artifacts/release.schema.json) permits up to twenty previews.
+Use a unique lowercase slug of up to 64 characters, with single hyphens between groups
+of letters and digits. A challenge requires an objective and 5–120 seconds. Other modes
+allow 1–120 seconds. A `clip` can play a short film or audio excerpt, `view` can show a
+cover and `continue` targets an approved route. [Paid titles](paid-artifacts.md) have
+additional conditions including a separate media file for each clip.
 
 ### Route the launch
 
-At startup, inspect the URL fragment before restoring saves, logging a play, or starting
-the normal game services bridge. Match the slug against the modes in your build. Reuse
-the same challenge factory that your in-game menu calls. For example, this sketch assumes
-`game` provides the full game's mode lookup and startup functions.
-
-```js
-const params = new URLSearchParams(location.hash.slice(1))
-if (!params.has('ayrport_gamelet')) {
-  game.startNormally()
-} else {
-  const challenge = game.challenges.get(params.get('ayrport_gamelet'))
-  if (!challenge) throw Error('Unknown challenge')
-  game.startChallenge(challenge, {
-    embedded: true,
-    host: params.get('ayrport_origin'),
-    nonce: params.get('ayrport_nonce'),
-    save: false
-  })
-}
-```
-
-Use the [host protocol](#host-protocol) for this embedded path. Keep normal saves,
-scores, preferences and achievements untouched. The Ayrport player handles completion
-and any approved achievement. Fail closed on a missing or unknown slug. Start muted,
-give players time to see the goal, and suspend the clock on pause. Support a narrow
-phone, rotation, keyboard input and reduced motion.
+Each preview starts at its own `index.html`. Do not redirect to a full page, depend on
+saved data or try to read sibling folders. Only challenges can record wins. Use the
+[host protocol](#host-protocol) for a challenge. For continuation see
+[declared routes](artifacts.md#explore-and-the-full-title). Support keyboard and touch,
+start muted and respect pauses and reduced motion.
 
 ## Publish
 
-1. Upload your game ZIP and preview the full game. If the game is live, publish the new version. In
-   Studio, open Gamelets and choose one that this version declares.
-2. Stage and preview its revision. Test touch, keyboard, pause and replay. A preview
-   never earns progress. The parent game can still be a draft.
-3. Set the parent audience to Public and publish it before enabling a reviewed revision.
-   Each game can have 20 slots including drafts and disabled challenges.
-4. For updates, keep the same slug and revise the existing slot. Changing or removing
-   a declaration immediately takes its incompatible revision offline. Stage the changed
-   declaration, preview it and enable the matching revision. A version with an identical
-   declaration can reuse the enabled revision. Disable it first if you want to keep it
-   offline across versions.
-5. Retire a gamelet only when permanently removing it. Retirement frees its slot and
-   deletes revisions. The slug stays reserved. Disabling keeps revisions and allows
-   future publication. Both preserve the player's recorded progress.
-
-Project challenges reuse the release's [retained storage](workspaces.md#limits).
-Preview, warmup and play count as downloads of the publisher's workspace. Withdrawing or restricting
-the parent hides its gamelets as well.
+1. Upload the ZIP and check the full release. In Manage choose **Previews** on the current version.
+2. Stage each slug and inspect the exact private revision. Try replay and pause on a phone.
+3. Publish the parent publicly before approving a revision for Explore. For a paid replacement,
+   follow the [review and activation sequence](paid-artifacts.md#configuration-and-activation).
+4. A new release requires new approval even when the files have not changed. A disabled
+   slot can return. A retired slug stays reserved. Confirm the effect on sales before withdrawal.
 
 ### Publish through the API
 
@@ -133,37 +90,9 @@ See the [HTTP contract](contracts.md#gamelet-publishing) for revisions, rollback
 
 ## Opening Explore
 
-Explore also shows stories, poems, graphics and music. The types take turns, and people choose in
-[their settings](playing.md#choose-what-explore-shows) which of them they see and in which order. Everybody starts with
-**Random**, where every title is as likely as any other.
-
-On Home and the Games page, Ayrport can prepare the first shuffle and public illustration at low
-priority. On supported browsers it also prepares the isolated launch of its first challenge
-and fetches its package if it is at most 20 MiB. The player waits to run game code or
-audio until Explore opens. A direct visit to Explore reuses that page and launch even
-if the download is still in progress. A link to a specific challenge takes precedence.
-
-In the feed, Ayrport prepares the next games as soon as the card on screen has loaded. With enough memory
-it also starts the very next one, [paused, silent and out of sight](contracts.md#playing-a-gamelet), so that
-it only has to appear: beside a card that isn't a game on devices with 4 GB, beside a running game with 8 GB.
-This needs a browser that says how much memory there is and can move a live frame, such as Chrome or Edge.
-Paint your first frame and send `ready` also while you are paused, and start your clock at `resume`.
-
-Preparation expires after 90 seconds, or after ten minutes for a started game. Hiding the tab, changing accounts or leaving for
-another page discards it. Offline, data-saving, very slow and low-memory devices skip
-preparation. Detected metered, cellular or 3G connections and browsers unable to move
-a live frame keep only the first page and artwork. Package bytes count toward the
-publisher's downloads. Preparation never records a play or earns progress.
-
-Swipe up to advance and down to replay the preceding challenge. The arrows and Page Down
-or Page Up work too. Only one game plays during a slide. The outgoing card is a static
-image and the incoming card shows the game's illustration while loading. Players who
-prefer reduced motion switch cards without the slide.
-
-A win can be sent to a friend as a link with the time it took (`/explore?game=…&gamelet=…&beat=8.4`). The time runs from
-`started` to the first `result` or `completed` and stands still while the card is paused. It is measured in the player's
-browser and never stored, so it earns nothing. On such a card, and on the day's challenge (`/explore?daily=1`), the feed
-stays after the round and shows how it went, instead of moving on.
+Check the approved card as a guest. Only the selected folder should load. The full
+artifact still requires a separate authorized launch. See [Explore](playing.md#explore)
+for discovery and [the API contract](contracts.md#the-explore-feed) for paging.
 
 ## Host protocol
 
@@ -202,10 +131,9 @@ five seconds of active time if `completed` never arrives. Games that send only `
 still work and advance immediately.
 
 Reserve `error` for runtime failures. The host can record a signed-in player's first win against the
-stable gamelet ID, even after the publisher changes revisions. The server chooses any achievement
-from the live revision and published game definitions. Wins are client-reported. Choose rewards
+stable gamelet ID, even after the publisher changes revisions. Wins are client-reported. Choose rewards
 appropriate for that trust level. The frame has no access to player identity, saves or social actions.
 
 Wins reported [from the full-game menu](contracts.md#winning-a-gamelet-from-the-full-game)
-use the normal game bridge. They count toward the same progress and one-time achievement
+use the normal game bridge. They count toward the same progress
 as the corresponding Explore challenge.

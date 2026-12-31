@@ -1,10 +1,9 @@
 # Ayrport Helm chart
 
-Runs Ayrport on Kubernetes: the API, the web app and, when you turn
-publishing on, the processing worker that checks every uploaded game in a
-restricted Job of its own. [docs/self-hosting.md](../../docs/self-hosting.md)
-is the full guide; [docs/configuration.md](../../docs/configuration.md) lists
-every setting with its Helm value.
+Run the API and web app on Kubernetes. When publishing is enabled, the
+processing worker checks each upload in a separate restricted Job.
+See [self-hosting](../../docs/self-hosting.md) and
+[configuration](../../docs/configuration.md) for the full setup.
 
 ## Requirements
 
@@ -55,8 +54,7 @@ the game domain. `values.schema.json` rejects unknown keys.
 
 ## Accounts
 
-Accounts signs people in and keeps workspaces, their members, what each may
-publish, and reports. Set `config.accounts.*` and its client secret (key
+Accounts signs people in and keeps workspace membership and publishing rights. Set `config.accounts.*` and its client secret (key
 `accounts-client-secret`). Every lookup that fails, fails closed. See
 [docs/workspaces.md](../../docs/workspaces.md#accounts).
 
@@ -107,6 +105,7 @@ config:
     releaseBucket: example-ayrport-releases
   processing:
     mode: job
+    runtimeClassName: gvisor
 processingWorker:
   enabled: true
 processor:
@@ -116,7 +115,8 @@ processor:
     namespace: ayrport-process   # create it first; never the release's namespace
 ```
 
-Both buckets stay private. The API's and the processing worker's identities
+Use separate private buckets and a dedicated dispatcher service account.
+The API's and the processing worker's identities
 (for example workload identity through `serviceAccount.annotations` and
 `processingWorker.serviceAccount.annotations`) need read and write access to
 them. The chart renders the worker's Role (Jobs in the processor namespace,
@@ -124,17 +124,57 @@ nothing else), a ResourceQuota and the processor's NetworkPolicy (public HTTPS
 and DNS only, or only the addresses in `processor.storageAddresses`). [examples/processor-job.yaml](examples/processor-job.yaml)
 shows the Job the worker creates.
 
-## Story publishing
+## Studio profiles
 
-`config.stories.uploads`, `config.stories.reading`, `config.stories.discovery` and
-`config.stories.excerpts` default to false ([what each does](../../docs/configuration.md#stories)).
-To pause optional Explore downloads for both
-games and stories, set `config.stories.disableWarmup=true`. Explicit reading and gameplay still
-count as downloads of the workspace.
+Deploy a matching processor, backend and frontend as one release. The API
+and worker declare `ArtifactProtocol__Version=3`. Check the processor
+image with `--artifact-protocol` before deploying it. A chart render cannot
+verify the contents of a pinned image. Keep authoring off until the
+[release and recovery checks](../../docs/operations.md) pass.
 
-## Game delivery
+Start with the publishing and delivery settings above and below. Use your
+actual sandboxed runtime class, dedicated DNS and TLS wildcard and reviewed
+images. Add [manual.yaml](examples/authoring/manual.yaml) to enable private
+source editing, local import, versioning and isolated previews. It needs no
+model credential. The cluster must enforce the configured runtime class
+and network policies.
 
-Each game launch gets its own browser origin,
+Layer any of these optional profiles over manual editing, after replacing
+the example values. These overlays configure API clients. Deploy the
+trusted gateways independently.
+
+| Profile | Secret key | Prerequisites |
+| --- | --- | --- |
+| [Builds](examples/authoring/builds.yaml) | `artifact-build-token` | [Isolated Web and Godot builders](../../deploy/artifact-builds/README.md), private HTTPS base URL ending in `/` |
+| [Assistant](examples/authoring/assistant.yaml) | `assistant-token` | [OpenCode broker](../../tools/agent/README.md) at a private HTTPS `/runs` endpoint, enforcing proxy and approved recipients |
+| [Media](examples/authoring/media.yaml) | `media-api-key` | Verified image gateway with licensed receipts. Instrumental audio and voice need separate models, prices and approvals |
+
+Each Secret must already exist in the application namespace. Generate distinct
+credentials and grant access only to the API. The model key stays on the
+approved proxy. Constrain network egress to each trusted endpoint.
+Keep project source, private prompts, receipts and credentials out of logs.
+
+Before enabling paid operations, approve the data disclosure, named workspace
+IDs and the request maximum. Both paid profiles use one `config.providerBudget`
+for the installation, each workspace and each person. Amounts are millionths of
+a US dollar per UTC day. For example, 1000000 represents USD 1. Reconcile the
+shared caps in one final values file when enabling both profiles. Also set
+the per-service limits. The API reserves the maximum before dispatch.
+See [pending charges](../../docs/media-reconciliation.md).
+
+Check all four profiles offline from the repository root. The example
+values only render manifests and do not grant access to any provider.
+
+```sh
+bash charts/ayrport/ci/template-assertions.sh
+```
+
+## Artifact delivery
+
+Private Studio tests use `t-<id>.<gameContent.rootDomain>` and the same
+wildcard certificate. Keep this wildcard separate from every login and app host.
+
+Each public launch gets its own browser origin,
 `https://g-l<launch id>.<gameContent.rootDomain>`, which only the app may
 frame. Use a domain of its own for games, never the app's host or a parent of
 it, with wildcard DNS and a wildcard TLS certificate:
@@ -175,17 +215,13 @@ pins. Browsers can retain public files they have already cached.
 
 ## Catalog presets
 
-Choose a [catalog overlay](examples/catalog/README.md) for a story library,
-poetry journal, gallery, music community, arcade, private journal or mixed
-site. The optional `config.catalog.enabledKinds` list selects the supported
-publication kinds. Without it they are games and stories.
-
-`config.catalog.labels` sets [what sorts them](../../docs/labels.md): the types of label
-of each kind, and their values. This starts from the
-[example](../../examples/labels.json):
+The [catalog overlays](examples/catalog/README.md) use a single runtime
+for interactive multimedia. Keep `config.catalog.enabledKinds: [game]`
+and put all [labels](../../docs/labels.md) under `config.catalog.labels.game`.
+To prepare a values file from the [example](../../examples/labels.json), run
 
 ```bash
-jq '{config: {catalog: {labels: .Catalog.Labels}}}' examples/labels.json > labels-values.json
+jq '{config: {catalog: {labels: {game: .Catalog.Labels.game}}}}' examples/labels.json > labels-values.json
 ```
 
 Edit the file and add `-f labels-values.json` to your Helm command.

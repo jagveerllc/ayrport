@@ -2,33 +2,28 @@
 
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](LICENSE)
 
-Create and share **games, stories, poems, graphics and music** in the browser.
-[Start in Creator Studio](docs/native-studio.md) or upload a web build. Try it in private,
-then share it with friends, your team or everyone.
+Publish an interactive multimedia work as one website. A still illustration, narrated poem,
+film, music visualizer, game and branching story can share a single title, release and URL.
 
-**[Open Ayrport](https://app.ayrport.com) · [Website](https://ayrport.com) · [Publish a game](docs/publishing.md) · [Run it yourself](#run-it-on-your-computer)**
+**[Open Ayrport](https://app.ayrport.com) · [Create in Studio](docs/native-studio.md) · [Publish](docs/publishing.md) · [Self-host](docs/self-hosting.md)**
 
-![Ayrport's home page, which asks "Where to?" above a featured game and a featured story.](.github/screenshot.webp)
+> **Breaking change for operators.** This branch requires schema 3 releases and a coordinated
+> content cutover. It has no converter for earlier releases. Follow the [cutover checklist](docs/artifact-api.md#cutover)
+> before upgrading. Keep account, financial and moderation records separate from any content reset.
 
 ## What it does
 
-- **Create in Studio.** Write a branching story, revise a poem, design a game, draw artwork
-  or mix a track. Workspace editors can reopen private drafts and review a version before
-  it goes live. The [operator chooses which tools to enable](docs/configuration.md).
-  Manual editing works without an AI provider.
-- **Takes any web game**: HTML and JavaScript, Godot, Unity or another engine's web export, as one ZIP
-  ([engines](docs/engines.md)).
-- **Keeps it apart**: an isolated processor checks each upload, and each launch runs on an origin of its own that can't reach
-  the player's account.
-- **Gives games services** through a small SDK: cloud saves, leaderboards, achievements, rooms and live events
-  ([SDK](sdk/README.md)).
-- **Shows other work too**: [stories](docs/publishing.md#publish-a-story) with narration, and
-  [poems, graphics and music](docs/native-studio.md) with readers and players built in.
-- **Helps people find it**: search, labels, collections, and Explore, one feed of short challenges and scenes to try
-  ([playing](docs/playing.md)).
-- **Publishes from anywhere**: Creator studio, a [build pipeline](sdk/README.md#publishing-from-a-build-pipeline), or an
-  [assistant](docs/agents.md) such as ChatGPT, Claude or Gemini.
-- **Becomes your own**: choose the kinds of work, the name, the look and what you charge for ([customize](docs/customize.md)).
+- Edit source files, add assets, try examples and restore private project versions in [Studio](docs/native-studio.md).
+  Manual editing and static tests need no model credentials. Optional [OpenCode assistance](docs/artifact-api.md#private-studio-assistance)
+  proposes changes to selected text for review.
+- Use the editable [Web](examples/web-starters/tidal-light) and [Godot](examples/godot-starters/README.md)
+  projects or upload a [self-contained web export](docs/engines.md). Managed builds need a separate isolated worker.
+- Check each upload in an isolated processor. Launch the verified site on a separate origin.
+  Add [saves, scores, achievements or rooms](docs/game-services.md) with the optional SDK.
+- Publish [free previews](docs/gamelets.md) and let people find your work through
+  [categories, search and collections](docs/catalog.md). Configure [sales](docs/paid-artifacts.md) independently.
+- Use [MCP or API keys](docs/agents.md) for external tools, with separate permission for editable project source.
+- [Customize](docs/customize.md) branding, admission, labels and publishing entitlements.
 
 ## How it fits together
 
@@ -37,7 +32,7 @@ flowchart LR
   people([Players and publishers]) --> web[Web app<br>Angular]
   tools([Assistants, pipelines]) -- MCP, HTTP --> api
   web --> api[API<br>.NET]
-  web -- frames, talks to --> game[A game or story<br>on an origin of its own]
+  web -- frames, talks to --> game[An artifact<br>on an origin of its own]
   api -- files --> game
   worker[Worker<br>.NET] --> job[Processor<br>one isolated job per upload]
   api & worker --> db[(PostgreSQL)]
@@ -73,8 +68,9 @@ private preview** and play. Use Chrome, Edge or another Chromium browser, becaus
 ## Read on
 
 - [Getting started](docs/getting-started.md), for players and publishers.
-- [Self-hosting](docs/self-hosting.md) on Kubernetes, [ready-made catalogs](charts/ayrport/examples/catalog/README.md) to start
-  from and [every setting](docs/configuration.md).
+- [Self-hosting](docs/self-hosting.md), [configuration](docs/configuration.md)
+  and the [release contract](docs/artifacts.md).
+
 - [How the parts talk to each other](docs/contracts.md), and with games.
 - [Changelog](CHANGELOG.md): what changed in each release. [Upgrades](docs/self-hosting.md#upgrades-and-migrations) says how to take one.
 - [Contributing](CONTRIBUTING.md): the development setup, the tests and how to send a change.

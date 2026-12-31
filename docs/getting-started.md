@@ -3,23 +3,17 @@ title: Getting started
 description: "Play a first game and keep your progress, then find the guide for playing, publishing or running Ayrport."
 ---
 
-Ayrport hosts browser games and digital stories, and can host poems, graphics and music too. Publishers upload a web build, try
-it privately and choose who can open it.
-
-Every game or story runs on a separate browser origin. It cannot read your sign-in or another title's data. It talks to
-Ayrport through the app, which checks every request.
+Ayrport hosts interactive multimedia. Text, sound, video, images and games all open in
+a browser. A title runs on its own origin. The app checks access to platform services.
 
 ## Play your first game
 
-1. Open **Games** and search by title, label, who made it or what the game is like. Public games need no account.
-2. Open a game to see its controls and screenshots, then select **Play game**. If the keyboard doesn't respond once it has
-   loaded, click or tap inside it. On a phone, the arrow tab on the right edge opens Ayrport's controls.
-3. Before you leave, look at the controls. In a game that saves by itself they say **Saved to your account** when you are
-   signed in, or **Saved on this device** when you play as a guest.
-
-**Continue playing** takes you back to a recent game. Sign in to find it on every device, and to keep your scores and
-achievements. [Playing and reading](playing.md) has the rest, such as [what to do when progress is
-missing](playing.md#keep-your-progress).
+1. Open **Discover** and search or choose a category. Start with a free public title.
+2. Check its description and controls, then select its main action. Each title supplies
+   its own interaction. Some require a tap or key press to start sound.
+3. For a shorter introduction, choose **Explore**. [Free previews](playing.md#explore)
+   can include challenges, reading excerpts and clips.
+4. Sign in to use cloud progress in works that support it. See [saving](playing.md#keep-your-progress).
 
 ## On your phone
 
@@ -33,43 +27,40 @@ from there.
 | To | Read |
 |---|---|
 | Find games, read stories, play the day's challenge, move a guest's progress to your account | [Playing and reading](playing.md) |
-| Browse every kind of work, save what you like and share a collection | [Discover, save and collect](catalog.md) |
+| Browse the multimedia catalog, save what you like and share a collection | [Discover, save and collect](catalog.md) |
 | Publish a game or a story, step by step | [Publish your first game or story](publishing.md) |
 | Publish a poem, graphics or music | [Publishing poems, graphics and music](native-studio.md) |
 | Export from Unity, Godot, Phaser, Defold, Construct or GameMaker | [Engine guide](engines.md) |
 | Give a game cloud saves, scores, achievements, rooms and live events | [Game services SDK](game-services.md) |
-| Add a logo and pictures | [Graphics and audio](media.md) |
+| Add a logo and pictures | [Listing artwork and media](media.md) |
 | Save a game, story, poem, picture or track from ChatGPT, Claude or Gemini, or from a script | [Assistants and API keys](agents.md) |
 | Look up roles, audiences, sharing, limits and moderation | [Workspaces, publishing and access](workspaces.md) |
-| Run your own, with the kinds, the name and the look you choose, free or paid | [Make an Ayrport your own](customize.md) |
+| Run your own, with the labels, name and look you choose, free or paid | [Make an Ayrport your own](customize.md) |
 
 ## Publish a game
 
-Every game belongs to a **workspace**. Everyone has a Personal workspace; a Team workspace adds members with roles
-(Owner, Admin, Member, Viewer). Owners, Admins and Members edit the team's games; Viewers can play the team's games but
+Every title belongs to a **workspace**. Everyone has a Personal workspace; a Team workspace adds members with roles
+(Owner, Admin, Member, Viewer). Owners, Admins and Members edit the team's titles; Viewers can play the team's titles but
 not change them.
 
-A workspace publishes while it has a **publishing right**, which comes with limits such as how many games it may have
+A workspace publishes while it has a **publishing right**, which comes with limits such as how many titles it may have
 and how much it may upload and deliver each month. It comes from the workspace's plan. The **Creator studio** says so
 when a workspace can't publish yet.
 
-In short, publishing is:
-
-1. Create a game in the studio. A name is enough.
-2. Upload a ZIP of your built web game, with its `index.html` at the top or inside the ZIP's one folder.
-3. Open its private preview and play it.
-4. Choose specific people, your team or everyone.
-5. Select **Publish game**. A new version stays private until you publish it too.
-
-[Publish your first game](publishing.md) walks through each step, with a sample game to try it on.
+1. Start a private [Studio draft](native-studio.md) and edit an example or blank site.
+2. Test the draft and save a verified version. An external build can also be uploaded
+   as a [release ZIP](publishing.md#2-package-your-build).
+3. Review the listing and audience before publishing. For paid work, read the
+   [commercial requirements](paid-artifacts.md) first.
+4. [Publish independent previews](gamelets.md) so people can try the work in Explore.
 
 ## Run Ayrport yourself
 
 Your own Ayrport can be a poetry journal, an arcade, a gallery, a listening room or all of them, under your own name.
-[Make an Ayrport your own](customize.md) has what you can choose: the kinds of titles, the look, the labels, who gets in, and
+[Make an Ayrport your own](customize.md) has what you can choose: the look, labels, who gets in and
 whether anything costs money.
 
-These guides follow `main`. If you're running a published release, use its matching documentation and SDK.
+These guides describe the matching code revision. If you're running a published release, use its matching documentation and SDK.
 
 You can run Ayrport from source on your own machine, together with Accounts, which signs people in and keeps their
 workspaces and plans: [Running on one machine](self-hosting.md#running-on-one-machine). Then

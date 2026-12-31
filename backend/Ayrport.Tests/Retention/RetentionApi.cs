@@ -144,6 +144,7 @@ public sealed class RetentionApi : IAsyncDisposable
             {
                 Id = releaseId, GameId = gameId, Sha256 = Convert.ToHexStringLower(releaseId.ToByteArray()).PadRight(64, '0'),
                 StorageKey = "releases/" + releaseId.ToString("N"), IsValidated = true, CreatedAt = now,
+                ArtifactJson = Ayrport.Application.Works.ArtifactOutput.DefaultManifest,
                 ValidatedAt = now, InactiveSince = now
             });
             foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))

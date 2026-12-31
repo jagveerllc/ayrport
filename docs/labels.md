@@ -1,10 +1,12 @@
 ---
 title: Labels
-description: "Set the types of label and their values that sort each kind of title, and use them in the Studio, the API and the catalog."
+description: "Set the types of label and their values for the multimedia catalog, and use them in the Studio, the API and the catalog."
 ---
 
-The person who [runs an Ayrport](customize.md) decides what sorts its titles. For each kind (games, stories, poems, graphics and music) they
-set **types of label**, such as a story's style, and the **values** of each type, such as illustrated or animated.
+The [operator](customize.md) sets **types of label** for the entire catalog and chooses
+the **values** allowed for each type. For example, the Style type could include
+Illustrated and Motion comic.
+
 Publishers answer each type with one of its values, and people browse by them. A title's [tags](contracts.md#game-page-details) are a publisher's own words for the search.
 
 No labels are set at first. Titles then have none, and the catalog shows no filters for them.
@@ -12,9 +14,8 @@ No labels are set at first. Titles then have none, and the catalog shows no filt
 ## Where people see them
 
 - **In the catalog**, the first type with values stands above the list as buttons, and every type has a menu. The address
-  keeps the choice, so a filtered list can be shared: `/stories?label=style:animated`.
+  keeps the choice, so a filtered list can be shared: `/artifacts?label=style:illustrated`.
 - **On a card**, the values of that first type. **On a title's page**, all of its labels, each a link to the others like it.
-- **On Home**, the first type's value stands under a title.
 - **In search**, which finds a title by the names of its labels in every language you give them, and by their aliases.
 - **In more like this**, which shows titles that share a value of the first type.
 - **In the Studio**, under a title's details, and in what a connected assistant can read and set.
@@ -23,14 +24,14 @@ Put the most useful type first: its order decides all of this. Values also keep 
 
 ## Set the labels
 
-Labels are a list under `Catalog:Labels:<kind>`, with the kind `game`, `story`, `poem`, `image` or `track`. This gives
-stories a type with values and a yes or no:
+Use `Catalog:Labels:game` for all multimedia titles. For example, the following settings
+add a choice of styles and a participation flag.
 
 ```json
 {
   "Catalog": {
     "Labels": {
-      "story": [
+      "game": [
         {
           "key": "style", "name": "Style", "names": { "de": "Stil" },
           "values": [
@@ -54,15 +55,11 @@ stories a type with values and a yes or no:
 | `boolean` | Type | `true` for a yes or no, instead of `values` |
 | `aliases` | Value | Optional other words that a search finds it by |
 
-A kind can have up to ten types. A mistake here stops startup, with a line that names the setting.
+The catalog can have up to ten types. A mistake here stops startup, with a line that names the setting.
 
-[`examples/labels.json`](../examples/labels.json) has labels for all five kinds. To start from it:
-
-- **Docker Compose**: copy it to `config/appsettings.extra.json` and mount that file into the backend, as `.env.example`
-  shows.
-- **Helm**: put the same list under `config.catalog.labels`
-  ([how](../charts/ayrport/README.md#catalog-presets)).
-- **`dotnet run`**: copy it to `backend/Ayrport.Api/config/appsettings.extra.json`.
+With Helm put the list under `config.catalog.labels.game`. For a direct installation
+put the JSON above in `backend/Ayrport.Api/config/appsettings.extra.json`. In Compose
+mount the file at the backend's configuration path.
 
 Keep the whole list in one file: ASP.NET Core merges lists from two places
 [by position](configuration.md#how-settings-are-supplied). Restart every API replica to change labels.
@@ -85,7 +82,7 @@ A change to a published title's labels is live at once.
 In the API, `labels` is an object with one value for each type, and `true` or `false` for a yes or no. `GET /api/config` lists
 the types and values an instance has, without signing in, as `settings.catalog.labels`.
 
-`PUT /api/workspaces/{id}/games/{gameId}` takes `labels` for every kind of title, beside its other
+`PUT /api/workspaces/{id}/games/{gameId}` takes `labels` for every title, beside its other
 [details](contracts.md#game-page-details), and so does the request that creates a title:
 
 ```json
@@ -97,13 +94,10 @@ order.
 
 | HTTP code | Problem | Meaning |
 | --- | --- | --- |
-| 400 | `invalid-labels` | A label this instance doesn't have for this kind of title. The detail lists the ones it has, each as `type:value`. Nothing was saved |
+| 400 | `invalid-labels` | A label this instance doesn't have for this catalog. The detail lists the ones it has, each as `type:value`. Nothing was saved |
 
 ## Filter by labels
 
-`GET /api/games`, `GET /api/stories`, a team's games and `GET /api/works` take `label`, written `type:value`, as often as you
-like. Two labels of the same type mean either, and labels of different types mean both:
-`?label=style:illustrated&label=style:animated&label=audience-participation:true`.
-`/api/works` also needs `kind`, because each kind has labels of its own. A label that the instance doesn't have is a 400.
-
-Every card and title answers its `labels`, in the instance's order.
+Send one or more `label=type:value` parameters to `GET /api/games`. Use the exact keys
+configured on this host. A release category such as `category=story` is independent.
+Start a new catalog query when changing either filter.

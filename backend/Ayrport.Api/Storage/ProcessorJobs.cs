@@ -209,6 +209,11 @@ public sealed class ProcessorJobs : IDisposable
                                 name = "processor", image,
                                 command = new[] { "dotnet", "/app/Ayrport.Processor.dll" },
                                 args = arguments,
+                                env = new[]
+                                {
+                                    new { name = "ArtifactProtocol__Version", value = Application.Publishing.GamePackageManifest
+                                        .ArtifactSchemaVersion.ToString(System.Globalization.CultureInfo.InvariantCulture) }
+                                },
                                 securityContext = new { allowPrivilegeEscalation = false,
                                     readOnlyRootFilesystem = true, capabilities = new { drop = new[] { "ALL" } } },
                                 resources = new { requests = new Dictionary<string, string>

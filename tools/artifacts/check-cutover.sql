@@ -9,7 +9,8 @@ SET LOCAL search_path = pg_catalog, public;
 -- Stable fingerprints compare snapshots across migrations or restores.
 WITH fingerprints(part, row_hash) AS (
   SELECT 'title access', sha256(convert_to(json_build_array(
-    "Id", "WorkspaceId", "Audience", "HiddenAt", "RetiredAt", "IsPublished",
+    "Id", "WorkspaceId", "Audience", "HiddenAt", "RetiredAt", "IsPublished", "MetadataRevision",
+    "LiveMetadataRevision", "Suitability", "LiveSuitability",
     "ActiveReleaseId", "CreatorProduct", "CreatorPrice", "CreatorSale", "CreatorTips")::text, 'UTF8'))
   FROM "Games"
   UNION ALL
@@ -20,13 +21,40 @@ WITH fingerprints(part, row_hash) AS (
     "ReleaseId", "Path", "Bytes", "Sha256")::text, 'UTF8')) FROM "ReleaseFiles"
   UNION ALL
   SELECT 'project', sha256(convert_to(json_build_array(
-    "Id", "GameId", "InputSha256", "OutputSha256", "Compiler")::text, 'UTF8')) FROM "ProjectSources"
+    "Id", "GameId", "InputSha256", "OutputSha256", "Compiler", "ReleaseId", "BaseReleaseId",
+    "Revision", "ReleaseRevision", "Content", "Bytes", "ExpiresAt")::text, 'UTF8')) FROM "ProjectSources"
+  UNION ALL
+  SELECT 'project file link', sha256(convert_to(json_build_array(
+    "SourceId", "FileId")::text, 'UTF8')) FROM "ProjectSourceFiles"
   UNION ALL
   SELECT 'draft', sha256(convert_to(json_build_array(
-    "GameId", "Revision", "Content")::text, 'UTF8')) FROM "WorkDrafts"
+    "GameId", "Revision", "ReleaseId", "ReleaseRevision", "Content", "Bytes")::text, 'UTF8')) FROM "WorkDrafts"
   UNION ALL
   SELECT 'preview', sha256(convert_to(json_build_array(
     "Id", "GameId", "Slug", "RetiredAt", "ActiveRevisionId")::text, 'UTF8')) FROM "Gamelets"
+  UNION ALL
+  SELECT 'draft file', sha256(convert_to(json_build_array(
+    "Id", "GameId", "Sha256", "Stored", "Bytes", "ExpiresAt")::text, 'UTF8')) FROM "WorkDraftFiles"
+  UNION ALL
+  SELECT 'preview revision', sha256(convert_to(json_build_array(
+    "Id", "GameletId", "ReleaseId", "Sha256", "DurationSeconds", "AchievementId")::text, 'UTF8')) FROM "GameletRevisions"
+  UNION ALL
+  SELECT 'media ledger', sha256(convert_to(json_build_array(
+    "Id", "Request", "CostMicros", "Unconfirmed", "Until")::text, 'UTF8')) FROM "MediaCharges"
+  UNION ALL
+  SELECT 'media job', sha256(convert_to(json_build_array(
+    "Id", "State", "Operation", "Dispatched", "LeaseUntil", "CandidateSha256", "AcceptedAt")::text, 'UTF8')) FROM "MediaJobs"
+  UNION ALL
+  SELECT 'provider ledger', sha256(convert_to(json_build_array(
+    "Receipt", "Tokens", "CostMicros", "Unconfirmed", "Lease")::text, 'UTF8')) FROM "ProviderReservations"
+  UNION ALL
+  SELECT 'account erasure', sha256(convert_to(json_build_array(
+    "EventId", "Subject", "DeletedAt", "ErasedAt")::text, 'UTF8')) FROM "DeletedAccounts"
+  UNION ALL
+  SELECT 'play grant', sha256(convert_to(json_build_array(
+    "Id", "GameId", "Subject", "Email", "ExpiresAt")::text, 'UTF8')) FROM "GamePlayGrants"
+  UNION ALL
+  SELECT 'schema', sha256(convert_to("MigrationId", 'UTF8')) FROM "__EFMigrationsHistory"
 )
 SELECT part, count(*) AS records,
        encode(sha256(string_agg(row_hash, ''::bytea ORDER BY row_hash)), 'hex') AS fingerprint

@@ -299,22 +299,10 @@ there each secret would be new every time: set them, or use `secrets.existingSec
 
 ## AI
 
-For apps that ask an AI model. The Configuration page of an app says what it does with it. Without a provider, all of that is off.
-
-| Setting | Default | Helm | Meaning |
-| --- | --- | --- | --- |
-| `Ai:Provider` | `none` | `config.ai.provider` | `gemini` (Google's Gemini API), `vertex` (Gemini on Google Cloud), `openai` (OpenAI, or any server that speaks its Chat Completions) or `anthropic` |
-| `Ai:Model` | `gemini-3.5-flash-lite` with Google | `config.ai.model` | The model for everything where people don't choose one. Required for `openai` and `anthropic` |
-| `Ai:ApiKey` | none | Secret key `ai-api-key` | Required for `gemini` and `anthropic`. `vertex` signs in as the server's own Google identity |
-| `Ai:BaseUrl` | the provider's | `config.ai.baseUrl` | Required for `openai`: its address without `/chat/completions`. For `anthropic`, a gateway |
-| `Ai:ProjectId` | none | `config.ai.projectId` | `vertex`: the Google Cloud project |
-| `Ai:Location` | `global` | `config.ai.location` | `vertex`: a region, or `global`, the only place that has the newest models |
-| `Ai:ThinkingLevel` | the model's | `config.ai.thinkingLevel` | `minimal`, `low`, `medium` or `high`: how much the model thinks before it answers. For Claude, `minimal` is `low`. Models before Gemini 3 refuse it, and so does Claude Haiku 4.5 |
-| `Ai:Models` | none | `config.ai.models` | Up to 10 distinct model IDs including the default `Ai:Model`. IDs are case-insensitive. Each entry can set a name, thinking level and usage weights. Include the default ID to customize its settings |
-| `Ai:Models:<n>:UsageMultiplier` | `1` | | How many `ai_tokens` a token counts as, above 0 and at most 1000. Accounts has the price of an `ai_token` |
-| `Ai:Models:<n>:OutputMultiplier`, `CachedInputMultiplier` | `UsageMultiplier` | | The same for what the model writes, and for input that the provider had in its cache |
-
-An app that exports telemetry has the time and the tokens of each question, never its text.
+Ayrport Studio uses the [private broker and shared spending controls](configuration.md#optional-studio-suggestions)
+for text selection requests. General `Ai:*` settings do not enable it.
+[Generated media](configuration.md#private-media) uses a separate gateway with per-action
+approval. Leave both disabled to edit and publish without a model account.
 
 ## Server
 

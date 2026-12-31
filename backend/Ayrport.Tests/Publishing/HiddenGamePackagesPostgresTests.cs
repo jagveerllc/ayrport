@@ -30,6 +30,7 @@ public sealed class HiddenGamePackagesPostgresTests
 
         using var content = new ByteArrayContent(Fixture.Package());
         content.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
+        fixture.Client.DefaultRequestHeaders.Add("Ayrport-Release-Schema", "3");
         var response = await fixture.Client.PostAsync(
             $"/api/workspaces/{fixture.WorkspaceId}/games/{game}/uploads", content);
 
@@ -50,7 +51,7 @@ public sealed class HiddenGamePackagesPostgresTests
     {
         await using var fixture = await Fixture.CreateAsync();
         var game = await fixture.AddGameAsync(hidden, kind);
-        var upload = await fixture.AddPendingUploadAsync(game, story: kind == PublicationKinds.Story);
+        var upload = await fixture.AddPendingUploadAsync(game, legacySchema: kind == PublicationKinds.Story);
         await fixture.ProcessAsync(upload);
 
         var processed = await fixture.Db.GameUploads.AsNoTracking().SingleAsync(u => u.Id == upload);
@@ -63,11 +64,11 @@ public sealed class HiddenGamePackagesPostgresTests
     }
 
     [PostgresFact]
-    public async Task The_local_worker_refuses_a_story_declaration_before_promoting_a_game_upload()
+    public async Task The_local_worker_refuses_schema_two_before_promoting_an_upload()
     {
         await using var fixture = await Fixture.CreateAsync();
         var game = await fixture.AddGameAsync(hidden: false);
-        var upload = await fixture.AddPendingUploadAsync(game, story: true);
+        var upload = await fixture.AddPendingUploadAsync(game, legacySchema: true);
         await fixture.ProcessAsync(upload);
 
         var result = await fixture.Db.GameUploads.AsNoTracking().SingleAsync(u => u.Id == upload);
@@ -191,11 +192,11 @@ public sealed class HiddenGamePackagesPostgresTests
         }
 
         /// <summary>An upload made before it was hidden, waiting for the worker.</summary>
-        public async Task<Guid> AddPendingUploadAsync(Guid gameId, bool story)
+        public async Task<Guid> AddPendingUploadAsync(Guid gameId, bool legacySchema)
         {
             var id = Guid.NewGuid();
             var paths = Factory.Services.GetRequiredService<StoragePaths>();
-            var package = Package(story);
+            var package = Package(legacySchema);
             Directory.CreateDirectory(Path.GetDirectoryName(paths.Upload(id))!);
             await File.WriteAllBytesAsync(paths.Upload(id), package);
             Db.GameUploads.Add(new GameUploadRecord
@@ -223,12 +224,12 @@ public sealed class HiddenGamePackagesPostgresTests
             finally { await worker.StopAsync(CancellationToken.None); }
         }
 
-        public static byte[] Package(bool story = false)
+        public static byte[] Package(bool legacySchema = false)
         {
             using var stream = new MemoryStream();
             using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
             {
-                Write(zip, "ayrport-game.json", story ? """{"schemaVersion":2,"runtime":"web","entrypoint":"index.html"}""" : GamePackageInspectorTests.WebManifest);
+                Write(zip, "ayrport-game.json", legacySchema ? """{"schemaVersion":2,"runtime":"web","entrypoint":"index.html"}""" : GamePackageInspectorTests.WebManifest);
                 Write(zip, "index.html", "<html>game</html>");
             }
             return stream.ToArray();

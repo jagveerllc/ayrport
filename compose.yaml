@@ -34,12 +34,9 @@ x-backend-environment: &backend-environment
   Accounts__Issuer: ${ACCOUNTS_ISSUER:-}
   Accounts__MetadataAddress: ${ACCOUNTS_METADATA_ADDRESS:-}
   Accounts__ClientSecret: ${ACCOUNTS_CLIENT_SECRET:-}
-  # Stories, one part at a time. Games need no setting.
-  Stories__Reading: "${STORIES_READING:-false}"
-  Stories__Uploads: "${STORIES_UPLOADS:-false}"
-  Stories__Discovery: "${STORIES_DISCOVERY:-false}"
-  Stories__Excerpts: "${STORIES_EXCERPTS:-false}"
-  Stories__DisableWarmup: "${STORIES_DISABLE_WARMUP:-false}"
+  # One web runtime for all multimedia titles.
+  Catalog__EnabledKinds__0: game
+  ArtifactProtocol__Version: "3"
   # The URL the browser opens. It is also the only origin allowed to frame
   # games (GameDelivery:AppOrigin), so open the app at exactly this address.
   App__PublicUrl: http://${APP_HOST:-app.ayrport.localhost}:${HTTP_PORT:-8080}
@@ -100,7 +97,11 @@ services:
       <<: *backend-environment
       Remixes__Enabled: ${STUDIO_REMIXES_ENABLED:-false}
       StudioMedia__Enabled: ${STUDIO_MEDIA_ENABLED:-false}
-      Projects__Enabled: ${STUDIO_PROJECTS_ENABLED:-false}
+      Projects__Enabled: "${STUDIO_PROJECTS_ENABLED:-true}"
+      # Optional API-only overlays in deploy/ supply the HTTPS gateways.
+      StudioMedia__Jobs__Enabled: "false"
+      Suggestions__Enabled: "false"
+      ArtifactBuilds__Gateway: ""
     volumes:
       - game-data:/app/data
     depends_on:

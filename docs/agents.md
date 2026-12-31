@@ -12,7 +12,10 @@ Open **Settings**, then **Connect an assistant** (`/connect`), choose your clien
 choose **one** workspace and [what the assistant may do there](#tool-permissions). [Set up your assistant](connect.md) has the steps
 for each client, how to end a connection, and what to do when one doesn't work.
 
-Never paste access tokens or credentials into prompts or game files.
+Never paste access tokens or credentials into prompts or release files.
+
+The [optional Studio assistant](artifact-api.md#private-studio-assistance) has a separate,
+operator-funded connection. Its one-time text approval grants no MCP permission.
 
 ## From a chat to Ayrport
 
@@ -67,7 +70,7 @@ Use `ayrport_title` to inspect the page and `ayrport_edit_title` to change it. S
 
 ### Files from a chat
 
-A chatbot can write text and drawings into a request, but not every one can hand over a picture, a recording or a build.
+An external assistant can send text files, a release ZIP or listing artwork. Package recordings inside the ZIP.
 
 - **ChatGPT** passes files of the chat along. Ayrport fetches those of up to 32 MiB, from
   [the hosts it knows](configuration.md#what-people-can-do-here) only.

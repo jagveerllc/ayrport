@@ -1,0 +1,6 @@
+# Use only with a private gateway on a separate isolated build host.
+services:
+  backend:
+    environment:
+      ArtifactBuilds__Gateway: "${ARTIFACT_BUILD_GATEWAY:?HTTPS URL ending in /}"
+      ArtifactBuilds__Token: "${ARTIFACT_BUILD_TOKEN:?Separate gateway token required}"

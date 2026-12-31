@@ -49,6 +49,8 @@ try
     // config.extraAppSettings here; it is how deployments supply nested values that are awkward as environment variables.
     config.AddJsonFile(Path.Combine(builder.Environment.ContentRootPath, "config", "appsettings.extra.json"),
         optional: true, reloadOnChange: false);
+    if (!GamePackageManifest.Compatible(config["ArtifactProtocol:Version"]))
+        throw new InvalidOperationException("ArtifactProtocol:Version must match the installed release schema.");
 
     services.AddDatabase<AyrportDbContext>(config);
     if (await builder.MigrateOnlyAsync()) return 0;

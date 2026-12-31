@@ -9,44 +9,23 @@ description: "Find games, stories, poems, graphics and music, save what you like
 - [Curate a collection](#curate-a-collection)
 - [The same from the API](#the-same-from-the-api)
 
-Do you run an Ayrport? [Make an Ayrport your own](customize.md) has the kinds of work it offers, its look and its menu.
+Do you run an Ayrport? [Make an Ayrport your own](customize.md) explains branding and menus.
 
 ## Discover work
 
-An Ayrport with games and stories opens on **Home**. It has what you were in the middle of, the
-[featured titles](workspaces.md#operators) and the newest of each kind. The buttons at its top lead to the kinds, and its search
-looks through all of them. Without either games or stories, it opens on **Discover** instead, or on the page of its only kind.
+Go to `/artifacts` for **Discover**. Search by title or creator and use the category
+buttons to narrow the results. One title can appear under multiple categories.
+Open **Filters** for sorting and [labels](labels.md). The full listing shows the
+work's main action. Its permission and price are checked again at launch.
 
-**Discover** has everything in one list, and the kinds take turns in it. Each kind has a page of its own too. There you can:
-
-- **search** by title, creator or tag,
-- choose [labels](labels.md), such as a genre or a style, above the list or under **Filters**,
-- choose a language, or **Show credits** to read who made each work, under **Filters**,
-- once you are signed in, choose **Following** to see only the people and teams you follow,
-- change the order:
-
-| Order | What comes first |
-| --- | --- |
-| **Newest** | What was published last. An edit doesn't move a work to the top |
-| **Undiscovered** | Work that few people opened or liked lately, by different creators in turn. Equal ones change places every hour |
-| **Popular** | What people liked, played and put into public collections in the past week |
-
-**Surprise me** opens one work at random from what the list has. It avoids your last 12 surprises when there are others.
-
-The order never uses what you saved for yourself or a collection that isn't public, and Ayrport keeps no list of what you looked
-at for it.
-
-Music plays on while you look around, with its player at the bottom of the page. **Add to queue** on another track's page puts it
-after what is playing. Closing the player ends the music and clears the queue.
-
-To see one work at a time instead of a list, open [Explore](playing.md#explore).
+Open [Explore](playing.md#explore) to see only approved free previews, one at a time.
 
 ## Explore collections
 
 **Collections** shows what people put together, each with its cover, its color and a few of the works inside.
 
 - Search for a name, who made it or a title that is inside.
-- Choose a kind of work, or a color.
+- Choose a color.
 - **Shuffle** deals them in another order each time.
 - **Following** has those of people you follow, and **Yours** your own, once you sign in.
 
@@ -89,25 +68,13 @@ everyone, with your note on it. It comes back when the work does, unless you sav
 
 ## The same from the API
 
-`GET /api/works` returns up to 24 cards in `items`, and a `nextCursor` that is null on the last page. Send it back unchanged as
-`cursor` with the same filters. A new filter starts a new query.
+`GET /api/games` returns a page of visible titles. Use `category` for a single release
+category and `label` for an [operator-defined label](labels.md#filter-by-labels). A title
+may appear in more than one category. Deduplicate by ID. Send `nextCursor` back unchanged
+as `cursor` with the same filters. A changed category or ordering starts a new request.
 
-| Parameter | What it does |
-| --- | --- |
-| `kind` | One kind: `game`, `story`, `poem`, `image` (graphics) or `track` (music) |
-| `q` | Words in the title, description, author, maker or tags |
-| `language` | A language tag, such as `en` |
-| `label` | With `kind`: its [labels](labels.md#filter-by-labels) |
-| `maker` | The works of one [profile](contracts.md#people), by its `id`. A card's `maker` is who published it |
-| `following` | `true` for the people and teams that the signed-in person follows |
-| `sort` | `new` (the default), `undiscovered`, `popular`, or `surprise`: a shuffled selection without a cursor |
-
-Works published after the first page was read wait for the next query. Withdrawals and changes of access apply at once and can
-make a page shorter. Deduplicate by ID.
-
-`popular` and `undiscovered` count the past week's likes, signed-in players, plays by guests up to a cap, and the public
-collections that a work is in, each curator once. Collections count while they are among the 100 changed last. The service ranks
-in windows of 4,096 titles of each kind, the newest first.
+Link to `/artifacts/{id}` and let the app recheck current access when opened.
+Discoverability, listing artwork and permission to run the full site are separate checks.
 
 **Bookmarks** are `GET /api/bookmarks`, `PUT /api/bookmarks/{id}` and `DELETE /api/bookmarks/{id}`, and for collections the same
 under `/api/bookmarks/collections`. To check up to 100 references that you keep elsewhere, post a JSON array of their UUIDs to
@@ -125,7 +92,6 @@ opens for nobody.
 | Parameter | What it does |
 | --- | --- |
 | `q` | Words in the title, the introduction, its maker or the titles inside |
-| `kind` | Those with a work of this kind |
 | `color` | `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `pink` or `gray` |
 | `maker` | The collections of one [profile](contracts.md#people), by its `id` |
 | `following` | `true` for the people that the signed-in person follows |

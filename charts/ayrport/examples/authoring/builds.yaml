@@ -1,0 +1,6 @@
+# Configure a separate isolated gateway first. See deploy/artifact-builds.
+config:
+  artifactBuilds:
+    enabled: true
+    gateway: https://build.example.invalid/
+    existingSecret: ayrport-build # key artifact-build-token

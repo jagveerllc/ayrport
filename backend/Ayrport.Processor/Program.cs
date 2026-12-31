@@ -1,5 +1,17 @@
 using Ayrport.Domain.Media;
 using Ayrport.Processor;
+using Ayrport.Application.Publishing;
+
+if (!GamePackageManifest.Compatible(Environment.GetEnvironmentVariable("ArtifactProtocol__Version")))
+{
+    Console.Error.WriteLine("ArtifactProtocol:Version must match the installed release schema.");
+    return 1;
+}
+if (args is ["--artifact-protocol"])
+{
+    Console.WriteLine(GamePackageManifest.ArtifactSchemaVersion);
+    return 0;
+}
 
 if (args.Length is 4 or 6 && args[0] is "--audio" or "--audio-remote")
 {

@@ -26,7 +26,7 @@ public sealed class ApiKeyTests
         new McpClientOptions { DiscoverProbeTimeout = Timeout.InfiniteTimeSpan });
 
     [PostgresFact]
-    public async Task Existing_keys_cannot_bypass_catalog_narrowing_and_game_tools_skip_story_drafts()
+    public async Task Existing_keys_cannot_bypass_catalog_narrowing_or_publish_retired_formats()
     {
         await using var people = await People();
         using var owner = people.As("publisher");
@@ -47,21 +47,19 @@ public sealed class ApiKeyTests
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(path, new { slug = "no", title = "Game" })).StatusCode);
         var story = new { author = "Editor", language = "en", minutes = 3, suitability = "general" };
         var created = await client.PostAsJsonAsync(path, new { slug = "yes", title = "Story", kind = "story", work = story });
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"{path}/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, created.StatusCode);
         await using var mcp = await Connect(client);
         var titles = (await mcp.CallToolAsync("ayrport_titles")).StructuredContent!.Value;
-        Assert.Equal(id, Assert.Single(titles.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
+        Assert.Empty(titles.GetProperty("items").EnumerateArray());
         Assert.True((await mcp.CallToolAsync("ayrport_title", new Dictionary<string, object?> { ["titleId"] = game })).IsError);
 
         // Simulate a rolling config change against the same temporary database.
         await using var mixed = new AyrportApiFactory(Settings(people.ConnectionString)) { Accounts = people.Accounts };
         using var mixedClient = mixed.ClientFor(key);
-        Assert.Equal(2, (await mixedClient.GetFromJsonAsync<ListPage<JsonElement>>(path))!.Items.Count);
+        Assert.Single((await mixedClient.GetFromJsonAsync<ListPage<JsonElement>>(path))!.Items);
         await using var mixedMcp = await Connect(mixedClient);
         var list = (await mixedMcp.CallToolAsync("ayrport_titles")).StructuredContent!.Value;
-        Assert.Equal(new[] { game, id }.Order(), list.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).Order());
+        Assert.Equal(game, Assert.Single(list.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
     }
 
     [PostgresFact]
@@ -165,11 +163,11 @@ public sealed class ApiKeyTests
     }
 
     [PostgresFact]
-    public async Task Story_keys_use_the_same_current_workspace_role_and_distinct_write_and_publish_permissions()
+    public async Task Project_keys_use_the_same_current_workspace_role_and_distinct_write_and_publish_permissions()
     {
         await using var people = await People();
         using var owner = people.As("creator");
-        var workspace = people.Accounts.Team("story-keys", "creator");
+        var workspace = people.Accounts.Team("project-keys", "creator");
         var root = $"/api/workspaces/{workspace}";
         await using var db = people.Db();
         people.Accounts.Publish(workspace);
@@ -182,8 +180,7 @@ public sealed class ApiKeyTests
         using var publisher = host.ClientFor(publish);
         var draft = new
         {
-            title = "Sunrise", description = "Fire over the station", slug = "sunrise", kind = "story",
-            work = new { author = "S. Lee", language = "en", minutes = 4, suitability = "general" }
+            title = "Sunrise", description = "Fire over the station", slug = "sunrise", kind = "game"
         };
         Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync($"{root}/games", draft)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await publisher.PostAsJsonAsync($"{root}/games", draft)).StatusCode);
@@ -192,10 +189,10 @@ public sealed class ApiKeyTests
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
         var path = $"{root}/games/{id}";
         var details = await reader.GetFromJsonAsync<JsonElement>(path);
-        Assert.Equal("story", details.GetProperty("kind").GetString());
+        Assert.Equal("game", details.GetProperty("kind").GetString());
         var change = new
         {
-            draft.title, draft.description, draft.work, audience = "Public",
+            draft.title, draft.description, audience = "Public",
             stateToken = details.GetProperty("stateToken").GetString()
         };
         Assert.Equal(HttpStatusCode.Forbidden, (await writer.PutAsJsonAsync(path, change)).StatusCode);

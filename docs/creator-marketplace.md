@@ -48,9 +48,11 @@ last 7 or 30 days and altogether. The link there leads to each sale and your pay
 
 ## What stays free
 
-Every preview is free, including every gamelet. To sell a story, provide a standalone excerpt and leave a destination for buyers.
-For music or a film, provide a separate short audio or video file. A gallery needs its first image available as a cover and at least
-one more image for buyers. A poem can offer a shorter excerpt. Mixed works must meet the requirements for each part.
+Every approved preview is free, including every gamelet. Paid stories need an independent
+excerpt and protected content. For music, supply a separate 5–30 second audio clip.
+A gallery needs the cover and a different graphic for buyers. A poem can offer an excerpt.
+Commercial review currently supports games, stories, poems, music and graphics. Keep
+films, animation and ambiguous mixed offerings free. This also applies to tips.
 
 Package each free preview with its own assets at `previews/{slug}/index.html`. Declare its mode in `ayrport-game.json`.
 Open the preview on its own before submitting the release. On first publication, approve the previews in Manage.

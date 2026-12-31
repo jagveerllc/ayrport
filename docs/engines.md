@@ -17,13 +17,15 @@ have not been checked with a build yet; test their private preview before publis
 
 ## What every export needs
 
-**A ZIP of built files.** `index.html` at the root of the ZIP, or inside one folder that holds everything (the
-folder an export or a zip tool makes is fine). A manifest is optional. Add an
-`ayrport-game.json` beside `index.html` to name the engine:
+**A ZIP of built files.** Put `index.html` and the schema 3 release declaration
+`ayrport-game.json` at the root. A minimal playable export can use the following.
 
 ```json
-{"schemaVersion":2,"runtime":"web","entrypoint":"index.html","engine":"phaser"}
+{"schemaVersion":3,"runtime":"web","entrypoint":"index.html","action":"play","categories":["game"]}
 ```
+
+Use [the CLI](../tools/artifacts/README.md) for a reproducible ZIP. Declare desired service
+capabilities such as `progress` or `scores` explicitly when restricting available services.
 
 Everything the game loads must be in the ZIP, under relative URLs. At most 256 MiB zipped, 512 MiB unpacked and 2,000
 files.
@@ -91,9 +93,10 @@ for timing and controls.
 
 ## Game services
 
-For JavaScript games, load the **Game SDK** (`ayrport.v2.js`) in `index.html`, before your game code. When your build doesn't
-have the file, Ayrport adds its own copy to the release, where the page looks for it. To try the game on your computer, or to keep one
-version of the SDK, download it from Creator studio and put it next to `index.html`: Ayrport never replaces your copy.
+For JavaScript games, include the **Game SDK** (`ayrport.v2.js`) beside `index.html`
+and load it before your application code. The processor never adds a missing script.
+The SDK protocol version is independent of the release schema version.
+
 The player connects the SDK automatically. Keep credentials out of the game. [Godot](#godot) can package the SDK for you.
 The SDK is under the Apache License 2.0, so it can go into a game under any license.
 

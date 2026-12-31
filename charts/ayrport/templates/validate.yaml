@@ -5,6 +5,18 @@
 {{- if and $v.processor.enabled (eq $v.processor.serviceAccount.namespace .Release.Namespace) }}
 {{- fail "processor.serviceAccount.namespace must not be the release's namespace: untrusted packages are processed in a namespace of their own" }}
 {{- end }}
+{{- if $v.processingWorker.enabled }}
+{{- $dispatcher := include "ayrport.processingWorker.serviceAccountName" . }}
+{{- if or (eq $dispatcher "default") (eq $dispatcher (include "ayrport.serviceAccountName" .)) (eq $dispatcher (include "ayrport.migrationServiceAccountName" .)) }}
+{{- fail "processingWorker.serviceAccount.name requires a dedicated identity to dispatch processor Jobs" }}
+{{- end }}
+{{- if eq (include "ayrport.processor.serviceAccountName" .) "default" }}
+{{- fail "processor.serviceAccount.name requires a dedicated unprivileged identity" }}
+{{- end }}
+{{- if eq $c.storage.uploadBucket $c.storage.releaseBucket }}
+{{- fail "config.storage requires separate upload and release buckets" }}
+{{- end }}
+{{- end }}
 {{- if and $c.administration.jamsEnabled (not $c.administration.enabled) }}
 {{- fail "config.administration.jamsEnabled requires config.administration.enabled" }}
 {{- end }}
@@ -15,20 +27,40 @@
 {{- fail "config.administration.existingSecret must name a Secret with administration-signing-key" }}
 {{- end }}
 {{- $jobs := $c.studioMedia.jobs }}
+{{- $s := $c.suggestions }}
+{{- $builds := $c.artifactBuilds }}
+{{- if $c.projects.enabled }}
+{{- if or (not $v.gameContent.enabled) (ne $c.processing.mode "job") (not (trim $c.processing.runtimeClassName)) }}
+{{- fail "config.projects.enabled requires gameContent.enabled and isolated processing Jobs with a runtimeClassName" }}
+{{- end }}
+{{- range $feature := list "authoring" "delivery" "publishing" "processing" }}
+{{- if and (hasKey $c.features $feature) (not (index $c.features $feature)) }}
+{{- fail (printf "config.projects.enabled conflicts with config.features.%s=false" $feature) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- $origin := "https://[a-zA-Z0-9][-a-zA-Z0-9.]*(:[0-9]{1,5})?" }}
+{{- if $builds.enabled }}
+{{- if or (not $c.projects.enabled) (not (regexMatch (printf "^%s/([a-zA-Z0-9_-]+/)*$" $origin) $builds.gateway)) (not (trim $builds.existingSecret)) }}
+{{- fail "config.artifactBuilds requires Studio, a private HTTPS gateway ending in / and an existingSecret with artifact-build-token" }}
+{{- end }}
+{{- end }}
+{{- $maximum := 0 }}
 {{- if and (or $jobs.audio.enabled $jobs.voice.enabled) (not $jobs.enabled) }}
 {{- fail "config.studioMedia.jobs must be enabled for audio or voice" }}
 {{- end }}
 {{- if $jobs.enabled }}
-{{- if or (not $c.studioMedia.enabled) (not (hasPrefix "https://" $jobs.endpoint)) (not $jobs.existingSecret) (not $jobs.workspaces) }}
-{{- fail "config.studioMedia.jobs needs enabled studioMedia, an HTTPS endpoint, workspaces and existingSecret" }}
+{{- if or (not $c.studioMedia.enabled) (not $c.projects.enabled) (not (regexMatch (printf "^%s(/[a-zA-Z0-9_/-]*)?$" $origin) $jobs.endpoint)) (not (trim $jobs.existingSecret)) (not $jobs.workspaces) }}
+{{- fail "config.studioMedia.jobs needs enabled projects and studioMedia, an HTTPS endpoint, workspaces and existingSecret" }}
 {{- end }}
 {{- $max := 0 }}
 {{- range $offer := list (dict "enabled" $jobs.model "model" $jobs.model "disclosure" $jobs.disclosure "maxCostMicros" $jobs.maxCostMicros) $jobs.audio $jobs.voice }}
 {{- if $offer.enabled }}
-{{- if or (not $offer.model) (not $offer.disclosure) (lt (int $offer.maxCostMicros) 1) }}
+{{- if or (not (trim $offer.model)) (not (trim $offer.disclosure)) (lt (int $offer.maxCostMicros) 1) }}
 {{- fail "config.studioMedia.jobs needs a model, disclosure and positive maxCostMicros for each enabled service" }}
 {{- end }}
 {{- $max = max $max $offer.maxCostMicros }}
+{{- $maximum = max $maximum $offer.maxCostMicros }}
 {{- end }}
 {{- end }}
 {{- if not $max }}
@@ -43,15 +75,12 @@
 {{- end }}
 {{- end }}
 {{- end }}
-{{- $s := $c.suggestions }}
-{{- range $key, $_ := $s.ai }}
-{{- if not (has $key (list "provider" "model" "baseUrl" "location" "projectId" "thinkingLevel")) }}
-{{- fail "unsupported config.suggestions.ai setting. Use config.suggestions.existingSecret for credentials" }}
-{{- end }}
-{{- end }}
 {{- if $s.enabled }}
-{{- if or (not $s.workspaces) (not $s.actions) (not (trim $s.disclosure)) (not (trim $s.ai.model)) (eq $s.ai.provider "none") }}
-{{- fail "config.suggestions.enabled needs workspaces, actions, disclosure, ai.provider and ai.model" }}
+{{- if or (not $c.projects.enabled) (not $s.workspaces) (not (trim $s.disclosure)) (not $s.model) (not $s.provider) (lt (int64 $s.maxCostMicros) 1) }}
+{{- fail "config.suggestions.enabled needs Studio, workspaces, disclosure, provider, model and positive maxCostMicros" }}
+{{- end }}
+{{- if or (not (regexMatch (printf "^%s/runs$" $origin) $s.endpoint)) (not (trim $s.existingSecret)) }}
+{{- fail "config.suggestions requires a private HTTPS /runs endpoint and an existingSecret with assistant-token" }}
 {{- end }}
 {{- range $scope := list "installation" "workspace" "person" }}
 {{- $limit := index $s $scope }}
@@ -59,18 +88,20 @@
 {{- fail (printf "config.suggestions.%s needs positive requests, concurrent and at least 32768 tokens" $scope) }}
 {{- end }}
 {{- end }}
-{{- if and (eq $s.ai.provider "vertex") (or $s.existingSecret (not $s.ai.projectId)) }}
-{{- fail "Vertex uses workload identity and needs ai.projectId without an existingSecret" }}
+{{- $maximum = max $maximum $s.maxCostMicros }}
 {{- end }}
-{{- if and (has $s.ai.provider (list "gemini" "anthropic")) (not $s.existingSecret) }}
-{{- fail "config.suggestions.existingSecret must name a Secret with ai-api-key" }}
+{{- range $cap := list $c.providerBudget.installationMicros $c.providerBudget.workspaceMicros $c.providerBudget.personMicros }}
+{{- if lt (int64 $cap) (int64 $maximum) }}
+{{- fail "config.providerBudget needs installationMicros, workspaceMicros and personMicros covering the most expensive enabled operation" }}
 {{- end }}
 {{- end }}
 {{- range $component, $values := $v }}
 {{- if kindIs "map" $values }}
 {{- range $values.extraEnv }}
-{{- if regexMatch "^(ai|suggestions|projects|studiomedia|remixes)($|:|__)" (lower .name) }}
-{{- fail (printf "%s.extraEnv.%s: set it in config.suggestions, config.projects, config.studioMedia or config.remixes instead" $component .name) }}
+{{- if regexMatch "^(ai|suggestions|projects|studiomedia|remixes|providerbudget|artifactbuilds|artifactprotocol|stories)($|:|__)" (lower .name) }}
+{{- fail (printf "%s.extraEnv.%s: set it in config.suggestions, config.projects, config.studioMedia, config.remixes, config.providerBudget or config.artifactBuilds instead" $component .name) }}
+{{- else if regexMatch "^(catalog|processing|gamedelivery|storage)($|:|__)" (lower .name) }}
+{{- fail (printf "%s.extraEnv.%s: use typed chart settings" $component .name) }}
 {{- else if hasPrefix "foundingcatalog" (lower .name) }}
 {{- fail (printf "%s.extraEnv.%s: set it in config.foundingCatalog instead" $component .name) }}
 {{- else if regexMatch "^administration($|:|__)" (lower .name) }}
@@ -81,8 +112,10 @@
 {{- end }}
 {{- /* .NET merges lists from two places by index, so each has one. */}}
 {{- range $key, $_ := $c.extraAppSettings }}
-{{- if regexMatch "^(ai|suggestions|projects|studiomedia|remixes)($|:|__)" (lower $key) }}
-{{- fail (printf "config.extraAppSettings.%s: set it in config.suggestions, config.projects, config.studioMedia or config.remixes instead" $key) }}
+{{- if regexMatch "^(ai|suggestions|projects|studiomedia|remixes|providerbudget|artifactbuilds|artifactprotocol|stories)($|:|__)" (lower $key) }}
+{{- fail (printf "config.extraAppSettings.%s: set it in config.suggestions, config.projects, config.studioMedia, config.remixes, config.providerBudget or config.artifactBuilds instead" $key) }}
+{{- else if regexMatch "^(processing|storage)($|:|__)" (lower $key) }}
+{{- fail (printf "config.extraAppSettings.%s: use typed chart settings" $key) }}
 {{- else if hasPrefix "catalog" (lower $key) }}
 {{- fail (printf "config.extraAppSettings.%s: set it in config.catalog instead" $key) }}
 {{- else if hasPrefix "foundingcatalog" (lower $key) }}

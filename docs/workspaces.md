@@ -125,7 +125,7 @@ moderator has hidden stays until they show it again (409 `title-hidden`). Member
 404. Deletion is at once and for good. The game goes offline, uploads in flight fail
 with `game-retired`, and its shares, invitations, comments, launches and rooms end.
 What its publisher wrote and its statistics are deleted with it. The cleanup workers
-remove the files of its releases, graphics and recordings, which frees the retained
+remove its release and listing files, which frees the retained
 bytes. Players keep their saves, preferences, scores, achievements and likes, and the game's
 title stays beside the saves. A deleted game no longer counts against `games` and
 answers 404 everywhere, the studio included. Once a game was published, its slug
@@ -313,7 +313,7 @@ installation's `Instance:Id`):
 ### Paid titles
 
 Where it is turned on, owners can [sell a title or take tips](creator-marketplace.md) in Studio.
-The person who runs an Ayrport can also put a title of any kind up for sale. [Paid titles and
+The person who runs an Ayrport can also put an eligible title up for sale. [Paid titles and
 passes](customize.md#paid-titles-and-passes) has the steps, passes for several titles, and what people see before they buy. This
 section has how it is checked.
 
@@ -330,16 +330,16 @@ config:
 
 - The purchase comes on top of the title's audience, moderation, the workspace's publishing right and the notice about mature
   themes. It replaces none of them.
-- Ayrport asks Accounts to open a paid title and again for each protected file. Free gamelets and story excerpts
-  use their own folders and isolated sessions. A gamelet that opens a mapped title's own page needs the purchase too. A yes isn't kept, so a refund counts at once. What someone has already downloaded can't be taken back.
+- Full launches and protected file requests require current access. Every approved public
+  preview uses its own isolated session. Previously downloaded bytes cannot be recalled.
 - Without the purchase, starting the title answers `402` `purchase-required`, with the offer's page in Accounts as `links.upgrade`.
   Its files, scores, comments and the rest that comes with it answer `404`.
 - Its details and its place in the lists are there for everyone in its audience, and for someone who hasn't bought it they have
   `purchase`: `url`, the page in Accounts, and `offers`, each with a `label`, a `kind` (`sale`, `monthly` or `yearly`), an `amount`
   in the currency's smallest unit, before tax, and a `currency`. `purchase` is null for a buyer and for a free title.
   In a list, a title that its creator sells in [Studio](creator-marketplace.md) has its price and an empty `url`: the link is on its page.
-- A poem's text, a track's lyrics, recording and waveform, and all but the cover of a graphics post are left out of the details of
-  a work that isn't bought. `fileCount` says how many files a graphics post has.
+- A listing may show public artwork and [free previews](paid-artifacts.md) before a purchase.
+  No full package or protected asset should be included in a preview.
 - For operator mappings, Ayrport asks for the prices at most once a minute, and only when it shows a paid title. When only that call
   fails, pages keep the last prices. A price never lets anyone in.
 - While the workspace has no downloads left this month, the page says when the title opens again and doesn't offer it for sale.
@@ -422,10 +422,8 @@ offline.
 - **Open and play hidden titles**, to look at a report or an appeal.
 - **Open published titles that are for sale without buying them**, to review a creator's offer. To try a purchase, use an account
   that isn't an operator.
-- **Choose the titles on the first page**: a game or story that is for everyone and for a general audience, and has a
-  picture, shows **Feature on the first page** under its details. The first page puts one chosen game and one chosen story on
-  top each day, in turn, and one of the newest where none is chosen. **Remove from the first page** takes it out. A title
-  that stops being public, is hidden or gets mature themes isn't shown until that changes back.
+- **Feature an eligible title** when selection is local. It must be public, visible, suitable
+  for a general audience and have a picture. Hidden or restricted titles drop out.
 - **Run game jams**: **New game jam** on the page `/jams` takes a title, a theme and three dates. The theme shows when the jam
   starts. The dates can move later, and an entry that doesn't belong there can be taken out.
 
@@ -481,7 +479,7 @@ The ones about access and publishing:
 | 409 | `game-create-conflict` | Another game was created at the same time; retry |
 | 404 | `release-not-found` | A release that isn't the game's, or isn't validated |
 | 409 | `active-release` | Deleting the game's active release |
-| 409 | `draft-needs-version` | Deleting a version whose files the story's [draft](contracts.md#drafts) uses |
+| 409 | `draft-needs-version` | Deleting a version whose files the title's [draft](contracts.md#drafts) uses |
 | 400 | `audience-required` | Publishing before choosing who can play |
 | 409 | `release-required` | Publishing without a validated active release |
 | 409 | `publication-conflict` | Another game of the workspace was published at the same time; retry |
@@ -556,8 +554,8 @@ The full API is in [contracts.md](contracts.md).
 
 ### Game discussion
 
-Each public title and all its gamelets or story excerpts share one discussion and one
-heart. Use the parent ID for `/api/games/{gameId}/comments`, including stories.
+Each public title and all its previews share one discussion and one
+heart. Use the parent ID for `/api/games/{gameId}/comments`, including reading and listening titles.
 A reader needs access to the current publication and must have acknowledged any
 required content notice. Guests can read public comments. An interactive sign-in
 is required to write. Scripts, API keys and game frames cannot post on a player's behalf.

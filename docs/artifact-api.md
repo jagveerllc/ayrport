@@ -1,4 +1,7 @@
-# Multimedia API v1
+---
+title: Multimedia API v1
+description: Discover the project and package contract, send private source and verify a release.
+---
 
 Start with `GET /api/artifacts/v1`. A compatible server returns `version: 1`,
 `releaseSchema: 3`, `projectFormat: "artifact-v1"` and relative URL templates

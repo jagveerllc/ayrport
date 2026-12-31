@@ -1,4 +1,7 @@
-# Paid multimedia and free previews
+---
+title: Paid multimedia and free previews
+description: "Check commercial eligibility, protect buyer files and verify free samples before opening checkout."
+---
 
 Setting an action or category never authorizes a sale or selects tax treatment. A reviewed listing and an approved release are separate from the editable project. Keep the commercial descriptor, the preview approvals and the source manifest in agreement. Changing a category cannot turn a purchased title into a free one.
 
