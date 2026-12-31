@@ -282,7 +282,7 @@ public sealed class AskRunTests : IWorkspacePlans, IAiCallCounter, IUsageMeter, 
 
     Task<string?> IWorkPlayer.RefusalAsync(Guid workId, JsonElement project, CancellationToken ct) => Task.FromResult(_refusal(project));
 
-    Task<IReadOnlyList<PlayedScreen>?> IWorkPlayer.PlayAsync(Guid workId, JsonElement project, CancellationToken ct)
+    Task<IReadOnlyList<PlayedScreen>?> IWorkPlayer.PlayAsync(string subject, Guid workId, JsonElement project, CancellationToken ct)
     {
         _tested.Add(project);
         return Task.FromResult(_played.Dequeue());

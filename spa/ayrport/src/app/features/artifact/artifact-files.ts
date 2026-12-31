@@ -165,13 +165,20 @@ export class ArtifactFiles {
     // A selection that ends with a line break ends in that line.
     this.ask.emit({ path, from: line(box.selectionStart), to: line(box.selectionEnd - 1) });
   }
-  protected edit(box: HTMLTextAreaElement): void {
+  /** `path` is the file that the box shows. On a busy page somebody can choose another one and type before it is drawn. */
+  protected edit(box: HTMLTextAreaElement, path: string): void {
     const file = this.code();
     if (!file || this.locked()) return;
+    if (file.path !== path) {
+      box.value = file.text;
+      return;
+    }
     this.error.set('');
     this.message.set('');
+    // A text field only has \n.
+    const text = file.text.includes('\r\n') ? box.value.replaceAll('\n', '\r\n') : box.value;
     try {
-      this.changed.emit({ project: putFile(this.project(), { path: file.path, text: box.value }) });
+      this.changed.emit({ project: putFile(this.project(), { path, text }) });
       this.moveCursor(box);
     } catch (error) {
       box.value = file.text;

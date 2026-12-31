@@ -80,6 +80,7 @@ try
         .AddPurchases(config, title => Guid.TryParseExact(title, "D", out _))
         .AddRateLimits(config)
         .AddSingleton(services => new SubjectRateLimits(services.GetRequiredService<IOptions<ProcessingOptions>>().Value.UploadsPerMinute))
+        .AddSingleton<BuildTurns>()
         .AddCors()
         .AddOutputCache();
     services

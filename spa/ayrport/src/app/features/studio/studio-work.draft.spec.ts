@@ -98,7 +98,7 @@ async function open(given: {
   /** What the packer says about the files. The packer itself has its own tests (packing.spec.ts). */
   const packer = {
     checked: { ok: true, problems: [], fingerprint: 'new', sourceFiles: 0, leftOut: [] } as Checked,
-    run: vi.fn(async (job: string) => ({
+    run: vi.fn(async (job: string, ..._given: unknown[]) => ({
       ...packer.checked,
       ...(job === 'packFiles' && { file: new Blob(['ayr']) }),
     })),
@@ -182,7 +182,10 @@ async function open(given: {
 const versionCard = '[data-testid="new-version"]';
 
 describe('The workspace of a title', () => {
-  afterEach(() => sessionStorage.clear());
+  afterEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+  });
 
   it('goes from an empty page to published without leaving it', async () => {
     const draft = blankProject('Waves', 'Ada');
@@ -394,14 +397,57 @@ describe('The workspace of a title', () => {
           errorCode: 'package-other-work',
           detail: 'Another title has this file’s ID.',
         }),
+        ['GET /api/workspaces/ws_1/works']: ({ params }) => ({
+          items: params.get('q') === id ? [{ id: 'g-2', title: 'Waves, the first' }] : [],
+        }),
       },
     });
     find('#publish-tab')!.click();
     await until(() => button('Save as a version')?.disabled === false);
     button('Save as a version')!.click();
     await until(() => button('It is a work of its own'));
-    expect(find('[data-testid="draft-problem"]')!.textContent).toContain('Another title');
+    expect(find('[data-testid="draft-problem"]')).toBeNull();
+    expect(find('[data-testid="new-version"] [role="alert"]')!.textContent).toContain(
+      '“Waves, the first” has this file’s ID'
+    );
+    expect(find('[data-testid="new-version"] a')!.getAttribute('href')).toBe('/w/arcade/works/g-2');
     button('It is a work of its own')!.click();
     await until(() => server.saved.some((saved) => list(saved)['id'] !== id));
+  });
+
+  it('waits for its maker when the work stopped the page the last time', async () => {
+    localStorage.setItem('ayrport.preview.g-1', 'plays');
+    let starts = 0;
+    const { until, find, button } = await open({
+      answers: {
+        [`POST ${base}/builds`]: () => {
+          starts++;
+          return { refused: 400, code: 'draft-not-playable', detail: 'No page.' };
+        },
+      },
+    });
+    const preview = () => find('[data-testid="draft-preview"]')?.textContent;
+    await until(() => preview()?.includes('never ends'));
+    expect(starts).toBe(0);
+    button('Start it')!.click();
+    await until(() => preview()?.includes('No page.'));
+    expect(starts).toBe(1);
+  });
+
+  it('asks only once whether something is a secret', async () => {
+    const problem = { level: 'error', rule: 'SEC-23', message: 'It has a password.' } as const;
+    const { until, find, button, packer } = await open({});
+    packer.checked = {
+      ...packer.checked,
+      ok: false,
+      problems: [{ ...problem, allow: 'password:1a2b' }],
+    };
+    find('#check-tab')!.click();
+    await until(() => button('It’s no secret'));
+    button('It’s no secret')!.click();
+    const asked = { allow: ['password:1a2b'] };
+    await until(() => packer.run.mock.lastCall?.[2]);
+    await vi.waitFor(() => expect(packer.run.mock.lastCall![2]).toMatchObject(asked));
+    expect(localStorage.getItem('ayrport.no-secrets.g-1')).toBe('password:1a2b');
   });
 });

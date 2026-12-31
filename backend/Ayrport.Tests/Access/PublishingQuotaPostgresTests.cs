@@ -402,7 +402,8 @@ public sealed class PublishingQuotaPostgresTests
             (work.Title, work.Slug, work.Audience) = (title, title.ToLowerInvariant().Replace(' ', '-'), WorkAudience.Public);
             change?.Invoke(work);
         }
-        Add("Tide 100%");
+        var file = Guid.NewGuid();
+        Add("Tide 100%", g => g.FileId = file);
         Add("Night Tide", g => { g.IsPublished = true; g.PublishedAt = now; });
         // It went offline with the plan. A private one has nowhere to return to.
         Add("Tide Mill", g => g.PublishedAt = now);
@@ -418,6 +419,8 @@ public sealed class PublishingQuotaPostgresTests
         await FindsAsync(new(["0%"]), "Tide 100%");
         await FindsAsync(new(["_"]));
         await FindsAsync(new(["100%"]), "Tide 100%");
+        await FindsAsync(new([file.ToString()]), "Tide 100%");
+        await FindsAsync(new([Guid.NewGuid().ToString()]));
         await FindsAsync(new([], Audience: WorkAudience.Private), "Low Water");
         await FindsAsync(new([], State: TitleState.Draft), "Tide 100%", "Low Water");
         await FindsAsync(new([], State: TitleState.Published), "Night Tide");

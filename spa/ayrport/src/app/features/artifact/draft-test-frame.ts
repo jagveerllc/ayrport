@@ -39,6 +39,8 @@ import type { DraftTest } from './draft-preview';
 })
 export class DraftTestFrame {
   readonly test = input.required<DraftTest>();
+  /** The work is there, or says that it loads. */
+  readonly answered = output();
   /** The first mistake of its code that nobody caught. Empty: it starts anew. */
   readonly failed = output<string>();
   private readonly document = inject(DOCUMENT);
@@ -64,7 +66,11 @@ export class DraftTestFrame {
             language: this.document.documentElement.lang,
             lists: test.contents,
             on: {
-              ready: () => this.ready.set(true),
+              loading: () => this.answered.emit(),
+              ready: () => {
+                this.answered.emit();
+                this.ready.set(true);
+              },
               error: ({ kind, file, line }) => {
                 if (!this.problem()) this.failed.emit(`${kind} in ${file}, line ${line}.`);
                 this.problem.set(

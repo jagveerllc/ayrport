@@ -36,16 +36,22 @@ describe('The draft as it plays', () => {
     });
     http = TestBed.inject(HttpTestingController);
     conflictAt.mockClear();
-    preview = TestBed.runInInjectionContext(
-      () =>
-        new DraftPreview({
-          flushAndSnapshot: async () => snapshot,
-          isCurrent: () => true,
-          conflictAt,
-        })
-    );
+    preview = opened();
   });
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.verify();
+    localStorage.clear();
+    vi.useRealTimers();
+  });
+
+  const opened = () =>
+    TestBed.runInInjectionContext(
+      () =>
+        new DraftPreview(
+          { flushAndSnapshot: async () => snapshot, isCurrent: () => true, conflictAt },
+          'title'
+        )
+    );
 
   const asked = () => vi.waitFor(() => http.expectOne({ method: 'POST', url: base + '/builds' }));
   const ended = async (id: string) =>
@@ -110,5 +116,56 @@ describe('The draft as it plays', () => {
     (await asked()).flush({ code: 'draft-conflict' }, { status: 409, statusText: 'Conflict' });
     await start;
     expect(conflictAt).toHaveBeenCalledWith(snapshot);
+  });
+
+  describe('when a work stops its page', () => {
+    const start = async () => {
+      const done = preview.start();
+      (await asked()).flush(started(first));
+      await done;
+    };
+    const later = () => vi.setSystemTime(Date.now() + 5000);
+    const leave = () => window.dispatchEvent(new Event('pagehide'));
+
+    beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+
+    it('waits for its maker the next time', async () => {
+      await start();
+      // Nothing more runs on that page. This is the next one.
+      preview = opened();
+      expect(preview.held()).toContain('never ends');
+      await start();
+      expect(preview.held()).toBe('');
+      preview.answered();
+      leave();
+      expect(opened().held()).toBe('');
+    });
+
+    it('takes no page that somebody left for one that stopped', async () => {
+      await start();
+      leave();
+      expect(opened().held()).toBe('');
+    });
+
+    it('keeps the note when the browser ended the loop', async () => {
+      await start();
+      later();
+      leave();
+      expect(opened().held()).not.toBe('');
+      const stop = preview.stop();
+      await ended(first);
+      await stop;
+      expect(preview.held()).not.toBe('');
+    });
+
+    it('can be held by another part of the page', async () => {
+      await start();
+      preview.answered();
+      preview.hold('The test says that it never answers.');
+      await ended(first);
+      expect(preview.test()).toBeNull();
+      expect(preview.held()).toBe('The test says that it never answers.');
+      expect(opened().held()).not.toBe('');
+    });
   });
 });

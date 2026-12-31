@@ -79,8 +79,11 @@ def run(args, env, scratch, timeout=90, says=None):
     """Runs a tool. When it fails, the person gets what `says` finds in its errors: it is about their own project, and a job
     has nothing else to tell."""
     with tempfile.TemporaryFile(dir=scratch) as errors:
-        result = subprocess.run(args, cwd=scratch, env=env, timeout=timeout, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.DEVNULL, stderr=errors, check=False)
+        try:
+            result = subprocess.run(args, cwd=scratch, env=env, timeout=timeout, stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.DEVNULL, stderr=errors, check=False)
+        except subprocess.TimeoutExpired:
+            raise Refused(f"The build was stopped after {timeout} seconds. Look for something in the project that never ends.") from None
         errors.seek(0)
         lines = errors.read(MIB).decode(errors="replace").splitlines()
     if result.returncode:
@@ -173,7 +176,10 @@ def build(recipe, source, output):
         release.mkdir()
         stage(source, project)
         if recipe == "web-v1":
-            run(["node", str(TOOLS / "web.mjs"), str(project), str(release)], env, scratch, says=lambda lines: lines)
+            # Node keeps the compiler inside the project, however the project names a file.
+            kept = ["--permission", f"--allow-fs-read={ROOT}", f"--allow-fs-read={project}", f"--allow-fs-write={release}",
+                    "--allow-addons", "--allow-child-process", "--disable-warning=SecurityWarning"]
+            run(["node", *kept, str(TOOLS / "web.mjs"), str(project), str(release)], env, scratch, says=lambda lines: lines)
         elif recipe == "godot-v1":
             godot(project, release, scratch, env)
         else:

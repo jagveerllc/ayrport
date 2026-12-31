@@ -188,6 +188,7 @@
             class="mx-auto"
             [style.max-width]="phone() ? '24.375rem' : null"
             [test]="test"
+            (answered)="preview().answered()"
             (failed)="broken.set($event)"
           />
           @if (broken() && hasAi && asks().enabled()) {
@@ -210,6 +211,16 @@
               <p class="wrap-anywhere" role="alert">{{ problem }}</p>
               <button type="button" class="link mx-auto" (click)="go.emit('check')">
                 See what is missing
+              </button>
+            } @else if (preview().held(); as reason) {
+              <p class="wrap-anywhere" role="status">{{ reason }}</p>
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm mx-auto"
+                [disabled]="locked() || unbuilt()"
+                (click)="restart()"
+              >
+                Start it
               </button>
             } @else if (unbuilt()) {
               <p>It plays here once it is built.</p>

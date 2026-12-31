@@ -201,13 +201,13 @@ public sealed class AskRun(AiRequests ai, IWorkPlayer player, IAskStore asks, Ti
                 was ??= new(await player.RefusalAsync(order.WorkId, order.Project, ct), null);
                 return new([], order.Kind == AskKind.Change && was.Refusal == refusal ? [] : [refusal], 0);
             }
-            if (await player.PlayAsync(order.WorkId, json, ct) is not { } screens) return new([], [], 0);
+            if (await player.PlayAsync(order.Subject, order.WorkId, json, ct) is not { } screens) return new([], [], 0);
             var errors = Errors(screens, _ => true);
             // A first version has to be right. A change has only to leave the work as good as it was.
             if (order.Kind == AskKind.Change && errors.Count > 0)
             {
                 was ??= new(null, await player.RefusalAsync(order.WorkId, order.Project, ct) is null
-                    ? await player.PlayAsync(order.WorkId, order.Project, ct) : null);
+                    ? await player.PlayAsync(order.Subject, order.WorkId, order.Project, ct) : null);
                 var known = was.Screens?.SelectMany(screen => screen.Errors).ToHashSet(StringComparer.Ordinal) ?? [];
                 errors = [.. Errors(screens, screen => was.Screens?.Any(old => old.Screen == screen.Screen && old.End is not null) ?? false).Where(error => !known.Contains(error.Text))];
             }

@@ -1,8 +1,16 @@
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ayrport.Api.Delivery;
+using Ayrport.Application.Asks;
 using Ayrport.Format;
 using Ayrport.Infrastructure.Works;
+using Ayrport.Tests.Retention;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Ayrport.Tests.Asks;
 
@@ -34,6 +42,59 @@ public sealed class WorkPlayerTests
         var screen = Assert.Single(WorkPlayer.Read($$"""{ "runs": [{ "screen": "wide", "played": "alone", "started": true, "problems": [{{problems}}] }] }"""));
         Assert.Equal((20, 500), (screen.Errors.Count, screen.Errors.Max(error => error.Length)));
         Assert.Throws<InvalidDataException>(() => WorkPlayer.Read("""{ "runs": [{ "screen": "wide", "played": "again", "started": true }] }"""));
+    }
+
+    [Fact]
+    public async Task One_person_has_one_worker_at_a_time()
+    {
+        var clock = new TestClock(DateTimeOffset.UnixEpoch);
+        var (turns, worker) = (new BuildTurns(clock), new Worker());
+        var config = new ConfigurationManager { ["ArtifactBuilds:Gateway"] = "https://builds.example/", ["ArtifactBuilds:Token"] = "test" };
+        var player = new WorkPlayer(null!, new(config, worker), new(null!, null!, clock), turns, clock, NullLogger<WorkPlayer>.Instance);
+        var project = JsonSerializer.SerializeToElement(new { files = new[] { new { path = "index.html", text = "A shore" } } });
+        Task<IReadOnlyList<PlayedScreen>?> PlayAsync(string subject) => player.PlayAsync(subject, Guid.NewGuid(), project);
+
+        // What is being built for somebody doesn't count here.
+        using var build = turns.Begin("mara", out _);
+        var first = PlayAsync("mara");
+        await worker.Asked.WaitAsync();
+        var second = PlayAsync("mara");
+        Assert.Equal((1, false), (worker.Playing, second.IsCompleted));
+        var other = PlayAsync("jon");
+        await worker.Asked.WaitAsync();
+        Assert.Equal(2, worker.Playing);
+        worker.Free.Release(2);
+        Assert.NotNull(await first);
+        Assert.NotNull(await other);
+        // It asks again after two seconds.
+        worker.Free.Release();
+        Assert.NotNull(await second);
+    }
+
+    /// <summary>A gateway whose workers end when the test says so.</summary>
+    private sealed class Worker : HttpMessageHandler, IHttpClientFactory
+    {
+        public SemaphoreSlim Asked { get; } = new(0);
+        public SemaphoreSlim Free { get; } = new(0);
+        public int Playing;
+
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Interlocked.Increment(ref Playing);
+            Asked.Release();
+            await Free.WaitAsync(ct);
+            using var report = new MemoryStream();
+            using (var archive = new ZipArchive(report, ZipArchiveMode.Create))
+            {
+                await using var entry = archive.CreateEntry("report.json").Open();
+                await entry.WriteAsync("""{ "runs": [{ "screen": "wide", "played": "alone", "started": true }] }"""u8.ToArray(), ct);
+            }
+            var body = new ByteArrayContent(report.ToArray());
+            body.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
+            return new(HttpStatusCode.OK) { Content = body };
+        }
     }
 
     [Fact]

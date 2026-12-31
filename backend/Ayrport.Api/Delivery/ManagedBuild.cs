@@ -16,7 +16,7 @@ internal static class ManagedBuild
 
     public static async Task<IResult> CompileAsync(string workspaceId, Guid workId, ArtifactTests.Start body,
         HttpContext http, DraftAccess access, IDraftStore drafts, BuildGateway gateway,
-        BuildInput source, CancellationToken ct)
+        BuildInput source, BuildTurns turns, CancellationToken ct)
     {
         http.Response.Headers.CacheControl = "private, no-store";
         http.Response.Headers.XContentTypeOptions = "nosniff";
@@ -31,6 +31,8 @@ internal static class ManagedBuild
             draft.ReleaseRevision != body.ReleaseRevision) return Changed();
         if (WorkProject.Build(draft.Content) is not { } build || !WorkProject.MatchesFiles(draft.Content, draft.Files))
             return ApiProblems.Invalid("There is nothing to build: the project has no source/ whose kind Studio builds.");
+        using var turn = turns.Begin(subject, out var refusal);
+        if (turn is null) return Busy(refusal);
         if (!await Slots.WaitAsync(0, ct)) return Busy();
         async Task<bool> CurrentAsync(CancellationToken token) =>
             (await drafts.StateAsync(workId, token)).Matches(body.Revision, snapshot.ReleaseRevision) &&
@@ -75,7 +77,7 @@ internal static class ManagedBuild
             !build.Made.Contains(file.Path) && !names.Contains(file.Path)));
     }
 
-    private static IResult Busy() => ApiProblems.Problem(429, "build-busy", "The builders are busy. Try again shortly.");
+    private static IResult Busy(string reason = "The builders are busy. Try again shortly.") => ApiProblems.Problem(429, "build-busy", reason);
     private static IResult Changed() => ApiProblems.Problem(409, "draft-conflict", "The project changed. Test the latest draft.");
 
     /// <param name="reason">What the builder says is wrong with the project, for its maker. The project can have written it, so it is only text.</param>

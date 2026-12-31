@@ -129,7 +129,8 @@ export class StudioMake {
         void untracked(() => session.preview).stop();
         return;
       }
-      if (!project || this.unbuilt() || this.idea() || this.locked()) return;
+      if (!project || this.unbuilt() || this.idea() || this.locked() || session.preview.held())
+        return;
       const played = playedFiles(project);
       if (played === this.started) return;
       const timer = setTimeout(

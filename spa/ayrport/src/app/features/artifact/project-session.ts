@@ -9,11 +9,12 @@ import { firstValueFrom } from 'rxjs';
 import { WorkspaceService } from '@/core/workspaces/workspace.service';
 import { sha256 } from '@/shared/utils/sha256';
 import { DraftAutosave, type DraftSnapshot } from '../studio/draft-autosave';
-import type { StudioWork, WorkRelease } from '../studio/studio-work';
+import type { StudioTitle, StudioWork, WorkRelease } from '../studio/studio-work';
 import { MAX_UPLOAD, WorkUploads } from '../studio/uploads';
 import { type List, parseList, printList, textIn, withMembers } from './contents';
 import { Asks } from './asks';
 import { DraftPreview } from './draft-preview';
+import { Note } from './note';
 import { Packer } from './packer';
 import type { Checked, NamedFile, Opened, Packing } from './packing';
 import { StudioProblem } from './problem';
@@ -70,8 +71,8 @@ export class ProjectSession {
     '/works/' +
     encodeURIComponent(this.id);
   readonly work = signal<StudioWork | null>(null);
-  /** The last version was refused because another title has its ID. */
-  elsewhere = false;
+  /** The last version was refused because this other title has its ID. */
+  readonly elsewhere = signal<StudioTitle | null>(null);
   /** The files. Null while the title has versions and no draft. */
   readonly project = signal<ArtifactProject | null>(null);
   /** What the work says about itself, or null while ayr.json can't be read. */
@@ -116,7 +117,7 @@ export class ProjectSession {
       }
     }
   );
-  readonly preview = new DraftPreview(this.draft);
+  readonly preview = new DraftPreview(this.draft, this.id);
   /** What people ask the AI model for. */
   readonly asks = new Asks(this);
 
@@ -131,8 +132,9 @@ export class ProjectSession {
     const last = this.lastCheck();
     return last && last.project === this.project() ? last.result : null;
   });
-  /** What looks like a secret, and is none (SEC-23). */
-  readonly allowed = signal<readonly string[]>([]);
+  private readonly noSecrets = new Note('no-secrets', this.id);
+  /** What looks like a secret, and is none (SEC-23): the packer's marks of these texts, never the texts. */
+  readonly allowed = signal<readonly string[]>(this.noSecrets.read()?.split(' ') ?? []);
 
   constructor() {
     trackUnsavedChanges(() => this.draft.unsaved() || !!this.activity());
@@ -345,6 +347,7 @@ export class ProjectSession {
 
   allow(finding: string) {
     this.allowed.update((all) => [...all, finding]);
+    this.noSecrets.write(this.allowed().join(' '));
     this.lastCheck.set(null);
   }
 
@@ -385,13 +388,13 @@ export class ProjectSession {
 
   /**
    * Packs the draft and has the server check it. The version that comes of it is private until somebody publishes it. A
-   * version with exactly this content isn't made twice.
+   * version with exactly this content isn't made twice. Null when another title has the ID of the file (`elsewhere`).
    */
   async saveVersion(
     versions: readonly WorkRelease[],
     progress: (step: string) => void
-  ): Promise<string> {
-    this.elsewhere = false;
+  ): Promise<string | null> {
+    this.elsewhere.set(null);
     this.identify();
     const snapshot = await this.saved();
     progress('Packing');
@@ -415,7 +418,18 @@ export class ProjectSession {
       });
     progress('Checking');
     const done = await this.uploads.follow(workspace, sent.id, { active });
-    this.elsewhere = done?.errorCode === 'package-other-work';
+    if (done?.errorCode === 'package-other-work') {
+      const id = textIn(this.list(), 'id');
+      const { items } = await firstValueFrom(
+        this.http.get<{ items: StudioTitle[] }>(
+          `/api/workspaces/${encodeURIComponent(workspace)}/works`,
+          { ...inlineErrors(), params: { q: id, limit: 1 } }
+        )
+      );
+      this.ensure();
+      this.elsewhere.set(items[0] ?? null);
+      if (items.length) return null;
+    }
     if (!done?.releaseId || done.status !== 'Ready')
       throw new StudioProblem(
         done?.detail ||
@@ -455,14 +469,13 @@ export class ProjectSession {
     });
     this.ensure();
     await this.replace(opened);
-    if (opened.leftOut.length) this.notice.set(leftOutText(opened.leftOut));
   }
 
   private async replace(opened: Opened) {
-    this.allowed.set([]);
     this.edit(opened);
     this.identify();
     await this.draft.replaceWithVersion();
+    if (opened.leftOut.length) this.notice.set(leftOutText(opened.leftOut));
   }
 
   /** The draft as one `.ayr` file. Whoever gets it can read the source that is in it (SRC-6). */
@@ -505,5 +518,7 @@ export const inFolder = (files: FileList): NamedFile[] =>
   }));
 
 export const leftOutText = (names: readonly string[]) =>
-  `Left out, because a work doesn’t need ${names.length === 1 ? 'it' : 'them'}: ${names.slice(0, 5).join(', ')}` +
-  (names.length > 5 ? ` and ${names.length - 5} more.` : '.');
+  names.every((name) => name.startsWith('META-INF/'))
+    ? 'Its signature was left out: it is about the file as it was.'
+    : `Left out, because a work doesn’t need ${names.length === 1 ? 'it' : 'them'}: ${names.slice(0, 5).join(', ')}` +
+      (names.length > 5 ? ` and ${names.length - 5} more.` : '.');

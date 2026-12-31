@@ -95,6 +95,8 @@ public sealed class AiRequests(IWorkspacePlans plans, IAiCallCounter calls, IUsa
         catch (AiAnswerException useless)
         {
             started();
+            // Its message then only names the provider's reason.
+            if (useless.Declined) log.LogInformation("AI request {Request} was declined: {Reason}", id, useless.Message);
             throw Useless(useless.Declined);
         }
         catch (Exception error)

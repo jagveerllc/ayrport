@@ -108,7 +108,8 @@ public interface IWorkPlayer
     /// <summary>
     /// Plays the project on a computer's screen and on a phone's. Null: nothing here can play it, or not now.
     /// </summary>
-    Task<IReadOnlyList<PlayedScreen>?> PlayAsync(Guid workId, JsonElement project, CancellationToken ct = default);
+    /// <param name="subject">Who asked for it. One person can't have all the places where works are played.</param>
+    Task<IReadOnlyList<PlayedScreen>?> PlayAsync(string subject, Guid workId, JsonElement project, CancellationToken ct = default);
 }
 
 /// <summary>What a run needs. Nothing of it but the brief is stored.</summary>

@@ -65,6 +65,8 @@ export interface Clash {
   files: string[];
 }
 
+const NO_ANSWER =
+  'It didn’t answer in the test, so it waits for you. Ask for a repair, or look for a loop that never ends.';
 const LOOK_AGAIN_MS = 2000;
 const LOOK_LATER_MS = 6000;
 
@@ -299,6 +301,13 @@ export class Asks {
     if (clash.outcome === 'Kept' && clash.ask.outcome === null) await this.move(clash.ask, null);
   }
 
+  /** One that the test got no answer from doesn't start by itself here: a loop without end can stop this page. */
+  private trust({ test }: Ask) {
+    const { preview } = this.session;
+    if (test?.screens.some(({ started }) => !started)) preview.hold(NO_ANSWER);
+    else if (test?.screens.length) preview.held.set('');
+  }
+
   /** @param outcome Null: the files stay as they are, and the change counts as undone. */
   private async move(ask: Ask, outcome: AskOutcome | null, whole: readonly string[] = []) {
     if (this.moving()) return;
@@ -316,6 +325,7 @@ export class Asks {
           whole
         );
         if (clashes.length) return this.clash.set({ ask, outcome, files: clashes });
+        if (outcome === 'Kept') this.trust(ask);
         if (next !== project) session.edit({ project: next });
         await session.draft.flush();
         // Its notice says what is wrong. The change is in the files, and another page would find it there.

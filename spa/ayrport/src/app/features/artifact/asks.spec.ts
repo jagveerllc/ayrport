@@ -43,6 +43,7 @@ function setup(asks: Ask[] = []) {
     draft,
     locked: () => !!activity(),
     expired: signal(false),
+    preview: { hold: vi.fn(), held: signal('It waits.') },
     edit: vi.fn((next: Change) => project.set(next.project)),
   };
   const announce = vi.spyOn(TestBed.inject(Announcer), 'announce').mockReturnValue();
@@ -133,6 +134,23 @@ describe('What people ask the AI model for', () => {
     await decided('Kept');
     expect(it.all()[0].ask.outcome).toBe('Kept');
     expect(it.busy()).toBe(false);
+  });
+
+  it.each([
+    [false, 1, 'It waits.'],
+    [true, 0, ''],
+  ])('lets a preview wait that the test got no answer from (%s)', async (started, held, reason) => {
+    const played = {
+      screens: [{ screen: 'phone' as const, started, end: null }],
+      errors: [],
+      repairs: 0,
+    };
+    const { load, found, decided, session } = setup([ready({ test: played })]);
+    await load();
+    await found(ready({ test: played }));
+    await decided('Kept');
+    expect(session.preview.hold).toHaveBeenCalledTimes(held);
+    expect(session.preview.held()).toBe(reason);
   });
 
   it('undoes a change and brings it back, beside what somebody wrote since', async () => {

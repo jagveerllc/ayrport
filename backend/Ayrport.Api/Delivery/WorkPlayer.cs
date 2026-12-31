@@ -18,7 +18,7 @@ namespace Ayrport.Api.Delivery;
 /// Whether it is right as a file, the format's own check says here. It is played by an isolated worker, recipe <c>play-v1</c>, with what
 /// <c>ayrport test</c> does: a work is a stranger's code, also when a model wrote it.
 /// </remarks>
-internal sealed class WorkPlayer(AyrportDbContext db, BuildGateway gateway, BuildInput input, TimeProvider clock, ILogger<WorkPlayer> log) : IWorkPlayer
+internal sealed class WorkPlayer(AyrportDbContext db, BuildGateway gateway, BuildInput input, BuildTurns turns, TimeProvider clock, ILogger<WorkPlayer> log) : IWorkPlayer
 {
     private const string Recipe = "play-v1", Test = "test.json", Report = "report.json";
     private const int MaxReport = 8 * 1024 * 1024;
@@ -26,7 +26,7 @@ internal sealed class WorkPlayer(AyrportDbContext db, BuildGateway gateway, Buil
     /// <summary>How long one that nobody gave a route is tried, on each screen.</summary>
     private const int Seconds = 45;
 
-    /// <summary>How long it waits for a free worker. With the longest test it is shorter than <see cref="AskRun.StepTime"/>.</summary>
+    /// <summary>How long it waits for a free worker and the person's turn. With the longest test it is shorter than <see cref="AskRun.StepTime"/>.</summary>
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(3), Pause = TimeSpan.FromSeconds(2);
 
     public bool Plays => gateway.Enabled;
@@ -47,7 +47,7 @@ internal sealed class WorkPlayer(AyrportDbContext db, BuildGateway gateway, Buil
         catch (AyrException error) { return ProjectParts.Refusal(error).Message; }
     }
 
-    public async Task<IReadOnlyList<PlayedScreen>?> PlayAsync(Guid workId, JsonElement project, CancellationToken ct = default)
+    public async Task<IReadOnlyList<PlayedScreen>?> PlayAsync(string subject, Guid workId, JsonElement project, CancellationToken ct = default)
     {
         if (!Plays) return null;
         try
@@ -58,6 +58,14 @@ internal sealed class WorkPlayer(AyrportDbContext db, BuildGateway gateway, Buil
                     .Select(file => ("work/" + file.Path, file.File)).Append((Test, test)), ct)) return null;
             for (var until = clock.GetUtcNow() + Patience; ; await Task.Delay(Pause, clock, ct))
             {
+                // Counted by itself: what a person has built takes nothing from it.
+                using var turn = turns.Begin("play " + subject, out var refusal);
+                if (turn is null)
+                {
+                    if (clock.GetUtcNow() < until) continue;
+                    log.LogInformation("A work isn't played: {Reason}", refusal);
+                    return null;
+                }
                 using var reply = await gateway.SendAsync(Recipe, archive, ct);
                 if (reply.StatusCode == HttpStatusCode.TooManyRequests && clock.GetUtcNow() < until) continue;
                 if (BuildGateway.IsArchive(reply) && reply.Content.Headers.ContentLength <= MaxReport) return await ReadAsync(reply, ct);

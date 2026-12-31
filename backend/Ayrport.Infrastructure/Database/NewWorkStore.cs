@@ -135,9 +135,13 @@ public sealed class NewWorkStore(AyrportDbContext db, CatalogOptions catalog, Ti
         var titles = StudioTitle.In(db, workspaceId, reader);
         if (filter.Audience is { } audience) titles = titles.Where(x => x.Work.Audience == audience);
         if (filter.State is { } state) titles = titles.Where(StudioTitle.Is(state));
-        foreach (var pattern in filter.Words.Select(CatalogNames.Containing))
+        foreach (var word in filter.Words)
+        {
+            var pattern = CatalogNames.Containing(word);
+            Guid? id = Guid.TryParseExact(word, "D", out var given) ? given : null;
             titles = titles.Where(x => EF.Functions.ILike(x.Work.Title, pattern, "\\") ||
-                EF.Functions.ILike(x.Work.Slug, pattern, "\\"));
+                EF.Functions.ILike(x.Work.Slug, pattern, "\\") || id != null && x.Work.FileId == id);
+        }
         var total = await titles.CountAsync(cancellationToken);
         if (page is not { } number)
         {
