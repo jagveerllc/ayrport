@@ -16,10 +16,11 @@ Open the configured application origin, normally
 blank project and examples. With no gateways configured the manual path
 remains available.
 
-## The assistant
+## AI in Studio
 
-Set `AI_PROVIDER` and its model or key in `.env` ([the AI model](../docs/configuration.md#the-assistant-in-studio)). Workspaces pay for it
-from their usage in Accounts, so its catalog needs `ai` and `ayrport.ai_tokens`. No overlay is needed.
+Set `AI_PROVIDER`, its model or key and `AI_TOKEN_PRICE` in `.env` ([the AI model](../docs/configuration.md#ai-in-studio)). Workspaces pay for it
+from their usage in Accounts, so its catalog needs `ai` and `ayrport.ai_tokens`. No overlay is needed. With [builders](artifact-builds/README.md), results are played
+before people get them.
 
 ## Independent optional clients
 

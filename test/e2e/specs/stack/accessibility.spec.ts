@@ -8,7 +8,7 @@ import { expectAccessible } from '../../lib/axe.ts';
 import { APP } from '../../lib/env.ts';
 import { nextVersion, publishPublic, readyWork, textProject, unique } from '../../lib/works.ts';
 import { play } from '../../lib/player.ts';
-import { signIn, withAssistant } from '../../lib/session.ts';
+import { signIn } from '../../lib/session.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -118,7 +118,7 @@ test('every page passes axe, menus open and at a phone width', async ({ browser 
   await context.close();
 });
 
-test('the universal workspace and private assistant pass axe in both themes', async ({ browser }) => {
+test('Studio passes axe in both themes, with and without an answer of the AI model', async ({ browser }) => {
   const personal = await personalWorkspace(demo);
   const editor = await Assistant.of(demo, ['ayrport.read', 'ayrport.write', 'ayrport.project']);
   const { titleId } = await editor.tool<{ titleId: string }>('ayrport_create_project', {
@@ -128,16 +128,13 @@ test('the universal workspace and private assistant pass axe in both themes', as
   const { upload } = await editor.tool('ayrport_save_artifact', { titleId });
   const { context, page } = await signIn(browser, 'demo');
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await withAssistant(page);
   await visitAll(page, [
     ['the files a chat needs', new URL(upload!.page).pathname + new URL(upload!.page).hash],
     ['a link for files that has ended', '/send'],
     ['the multimedia editor', `/w/${personal.slug}/works/${titleId}`],
   ]);
   const shown = page.getByRole('group', { name: 'Show' });
-  await shown.getByRole('button', { name: 'Assistant' }).click();
-  await expectAccessible(page, 'the assistant of a draft');
-  await expectFitsBetweenWidths(page, 'the assistant of a draft');
+  await expectFitsBetweenWidths(page, 'Ask, before anything was asked');
   for (const name of ['Check', 'Publish']) {
     await page.getByRole('tab', { name, exact: true }).click();
     await expectAccessible(page, name);
@@ -146,9 +143,32 @@ test('the universal workspace and private assistant pass axe in both themes', as
   // Where the files and the preview have no room side by side.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('tab', { name: 'Make', exact: true }).click();
-  for (const name of ['Files', 'Preview']) {
+  for (const name of ['Ask', 'Files', 'Preview']) {
     await shown.getByRole('button', { name }).click();
     await expectAccessible(page, `${name} of a draft on a phone`);
   }
+  await context.close();
+});
+
+test('what the AI model planned, made and changed passes axe in both themes', async ({ browser }) => {
+  const { slug } = await personalWorkspace(demo);
+  const { context, page } = await signIn(browser, 'demo', { path: `/w/${slug}` });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const check = async (name: string) => {
+    await expectAccessible(page, name);
+    await expectFitsBetweenWidths(page, name);
+  };
+  await check('the box for an idea');
+  await page.getByLabel('What do you want to make?').fill('The tide, in one button');
+  await page.getByRole('button', { name: /^Plan it, about / }).click();
+  await expect(page.getByTestId('plan')).toBeVisible({ timeout: 30_000 });
+  await check('a plan with a question');
+  await page.getByRole('button', { name: /^Make it, about / }).click();
+  await page.getByLabel('What should change?').fill('Let it go out');
+  await page.getByRole('button', { name: /^Change it, about / }).click();
+  const asks = page.getByTestId('asks');
+  await expect(asks).toContainText('The tide is out now.', { timeout: 60_000 });
+  await asks.locator('summary').first().click();
+  await check('what a change did');
   await context.close();
 });

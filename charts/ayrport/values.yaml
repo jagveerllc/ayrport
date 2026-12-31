@@ -196,13 +196,13 @@ config:
     workspaceMicros: 0
     personMicros: 0
 
-  # The Assistant in Studio asks an AI model to change text that people select. Their workspace pays with its usage in Accounts.
+  # In Studio, people ask an AI model for a first version of a title and for changes. Their workspace pays with its usage in Accounts.
   ai:
     # none (off) | gemini | vertex (as the pods' own Google identity) | openai (or any server that speaks its Chat Completions)
     # | anthropic
     provider: none
     # model, thinkingLevel, baseUrl, projectId, location and models, the ones people may choose besides: docs/shared-settings.md
-    # maxModelCallsPerWorkspacePerDay: docs/configuration.md
+    # tokenPricePerMillionUsd (needed with a provider) and maxModelCallsPerWorkspacePerDay: docs/configuration.md, "AI in Studio"
 
   # Delegate featured titles to Administration. When enabled, the local
   # feature and jam controls and operator routes disappear. Use a private service

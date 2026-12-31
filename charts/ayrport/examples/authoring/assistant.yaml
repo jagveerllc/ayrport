@@ -1,5 +1,0 @@
-# The Assistant in Studio. Choose the provider and the model in docs/shared-settings.md, "The AI model".
-config:
-  ai:
-    provider: gemini # needs the Secret key ai-api-key, or secrets.aiApiKey
-    maxModelCallsPerWorkspacePerDay: 100

@@ -14,8 +14,8 @@ for each client, how to end a connection, and what to do when one doesn't work.
 
 Never paste access tokens or credentials into prompts or into the files of a title.
 
-The [assistant in Studio](native-studio.md#ask-the-assistant) is something else: the installation's own AI model, which only
-proposes text there. It has none of these permissions.
+The [AI model in Studio](native-studio.md#make-it-with-an-ai-model) is something else: the installation's own, which only changes the files of
+the draft that somebody has open. It has none of these permissions.
 
 ## From a chat to Ayrport
 

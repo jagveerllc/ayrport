@@ -13,7 +13,7 @@ on the API. The [self-hosting guide](self-hosting.md#google-analytics) lists the
 - [How settings are supplied](#how-settings-are-supplied)
 - [What people can do here](#what-people-can-do-here)
 - [Private media](#private-media)
-- [The assistant in Studio](#the-assistant-in-studio)
+- [AI in Studio](#ai-in-studio)
 - [Delegating featured titles](#delegating-featured-titles)
 - [Founding catalog](#founding-catalog)
 - [Database](#database)
@@ -88,7 +88,7 @@ setting.
 | `delivery` | Nothing can be opened or played, nothing is listed, and comments are closed. People can still delete theirs |
 | `publishing` | No new titles, uploads, comments or shared collections, and no changes to what players see. Taking a title offline still works |
 | `processing` | No uploads are checked, so there are no new versions, and no tests in Studio |
-| `authoring` | Turns off private projects, optional media, the [assistant in Studio](#the-assistant-in-studio) and community remixes, whatever their own settings say. Publishing an uploaded file still requires processing and publishing |
+| `authoring` | Turns off private projects, optional media, the [AI model in Studio](#ai-in-studio) and community remixes, whatever their own settings say. Publishing an uploaded file still requires processing and publishing |
 
 `apiKeys`, `mcp` and `connectors` are in [Shared settings](shared-settings.md#features).
 
@@ -239,25 +239,29 @@ The API's settings are `ProviderBudget:InstallationMicros`, `ProviderBudget:Work
 Keep them the same on all replicas. The log warns at 80 percent. A failed job may have cost money already, so
 [check the receipt](media-reconciliation.md) before you give what was held for it back to the budget.
 
-## The assistant in Studio
+## AI in Studio
 
-With an AI model, Studio has an **Assistant**: a person selects text in their files and says what should change, and the model
-proposes other text ([in Studio](native-studio.md#ask-the-assistant), [in the API](artifact-api.md#the-assistant)). It is off until
+With an AI model, people make and change titles in their own words ([in Studio](native-studio.md#make-it-with-an-ai-model), [in the API](artifact-api.md#ask-the-ai-model)). It is off until
 `Ai:Provider` names a provider. [Shared settings](shared-settings.md#ai) has the provider, its key and the models that people can
 choose. [Generated media](#private-media) has settings of its own.
 
 | Setting | Default | Helm | Meaning |
 | --- | --- | --- | --- |
-| `Ai:MaxModelCallsPerWorkspacePerDay` | `500` | `config.ai.maxModelCallsPerWorkspacePerDay` | How often a workspace may ask in a day (UTC), at most 1,000,000. Requests that end without an answer count too, although the workspace doesn't pay for them. `0` is no limit, and a workspace with unlimited usage has none |
+| `Ai:TokenPricePerMillionUsd` | none | `config.ai.tokenPricePerMillionUsd` | What a million `ai_tokens` cost in Accounts' catalog, in US dollars. Studio says with it what a request will cost before somebody sends it. Needed with a provider. With `0` it names no price |
+| `Ai:MaxModelCallsPerWorkspacePerDay` | `500` | `config.ai.maxModelCallsPerWorkspacePerDay` | How often a workspace may ask the model in a day (UTC), at most 1,000,000. A request takes one to four of these with its repairs, seldom more. Those that end without an answer count too, although the workspace doesn't pay for them. `0` is no limit, and a workspace with unlimited usage has none |
 
-What the assistant uses is paid from [usage in Accounts](workspaces.md#ai-usage). Two things have to be in Accounts' catalog first:
+What people ask for is paid from [usage in Accounts](workspaces.md#ai-usage). Two things have to be in Accounts' catalog first:
 
 1. The feature `ai` on every tier of Ayrport that may use it. Without it, asking answers 402 `feature-not-included`.
-2. The meter `ayrport.ai_tokens` with its price. It adds nothing to what a plan includes: the assistant uses up what the workspace
-   has already. When that is gone, asking answers 402 `usage-limit`. Without the meter, it answers 502 `usage-rejected`.
+2. The meter `ayrport.ai_tokens` with its price, the one of `Ai:TokenPricePerMillionUsd`. It adds nothing to what a plan includes: requests use up what the workspace
+   has already. When that is gone, a request ends with `usage-limit`. Without the meter, it ends with `usage-rejected`.
 
-The assistant needs [`Projects:Enabled`](#game-projects), because it reads a private project. To turn it off, set `Ai:Provider` to `none`.
-The model has 90 seconds to answer, and Accounts is asked before and after. Proxies in front have to wait two minutes.
+**Results are played before people get them** where [builders](#game-projects) are configured that have an image for the recipe `play-v1`. They play one work at a time, for half a minute to two minutes, so
+plan for as many as people will ask at once. While all are busy, a result waits for 90 seconds and is then only checked as a file. Without builders, that is all, and Studio says so.
+
+A request goes on after its page is closed, in the API's own process. When that restarts, the request ends with `interrupted`, and what was held for it goes back.
+
+AI in Studio needs [`Projects:Enabled`](#game-projects), because it reads a private project. To turn it off, set `Ai:Provider` to `none`.
 
 ## Delegating featured titles
 

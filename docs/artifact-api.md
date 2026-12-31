@@ -70,41 +70,45 @@ psql -X -q -v ON_ERROR_STOP=1 -f tools/artifacts/release-files.sql |
 It doesn't say whether a file that nobody needs was deleted, nor whether drafts, purchases and payments came back. [Operating a host](operations.md#offline-recovery-exercise)
 has the whole exercise.
 
-## The assistant
+## Ask the AI model
 
-`GET /api/workspaces/{workspaceId}/works/{workId}/draft/assistant` answers `{enabled, maximumFiles, maximumCharacters}` to people who
-may edit the title. `enabled` is false when the installation has [no AI model](configuration.md#the-assistant-in-studio), and for a
-title that is hidden, that isn't for everybody, or that began as a copy of somebody else's. The models that people can choose are in
-`settings.ai.models` of `GET /api/config`.
+Studio's requests to the installation's own [AI model](configuration.md#ai-in-studio) are under `/api/workspaces/{workspaceId}/works/{workId}/draft/asks`, for people in the app who may edit
+the title. A project of an assistant that a person connected changes with [tools of its own](agents.md).
 
-`POST` to the same address asks for a change. Both are for people in the app. An assistant that a person connected changes a
-project with [tools of its own](agents.md).
+| Request | Answer |
+| --- | --- |
+| `GET` | `{enabled, plays, plan, make, change, asks}`. `enabled` is false without a model, and for a title that is hidden, for adults only or began as a copy of somebody else's. `plays` says whether results are played. `plan`, `make` and `change` have a `{model, about, most}` for each model: what one more of these usually costs, and never more than, in US dollars. `asks` has the last 50, the oldest first |
+| `POST` | 202 with the ask. It goes on after the answer, also when the page is closed |
+| `GET /{askId}` | `{ask, costUsd, changes: [{path, before, after}]}`. The changes come with one that is ready. Null: there was no such file, or there is none any more |
+| `PUT /{askId}/outcome` `{outcome}` | 204. `Kept` when its change is in the saved draft, `Undone` when it isn't |
+| `DELETE /{askId}` | 204. Stops one that is under way. What the model has answered by then is charged |
 
 ```json
 {
+  "kind": "Change",
+  "brief": "Describe the sunrise in the opening line.",
   "revision": "54115381-4077-4c57-aba7-f328d9e11c69",
   "releaseRevision": "1",
-  "brief": "Describe the sunrise in the opening line.",
-  "files": [{ "path": "index.html", "start": 40, "end": 61 }],
+  "open": { "path": "index.html", "from": 12, "to": 14 },
   "model": null
 }
 ```
 
-- `revision` and `releaseRevision` are of the saved draft that the person sees. After another change they answer 409
-  `draft-conflict`.
-- `files` selects up to four files, or parts of them. `start` is inclusive and `end` exclusive, in UTF-16 units of the saved text.
-  Leave both out for a whole file. Together they have at most 16,000 characters. The server reads the text from the draft.
-- Generated files (`dist/`, `node_modules/`) can't be selected, nor text that looks like it has a key or a password. That check
-  can't find every secret: look at what you select.
-- `model` is the ID of a model that people can choose, or null for the default.
+- `kind` is `Plan` (an idea, or what should be different in a plan), `Make` (the first version, from `source/plan.md`; `brief` may be empty) or `Change`.
+- `brief` has up to 4,000 characters, without keys or passwords.
+- `revision` and `releaseRevision` are of the saved draft that the person sees. After another change they answer 409 `draft-conflict`.
+- `open` is the file that the person has open, with the lines that are selected in it, if any. `point` can say where on the screen they point: `{screen, x, y}`, with `wide` or `phone` and percent.
+- `model` is the ID of a model that people can choose (`settings.ai.models` of `GET /api/config`), or null for the default.
 
-The answer is `{summary, edits: [{path, text}]}`. Each `text` replaces what was selected of that file. Nothing is saved: compare
-it, then [save the draft](#work-on-a-project) as usual.
+An ask has `id`, `kind`, `state` (`Working`, `Ready` or `Failed`), `step` while it works (`Writing`, `Playing` or `Repairing`), `brief`, `model`, `note` (what the model says, or why it failed),
+`code` when it failed, `question` with a plan, `files` with the number of lines that each gained and lost, `test`, `units`, `outcome`, `createdAt` and `endedAt`. `test` has for each screen
+whether the work started and how it ended, the `errors` that are left, and how many `repairs` there were.
 
-A person can ask 8 times a minute. The model reads the brief and the selected text, and nothing else of the title, the workspace or the person. Ayrport keeps and logs
-neither the request nor the answer. An answer costs the workspace the [usage](workspaces.md#ai-usage) that the model reports. One that
-fails or can't be used costs nothing. A request that has begun runs to its end, also after the person closed the page.
-[Problems](contracts.md#the-assistant-in-studio) has the errors.
+**The server never changes the draft.** The page takes the change of a ready ask into the files as they are by then, [saves the draft](#work-on-a-project) as usual, and says `Kept`. What
+people wrote meanwhile isn't lost that way. One title has one ask at a time, and a person three in all their titles.
+
+A person can ask 8 times a minute. Ayrport keeps the asks with the title until it is deleted, and logs neither the request nor the answer. An answer costs the workspace the
+[usage](workspaces.md#ai-usage) that the model reports. One that fails or can't be used costs nothing. [Problems](contracts.md#ai-in-studio) has the errors.
 
 ## Optional media
 

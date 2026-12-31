@@ -276,23 +276,32 @@ files are what plays. `POST .../builds/compile` sends `ayr.json`, the cover, oth
 and answers a ZIP with what goes beside them. Studio keeps in the member `ayrport.org:build` of `source/source.json` which files the last build made and what the
 source was then.
 
-### The assistant in Studio
+### AI in Studio
 
 Only a person who may edit the title can ask, in the app. An API key gets 403 `insufficient-scope`. The
-[request and its answer](artifact-api.md#the-assistant) are in the API guide.
+[requests and their answers](artifact-api.md#ask-the-ai-model) are in the API guide. These come at once:
 
 | Status | Code | Recovery |
 | --- | --- | --- |
-| 400 | `invalid-request` | Say what should change in up to 2,000 characters, and select up to 4 parts with at most 16,000 characters together, without keys or passwords |
-| 409 | `draft-conflict` | The draft changed. Load it again, and ask about the text that is there now |
+| 400 | `invalid-request` | Say what you want in up to 4,000 characters, without keys or passwords, and name a model that people can choose |
 | 402 | `feature-not-included` | The workspace's plan has no AI. `links.upgrade` leads to the plans |
-| 402 | `usage-limit` | The workspace's usage is used up. `links.upgrade` leads to where it gets more |
-| 403 | `usage-forbidden` | The person's role can't use what is charged |
-| 403 | `product-not-included` | Accounts' catalog has no Ayrport for this workspace |
-| 422 | `invalid-request` | The model declined, or its answer couldn't be used. It cost nothing. Ask in other words, or about less |
-| 429 | `rate-limited` | Too many requests this minute or today, or the provider's quota is used up |
-| 502 | `usage-rejected` | Accounts doesn't know the meter. Whoever runs the installation [adds it](configuration.md#the-assistant-in-studio) |
-| 503 | `accounts-unavailable`, `usage-unavailable`, `unavailable` | Accounts or the model didn't answer. It cost nothing. Try again |
+| 409 | `draft-conflict` | The draft changed. Load it again, and ask about what is there now |
+| 409 | `ask-running` | The model works on another request for this title, or on three for this person. Wait, or stop one |
+| 429 | `rate-limited` | Too many requests this minute |
+
+What goes wrong later is in the `code` and the `note` of an ask that is `Failed`. The draft is as it was:
+
+| Code | Meaning |
+| --- | --- |
+| `usage-limit` | The workspace's usage is used up. What the page shows leads to where it gets more |
+| `usage-forbidden`, `product-not-included` | The person's role can't use what is charged, or Accounts' catalog has no Ayrport for this workspace |
+| `usage-rejected` | Accounts doesn't know the meter. Whoever runs the installation [adds it](configuration.md#ai-in-studio) |
+| `invalid-request` | The model declined, or its answer couldn't be used, twice. Ask in other words, or about less |
+| `rate-limited` | Too many requests today, or the provider's quota is used up |
+| `accounts-unavailable`, `usage-unavailable`, `unavailable` | Accounts or the model didn't answer. Try again |
+| `stopped` | A person stopped it |
+| `interrupted` | The server restarted while it worked. Try again |
+| `failed` | A mistake of Ayrport's own, which is in its log |
 
 ## API families
 

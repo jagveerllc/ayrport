@@ -33,9 +33,11 @@ title with an editor, an address and rules each.
 - **Paid titles** follow the category of the version. The [checks of what stays free](docs/paid-artifacts.md) look at every file that a preview gives away.
 - **Assistants** save any title with `ayrport_save_artifact`, and read and change Studio's projects with tools that need the new permission `ayrport.project`. Connect
   again to give it.
-- **An assistant in Studio**, where the installation has [an AI model](docs/configuration.md#the-assistant-in-studio): select text in your files, say what should
-  change, and compare the answer before you save it. It uses the shared AI settings, and workspaces pay for it from the usage that they have already. It is off by
-  default. The suggestions of 0.58.0, with a service, a price and a list of workspaces of their own, are gone.
+- **From an idea to a work, with an AI model**, where the installation has [one](docs/configuration.md#ai-in-studio): say what you have in mind, read and edit the plan, and get a first
+  version in files that are yours. Then [ask for changes](docs/native-studio.md#make-it-with-an-ai-model) in your own words. With [builders](deploy/artifact-builds/README.md), Studio plays each result on a
+  computer and a phone and repairs it before you get it. You see what changed, line by line, and can undo it and bring it back. The price is on the button, a request
+  that fails or that you stop costs nothing, and workspaces pay from the usage that they have already. It never publishes, sets a price or deletes a title. It is off
+  by default. The suggestions of 0.58.0, with a service, a price and a list of workspaces of their own, are gone.
 - **A refused file** says which rule of the format it breaks, and where. Keys, passwords, databases and source maps have [a reason of their own](docs/publishing.md#package-private-file).
 - **An upload whose plan ended meanwhile** [says so](docs/publishing.md#publishing-ended). The cleanup of old versions keeps the newest version of a title that has none in use.
 - **"Game" is "work" in the API, the settings and the database**, because it can be anything. `/api/games…` is `/api/works…`, also under a workspace,

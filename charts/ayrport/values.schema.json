@@ -456,6 +456,7 @@
             "projectId": true,
             "location": true,
             "models": true,
+            "tokenPricePerMillionUsd": { "type": "number", "minimum": 0, "maximum": 10000 },
             "maxModelCallsPerWorkspacePerDay": { "type": "integer", "minimum": 0, "maximum": 1000000 }
           }
         },

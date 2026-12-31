@@ -46,7 +46,7 @@ An installation from before 0.60.0 follows [Upgrade to 0.60.0](#upgrade-to-0600)
 3. Add [managed builds](../deploy/artifact-builds/README.md) only after proving job isolation.
    External builds remain available without a builder. Confirm which single-threaded web
    exports work in the target browsers.
-4. Keep the [assistant](configuration.md#the-assistant-in-studio), [media jobs](configuration.md#private-media) and paid publication
+4. Keep [AI in Studio](configuration.md#ai-in-studio), [media jobs](configuration.md#private-media) and paid publication
    off until the [checks](operations.md#turn-features-on-one-at-a-time) of each pass. For sales
    configure and test [delivery checks](paid-artifacts.md#configuration-and-activation) in both services.
 
@@ -568,7 +568,7 @@ Titles from before 0.60.0 can't be opened or converted, and 0.60.0 needs a datab
    | The kinds in `config.catalog.labels` | One list of [labels](labels.md) for all titles |
    | `gameContent` | `workContent`, with the same settings |
    | `config.retention.hiddenGamesDays` | `config.retention.hiddenWorksDays` |
-   | `config.suggestions` | `config.ai`, for the [assistant](configuration.md#the-assistant-in-studio). Move the model from `config.suggestions.ai` there, and `ai-api-key` into the chart's own Secret. Workspaces pay for it from their usage, so Accounts' catalog needs `ai` and `ayrport.ai_tokens` first |
+   | `config.suggestions` | `config.ai`, for [AI in Studio](configuration.md#ai-in-studio), with `tokenPricePerMillionUsd`. Move the model from `config.suggestions.ai` there, and `ai-api-key` into the chart's own Secret. Workspaces pay for it from their usage, so Accounts' catalog needs `ai` and `ayrport.ai_tokens` first |
 
    Settings given as environment variables change in the same way: `GameDelivery__*` is `WorkDelivery__*` now. With Docker Compose, remove
    `STORIES_*` from `.env` and write `WORK_ROOT_DOMAIN` for `GAME_ROOT_DOMAIN`. Studio's projects are on there now:

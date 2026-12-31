@@ -8,7 +8,7 @@ description: "Turn features on in order, check capacity and spending, and rehear
 Start with [manual Studio](self-hosting.md). Give the API, the workers and the processor the images of the same release,
 pinned by digest. A processor of another release may refuse what this one takes.
 
-Keep independent switches for authoring, isolated builds, the [assistant](configuration.md#the-assistant-in-studio)
+Keep independent switches for authoring, isolated builds, [AI in Studio](configuration.md#ai-in-studio)
 and each licensed media provider. Enable a paid capability only after tests of provider availability,
 rights, privacy disclosures, contractual pricing, gateway limits, cancellation and verified receipts.
 Use a dedicated provider project with enforced spending limits. Use private ingress, deny arbitrary
@@ -29,7 +29,7 @@ try a step with a few people first, use a separate installation unless the featu
 | Free publication | A new version stays inactive until someone chooses it, and its previews come with it. Withdrawing the title, going back to the version before and a report all work |
 | Sales | The [checks before payments](paid-artifacts.md#verify-before-enabling-payments), with test payments |
 | Managed builds and generated media | The [isolation of the builders](../deploy/artifact-builds/README.md) holds on your own machines. Limits stop a request at the amount that you set, and the provider's receipts agree with the [ledger](media-reconciliation.md) |
-| The assistant | One request shows in Accounts as usage of its workspace, at the price that you expect. A workspace without `ai` on its plan, or without usage left, is told so. You have told people which provider reads what they select |
+| AI in Studio | One request shows in Accounts as usage of its workspace, at the price that its button said. Results are played on your builders. A workspace without `ai` on its plan, or without usage left, is told so. You have told people which provider reads their requests and files |
 
 ## Daily checks
 

@@ -14,7 +14,7 @@ services:
     environment:
       APP: ayrport
       PUBLIC_URL: http://localhost:${ACCOUNTS_PORT:-8081}
-      FEATURES: publish_games
+      FEATURES: publish_games,ai
       LIMITS: '{"games": null, "published_games": null, "upload_bytes_mb": null, "retained_bytes_mb": null, "monthly_delivery_mb": null, "members": null}'
     volumes:
       - ./spa/ayrport/node_modules/@jagveerllc/platform/test-accounts:/accounts:ro
@@ -22,6 +22,18 @@ services:
       - "127.0.0.1:${ACCOUNTS_PORT:-8081}:8080"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/test/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # The AI model of Studio (lib/model.mjs).
+  model:
+    image: node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+    command: ["node", "/model.mjs"]
+    volumes:
+      - ./test/e2e/lib/model.mjs:/model.mjs:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -41,6 +53,10 @@ services:
       Processing__UploadsPerMinute: "100"
       # Save private multimedia drafts and retain their source with processed releases.
       Projects__Enabled: "true"
+      Ai__Provider: openai
+      Ai__Model: e2e
+      Ai__BaseUrl: http://model:8080/v1
+      Ai__TokenPricePerMillionUsd: "10"
       # The person demo, who may open what a moderator hid and chooses the featured titles.
       Operator__Subjects__0: sub-demo
       # A retention policy, with periods long enough that nothing is due during a run, so the studio shows its notice
@@ -51,6 +67,8 @@ services:
       Retention__OrphanedUploadsDays: "30"
     depends_on:
       accounts:
+        condition: service_healthy
+      model:
         condition: service_healthy
 
   frontend:

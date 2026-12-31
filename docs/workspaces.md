@@ -368,11 +368,12 @@ and each player has at most 10 save slots of 1 MiB per game, and 100 MiB in all 
 
 ### AI usage
 
-The [assistant in Studio](native-studio.md#ask-the-assistant) needs the feature `ai` on the workspace's plan, and pays with its usage:
-what the plan includes and what was bought in addition, shared by all apps. The meter is `ayrport.ai_tokens`. Before the model is
-asked, Ayrport holds the most that the answer can take. Then it charges what the model reports, never more than it held. An answer
+[AI in Studio](native-studio.md#make-it-with-an-ai-model) needs the feature `ai` on the workspace's plan, and pays with its usage:
+what the plan includes and what was bought in addition, shared by all apps. The meter is `ayrport.ai_tokens`. One request asks the model several times: it
+writes, and then repairs what a test found. Before each of these, Ayrport holds the most that the answer can take. Then it charges what the model reports, never more than it held. An answer
 that fails or can't be used is free. When Accounts can't be reached after an answer, the charge is stored and sent again until it arrives.
-A workspace also has [a limit for the day](configuration.md#the-assistant-in-studio). Accounts shows what was used, on its Usage page.
+When the usage ends before a repair, people get what there was, with what is still wrong.
+A workspace also has [a limit for the day](configuration.md#ai-in-studio). Accounts shows what was used, on its Usage page.
 
 In a Team without a paid plan, the team's credit pays first, and then the included usage of the person who asks. It is on the Usage page
 of their Personal workspace. A Team with a paid plan always pays itself, also when that plan includes no usage. It then needs credit or

@@ -7,7 +7,7 @@ import { Api } from '../../lib/api.ts';
 import { APP } from '../../lib/env.ts';
 import { spend } from '../../lib/pace.ts';
 import { WORK_FRAME } from '../../lib/player.ts';
-import { signIn, withAssistant } from '../../lib/session.ts';
+import { signIn } from '../../lib/session.ts';
 import { ayrFile, publishPublic, readyWork, textProject, titleOf, unique } from '../../lib/works.ts';
 
 /** What the tests do in Studio. */
@@ -35,6 +35,7 @@ function studio(page: Page) {
 async function start(browser: Browser, title: string) {
   const { slug } = await new Api('publisher').personal();
   const { page, context } = await signIn(browser, 'publisher', { path: '/w/' + slug });
+  await page.getByRole('button', { name: 'From a template', exact: true }).click();
   await page.getByLabel('Title', { exact: true }).fill(title);
   await page.getByRole('button', { name: 'Create draft', exact: true }).click();
   await expect(page).toHaveURL(/\/works\/[\w-]+$/, { timeout: 30_000 });
@@ -158,42 +159,6 @@ test('a file that breaks the format isn’t taken, and says why', async ({ brows
     await expect(page.locator('#new-work').getByRole('alert')).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`/w/${slug}$`));
   }
-  await context.close();
-});
-
-test('an assistant proposal changes only the selected text after review, then undo restores it', async ({ browser }) => {
-  const proposals: unknown[] = [];
-  // Use the real shared draft and role checks. Simulate only the assistant, which needs an AI model.
-  const title = titleOf('welcome');
-  const { slug } = await new Api('publisher').personal();
-  const { page, context } = await signIn(browser, 'publisher', { path: '/w/' + slug });
-  const { button, code, saved } = studio(page);
-  await withAssistant(page, (request) => {
-    proposals.push(request);
-    return { summary: 'Revised the greeting', edits: [{ path: 'index.html', text: 'Welcome aboard!' }] };
-  });
-  await page.getByLabel('Title', { exact: true }).fill(title);
-  await button('Create draft').click();
-  const before = await code.inputValue();
-  const start = before.indexOf(`${title}</h1>`);
-  expect(start).toBeGreaterThanOrEqual(0);
-  await code.evaluate((editor: HTMLTextAreaElement, [from, to]) => {
-    editor.focus();
-    editor.setSelectionRange(from!, to!);
-  }, [start, start + title.length]);
-  await button('Ask the Assistant').click();
-  await page.locator('#studio-request').fill('Welcome the passenger');
-  await button('Request proposal').click();
-  await expect(button('Apply to shared draft')).toBeVisible();
-  expect(proposals).toMatchObject([{ files: [{ path: 'index.html', start, end: start + title.length }] }]);
-  expect(JSON.stringify(proposals)).not.toContain(title);
-  await button('Apply to shared draft').click();
-  await expect(button('Undo changes')).toBeVisible();
-  await saved();
-  await button('Undo changes').click();
-  await expect(page.getByText('Previous source restored.')).toBeVisible();
-  await page.reload();
-  await expect(code).toHaveValue(before);
   await context.close();
 });
 

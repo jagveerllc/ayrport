@@ -52,7 +52,7 @@ export async function team(base: string, name: string, owner: string, roles: Rec
 
 /** Gives the workspace a plan that may publish, or takes that away. Losing it also puts an event in Ayrport's feed. */
 export const setPublishing = (workspaceId: string, allowed: boolean) =>
-  accounts('PATCH', `/workspaces/${workspaceId}`, { features: allowed ? ['publish_games'] : [] });
+  accounts('PATCH', `/workspaces/${workspaceId}`, { features: allowed ? ['publish_games', 'ai'] : [] });
 
 /** Everything Ayrport's server asks is refused with 503, until it is turned off again. */
 export const setDown = (down: boolean) => accounts(down ? 'PUT' : 'DELETE', '/outage', down ? {} : undefined);
@@ -64,3 +64,8 @@ export const reports = () => accounts<AccountsReport[]>('GET', '/reports');
 
 /** A moderator hides the title or shows it again. Ayrport's server reads decisions every 30 seconds. */
 export const decide = (workId: string, hidden: boolean) => accounts('POST', '/decisions', { kind: 'title', itemId: workId, hidden });
+
+/** What Ayrport's server reserved for the workspace, and what it used of it. */
+export const usageOf = async (workspaceId: string) =>
+  (await accounts<{ workspaceId: string; state: 'active' | 'committed' | 'released'; used: number }[]>('GET', '/usage'))
+    .filter((one) => one.workspaceId === workspaceId);

@@ -24,6 +24,8 @@ To change a title that is live, change its files and publish again. People keep 
 If **Make** isn't there, your host has not [turned Studio on](configuration.md#game-projects), or your [role](workspaces.md#roles) can't edit. You can still upload a
 finished `.ayr` file where the host takes new titles.
 
+Or start with a sentence and let [an AI model](#make-it-with-an-ai-model) write the first version, where your host has one.
+
 ## Start from what you have
 
 **From files** opens what you made elsewhere, to go on with it here:
@@ -56,22 +58,39 @@ the `.ayr` file here.
 A version keeps its source, for the editors of your workspace. Nobody gets it with the title, and a download for others has none. **Download** under **Make** asks whether the source goes along,
 because whoever has that file can read it.
 
-## Ask the Assistant
+## Make it with an AI model
 
-Where the installation has an AI model and your plan has AI, **Make** has an **Assistant**. Select a passage in a file,
-choose **Ask the Assistant** and say what should change. Before you ask, the page shows the text that you selected. The model reads
-that text and your request, and nothing else. A whole-file selection sends the whole file. Take private or sensitive material out first.
+Where the installation has an AI model and your plan has AI, you can say in your own words what you want. What it uses counts as
+[usage](workspaces.md#ai-usage). Each button says before you press it what that will cost, and the page says what it can cost at most.
 
-What it uses counts as [usage](workspaces.md#ai-usage). You can choose the model where the installation offers
-several. A request that fails costs nothing.
+**From an idea.** Under **From an idea**, say what you want to make. First you get a plan: what it is, what one does, how it looks and how it ends, often with one
+question. Answer it, say what should be different, or change the plan yourself. It is a file, `source/plan.md`. **Make it** then writes the first version, usually in two to
+four minutes. You can close the page meanwhile: the result waits for you.
 
-Read the comparison before **Apply to shared draft**. Discarding it leaves the draft unchanged. **Undo changes** saves the
-files from before again. The preview starts again with what you applied.
+**Changes.** Under **Make**, choose **Ask** and say what should change. To ask about a certain place, open the file, select the lines and choose **Ask about this**. A question
+gets an answer without a change.
+
+**What you get** is in your files as soon as it is ready, and the preview starts again with it. Under each request you read what the model did, which lines changed and what
+it cost. Before you get a first version or a change, it is played on a wide screen and on a phone where your host has [builders](configuration.md#ai-in-studio), and the model
+repairs what went wrong, at most twice. What is still wrong then is there in words, with **Repair it**. Without builders it is only checked as a file. The way that the test takes
+through the work is in `source/route.json`. Works that have to be [built](#source) aren't played: build them, and look.
+
+**Undo** takes a change out again, also an older one, and leaves what you and others wrote since. **Bring it back** puts it in again. When the same lines have changed twice, you say which
+of the two stays. The last 50 requests of a title are kept with it, for the editors of your workspace, and go when it is deleted.
+
+- **A request that fails costs nothing**, and neither does an answer that can't be used. When you **Stop** one, you pay only for what the model had answered by then.
+- **The model can't publish, set a price or delete a title.** It never changes who made the work, its license, whom it is for or its version. That is yours to say.
+- **What it wrote is marked** in `ayr.json`, file by file, as the format asks. Whoever has the file can read it there.
+- **It reads** your request, your last requests, and the text files of the draft. In a large work it reads the names and first words of all of them, and then the files that it needs. A file that
+  looks as if it had a key or a password in it stays out, but that check can't find every secret. Don't write private things into your request or your files.
+- **Look before you publish.** A work can play to its end and still say something wrong. Play it, and read what people will read.
+
+It doesn't help with a title for adults only, with one that is hidden, or with a [remix](#make-your-own).
 
 Optional image, instrumental audio and synthetic voice jobs have separate disclosures and rights
 checks. For narration, use one exact line from a saved `.txt` or `.md` file. Review the result
 before inserting it. What a model made is marked so in the file. See [optional media](artifact-api.md#optional-media).
-[External assistants](agents.md) have their own workspace permissions.
+[Assistants that you connect](agents.md) have their own workspace permissions.
 
 ## Working together, and going back
 

@@ -74,9 +74,10 @@ expect_has "audio-only deployment" "$(render "${media[@]}" "${voice[@]}" --set-s
 expect_refused "the most expensive provider must fit" "spending allowance" "${media[@]}" "${voice[@]}" --set config.studioMedia.jobs.voice.maxCostMicros=300000
 
 expect_refused "closed without a spending ceiling" "config.providerBudget" "${media[@]}" --set config.providerBudget.installationMicros=0
-assistant=("${manual[@]}" -f "$studio/assistant.yaml" --set secrets.aiApiKey=key)
-expect_has "the Assistant asks a model" "$(setting Ai__Provider "${assistant[@]}")" 'value: "gemini"'
+assistant=("${manual[@]}" -f "$studio/ai.yaml" --set secrets.aiApiKey=key)
+expect_has "Studio asks a model" "$(setting Ai__Provider "${assistant[@]}")" 'value: "gemini"'
 expect_has "...so many times a day" "$(setting Ai__MaxModelCallsPerWorkspacePerDay "${assistant[@]}")" 'value: "100"'
+expect_has "...at a price that people see" "$(setting Ai__TokenPricePerMillionUsd "${assistant[@]}")" 'value: "2"'
 expect_refused "...or as often as usage lasts, and never less" "maxModelCallsPerWorkspacePerDay" "${assistant[@]}" --set config.ai.maxModelCallsPerWorkspacePerDay=-1
 selection=$(render "${assistant[@]}" -f "$studio/builds.yaml" -f "$studio/media.yaml")
 expect_has "only API receives paid grants" "$(doc Deployment t-ayrport-backend <<<"$selection")" \

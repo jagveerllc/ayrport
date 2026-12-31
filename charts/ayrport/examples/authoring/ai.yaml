@@ -1,0 +1,6 @@
+# AI in Studio. Choose the provider and the model in docs/shared-settings.md, "The AI model".
+config:
+  ai:
+    provider: gemini # needs the Secret key ai-api-key, or secrets.aiApiKey
+    tokenPricePerMillionUsd: 2 # of ayrport.ai_tokens in the catalog of your Accounts
+    maxModelCallsPerWorkspacePerDay: 100

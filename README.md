@@ -13,8 +13,9 @@ film, music visualizer, game and branching story can share a single title, relea
 ## What it does
 
 - Write a title in the browser in [Studio](docs/native-studio.md), see it play while you do, check it and publish it, all on one page.
-  This needs no model credentials. With an AI model, an [assistant](docs/native-studio.md#ask-the-assistant)
-  proposes changes to the text you select.
+  This needs no model credentials.
+- With an AI model, go [from an idea to a first version](docs/native-studio.md#make-it-with-an-ai-model) and ask for changes. Each result is played before you get it, shows what
+  changed, and can be undone. The price is on the button.
 - Start from a template, a folder or an `.ayr` file that you made with [any tool](docs/engines.md), and take your work out again as an `.ayr` file.
   Building Godot and web projects from their source needs a separate isolated worker.
 - Check each upload in an isolated processor. Launch the verified site on a separate origin.

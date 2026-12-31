@@ -107,7 +107,8 @@ a run's time.
 | `accounts` | the workspace list, roles and switcher from Accounts; publishing with a plan, and roles resolved on every request; a lost right (402, games not served); a `serving_lost` event taking a public game offline, and a restored right not republishing it; everything failing closed while Accounts answers 503 or doesn't answer, with saves still working; `product` on every question; a deleted account blocked, then erased |
 | `artifact-preview` | a preview in Explore from the moment its title is public: paused, started again at another address, gone on from in the whole title, turned off by its maker |
 | `artifact-test` | a draft opened at an address of its own, taken back, and made a version that isn't active |
-| `artifact-workspace` | the Studio editor: create, edit, test, save and restore a version; a proposal of the assistant; two editors on one draft |
+| `artifact-workspace` | the Studio editor: create, edit, test, save and restore a version; two editors on one draft |
+| `ask` | from an idea to a plan, a first version and a change with the stand-in for the AI model (`lib/model.mjs`); undone and brought back; what a request used, and one that fails and costs nothing |
 | `audiences` | a Team's game set to Private, People, Team and Public in turn, for its Owner, a Member, a Viewer, a named person, an unrelated person and a visitor: details, images, launches and previews; editing rights by role; an expired grant |
 | `auth` | sign-in and back; sign-out ends the session at Accounts too; a protected page returns after sign-in, also when Accounts ended the session; 401 without a valid token |
 | `drafts` | a repeated request to create making one title; a draft that only editors see; a version from elsewhere refusing one that was made without it |

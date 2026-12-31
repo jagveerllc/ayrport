@@ -143,7 +143,7 @@ the example values. Deploy the trusted gateways of builds and media independentl
 | Profile | Secret key | Prerequisites |
 | --- | --- | --- |
 | [Builds](examples/authoring/builds.yaml) | `artifact-build-token` | [Isolated Web and Godot builders](../../deploy/artifact-builds/README.md), private HTTPS base URL ending in `/` |
-| [Assistant](examples/authoring/assistant.yaml) | `ai-api-key` | [An AI model](../../docs/configuration.md#the-assistant-in-studio), and `ai` and `ayrport.ai_tokens` in Accounts' catalog. Workspaces pay for it from their usage |
+| [AI in Studio](examples/authoring/ai.yaml) | `ai-api-key` | [An AI model](../../docs/configuration.md#ai-in-studio) with `config.ai.tokenPricePerMillionUsd`, and `ai` and `ayrport.ai_tokens` in Accounts' catalog. Workspaces pay for it from their usage |
 | [Media](examples/authoring/media.yaml) | `media-api-key` | Verified image gateway with licensed receipts. Instrumental audio and voice need separate models, prices and approvals |
 
 Each Secret must already exist in the application namespace. Generate distinct
