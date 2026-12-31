@@ -12,7 +12,23 @@ Only the trusted dispatcher may receive the `artifact-dispatch` role. Bind it to
 
 ## Approved images
 
-Build reviewed images containing the runner at `/opt/ayrport/tools/build`. The images supply a fixed PATH, pinned tools and read-only dependencies. Preload images or use node image pulls without pod credentials. The image for `play-v1` must support Chromium's own sandbox and set `BROWSER_EXECUTABLE` inside the image. Do not use privileged mode or disable browser sandboxing. The working directory, HOME and TMPDIR are the job's bounded, empty `/tmp`. Make sure each worker can run as UID and GID 10001 with no write access to its install.
+Build reviewed images containing the runner at `/opt/ayrport/tools/build`. The images supply a fixed PATH, pinned tools and read-only dependencies. Preload images or use node image pulls without pod credentials. The image for `play-v1` must set `BROWSER_EXECUTABLE` inside the image. Do not use privileged mode, add a capability or disable browser sandboxing. The working directory, HOME and TMPDIR are the job's bounded, empty `/tmp`. Make sure each worker can run as UID and GID 10001 with no write access to its install.
+
+### The filter for play-v1
+
+A browser keeps a page apart from itself with a sandbox of its own, which works only if it may create a user namespace. The default filter of system calls holds that back from a container without capabilities, inside gVisor too. `play-seccomp.json` is that filter with three rules at its end, and only `play-v1` gets it:
+
+- `clone` may create user, process and network namespaces, and no others.
+- `unshare` may create a user namespace, and nothing else.
+- `chroot`, which works only inside such a namespace.
+
+Everything else stays as for the other recipes: gVisor, no capability, no new privileges, no network, a read-only system, and no `mount`, `setns` or `bpf`. A process with all rights in its own user namespace has none outside it.
+
+The gateway hands Docker the file beside it. For Kubernetes, put it on every sandbox node as `ayrport/play-seccomp.json` in the kubelet's folder for filters, by default `/var/lib/kubelet/seccomp`. Without it the job doesn't start.
+
+The rules before those three are Docker's own ([moby/profiles](https://github.com/moby/profiles/tree/main/seccomp) `seccomp` 0.3.0), as they are for a container without capabilities on x86-64 and ARM64. Never use Docker's file itself on Kubernetes: its conditions (`includes`, `excludes`) are ignored there, so it allows everything that they hold back.
+
+### Pins
 
 The operator supplies an immutable, read-only JSON map outside project storage. Each key is one of `web-v1`, `godot-v1` and `play-v1`. Each value is the complete approved registry image reference with a lowercase SHA-256 digest. Omit an entry to disable that profile. Reject requests for images, scripts, extra arguments, mounts or environment overrides. Do not place this file in a submitted project. Record the digest, recipe, source inventory and compiler versions with each attempt.
 

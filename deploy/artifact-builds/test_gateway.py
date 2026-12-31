@@ -46,6 +46,17 @@ class GatewayTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             gateway["command"]("play-v1", pins, "/input", "example")
 
+    def test_only_the_player_has_a_filter_of_its_own(self):
+        for recipe in gateway["RECIPES"]:
+            options = [option for option in gateway["command"](recipe, {recipe: pins["web-v1"]}, "/input", "example")
+                       if option.startswith(("--security-opt", "--privileged", "--cap-add"))]
+            filters = [option.removeprefix("--security-opt=seccomp=") for option in options if "seccomp" in option]
+            with self.subTest(recipe=recipe):
+                self.assertEqual(options[0], "--security-opt=no-new-privileges")
+                self.assertEqual(len(options), 1 + len(filters))
+                self.assertEqual([Path(file).name for file in filters], ["play-seccomp.json"] if recipe == "play-v1" else [])
+                self.assertTrue(all(Path(file).is_absolute() and Path(file).is_file() for file in filters))
+
     def test_rejects_unsafe_sources_before_writing(self):
         link = zipfile.ZipInfo("link")
         link.external_attr = (stat.S_IFLNK | 0o777) << 16

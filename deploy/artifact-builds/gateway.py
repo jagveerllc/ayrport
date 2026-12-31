@@ -85,10 +85,11 @@ def inventory(stream, target=None, normalized=None):
 def command(recipe, pins, source, name):
     if recipe not in RECIPES or not policy["IMAGE"].fullmatch(pins.get(recipe, "")):
         raise ValueError()
+    # A browser alone starts some hundred threads, and its own sandbox needs calls that Docker's filter holds back. The other recipes keep that filter.
+    limits = (["--pids-limit=1024", f"--security-opt=seccomp={HERE / 'play-seccomp.json'}"] if recipe == "play-v1" else ["--pids-limit=128"])
     return [*DOCKER, "run", "--rm", "--name", name, "--pull=never", "--runtime=runsc",
             "--user=10001:10001", "--network=none", "--read-only", "--cap-drop=ALL",
-            # A browser alone starts some hundred threads.
-            "--security-opt=no-new-privileges", f"--pids-limit={1024 if recipe == 'play-v1' else 128}", "--memory=2g", "--memory-swap=2g",
+            "--security-opt=no-new-privileges", *limits, "--memory=2g", "--memory-swap=2g",
             "--cpus=2", "--ulimit=nofile=512:512", "--log-driver=none",
             "--mount", f"type=bind,source={source},target=/input,readonly,bind-recursive=disabled",
             "--tmpfs=/tmp:rw,nosuid,nodev,noexec,size=2g,uid=10001,gid=10001,mode=700",
