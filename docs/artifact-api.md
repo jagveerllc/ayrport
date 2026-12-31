@@ -58,7 +58,7 @@ allow in it is named in the answer.
 `psql -X -f tools/artifacts/check-catalog.sql` checks in one transaction that only reads that every title and version in the database is whole, and prints counts and
 fingerprints. When something isn't, it names what and ends with an error.
 
-To check the files too, restore the database and the objects of the same moment to a machine without a network, the objects into a folder. This compares the length and
+To check the files too, and the `.ayr` file of every version, restore the database and the objects of the same moment to a machine without a network, the objects into a folder. This compares the length and
 the SHA-256 of every file of every version. Its input lists what your titles are made of, so keep it private. On a new installation without versions, add `--allow-empty`.
 
 ```bash

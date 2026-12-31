@@ -74,7 +74,7 @@ at most 40 characters, such as a tag or a build number. `--notes-file` names a U
 with what changed, at most 2,000 characters of plain text (line breaks are kept, nothing is rendered
 as Markdown or HTML); the script checks it before uploading anything, so a refused file costs no
 upload. Both are optional, and the studio can set or change them later
-([Release versions and notes](../docs/workspaces.md#release-versions-and-notes)).
+([Versions](../docs/workspaces.md#versions)).
 
 The key is read only from `AYRPORT_API_KEY`, never from an argument. `--url` and
 `--game` can be `AYRPORT_URL` and `AYRPORT_GAME` instead. The address must

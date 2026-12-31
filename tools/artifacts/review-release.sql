@@ -11,12 +11,10 @@ WHERE 'title-' || replace(g."Id"::text, '-', '') = :'resource' AND g."CreatorPro
   AND g."CreatorSale" AND g."Audience" = 'Public'
   AND g."FirstPublishedAt" IS NOT NULL
   AND g."HiddenAt" IS NULL AND g."RetiredAt" IS NULL AND r."IsValidated"
-  AND r."ArtifactJson"::jsonb ->> 'schemaVersion' = '3'
+  AND r."ContentsJson" IS NOT NULL
   AND r."Sha256" ~ '^[a-f0-9]{64}$' AND r."StorageKey" ~ '^releases/[a-f0-9]{32}$'
-  AND (SELECT count(*) FROM "ReleaseFiles" f WHERE f."ReleaseId" = r."Id" AND
-       f."Path" IN ('index.html','ayrport-game.json') AND f."Bytes" > 0) = 2
 \gset
-\warn 'Review only release' :reviewed 'archive SHA-256' :archive 'under' :prefix
+\warn 'Review only release' :reviewed 'SHA-256 of the .ayr file' :archive 'under' :prefix
 COPY (
   SELECT r."StorageKey", f."Path", f."Bytes", f."Sha256"
   FROM "WorkReleases" r JOIN "ReleaseFiles" f ON r."Id" = f."ReleaseId"

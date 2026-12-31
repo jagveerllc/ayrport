@@ -2,13 +2,13 @@
 
 A repeatable measurement of the routes every visitor hits, against the compose stack's backend: the public catalog
 (`GET /api/works`) and a game's details (`GET /api/works/{id}`). These scenarios use the
-default `popular` order. The catalog also supports search, label, mobile and explicit sort parameters.
+default `popular` order. The catalog also supports search, label, touch and explicit sort parameters.
 Those requests aren't measured here. Earlier results and the changes they motivated are in
 [docs/testing.md](../../docs/testing.md#catalog-load).
 
 | File | |
 |---|---|
-| `seed.sql` | 2,000 published public games of 200 Team workspaces (`-v works=N` for another count), each with a five-file release, a ready logo and a screenshot with their renditions. Ids derive from `md5`, so running it again changes nothing |
+| `seed.sql` | 2,000 published public games of 200 Team workspaces (`-v works=N` for another count), each with a release of four files, a cover and a screenshot with their renditions. Ids derive from `md5`, so running it again changes nothing |
 | `compose.load.yaml` | Publishes the backend's port on `127.0.0.1:${LOAD_API_PORT:-8082}`, so the tool reaches the API directly |
 | `run.mjs` | The load tool: Node 22+, no dependencies. `--teams` makes the 200 Teams in the stand-in for Accounts. Fixed concurrency for a set time per scenario after a warm-up; prints requests, req/s, p50, p95, p99, max and the share of answers that weren't 200 |
 

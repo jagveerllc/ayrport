@@ -33,13 +33,9 @@ WITH builds AS (
   FROM "MediaCharges"
 ), delivery AS (
   SELECT count(*) AS plays, count(*) FILTER (WHERE "Errors" > 0) AS with_error,
+         count(*) FILTER (WHERE "LoadMilliseconds" IS NULL) AS never_loaded,
          percentile_disc(0.95) WITHIN GROUP (ORDER BY "LoadMilliseconds") AS p95_load_ms
   FROM "WorkPlays" WHERE "Day" >= current_date - 1
-), launch AS (
-  SELECT count(*) AS issued, count(*) FILTER (WHERE "RedeemedAt" IS NOT NULL AND "ServedAt" IS NULL
-         AND NOT EXISTS (SELECT 1 FROM "WorkPlays" p WHERE p."LaunchId" = "WorkLaunches"."Id")
-         AND "TicketExpiresAt" < now()) AS incomplete
-  FROM "WorkLaunches" WHERE NOT "Preview" AND "TicketExpiresAt" >= now() - interval '1 hour'
 ), storage AS (
   SELECT (SELECT coalesce(sum("Bytes"),0) FROM "ReleaseFiles") AS release_bytes,
          (SELECT coalesce(sum("Bytes"),0) FROM "ProjectSources") AS source_bytes,
@@ -48,20 +44,19 @@ WITH builds AS (
 )
 SELECT b.queue AS builds_waiting,b.stuck,b.failures,b.ready,m.queue AS media_waiting,m.stale,
        c.charged_or_reserved AS usd_micros_today,c.unresolved AS uncertain_usd_micros,c.overdue,
-       d.plays,d.with_error,d.p95_load_ms,l.issued,l.incomplete,s.release_bytes,s.source_bytes,s.asset_bytes,
+       d.plays,d.with_error,d.never_loaded,d.p95_load_ms,s.release_bytes,s.source_bytes,s.asset_bytes,
        s.expired_tests, b.stuck > 0 OR b.failures >= 3 OR m.stale > 0 OR c.overdue > 0 OR
        (:'installation_micros'::numeric > 0 AND c.charged_or_reserved >= 0.8 * :'installation_micros'::numeric) OR
-       (d.plays >= 20 AND d.with_error >= 0.05 * d.plays) OR l.incomplete >= 3 OR s.expired_tests > 0 AS alert
-FROM builds b, media m, charges c, delivery d, launch l, storage s
+       (d.plays >= 20 AND (d.with_error >= 0.05 * d.plays OR d.never_loaded >= 0.2 * d.plays)) OR s.expired_tests > 0 AS alert
+FROM builds b, media m, charges c, delivery d, storage s
 \gset
 \echo 'Builds waiting' :builds_waiting 'older than 15m' :stuck 'failed / ready in hour' :failures / :ready
 \echo 'Media waiting' :media_waiting 'stale' :stale
 \echo 'Charged or reserved USD micros today' :usd_micros_today 'unconfirmed (all)' :uncertain_usd_micros 'overdue' :overdue
-\echo 'Plays / with errors today and yesterday' :plays / :with_error
+\echo 'Plays / with errors / never loaded today and yesterday' :plays / :with_error / :never_loaded
 \if :{?p95_load_ms}
   \echo 'p95 load ms' :p95_load_ms
 \endif
-\echo 'Recent launch tickets / redeemed without a recorded serve after expiry' :issued / :incomplete
 \echo 'Bytes for releases / source / draft assets' :release_bytes / :source_bytes / :asset_bytes
 \echo 'Test leases expired over a day ago' :expired_tests
 \echo 'Alert' :alert

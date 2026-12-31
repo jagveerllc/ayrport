@@ -36,13 +36,16 @@ title with an editor, an address and rules each.
   default. The suggestions of 0.58.0, with a service, a price and a list of workspaces of their own, are gone.
 - **A refused file** says which rule of the format it breaks, and where. Keys, passwords, databases and source maps have [a reason of their own](docs/publishing.md#package-private-file).
 - **An upload whose plan ended meanwhile** [says so](docs/publishing.md#publishing-ended). The cleanup of old versions keeps the newest version of a title that has none in use.
-- **"Game" is "work" in the API, the settings and the database**, because it can be anything. `/api/games…` is `/api/works…`, also under a workspace and under `/mcp`,
+- **"Game" is "work" in the API, the settings and the database**, because it can be anything. `/api/games…` is `/api/works…`, also under a workspace,
   `gameId` is `workId`, and `…/gamelets` is `…/previews`. `GET /api/works` is the catalog, and `GET /api/makers/{maker}/works` what one maker shows. Problem codes
   follow, such as [`work-conflict`](docs/workspaces.md#problems) and [`work-retired`](docs/publishing.md#work-retired), and so do `GameDelivery` (`WorkDelivery`), the
   chart's `gameContent` (`workContent`), `Retention:HiddenGamesDays` (`HiddenWorksDays`), and the events `work_started` and `preview_completed` for analytics. The
   limits `games` and `published_games` of a plan keep their names. What people read says game, story or song, as before.
-- **For tools**: `GET /api/artifacts/v1` [describes the API](docs/artifact-api.md). The format's own command makes, checks and plays a file offline
-  ([Engines and tools](docs/engines.md)). The pipelines' upload script also works through a symbolic link: it sent nothing before.
+- **The format's command publishes.** `ayrport publish` checks a file, sends it with an API key and makes it the version that people get, from a computer or
+  [a pipeline](docs/publishing.md#upload-from-a-build-pipeline). The same command makes, checks and plays a file offline ([Engines and tools](docs/engines.md)).
+  For tools of your own, `GET /api/artifacts/v1` [describes the API](docs/artifact-api.md).
+- **How many files a person can upload a minute is a setting**, [`Processing:UploadsPerMinute`](docs/configuration.md#storage-and-processing). It is 5, as before. The parts of a large file
+  count as one upload.
 
 What is gone:
 
@@ -55,11 +58,11 @@ What is gone:
 - achievements that a gamelet named in the manifest. A game can still unlock one itself
 - `Catalog:EnabledKinds`. `Catalog:Labels` is one list for all titles
 - in the API, `kind` of a title. The lists of `/api/workspaces/{id}/team-works` and of a maker have the newest first
-- the first version of a new title becoming active by itself. Choose it in Studio, or upload with `--activate`
-- `--allow` of the desktop uploader. Ayrport refused those files anyway
+- the first version of a new title becoming active by itself. Choose it in Studio, or use `ayrport publish`
+- the upload script for pipelines, the desktop uploader with its sign-in in the browser, and the uploads under `/mcp` that it used
 
 **To do for an operator**: follow [the upgrade](docs/self-hosting.md#upgrade-to-0600). In short: update Accounts to 0.47.0 right before, take the settings of stories, of the kinds of titles and of
-the old suggestions out of your Helm values, create a new database, empty the storage, and give publishers the new upload scripts.
+the old suggestions out of your Helm values, create a new database, empty the storage, and tell publishers to use `.ayr` files.
 The manifest for Administration hasn't changed.
 
 ## 0.59.1 (2026-12-31)

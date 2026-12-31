@@ -28,10 +28,6 @@ WITH fingerprints(part, row_hash) AS (
   UNION ALL
   SELECT 'preview', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "Previews" r
   UNION ALL
-  SELECT 'preview declaration', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "ReleasePreviews" r
-  UNION ALL
-  SELECT 'preview revision', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "PreviewRevisions" r
-  UNION ALL
   SELECT 'media ledger', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "MediaCharges" r
   UNION ALL
   SELECT 'media job', sha256(convert_to(to_jsonb(r)::text, 'UTF8')) FROM "MediaJobs" r
@@ -47,16 +43,15 @@ SELECT part, count(*) AS records,
 FROM fingerprints GROUP BY part ORDER BY part;
 
 WITH issues AS (
-  -- Retention clears the manifest on tombstones. Their full rows still participate
-  -- in the fingerprint and an active pointer to a tombstone is always invalid.
-  SELECT 'unsupported release' AS problem FROM "WorkReleases" WHERE "IsValidated" AND
-    ("ArtifactJson"::jsonb ->> 'schemaVersion') IS DISTINCT FROM '3'
+  -- Deleting a version clears its contents. Its row still counts in the fingerprint, and a title can't have it in use.
+  SELECT 'release without contents' AS problem FROM "WorkReleases" WHERE "IsValidated" AND
+    ("ContentsJson"::jsonb ->> 'version') IS DISTINCT FROM "Version"
   UNION ALL
   SELECT 'unsupported draft' FROM "WorkDrafts" WHERE
     ("Content"::jsonb ->> 'kit') IS DISTINCT FROM 'artifact-v1'
   UNION ALL
   SELECT 'unsupported source' FROM "ProjectSources" WHERE
-    "Compiler" NOT IN ('static-v1/full', 'godot-v1/full', 'web-v1/full')
+    "Compiler" NOT IN ('static-v1', 'godot-v1', 'web-v1')
   UNION ALL
   SELECT 'unfinished upload' FROM "WorkUploads" WHERE "Status" IN ('Pending', 'Processing')
   UNION ALL
@@ -64,18 +59,18 @@ WITH issues AS (
     NOT EXISTS (SELECT FROM "WorkReleases" r WHERE r."Id" = g."ActiveReleaseId"
       AND r."WorkId" = g."Id" AND r."IsValidated")
   UNION ALL
-  SELECT 'missing release inventory' FROM "WorkReleases" r WHERE r."IsValidated" AND
-    2 <> (SELECT count(*) FROM "ReleaseFiles" f WHERE f."ReleaseId" = r."Id"
-          AND f."Path" IN ('index.html', 'ayrport-game.json') AND f."Bytes" > 0)
+  SELECT 'missing entry' FROM "WorkReleases" r WHERE r."IsValidated" AND NOT EXISTS (
+    SELECT FROM "ReleaseFiles" f WHERE f."ReleaseId" = r."Id" AND f."Bytes" > 0
+      AND f."Path" = regexp_replace(r."ContentsJson"::jsonb ->> 'entry', '[?#].*', ''))
   UNION ALL
   SELECT 'wrong project output' FROM "ProjectSources" p JOIN "WorkReleases" r ON r."Id" = p."ReleaseId"
     WHERE p."WorkId" <> r."WorkId" OR p."OutputSha256" IS DISTINCT FROM r."Sha256"
   UNION ALL
-  SELECT 'unbound preview' FROM "Previews" s WHERE s."ActiveRevisionId" IS NOT NULL AND NOT EXISTS (
-    SELECT FROM "PreviewRevisions" v JOIN "WorkReleases" r ON r."Id" = v."ReleaseId"
-    JOIN "ReleasePreviews" d ON d."ReleaseId" = r."Id" AND d."Slug" = s."Slug"
-    WHERE v."Id" = s."ActiveRevisionId" AND v."PreviewId" = s."Id" AND r."WorkId" = s."WorkId"
-      AND d."Mode" IS NOT NULL AND d."Sha256" = v."Sha256")
+  -- A preview that the version in use doesn't have any more keeps its row, for the challenges that people won.
+  SELECT 'missing preview' FROM "Works" w JOIN "WorkReleases" r ON r."Id" = w."ActiveReleaseId"
+    CROSS JOIN jsonb_array_elements(coalesce(r."ContentsJson"::jsonb -> 'previews', '[]')) d
+    WHERE NOT EXISTS (SELECT FROM "Previews" p WHERE p."WorkId" = w."Id" AND p."Name" = d ->> 'id'
+      AND p."ReleaseId" = r."Id" AND p."Mode" = d ->> 'mode')
 ), totals AS (SELECT problem, count(*) AS n FROM issues GROUP BY problem)
 SELECT count(*) > 0 AS blocked, coalesce(json_object_agg(problem,n)::text, '{}') AS issues FROM totals
 \gset

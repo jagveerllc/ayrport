@@ -509,11 +509,11 @@ processingWorker:
     timeoutSeconds: 5
     failureThreshold: 3
 
-# Untrusted packages are checked by one Job per upload in a namespace of their
+# Uploaded files are untrusted and checked by one Job per upload in a namespace of their
 # own (create it first; never the release's namespace). The chart renders the
 # processor's ServiceAccount, a ResourceQuota and a NetworkPolicy there; the
 # Job has no Kubernetes token, no application Secret and no service identity,
-# only signed URLs for one upload's ZIP and its output
+# only signed URLs for one upload's file and its output
 # (charts/ayrport/examples/processor-job.yaml).
 processor:
   enabled: false
@@ -583,7 +583,7 @@ workContent:
 ingress:
   enabled: false
   className: ""
-  # For ingress-nginx, allow ZIP uploads (256 MiB) and the game services'
+  # For ingress-nginx, allow uploads of 256 MiB and the game services'
   # WebSockets:
   #   nginx.ingress.kubernetes.io/proxy-body-size: 257m
   #   nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"

@@ -81,7 +81,7 @@ creator's workspace. Do not use a draft or a link supplied separately by a selle
    The version is the release UUID, including hyphens. Check the intended seller and audience.
 2. On an isolated review machine, create a fresh restricted directory on encrypted storage.
    Use the following query on the correct installation. It fails when there is no single
-   matching validated release. Record the archive SHA-256 and storage prefix it prints to stderr.
+   matching validated release. Record the SHA-256 of the `.ayr` file and the storage prefix that it prints to stderr.
 
    ```sh
    umask 077
@@ -92,8 +92,7 @@ creator's workspace. Do not use a draft or a link supplied separately by a selle
 
 3. Copy only the release files in that inventory from verified storage into an empty
    `objects` directory under the reported prefix. Exclude source, other versions and credentials.
-   Cross-check the archive digest with the immutable build record. If the original ZIP is available,
-   hash it directly. Verify every unpacked file before opening it.
+   If the maker's `.ayr` file is available, compare its SHA-256. Verify every unpacked file before opening it.
 
    ```sh
    python3 -I tools/artifacts/verify-storage.py "$REVIEW_DIR/objects" < "$REVIEW_DIR/inventory.csv"

@@ -1,20 +1,16 @@
 ---
-title: Listing artwork and media
-description: "Prepare a logo, screenshots and gallery images for a title and keep them separate from release assets."
+title: Pictures for a title's page
+description: "Add a logo, screenshots and illustrations to the page of a title, apart from what is in its file."
 ---
 
-These settings apply to listing artwork. Add images, video and recordings needed by the
-artifact itself through [Studio](native-studio.md#files-and-assets) or its `.ayr` file.
-A gallery image and a free [preview](gamelets.md) have different publication controls.
+A title has the cover from its [`.ayr` file](artifacts.md). In Studio you can add a logo and up to 8 more pictures for its page: illustrations and
+screenshots. The catalog, the cards and the page show them. What the title itself needs, such as pictures, films and recordings, goes into its file.
 
-Publishers give each game a logo and up to 8 gallery images (illustrations or gameplay screenshots). The catalog,
-game cards and the game's page show them. These files are uploaded through the API, checked,
-converted to WebP by the isolated processor, and served through the API with the game's own access rules. Nothing is
-bundled with the SPA.
+These pictures are uploaded through the API, checked, converted to WebP by the isolated processor, and served with the title's own access rules.
 
-For a game, choose a still PNG, JPEG or WebP of up to 16 MiB, or for the gallery a [drawing](#svg-graphics), say in the alternative text
+Choose a still PNG, JPEG or WebP of up to 16 MiB, or for the gallery a [drawing](#svg-graphics), say in the alternative text
 what it shows, and wait until it is processed. On a published game, players [see the change](#live-images) as soon as it is ready. When an image is refused,
-[Problems](#problems) says why. For music, go to [Tracks and clips](#tracks-and-clips).
+[Problems](#problems) says why.
 
 - [SVG graphics](#svg-graphics)
 - [Limits](#limits)
@@ -24,8 +20,7 @@ what it shows, and wait until it is processed. On a published game, players [see
 - [Who can see media](#who-can-see-media)
 - [API](#api)
 - [Problems](#problems)
-- [Seeding media for existing games](#seeding-media-for-existing-games)
-- [Tracks and clips](#tracks-and-clips)
+- [Add pictures from a script](#add-pictures-from-a-script)
 
 The picture that somebody uploads for a [collection](catalog.md#curate-a-collection) takes the same path, with the limits of an
 illustration. It counts toward no workspace, because a collection belongs to a person.
@@ -84,7 +79,7 @@ These limits apply to raster files in the listing gallery and logo.
 | Alt text | Required: 1 to 250 characters after trimming, no control characters or bidirectional overrides |
 | Caption | Optional: at most 200 characters, same rules. A logo has none |
 | Rate | 20 uploads a minute per person |
-| Storage | The renditions count toward the workspace's `retained_bytes_mb` with its release files ([limits](workspaces.md#limits)); an image that doesn't fit fails with `retained-quota-exceeded` |
+| Storage | The renditions count toward the workspace's `retained_bytes_mb` with the files of its versions ([limits](workspaces.md#limits)); an image that doesn't fit fails with `retained-quota-exceeded` |
 
 These are constants, not configuration (`WorkMediaLimits`). `GET .../media` returns them as `limits`.
 
@@ -104,7 +99,7 @@ is applied, colours are converted to sRGB, and the output carries no EXIF, XMP, 
 
 Raster codecs are native code, and a crafted image can exploit them: header limits stop decompression bombs but not a
 codec bug (libwebp's CVE-2023-4863 was exploited through WebP files). So decoding happens only in the isolated
-processor that already checks game packages, never in the API:
+processor that also checks `.ayr` files, never in the API:
 
 1. The API reads the upload's header in managed code, without decoding a pixel, and applies every limit above. It
    stores the source and answers `202` with the image `Pending`.
@@ -117,14 +112,14 @@ processor that already checks game packages, never in the API:
    most 4 MiB, their SHA-256 digests, a WebP container holding image and alpha chunks only, and dimensions that match
    the source. Then it stores the renditions and makes the image `Ready`, or records why it was refused (`Failed`).
 
-Media uploads therefore work exactly where game uploads do: in Development with local storage and local processing,
+Pictures can therefore be uploaded exactly where `.ayr` files can: in Development with local storage and local processing,
 or with `Storage:Mode=gcs` and `Processing:Mode=job`. Otherwise uploads answer `503` `media-unavailable`, and games
 have no media.
 
 Storage uses the existing settings; there are no new keys. Locally, sources, processor output and renditions are under
 `Storage:Root` (`media-sources/`, `media-staging/`, `media/`). On GCS, sources and outputs are in
 `Storage:UploadBucket` under `media/<id>/`, and renditions in `Storage:ReleaseBucket` as `media/<id>/<rendition>.webp`
-or `media/<id>/full.svg`. Both buckets stay private. A media Job is named `ayrport-media-<id>` (a package's, `ayrport-<id>`); the worker
+or `media/<id>/full.svg`. Both buckets stay private. A media Job is named `ayrport-media-<id>` (an `.ayr` file's, `ayrport-<id>`); the worker
 deletes either as soon as its result is recorded, and Kubernetes deletes one it missed 5 minutes after it finished. Until
 then it counts toward the chart's `processor.quota.activeJobs`, finished or not.
 
@@ -159,7 +154,7 @@ if that comes sooner. A takedown can leave a cached image visible for up to five
 
 Other images, including previews and artwork for unlisted titles, use `private, no-store` with
 `Cross-Origin-Resource-Policy: same-origin`. Anyone with an unlisted game's link can still see its
-artwork. Game media bytes are exempt from game delivery. Downloads of the web release count toward the normal delivery allowance.
+artwork. These pictures don't count toward the delivery limit.
 
 The SPA shows public images with a plain `<img>`. For other images it uses `HttpClient` to include
 credentials when available and displays the result from a blob URL.
@@ -226,10 +221,10 @@ Besides the access problems in [workspaces.md](workspaces.md#problems) (`402` `p
 The same codes (or `processing-failed`) appear as `errorCode` on an image the processor refused, and
 `retained-quota-exceeded` on one whose renditions didn't fit under the workspace's `retained_bytes_mb`.
 
-## Seeding media for existing games
+## Add pictures from a script
 
-To add artwork to a game for the first time, set `AYRPORT_API_KEY` in your secret store and
-`GAME_ID` to the ID shown in Studio. Replace the example origin. Check the existing images
+To add the first pictures to a title, set `AYRPORT_API_KEY` in your secret store and
+`WORK_ID` to the ID shown in Studio. Replace the example origin. Check the existing images
 first because a new logo replaces the previous one and repeating an upload adds a gallery entry.
 
 ```sh
@@ -238,31 +233,23 @@ ayrport_request() {
   printf 'Authorization: Bearer %s\n' "$AYRPORT_API_KEY" | curl -fsS -H @- "$@"
 }
 WORKSPACE_ID=$(ayrport_request "$API/api/api-keys/current" | jq -er '.workspaceId | @uri')
-GAME="$API/api/workspaces/${WORKSPACE_ID:?}/works/${GAME_ID:?}"
-ayrport_request "$GAME/media" | jq '.items'
+WORK="$API/api/workspaces/${WORKSPACE_ID:?}/works/${WORK_ID:?}"
+ayrport_request "$WORK/media" | jq '.items'
 
 # The logo, then each gallery image in order.
-ayrport_request -F file=@logo.png -F kind=logo -F 'altText=A small rocket circling a moon' "$GAME/media"
+ayrport_request -F file=@logo.png -F kind=logo -F 'altText=A small rocket circling a moon' "$WORK/media"
 ayrport_request -F file=@cover.webp -F kind=illustration \
-  -F 'altText=A rocket lifting off a moon base at dawn' -F 'caption=Lift off.' "$GAME/media"
+  -F 'altText=A rocket lifting off a moon base at dawn' -F 'caption=Lift off.' "$WORK/media"
 ayrport_request -F file=@level-1.png -F kind=screenshot \
-  -F 'altText=The ship dodging asteroids in the first level' -F 'caption=Mind the rocks.' "$GAME/media"
+  -F 'altText=The ship dodging asteroids in the first level' -F 'caption=Mind the rocks.' "$WORK/media"
 
 # Each answers 202 with "status": "Pending". Wait until none is Pending or Processing.
-ayrport_request "$GAME/media" | jq '.items[] | {id, kind, status, errorCode}'
+ayrport_request "$WORK/media" | jq '.items[] | {id, kind, status, errorCode}'
 
 # Optional: put the gallery in a different order (every gallery id, once).
 ayrport_request -X PUT -H 'Content-Type: application/json' \
-  -d '{"mediaIds":["<id>","<id>"]}' "$GAME/media/order"
+  -d '{"mediaIds":["<id>","<id>"]}' "$WORK/media/order"
 ```
 
 Uploads are limited to 20 a minute per person. The workspace needs a publishing right.
 Ready images appear on a published game immediately. Uploading an image never publishes a draft.
-
-## Tracks and clips
-
-Put a recording, captions and artwork inside the [web release](artifacts.md) and provide
-accessible controls in its page. Encode for your target browsers before uploading.
-A paid music offering needs a distinct free clip with its own files. Review [paid preview
-requirements](paid-artifacts.md#preparing-a-release). Optional generated audio and synthetic
-[narration](configuration.md#audio-and-approved-narration) have separate rights controls.

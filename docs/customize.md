@@ -22,9 +22,8 @@ setting when one is wrong.
 
 ## Choose what it offers
 
-Ayrport has one multimedia catalog. An illustration, film or game uses the same release
-format. Add [labels](labels.md) to describe your community. A creator can assign multiple category slugs to a release. Include the
-appropriate [launch action](artifacts.md#access-and-storage).
+Ayrport has one catalog. A picture, a film and a game are all [`.ayr` files](artifacts.md), and each says in which categories it belongs.
+Add [labels](labels.md) to describe your community.
 
 Use `/artifacts` to browse. A community that highlights poetry can link to
 `/artifacts?category=poem`. A label or category is a discovery filter. Use workspace
@@ -259,7 +258,6 @@ Without the line, the title is free for everyone. Never give a resource's name t
 
 ## Change it later
 
-A category is part of the verified release. Change the source manifest, review a new
-version and reapprove its previews. To change labels, follow [the label guide](labels.md).
+A category is in the title's file. Change it there and make a new version. To change labels, follow [the label guide](labels.md).
 To restrict admission, use the [feature and access controls](configuration.md).
 Review existing access and purchase obligations before retiring a title or resetting content.

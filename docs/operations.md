@@ -5,12 +5,8 @@ description: "Turn features on in order, check capacity and spending, and rehear
 
 ## Safe installation order
 
-Start with [manual Studio](self-hosting.md). Set the API and workers to the same immutable release
-and pin `ArtifactProtocol__Version=3` on every component, including standalone remote processors.
-The processor's `--artifact-protocol` command must print `3`. A configured mismatch stops startup.
-Check `GET /api/artifacts/v1` on each API replica. Confirm `releaseSchema` is 3 and
-`projectFormat` is `artifact-v1`. Do this before enabling writes. A chart setting cannot establish
-that a previously deployed processor has actually been replaced.
+Start with [manual Studio](self-hosting.md). Give the API, the workers and the processor the images of the same release,
+pinned by digest. A processor of another release may refuse what this one takes.
 
 Keep independent switches for authoring, isolated builds, the [assistant](configuration.md#the-assistant-in-studio)
 and each licensed media provider. Enable a paid capability only after tests of provider availability,
@@ -18,7 +14,7 @@ rights, privacy disclosures, contractual pricing, gateway limits, cancellation a
 Use a dedicated provider project with enforced spending limits. Use private ingress, deny arbitrary
 egress and require workload identity at the proxy. Never mount the database or any account,
 publishing or model credential in a compiler or agent subprocess. Keep builds and AI off when these
-requirements cannot be met. The manual editor, static package import and local export stay available.
+requirements cannot be met. The editor, uploads and downloads of `.ayr` files stay available.
 
 ## Turn features on one at a time
 
@@ -30,7 +26,7 @@ try a step with a few people first, use a separate installation unless the featu
 | --- | --- |
 | Playback | A guest, a member and a buyer open what they may. A person whose access ended, and anyone who asks for a hidden title, gets 404 |
 | Private Studio | Two editors change one project without losing work. Restore, test and cancel work with a keyboard and on a phone. Nobody outside the workspace gets the source |
-| Free publication | A new version stays inactive until someone chooses it. Its previews need approval again. Withdrawing it, going back to the version before and a report all work |
+| Free publication | A new version stays inactive until someone chooses it, and its previews come with it. Withdrawing the title, going back to the version before and a report all work |
 | Sales | The [checks before payments](paid-artifacts.md#verify-before-enabling-payments), with test payments |
 | Managed builds and generated media | The [isolation of the builders](../deploy/artifact-builds/README.md) holds on your own machines. Limits stop a request at the amount that you set, and the provider's receipts agree with the [ledger](media-reconciliation.md) |
 | The assistant | One request shows in Accounts as usage of its workspace, at the price that you expect. A workspace without `ai` on its plan, or without usage left, is told so. You have told people which provider reads what they select |
@@ -54,7 +50,7 @@ for a small installation. Review them against representative load before changin
 | --- | --- |
 | Build over 15 minutes old, three failures in an hour, or a stale media job | Pause new jobs, check worker health, runner isolation and quota. Cancel stuck work. Retry only with new approval. |
 | At least 80% of daily spend or unresolved charge older than a day | Pause funded calls, inspect the [settlement ledger](media-reconciliation.md) and check proxy receipts. |
-| Three expired redeemed launches without a serve or recorded play, or at least 5% of 20+ plays reporting errors | Check CDN, session cookies, iframe restrictions and content host. Compare the last good release. A user closing the player early can also cause a missing serve. |
+| Of 20 or more plays, at least 5% with errors, or at least 20% that never loaded | Check the hosts of the titles, their cookies and the CDN. Compare with the version that worked last. Somebody who leaves early also counts as not loaded. |
 | Test lease expired over 24 hours ago | Inspect retention worker status and backlog. Revocation must still deny use before physical cleanup. |
 | Storage rising unexpectedly | Compare release, project and asset bytes over time with bucket inventory, lifecycle settings, retained versions, upload quotas and deletion lag. Reported bytes are logical sizes. |
 
@@ -87,7 +83,7 @@ example ready to separate compiler outages from delivery failures.
    The script rejects a shared directory, incompatible formats, dangling pointers, altered release
    bytes, changed database fingerprints, mismatched object trees or non-regular files. It expects a
    populated installation. For a fresh empty system use `check-catalog.sql` and explicit
-   `verify-storage.py --allow-empty` described in the [API guide](artifact-api.md).
+   `verify-storage.py --allow-empty`, as the [API guide](artifact-api.md#check-what-is-stored) says.
    The fingerprint covers the migration history, access flags and active pointers, previews, releases,
    file digests, drafts, project records, local grants, media jobs, charges and erasure checkpoints
    that exist in the snapshot. It does not establish the state of external systems.
@@ -100,7 +96,7 @@ example ready to separate compiler outages from delivery failures.
    preview, a hidden item, an entitled purchase and a revoked purchase with dedicated test accounts.
    Recheck retention and active revisions. Record elapsed time, recovery point and discrepancies.
    Keep traffic stopped on any mismatch. Revert to the frozen compatible pair and repeat the check.
-   Never point a pre-schema-3 writer at the new data. Once writes resume, reconcile intervening
+   Never let an older version of Ayrport write to the new data. Once writes resume, reconcile intervening
    changes before considering rollback.
 
 Then [turn features on again](#turn-features-on-one-at-a-time) in the same order.

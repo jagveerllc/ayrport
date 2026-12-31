@@ -90,10 +90,10 @@ their tags. Set `processor.image` to the full digest reference when enabled.
 
 ## Publishing
 
-Publishing is off until you turn it on. Uploaded ZIPs are untrusted, so they
+Publishing is off until you turn it on. Uploaded files are untrusted, so they
 are never unpacked by the API: the processing worker creates one Job per
 upload in a namespace of its own, and that Job gets only two short-lived signed
-URLs (read this upload's ZIP, write its checked output), no Kubernetes token,
+URLs (read this upload's file, write its checked output), no Kubernetes token,
 no Secret and no cloud identity. The worker checks the output again before it
 commits a release.
 
