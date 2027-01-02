@@ -54,11 +54,14 @@ public sealed class MediaPipelineTests : IDisposable
     [Fact]
     public async Task The_job_output_extractor_takes_only_the_expected_flat_files()
     {
-        var valid = await TarAsync(("full.webp", 100), ("preview.webp", 100), ("thumb.webp", 100),
-            (ProcessedMediaVerifier.InventoryFile, 50));
-        var target = Directory.CreateDirectory(Path.Combine(scratch, "valid")).FullName;
-        await MediaArtifactExtractor.ExtractAsync(valid, target);
-        Assert.Equal(4, Directory.EnumerateFiles(target).Count());
+        foreach (var svg in new[] { false, true })
+        {
+            string[] expected = [.. MediaRenditions.Gallery.Select(r => ProcessedMediaVerifier.FileName(r.Name, svg)), ProcessedMediaVerifier.InventoryFile];
+            var valid = await TarAsync([.. expected.Select(name => (name, 100))]);
+            var target = Directory.CreateDirectory(Path.Combine(scratch, "valid" + svg)).FullName;
+            await MediaArtifactExtractor.ExtractAsync(valid, target);
+            Assert.Equal(expected.Order(), Directory.EnumerateFiles(target).Select(Path.GetFileName).Order());
+        }
 
         foreach (var entries in new[]
                  {

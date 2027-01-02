@@ -284,11 +284,11 @@ public sealed class HostedMediaProcessing(
 /// <summary>Extracts a media Job's flat TAR: only regular files with the names a media output may have.</summary>
 public static class MediaArtifactExtractor
 {
-    private static readonly HashSet<string> Names = new(StringComparer.Ordinal)
-    {
-        "full.webp", "full.svg", "preview.webp", "thumb.webp",
+    private static readonly HashSet<string> Names =
+    [
+        .. from rendition in MediaRenditions.Gallery from svg in new[] { false, true } select ProcessedMediaVerifier.FileName(rendition.Name, svg),
         ProcessedMediaVerifier.InventoryFile, ProcessedMediaVerifier.RejectionFile
-    };
+    ];
 
     public static async Task ExtractAsync(string tarPath, string target, CancellationToken ct = default)
     {
