@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.60.0 (2026-12-31)
+## 0.60.0 (2027-01-02)
 
 A title is one web page now, with text, pictures, sound, video and play in any mix. Before, a game, a story, a poem, graphics and music were five kinds of
 title with an editor, an address and rules each.
@@ -8,7 +8,7 @@ title with an editor, an address and rules each.
 **Titles from before this version can't be opened, and nothing converts them.** An installation starts over with a new database and empty storage:
 [Upgrade to 0.60.0](docs/self-hosting.md#upgrade-to-0600) has the steps.
 
-- **One open format.** Every version is an [`.ayr` file](docs/artifacts.md) of the Ayrport format, which plays in any player of the format, also offline. Its `ayr.json` says
+- **One open format.** Every version is an [`.ayr` file](docs/artifacts.md) of the Ayrport format, version 1.0, which plays in any player of the format, also offline. Its `ayr.json` says
   what people do with it (play, read, watch, listen or view), its categories, its chapters and its previews, and the title, cover and description come from there too. The
   catalog has one list with these categories. The addresses of the old lists lead to their category.
 - **One Studio, on one page.** A draft is an `.ayr` file, unpacked. [Studio](docs/native-studio.md) opens one, a folder or a template, shows how it plays while you write, saves by itself,
